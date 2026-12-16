@@ -14,6 +14,10 @@ export function setController(frame) {
   input("controller-input", frame);
 }
 
+export function setFlightHandling(value) {
+  input("flight-handling", value);
+}
+
 // send a one-shot command through the same path as a physical key.
 export function tapKey(world, code) {
   const key = { BracketLeft: "[", BracketRight: "]" }[code] ?? code.replace(/^(Key|Digit)/, "").toLowerCase();

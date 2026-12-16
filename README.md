@@ -244,9 +244,12 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 
 | Flight control | What it does |
 | --- | --- |
-| W / S | Increase or decrease throttle. Releasing the key holds the current setting. Add power to recover from a stall. |
-| A / D or left / right | Steer on the ground or bank in the air. Release to level the wings. |
+| W / S or = / - | Increase or decrease throttle. Releasing the key holds the current setting. Add power to recover from a stall. |
+| A / D or left / right | Steer on the ground or bank in the air. Taps make gentle corrections; holding ramps to full roll authority. |
 | Up / down | Pitch up to climb or down to descend. |
+| , / . | Rudder pedals left or right for aerodynamic yaw slip and ground steering. |
+| V | Smoothly level wings and pitch. Use **Flight handling** in the Pause menu to switch **Response** (Gentle / Standard / Quick) or toggle **Auto-level** (release to level vs. attitude hold). |
+| Scroll wheel | Zoom in or out in exterior and passenger window views. |
 | [ / ] | Slow down or fast-forward flight time one step. You can keep holding the throttle or banking while you click the multiplier beside the compass and choose a speed. |
 | 1 through 6 / 0 | Pick one of the six speeds in order. Press 0 to return to 1× immediately. |
 | L or Land | Start on final approach to the selected runway. Hold Space through touchdown until stopped. |

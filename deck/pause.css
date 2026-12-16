@@ -193,6 +193,52 @@
 .game-pause .pause-exit {
   color: #c8d8ed;
 }
+.game-pause .pause-handling {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 13px;
+  background: #132338;
+  border: 1px solid #acc9ed1a;
+  border-radius: 12px;
+}
+.game-pause .pause-handling h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #a1f5df;
+}
+.game-pause .handling-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #dae5f2;
+}
+.game-pause .handling-row small {
+  display: block;
+  font-size: 11px;
+  color: #9cb4cf;
+}
+.game-pause .handling-group {
+  display: flex;
+  gap: 4px;
+}
+.game-pause .pause-handling button {
+  height: 30px;
+  padding: 0 9px;
+  gap: 0;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #1c314b;
+}
+.game-pause .pause-handling button[aria-pressed="true"] {
+  background: #84f5d5;
+  color: #052631;
+  border-color: transparent;
+}
 .game-pause .pause-accept {
   justify-content: center;
   color: #ffb89b;

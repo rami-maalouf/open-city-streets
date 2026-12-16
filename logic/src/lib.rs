@@ -24,6 +24,8 @@ pub struct Options {
     #[live]
     pub controller: String,
     #[live]
+    pub handling: String,
+    #[live]
     pub visit: String,
     #[live]
     pub journey: String,
@@ -173,6 +175,11 @@ impl Game for TorontoDrive {
             .button("rate20", &["Digit6", "Numpad6"])
             .button("climb", &["ArrowUp"])
             .button("descend", &["ArrowDown"])
+            .button("throttle_up", &["Equal"])
+            .button("throttle_down", &["Minus"])
+            .button("rudder_left", &["Comma"])
+            .button("rudder_right", &["Period"])
+            .button("level", &["KeyV"])
     }
 
     fn setup(w: &mut World, options: &Options) {
@@ -213,7 +220,9 @@ impl Game for TorontoDrive {
             return;
         }
         let controls = controller::Controls::read(&options.controller);
-        if location::FLIGHT && flight::tick(w, input, &controls) {
+        if location::FLIGHT
+            && flight::tick(w, input, &controls, &options.weather, &options.handling)
+        {
             return;
         }
         let dt = w.dt();

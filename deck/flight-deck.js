@@ -12,7 +12,7 @@ const bearing = (angle) => String(heading(angle) || 360).padStart(3, "0") + "°"
 export function flightPose(raw, runways, previous) {
   if (!raw) return null;
   const fields = raw.split(",").map(Number);
-  if (fields.length !== 16 || !fields.every(Number.isFinite)) return null;
+  if ((fields.length !== 16 && fields.length !== 20) || !fields.every(Number.isFinite)) return null;
   const [
     x,
     y,
@@ -30,6 +30,10 @@ export function flightPose(raw, runways, previous) {
     gear,
     rate,
     maxRate,
+    aileron = 0,
+    elevator = 0,
+    rudder = 0,
+    gLoad = 1,
   ] = fields;
   const pose = {
     x,
@@ -48,6 +52,10 @@ export function flightPose(raw, runways, previous) {
     gear,
     rate,
     maxRate,
+    aileron,
+    elevator,
+    rudder,
+    gLoad,
     canFastForward: rate < maxRate,
     airport: runways?.[runway]?.code ?? (type === 1 ? "YYZ" : "YTZ"),
   };
@@ -69,7 +77,7 @@ export function createInstruments(view, signal) {
       <div class="power-bar"><i></i></div>
     </div>
     <div class="flight-message" role="status"><strong></strong><span></span></div>
-    <div class="flight-help"><span><b>W S</b> Throttle</span><span><b>A D</b> Bank</span><span><b>↑ ↓</b> Pitch</span><span><b>Space</b> Brake</span><span><b>C</b> Camera</span></div>`;
+    <div class="flight-help"><span><b>W S</b> Throttle</span><span><b>A D</b> Bank</span><span><b>↑ ↓</b> Pitch</span><span><b>, .</b> Rudder</span><span><b>V</b> Level</span><span><b>Space</b> Brake</span><span><b>C</b> Camera</span></div>`;
   view.append(box);
   const speed = createFlightSpeed(box, signal, (rate) => {
     tapKey(view.parentElement, "Digit" + (rates.indexOf(rate) + 1));

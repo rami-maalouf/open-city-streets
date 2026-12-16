@@ -140,16 +140,55 @@ function liftingSurface(model, side, tail) {
     );
   }
 }
-function stabilizer({ plane, low, jet, m, spec }, side) {
+function stabilizer({ plane, low, jet, m, spec, controls }, side) {
   const [y, root, sweep, chord, tip, thickness] = spec.fin;
   const height = (jet ? spec.height : 8.17) - y;
-  const shapeAt = (s, t) => {
+  const shapeAtSide = (sgn, s, t) => {
     const z = root + sweep * s + (chord + (tip - chord) * s) * t;
     const width = thickness * (1 - 0.8 * s) * foil(t);
     const u = jet ? (z - root) / (sweep + tip) : (z - 10.37) / 6.04;
-    return [side * width, y + s * height, z, jet || side < 0 ? u : 1 - u, 1 - s];
+    return [sgn * width, y + s * height, z, jet || sgn < 0 ? u : 1 - u, 1 - s];
   };
-  add(plane, skin(low ? 3 : 11, low ? 7 : 28, shapeAt, side < 0), m.fin);
+  const shapeAt = (s, t) => shapeAtSide(side, s, t);
+  if (low) add(plane, skin(3, 7, shapeAt, side < 0), m.fin);
+  else {
+    const hinge = 0.73;
+    add(plane, skin(11, 20, (s, t) => shapeAt(s, t * hinge), side < 0), m.fin);
+    if (side === 1) {
+      const rudderStart = 0.734;
+      const pivot = new T.Object3D();
+      pivot.position.set(0, y, root + chord * rudderStart);
+      plane.add(pivot);
+      const axis = new T.Vector3(0, y + height, root + sweep + tip * rudderStart)
+        .sub(pivot.position)
+        .normalize();
+      controls.push({ pivot, axis, type: "rudder", side: 1 });
+      for (const sgn of [-1, 1]) {
+        add(
+          pivot,
+          skin(
+            11,
+            8,
+            (s, t) => {
+              const [px, py, pz, u, v] = shapeAtSide(sgn, s, rudderStart + t * (1 - rudderStart));
+              return [px - pivot.position.x, py - pivot.position.y, pz - pivot.position.z, u, v];
+            },
+            sgn < 0,
+          ),
+          m.fin,
+        );
+      }
+      add(
+        pivot,
+        skin(6, 1, (t, k) => {
+          const [px, py, pz] = shapeAtSide(1, 1, rudderStart + t * (1 - rudderStart));
+          return [px * (2 * k - 1) - pivot.position.x, py - pivot.position.y, pz - pivot.position.z, 0, 0];
+        }),
+        jet ? m.tip : m.blue,
+      );
+      consolidate(pivot);
+    }
+  }
   if (spec.dorsal) {
     // the long dorsal fillet ahead of the 737 fin curves into its leading edge.
     add(
@@ -170,7 +209,7 @@ function stabilizer({ plane, low, jet, m, spec }, side) {
     add(
       plane,
       skin(16, 1, (t, k) => {
-        const [x, y, z] = shapeAt(1, t);
+        const [x, y, z] = shapeAt(1, low ? t : t * 0.73);
         return [x * (2 * k - 1), y, z, 0, 0];
       }),
       jet ? m.tip : m.blue,
@@ -588,7 +627,10 @@ export function makeAirframe(scene, parent = scene) {
     extension += Math.max(-dt * 0.44, Math.min(dt * 0.52, target - extension));
     gear.visible = extension > 0.08;
     if (active.flex) {
-      const lift = clamp((speed - 32) / 45) * (0.45 + 0.45 * clamp(y / 12) + 0.1 * Math.abs(bank));
+      const gBoost = Math.max(-0.25, Math.min(0.75, ((pose.gLoad ?? 1) - 1) * 0.85));
+      const lift =
+        clamp((speed - 32) / 45) *
+        Math.max(0, Math.min(1.35, 0.45 + 0.45 * clamp(y / 12) + gBoost * 0.45));
       for (const influence of active.flex) influence[0] = lift;
     }
     for (const { leg, axles, r, x, bodyGear } of legs) {
@@ -596,13 +638,18 @@ export function makeAirframe(scene, parent = scene) {
       if (jet && x && !bodyGear) leg.rotation.z = -Math.sign(x) * (1 - extension) * 1.57;
       else leg.rotation.x = (x && !bodyGear ? -1 : 1) * (1 - extension) * 1.57;
     }
+    const aileron = pose.aileron ?? 0;
+    const elevator = pose.elevator ?? 0;
+    const rudder = pose.rudder ?? 0;
     for (const { axis, pivot, type, side } of controls) {
       const angle =
         type === "aileron"
-          ? -side * bank * 0.31
+          ? -side * aileron * 0.36
           : type === "elevator"
-            ? -pitch * 0.69
-            : extension * (0.21 + 0.26 * clamp(-pose.verticalSpeed * 0.24));
+            ? -elevator * 0.34
+            : type === "rudder"
+              ? rudder * 0.32
+              : extension * (0.21 + 0.26 * clamp(-pose.verticalSpeed * 0.24));
       pivot.quaternion.setFromAxisAngle(axis, angle);
     }
     beacon.emissiveIntensity = time % 1.1 < 0.125 ? 5 : 0.1;

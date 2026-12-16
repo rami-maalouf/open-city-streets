@@ -74,7 +74,7 @@ fn ground(g: &Game) -> [f32; 15] {
     p
 }
 
-fn plane(g: &Game, strip: usize, jet: u8, phase: u8) -> [f32; 16] {
+fn plane(g: &Game, strip: usize, jet: u8, phase: u8) -> [f32; 20] {
     let p = fields(g, "flight");
     in_bounds(p[0], p[2]);
     assert_eq!(
@@ -144,7 +144,7 @@ fn survey_includes_every_airport_and_its_road_connection() {
     }
 }
 
-fn hold_to_stop(g: &mut Game, approach: [f32; 16]) {
+fn hold_to_stop(g: &mut Game, approach: [f32; 20]) {
     let [x, z, ..] = RUNWAYS[approach[12] as usize];
     let remaining = (approach[0] - x).hypot(approach[2] - z);
     // allow time to flare and brake after reaching the threshold.
@@ -328,13 +328,13 @@ fn regional_flyovers_can_fast_forward_and_new_journeys_start_at_normal_time() {
     journey(&mut g, command.clone());
     tap(&mut g, "Digit6");
     g.run(500.);
-    let cruise = fields::<16>(&g, "flight");
-    assert_eq!(&cruise[14..], &[20., 20.]);
+    let cruise = fields::<20>(&g, "flight");
+    assert_eq!(&cruise[14..16], &[20., 20.]);
     assert!(z - cruise[2] > 1300.);
     journey(&mut g, command);
-    let next = fields::<16>(&g, "flight");
+    let next = fields::<20>(&g, "flight");
     near(next[0], next[2], x, z);
-    assert_eq!(&next[14..], &[1., 20.]);
+    assert_eq!(&next[14..16], &[1., 20.]);
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn outside_pins_are_rejected_and_flyover_turns_inbound_before_leaving_the_map() 
     let mut inbound = false;
     for _ in 0..55 {
         g.run(1000.);
-        let p = fields::<16>(&g, "flight");
+        let p = fields::<20>(&g, "flight");
         in_bounds(p[0], p[2]);
         assert_eq!(p[9], 2., "flyover: {p:?}");
         turned |= p[10] == 1.;

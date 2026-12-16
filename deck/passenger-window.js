@@ -34,7 +34,7 @@ export function createPassengerWindow(camera, view) {
   const look = new T.Object3D();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let elapsed = 0;
-  function update(plane, spec, pose, dt, yaw, pitch) {
+  function update(plane, spec, pose, dt, yaw, pitch, zoom = 1) {
     if (trim.hidden) trim.hidden = false;
     const portrait = Math.max(0, Math.min(1, (1.21 - camera.aspect) / 0.76));
     const pod = spec.engines?.[0] ?? spec.engine;
@@ -48,7 +48,7 @@ export function createPassengerWindow(camera, view) {
     // keep the eye inside the hull so a glance aft never clips its outer skin.
     seat.set(-spec.fuselageRadius * 0.85, eye, row).applyQuaternion(plane.quaternion);
     camera.position.copy(plane.position).add(seat);
-    camera.fov = 58 + portrait * 31;
+    camera.fov = Math.max(34, Math.min(89, (58 + portrait * 31) * zoom));
     camera.near = 0.32;
     // keep the trailing edge of the view outside the cabin, including on wide screens.
     const halfWidth = camera.aspect * Math.tan((camera.fov * Math.PI) / 360);

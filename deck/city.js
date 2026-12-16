@@ -12,7 +12,7 @@ import { mapExplorer } from "./map-explorer.js";
 import { districtArrivals } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
-import { journey, startGrid, setPaused, tapKey, visitRoom } from "./drive-controls.js";
+import { journey, startGrid, setFlightHandling, setPaused, tapKey, visitRoom } from "./drive-controls.js";
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
@@ -143,8 +143,34 @@ function mount(world) {
     schedule();
   }, { signal, once: true });
   const dialogs = { signal, focus, ready: () => ready && !status.isConnected, change: changePause };
+  const handlingKey = "ocs-flight-handling";
+  let handlingState = { response: "standard", autoLevel: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem(handlingKey) || "null");
+    if (saved && ["gentle", "standard", "quick"].includes(saved.response)) {
+      handlingState.response = saved.response;
+    }
+    if (saved && typeof saved.autoLevel === "boolean") {
+      handlingState.autoLevel = saved.autoLevel;
+    }
+  } catch {}
+  function applyFlightHandling() {
+    setFlightHandling(handlingState.response + "," + (handlingState.autoLevel ? 1 : 0));
+  }
+  const flightHandling = {
+    read: () => ({ ...handlingState }),
+    write(patch) {
+      handlingState = { ...handlingState, ...patch };
+      try {
+        localStorage.setItem(handlingKey, JSON.stringify(handlingState));
+      } catch {}
+      applyFlightHandling();
+    },
+  };
+  applyFlightHandling();
   const pause = pauseMenu(world, view, {
     ...dialogs,
+    handling: flightHandling,
     info: () => ({
       online: Boolean(online),
       flight: Boolean(flight),
@@ -648,6 +674,11 @@ function mount(world) {
           "KeyL",
           "KeyX",
           "KeyG",
+          "KeyV",
+          "Comma",
+          "Period",
+          "Equal",
+          "Minus",
           "Space",
         ].includes(e.code) ||
         e.code.startsWith("Arrow")
@@ -712,6 +743,18 @@ function mount(world) {
       if (e.pointerId === drag?.id) drag = null;
     },
     { signal },
+  );
+  world.addEventListener(
+    "wheel",
+    (e) => {
+      if (!ready || !flight || transit.active || map.ariaExpanded === "true") return;
+      if (e.target.closest("dialog,.time-panel,.flight-speed-panel,.atlas")) return;
+      if (airRig?.zoom(e.deltaY)) {
+        e.preventDefault();
+        schedule();
+      }
+    },
+    { signal, passive: false },
   );
   const changes = new MutationObserver(readPose);
   changes.observe(world, { subtree: true, childList: true, characterData: true });
