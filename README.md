@@ -44,6 +44,8 @@ Try [editing the city picker heading](hosting/ocs/README.md#try-a-first-change) 
 
 ## Build your own city
 
+See the [design reference log](docs/design-references.md) for clips, lessons and proposed experiments for Open City Streets.
+
 What’s the first drive you’d take a friend on in your hometown? Start with one intersection, a route to a landmark and a detail only a local would notice. The [city contribution guide](CONTRIBUTING.md#build-your-own-city) shows how to propose a city, find the right map files and make your first change to the Calgary skyline.
 
 [Request a city](https://opencitystreets.com/#request) · [Support the project](https://github.com/sponsors/rami-maalouf?frequency=one-time) · [MIT license](LICENSE) · [Data and asset credits](NOTICES.md)
