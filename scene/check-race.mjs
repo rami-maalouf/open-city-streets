@@ -148,6 +148,8 @@ try {
     const record = await page.evaluate((key) => localStorage.getItem(key), replay);
     await Bun.write(join(process.env.RECORDS, course.id + ".json"), record);
   }
+  assert.equal(await page.locator(".solo-finish tbody tr").count(),route.gates.length);
+  await page.locator(".solo-finish .trial-actions button").first().click();
   await page.keyboard.press("e");
   await page.waitForFunction(() => document.querySelector("[data-testid=world]").dataset.walking === "true");
   await page.waitForTimeout(420);

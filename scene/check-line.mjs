@@ -97,6 +97,12 @@ try {
   const time = await page.locator(".timing strong").textContent();
   console.log({ time, maxSpeed, hit, maxOff, samples });
   assert.equal(hit, 0, "contact during the time trial");
+  await page.locator(".solo-finish .trial-retry").click();
+  await page.locator("[data-phase=ready]").waitFor({timeout:5000});
+  assert.equal(await page.locator(".solo-finish").isVisible(), false);
+  await page.keyboard.down("w");
+  await page.locator("[data-phase=racing]").waitFor({timeout:5000});
+  await page.keyboard.up("w");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

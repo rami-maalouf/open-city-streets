@@ -311,6 +311,10 @@ The four solo events restart the car on Bremner and wait for motion before start
 
 Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs are in `deck/pace.json`. They were recorded before the latest cornering adjustment.
 
+For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
+
+At the finish, each row compares that section of your run with your previous fastest time through it. The theoretical best combines the fastest sections you have driven in this car and weather. Only a completed, faster run replaces the ghost. Choose **Retry** to take another run or **Free drive** to leave the event.
+
 In Street scramble, posts and cars score only once each. Drive fast enough to break a lamp away from its base or move a parked car at least 45 cm. A drift needs 0.3 seconds of sustained sideways motion and continues scoring every half second. A collision interrupts the drift.
 
 ## How it works

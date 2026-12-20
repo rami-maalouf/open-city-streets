@@ -34,7 +34,9 @@ function storageKey(course) {
 export function sprint(course, previous, pace) {
   const { route } = course;
   const reference = previous || pace;
+  const splits = [];
   const attempt = {
+    splits,
     course,
     passed: 0,
     elapsed: 0,
@@ -44,7 +46,6 @@ export function sprint(course, previous, pace) {
     reference,
     delta: null,
   };
-  const splits = [];
   let first,
     lastFrame = -Infinity,
     index = 0;

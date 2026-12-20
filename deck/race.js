@@ -1,3 +1,4 @@
+import { trialResults } from "./sector-results.js";
 import { place } from "./location.js";
 import { racingGuide } from "./racing-guide.js";
 import { createRivals } from "./rivals.js";
@@ -228,6 +229,7 @@ export function createRaces(view, scene, car, district, controls) {
     userPose,
     oldPassed = 0;
 
+  const results = trialResults(ui, () => begin(race.course), () => navigate(null, ""));
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
   const rivals = createRivals(scene, car, district, controls.positions);
@@ -235,6 +237,10 @@ export function createRaces(view, scene, car, district, controls) {
   const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
+    if (!results.panel.hidden) {
+      results.panel.hidden = true;
+      setGridHold(false);
+    }
     replay.reset();
     if (race?.course.type && race.phase !== "racing") setGridHold(false);
     board.reset();
@@ -262,6 +268,7 @@ export function createRaces(view, scene, car, district, controls) {
   };
 
   function toggle(open = panel.hidden) {
+    if (open && !results.panel.hidden) navigate(null, "");
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     if (open) {
@@ -391,7 +398,11 @@ export function createRaces(view, scene, car, district, controls) {
       if (race.passed !== oldPassed) {
         oldPassed = race.passed;
         controls.beep(race.phase === "complete");
-        if (race.phase === "complete" && race.record) records.set(race.course.id, race.best);
+        if (race.phase === "complete") {
+          if (race.record) records.set(race.course.id, race.best);
+          setGridHold(true);
+          results.show(race, pose.track ? "track" : pose.vehicle, controls.weather());
+        }
       }
     }
     const active = race && race.phase !== "complete";
