@@ -12,6 +12,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | Proposed |
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
+| 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -54,3 +55,13 @@ Pause around 11 seconds. The first vending machine reads from across the street.
 Toronto already has wet streets, lit windows and reconstructed storefronts. Pick one Queen Street storefront. Match a reference photo at eye level, then capture the same facade from across the road, the curb and the doorway. Review proportions, signage, material response and light spilling onto wet pavement separately. Reuse only details that survive in the browser.
 
 **Pass when** the shop is recognizable from across the street, the entrance and handle are clear up close, and reflections meet the facade at ground level. Save matching day and rain captures plus before and after frame times on the same device before repeating the treatment elsewhere.
+
+## Police Simulator
+
+[Gameplay trailer](https://x.com/ninjago9101/status/2134337956962045967) · Reviewed 2026-12-20
+
+Around 0:32 the trailer shows a district map with assignments. Around 0:54 paramedics carry a stretcher and an ambulance leaves. The edit suggests a useful way to end a job. Let the player see another crew take over and ordinary city life resume.
+
+**Proposed callout: 501 blocked at Queen and John.** The [501 already runs here](../README.md#transit). [City events](../README.md#city-events) clear streetcars, pedestrians and regular traffic from the course, so try this during solo free drive. Offer an optional dispatch pin when a stalled car blocks the tracks. Let the player park, walk over to check on the driver and request a tow. Once the tow clears the rails, the same streetcar rings its bell and pulls away. Give credit for keeping the tracks clear with the player's own vehicle. Leave the stopwatch out.
+
+**Pass when** the player can see the streetcar wait and resume without a scene reset, nearby pedestrians and traffic remain active, and declining or abandoning the call lets a city crew clear the obstruction on its own. Test a second call to catch duplicate vehicles or stuck routes.
