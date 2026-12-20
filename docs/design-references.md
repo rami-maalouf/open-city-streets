@@ -13,6 +13,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
+| 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | Proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -65,3 +66,15 @@ Around 0:32 the trailer shows a district map with assignments. Around 0:54 param
 **Proposed callout: 501 blocked at Queen and John.** The [501 already runs here](../README.md#transit). [City events](../README.md#city-events) clear streetcars, pedestrians and regular traffic from the course, so try this during solo free drive. Offer an optional dispatch pin when a stalled car blocks the tracks. Let the player park, walk over to check on the driver and request a tow. Once the tow clears the rails, the same streetcar rings its bell and pulls away. Give credit for keeping the tracks clear with the player's own vehicle. Leave the stopwatch out.
 
 **Pass when** the player can see the streetcar wait and resume without a scene reset, nearby pedestrians and traffic remain active, and declining or abandoning the call lets a city crew clear the obstruction on its own. Test a second call to catch duplicate vehicles or stuck routes.
+
+## ChronoRush
+
+[Uncut run on Le Barrage](https://x.com/chronorushfr/status/2134367657181012290) · [Play](https://chronorush.fr/) · Reviewed 2026-12-20
+
+Pause at 0:44. The 42.167-second finish breaks down into six sectors. The screen shows a theoretical best built from the player's fastest sectors and offers an immediate retry. This is a first run, so the comparison column stays blank. A slower run can still teach you something if you took one corner better.
+
+**Proposed experiment: find the time on Harbourfront.** Start with the 388 m, four-gate [solo trial](../README.md#solo-events). Keep the [live split](../deck/race.js) against the existing ghost. At the finish, compare each gate-to-gate duration with the player's previous best for that stretch. Name the stretch with the most time to gain and offer a one-action retry. Give credit for a faster sector even when the whole run was slower.
+
+Compute durations by subtracting consecutive crossing times, starting at zero. Save the fastest duration per sector from completed player runs on the same course version. Exclude the starter ghost and abandoned runs. Sum the best durations before rounding. Label the sum as theoretical because one corner's exit speed affects the next. Only an actual full run can set the record or replace the ghost.
+
+**Pass when** a first finish sets a baseline without invented deltas. For a two-sector test, a 5 + 7 second run followed by 4 + 9 leaves the 12-second record and ghost intact, shows an 11-second theoretical best and highlights the second sector's 2-second loss on the latest attempt. Retry keeps the sector bests.
