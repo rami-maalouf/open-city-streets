@@ -13,9 +13,9 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
-| 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | Proposed |
+| 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
-| 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | [Concept demo](racing-line.html) |
+| 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -75,9 +75,11 @@ Around 0:32 the trailer shows a district map with assignments. Around 0:54 param
 
 Pause at 0:44. The 42.167-second finish breaks down into six sectors. The screen shows a theoretical best built from the player's fastest sectors and offers an immediate retry. This is a first run, so the comparison column stays blank. A slower run can still teach you something if you took one corner better.
 
-**Proposed experiment: find the time on Harbourfront.** Start with the 388 m, four-gate [solo trial](../README.md#solo-events). Keep the [live split](../deck/race.js) against the existing ghost. At the finish, compare each gate-to-gate duration with the player's previous best for that stretch. Name the stretch with the most time to gain and offer a one-action retry. Give credit for a faster sector even when the whole run was slower.
+**Find the time on Harbourfront.** Start with the 388 m, four-gate [solo trial](../README.md#solo-events). Keep the [live split](../deck/race.js) against the existing ghost. At the finish, compare each gate-to-gate duration with the player's previous best for that stretch. Name the stretch with the most time to gain and offer a one-action retry. Give credit for a faster sector even when the whole run was slower.
 
 Compute durations by subtracting consecutive crossing times, starting at zero. Save the fastest duration per sector from completed player runs on the same course version. Exclude the starter ghost and abandoned runs. Sum the best durations before rounding. Label the sum as theoretical because one corner's exit speed affects the next. Only an actual full run can set the record or replace the ghost.
+
+`3744218` adds the [sector table](../deck/sector-results.js) to all three solo trials. The [keyboard race](../scene/check-race.mjs) completed Harbourfront in Chromium and verified free drive and the next ghost. The [guide run](../scene/check-line.mjs) checked Retry and a new start. The [sector test](../scene/sectors.test.mjs) checks the two-run example below. Sector history is local to the event, gate distances, car and weather.
 
 **Pass when** a first finish sets a baseline without invented deltas. For a two-sector test, a 5 + 7 second run followed by 4 + 9 leaves the 12-second record and ghost intact, shows an 11-second theoretical best and highlights the second sector's 2-second loss on the latest attempt. Retry keeps the sector bests.
 
@@ -97,11 +99,15 @@ The original post was unavailable at review. A screenshot in a direct reply show
 
 Compare EA's [flat](https://media.contentapi.ea.com/content/dam/eacom/ea-accessibility/f1-25/common/drl-2d.png) and [3D](https://media.contentapi.ea.com/content/dam/eacom/ea-accessibility/f1-25/common/drl-3d.png) views, then look at [this corner from the driver's seat](https://imagenes.hobbyconsolas.com/files/image_1920_1080/uploads/imagenes/2025/05/27/690481eaa87ba.jpeg). You can see the road between the markers. Each one tilts independently. Keep its rear edge on the road and rotate the leading edge up as braking demand increases. Red stands steeply, yellow tilts gently and green lies flat. Leave clear gaps in both cockpit and chase views. Let players choose corners only, the whole course or off. The driver operates both pedals.
 
-The example freezes a fictional turn 30 m ahead and uses [paved braking and traction](../logic/src/physics.rs#L359) with the [four garage tunes](../logic/src/powertrain.rs#L20) at `b4e9754`. Select Overview for a side view of the first six markers. Each one estimates the fraction of full braking needed if the driver holds the selected speed until reaching it. Divide full braking distance by the remaining distance to turn-in. Lowering the speed changes the angle even if the position stays fixed. The 60 km/h target, 0 to 52 degree range and exit cues are illustrative. The game still uses [fixed road arrows](../deck/race.js#L83).
+The example freezes a fictional turn 30 m ahead and uses [paved braking and traction](../logic/src/physics.rs#L359) with the [four garage tunes](../logic/src/powertrain.rs#L20) at `b4e9754`. Select Overview for a side view of the first six markers. Each one estimates the fraction of full braking needed if the driver holds the selected speed until reaching it. Divide full braking distance by the remaining distance to turn-in. Lowering the speed changes the angle even if the position stays fixed. The 60 km/h target, 0 to 52 degree range and exit cues are illustrative. Solo trials now use the [live guide](../deck/racing-guide.js). Navigation outside the trials retains the existing arrows.
 
 **How to choose the line.** A deterministic solver can minimize elapsed time without a trained model. Use measured track edges, kerbs, elevation and grip where available. A real driver's lap can suggest a path or expose a mismatch in the simulation. Test that path against alternatives in the game with the same car, setup and conditions. A fictional circuit can use the same process with authored geometry and simulated runs alone.
 
-### First in-game experiment
+### In-game results
+
+`f438c38` added the [planner](../deck/racing-line.js) and independent panels for solo trials. Press R, select Full or Corners and drive Harbourfront. In Chromium the [keyboard driver](../scene/check-line.mjs) cleared all four gates in 20.25 to 20.31 seconds across repeated runs with no contact in the default GT. The [tests](../scene/racing-line.test.mjs) check car, grip, speed and marker response. A clean replay demonstrates a driveable path. It does not establish a global optimum, a gain over an equally fast centreline driver or mobile frame pacing.
+
+### Validation plan
 
 Use the two turns on the [Harbourfront solo trial](../README.md#solo-events). Start with the Vector GT and Highland in dry conditions and rain. Keep the same car physics across maps. A future open-wheel class can add speed-dependent downforce while a heavier GT class emphasizes weight transfer and traction on exit.
 
