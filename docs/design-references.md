@@ -15,6 +15,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | Proposed |
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
+| 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | [Concept demo](racing-line.html) |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -89,3 +90,21 @@ The original post was unavailable at review. A screenshot in a direct reply show
 **Proposed experiment.** Finish the [Eaton Centre solo trial](../README.md#solo-events) and choose a poster design featuring your car colour, the course and your finish time. Preview it on the [curved screen at Yonge and Dundas](../scene/yonge_dundas.py#L71), then drive past it in solo free drive. Start with local templates and swap only the [mall screen artwork](../deck/surfaces.js#L220). Keep the surrounding ads intact. As with [ChronoRush](#chronorush), distinguish a completed run from a theoretical best. Only a time the player actually drove belongs on the poster.
 
 **Pass when** the player can frame the car and the legible poster in one HUD-free shot from the street. Check that the design stays aligned around the curve, cancelling the preview leaves the current artwork alone, and restoring the original works without reloading the city.
+
+## Dynamic racing line
+
+[F1 dynamic racing line](https://www.ea.com/games/f1/f1-25/accessibility) · [Gran Turismo braking aids](https://www.gran-turismo.com/us/gt7/apex/how_to_get_started/using_driver_assistance/02) · [Interactive braking example](racing-line.html) · Reviewed 2026-12-20
+
+Watch the guide as the driver slows before a corner. F1 offers a raised line for positioning and braking. Gran Turismo fades its braking cue as speed comes down. Combine those ideas in an optional driving coach. Raise the strip in red when the driver needs heavy braking, taper it to yellow as they ease off, then flatten it in green as they can feed in power. Keep the exit visible over the crest. Let players choose corners only, the whole course or off. The driver operates both pedals.
+
+The example freezes a fictional turn 30 m ahead and uses [paved braking and traction](../logic/src/physics.rs#L359) with the [four garage tunes](../logic/src/powertrain.rs#L20) at `b4e9754`. The target of 60 km/h, path and cue thresholds are illustrative. The game still uses [fixed road arrows](../deck/race.js#L83).
+
+### First in-game experiment
+
+Use the two turns on the [Harbourfront solo trial](../README.md#solo-events). Start with the Vector GT and Highland in dry conditions and rain. Keep the same car physics across maps. A future open-wheel class can add speed-dependent downforce while a heavier GT class emphasizes weight transfer and traction on exit.
+
+1. **Plan the whole run.** Start with the [rivals' route samples and backward braking pass](../deck/rival-drivers.js#L94). Try paths within the road edges that clear obstacles and pass every gate. Work back from each bend for braking and forward for acceleration. Score complete runs using the player's steering, power, grip and braking limits. A slower first turn can win time all the way down Rees. [TUM's trajectory planner](https://github.com/TUMFTM/global_racetrajectory_optimization) explains why minimizing curvature and minimizing time differ.
+2. **Adapt the next corner.** Cache the fastest validated run by course version, car setup, surface and physics version. In the browser, project the driver's current speed and heading along the next section. Update the cue as they brake, run wide or encounter another car. Suppress a blocked path. Use the same plan for the cockpit and chase views.
+3. **Check the advice.** Replay steering and pedal inputs in the actual simulation and compare clean times with the existing route. Start with [the browser race check](../scene/check-race.mjs#L64). Record inputs and grip alongside timing because the [current ghost](../deck/sprint.js) only preserves poses and splits.
+
+**Pass when** a test driver following the guide clears both turns and every gate without contact, beats the centreline baseline across repeated clean runs, and gets earlier braking advice at the same approach speed when grip drops. Enter slowly and verify that the red cue disappears. Check the guide with a deliberately wide entry and a blocked apex before trying Garden Circuit with rivals. Compare frame times with the guide on and off on the same phone.

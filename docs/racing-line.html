@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open City Streets | Braking into a corner</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 840px; font-variant-numeric: tabular-nums; }
+  main { display: grid; gap: 14px; }
+  figure { margin: 0; overflow: hidden; color: #fff; background: #131e27; border-radius: var(--radius, 14px); }
+  canvas { display: block; width: 100%; height: auto; }
+  figcaption { padding: 14px 17px 0; display: grid; grid-template-columns: 1fr auto 1fr; }
+  figcaption div:nth-child(2) { text-align: center; }
+  figcaption div:last-child { text-align: right; }
+  small { display: block; font-size: 11px; color: #bac6d1; }
+  strong { font-size: clamp(18px, 3.2vw, 24px); font-weight: 650; line-height: 1.35; letter-spacing: -.02em; }
+  section { display: grid; gap: 20px; grid-template-columns: 1.5fr 1fr .84fr; align-items: start; }
+  label { font-weight: 550; font-size: 13px; }
+  input, select { display: block; width: 100%; margin: 5px 0 0; height: 37px; font: inherit; }
+  input { accent-color: var(--foreground, currentColor); cursor: ew-resize; }
+  select { padding: 0 9px; background: var(--secondary, Field); color: inherit; border-radius: 7px; border: 1px solid var(--border, #80808066); }
+  output { float: right; }
+  p { margin: 0; font-size: 13px; }
+  @media (max-width: 540px) {
+    section { grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+    section label:first-child { grid-column: 1 / -1; }
+    figcaption { padding: 12px 12px 0; grid-template-columns: auto auto auto; justify-content: space-between; }
+    small { font-size: clamp(9px, 2.8vw, 11px); }
+    strong { font-size: clamp(14px, 4.3vw, 18px); }
+    select { font-size: 16px; }
+    input { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <figure>
+    <figcaption aria-live="polite">
+      <div><small>Driver cue</small><strong id="cue"></strong></div>
+      <div><small>Target in 30 m</small><strong>60 km/h</strong></div>
+      <div><small>Full brake distance</small><strong id="distance"></strong></div>
+    </figcaption>
+    <canvas width="1520" height="614" aria-label="Illustration of a raised guidance strip along a right turn"></canvas>
+  </figure>
+  <section aria-label="Compare braking distances">
+    <label>Approach speed <output id="speed" for="pace"></output>
+      <input id="pace" type="range" min="35" max="150" value="120" step="1" aria-label="Approach speed in kilometres per hour">
+    </label>
+    <label>Car
+      <select id="car">
+        <option value="1.09">Vector GT</option><option value="1.16">Vector R</option>
+        <option value="1">Avenue S</option><option value="0.91">Highland</option>
+      </select>
+    </label>
+    <label>Surface
+      <select id="surface"><option value="1">Dry</option><option value=".82">Rain</option><option value=".52">Snow</option></select>
+    </label>
+  </section>
+  <p>Try switching to rain, then lower the speed to flatten the line. This illustration holds the corner target fixed to compare straight-line braking in the game. It excludes steering and reaction time.</p>
+</main>
+<script>
+  const canvas = document.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.scale(2, 2);
+  const get = id => document.getElementById(id);
+  const turn = 30, radius = 20, exit = turn + Math.PI * radius / 2;
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const smooth = x => clamp(x) ** 2 * (3 - 2 * clamp(x));
+
+  // project a straight, a circular bend and its exit into a three-quarter view.
+  function point(s, offset = 0, height = 0) {
+    const angle = clamp((s - turn) / (exit - turn)) * Math.PI / 2;
+    const x = radius - (radius - offset) * Math.cos(angle) + Math.max(0, s - exit);
+    const z = (radius - offset) * Math.sin(angle) + Math.min(0, s - turn);
+    return [321 + (x + z) * 6.35, 222 + (z - x) * 3.05 - height * 7.9];
+  }
+
+  function shape(points, colour, stroke = 0) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x, y);
+    if (stroke) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = stroke;
+      ctx.stroke();
+    } else {
+      ctx.closePath();
+      ctx.fillStyle = colour;
+      ctx.fill();
+    }
+  }
+
+  function strip(start, end, a, b, colour, height = 0) {
+    const edge = [];
+    for (let s = start; s < end; s++) edge.push(s);
+    edge.push(end);
+    shape([...edge.map(s => point(s, a, height)), ...edge.reverse().map(s => point(s, b, height))], colour);
+  }
+
+  function circuit() {
+    ctx.fillStyle = "#131e27";
+    ctx.fillRect(0, 0, 760, 330);
+    for (let i = -120; i < 130; i += 5) {
+      for (const k of [-1, 1]) shape([[0, i*6], [760, i*6 + k*365]], "#ffffff08", .8);
+    }
+    strip(-45, 120, -8.2, 8.2, "#0a1017");
+    strip(-45, 120, -7.8, 7.8, "#324952");
+    strip(-45, 120, -6, 6, "#39424c");
+    for (const side of [-1, 1]) {
+      strip(-45, 120, side*5.6, side*5.76, "#bcc4cb");
+      for (let i = -44; i < 120; i += 4) {
+        strip(i, i+1.75, side*4.37, side*4.49, "#e4eef14a");
+      }
+      for (let i = side === 1 ? 32 : 5; i < (side === 1 ? 59 : 30); i += 1.65) {
+        strip(i, i+1.66, side*5.8, side*6.82, i % 3.3 < 1.65 ? "#df674d" : "#ece0c9");
+      }
+    }
+    for (let i = -24; i < 105; i += 6) {
+      for (const side of [1, -1]) {
+        strip(i, i+5.8, side*7.48, side*7.9, "#75818a", .6);
+        strip(i, i+1.1, side*7.48, side*7.9, "#d5bd82", .6);
+      }
+    }
+    const compact = canvas.clientWidth < 500;
+    for (let s = 0; s <= turn; s += compact ? 30 : 10) {
+      const [x, y] = point(s, -7);
+      shape([point(s, -6.7), point(s, -8.8)], "#a9bfce", 1.5);
+      ctx.font = compact ? "500 23px system-ui" : "500 15px system-ui";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ccd7df";
+      ctx.fillText(s === turn ? "Turn in" : (turn-s) + " m", x-14, y+(compact ? 30 : 18));
+    }
+  }
+
+  // the illustrative path uses the outside at entry and clips the inside at the apex.
+  function lane(s) {
+    return -2.2 + 5.6 * (smooth((s-23)/22) - smooth((s-45)/22));
+  }
+
+  function drawGuide(demand, under) {
+    const red = "#ff5053", yellow = "#ffd357", green = "#46edaa";
+    const lift = s => 6.3 * Math.min(demand, 1.35) * (1 - smooth((s-4)/26));
+    const at = (s, across = 0, elevation = lift(s)) => point(s, lane(s)+across, elevation+.12);
+    // connect the lifted segments visibly to the road, with a shadow at ground level.
+    for (let s = 3; s < 95; s++) {
+      shape([at(s,-1,0),at(s+1,-1,0),at(s+1,1,0),at(s,1,0)], "#14192294");
+      shape([at(s,-1),at(s+1,-1),at(s+1,-1,0),at(s,-1,0)], demand > .5 ? "#ff494433" : "#ffce5229");
+    }
+    for (let s = 3; s < 95; s += 2.2) {
+      const colour = (s > 51 || under) ? green : (demand > .5 && s < 26 * clamp(demand)) ? red : yellow;
+      const p = [at(s,-1.22), at(s+1.45,-1.22), at(s+2.1), at(s+1.45,1.22), at(s,1.22), at(s+.58)];
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = colour + "93";
+      shape(p, colour);
+      ctx.shadowBlur = 0;
+      shape(p.slice(1,4), "#ffffff91", 1);
+    }
+  }
+
+  function car() {
+    const pos = (s,x,h) => point(s, x-2.2, h);
+    function panel(a,b,width,h,fill) {
+      shape([pos(a,-width,h),pos(b,-width,h),pos(b,width,h),pos(a,width,h)],fill);
+    }
+    panel(-2.65, 2.7, 1.3, 0, "#13151dd6");
+    panel(-2.25, 2.25, 1.05, .3, "#11161a");
+    panel(-2.25, 2.25, 1.05, .72, "#e6eaf2");
+    panel(-1.4, 1.15, .88, .94, "#1e3447");
+    panel(-.94, .49, .81, 1.35, "#f6f9fd");
+    panel(1.2, 2.2, .16, .77, "#fc7336");
+    panel(-2.27,-2.07,.96,.75,"#ff433e");
+    panel(-2.15,-1.87,1.15,1.15,"#0f1621");
+  }
+
+  function draw() {
+    const speed = Number(get("pace").value);
+    // continuous approximation of paved braking in logic/src/physics.rs and powertrain.rs.
+    const decel = 13.6 * Number(get("car").value) * Number(get("surface").value);
+    const metres = Math.max(0, ((speed/3.6)**2 - (60/3.6)**2) / (2*decel));
+    const demand = metres/turn;
+    const under = speed < 58;
+    const cue = demand > 1 ? "Brake earlier" : demand > .5 ? "Brake hard" : speed > 62 ? "Brake gently" : under ? "Add power" : "Hold speed";
+    get("cue").innerText = cue;
+    get("cue").style.color = demand > .5 ? "#ff757a" : under ? "#46edaa" : "#ffd357";
+    get("distance").innerText = metres.toFixed(1) + " m";
+    get("speed").innerText = speed + " km/h";
+    circuit();
+    drawGuide(demand, under);
+    car();
+  }
+  document.querySelector("main").addEventListener("input", draw);
+  window.addEventListener("resize", draw);
+  draw();
+</script>
+</body>
+</html>
