@@ -14,6 +14,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | Proposed |
+| 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -78,3 +79,13 @@ Pause at 0:44. The 42.167-second finish breaks down into six sectors. The screen
 Compute durations by subtracting consecutive crossing times, starting at zero. Save the fastest duration per sector from completed player runs on the same course version. Exclude the starter ghost and abandoned runs. Sum the best durations before rounding. Label the sum as theoretical because one corner's exit speed affects the next. Only an actual full run can set the record or replace the ghost.
 
 **Pass when** a first finish sets a baseline without invented deltas. For a two-sector test, a 5 + 7 second run followed by 4 + 9 leaves the 12-second record and ghost intact, shows an 11-second theoretical best and highlights the second sector's 2-second loss on the latest attempt. Retry keeps the sector bests.
+
+## Formula Racer
+
+[Original Mindblown post](https://x.com/mindblown_ai/status/2134459280837288244) · [Player's reply](https://x.com/tigbuilds/status/2134462642626466201) · [Play](https://formula.mindblown.ai/) · Reviewed 2026-12-20
+
+The original post was unavailable at review. A screenshot in a direct reply shows the car and a custom image on the Las Vegas Sphere in the same frame. The game's Sphere Art menu lets players describe an image or video, preview it, apply it and restore the original display. The payoff comes when you recognize your own work from the driver's seat.
+
+**Proposed experiment.** Finish the [Eaton Centre solo trial](../README.md#solo-events) and choose a poster design featuring your car colour, the course and your finish time. Preview it on the [curved screen at Yonge and Dundas](../scene/yonge_dundas.py#L71), then drive past it in solo free drive. Start with local templates and swap only the [mall screen artwork](../deck/surfaces.js#L220). Keep the surrounding ads intact. As with [ChronoRush](#chronorush), distinguish a completed run from a theoretical best. Only a time the player actually drove belongs on the poster.
+
+**Pass when** the player can frame the car and the legible poster in one HUD-free shot from the street. Check that the design stays aligned around the curve, cancelling the preview leaves the current artwork alone, and restoring the original works without reloading the city.
