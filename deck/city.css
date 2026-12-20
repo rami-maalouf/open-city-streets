@@ -1730,3 +1730,9 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   .solo-finish :is(th,td) { padding: 4px 3px; }
   .solo-finish p { margin-bottom: 6px; }
 }
+@media (max-width: 480px) {
+  /* the results panel leaves room for only the map and speed in the bottom row. */
+  [data-testid="world"] .road-view:has(.solo-finish:not([hidden])) .car-radio .fm-toggle {
+    display: none !important;
+  }
+}

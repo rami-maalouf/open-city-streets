@@ -79,7 +79,7 @@ Pause at 0:44. The 42.167-second finish breaks down into six sectors. The screen
 
 Compute durations by subtracting consecutive crossing times, starting at zero. Save the fastest duration per sector from completed player runs on the same course version. Exclude the starter ghost and abandoned runs. Sum the best durations before rounding. Label the sum as theoretical because one corner's exit speed affects the next. Only an actual full run can set the record or replace the ghost.
 
-`3744218` adds the [sector table](../deck/sector-results.js) to all three solo trials. The [keyboard race](../scene/check-race.mjs) completed Harbourfront in Chromium and verified free drive and the next ghost. The [guide run](../scene/check-line.mjs) checked Retry and a new start. The [sector test](../scene/sectors.test.mjs) checks the two-run example below. Sector history is local to the event, gate distances, car and weather.
+`3744218` adds the [sector table](../deck/sector-results.js) to all three solo trials. The [keyboard race](../scene/check-race.mjs) completed Harbourfront in Chromium and verified free drive and the next ghost. The [guide run](../scene/check-line.mjs) checked Retry and a new start. With `COMPARE=1` the same driver completed a second, slower run. The [finish screen](screenshots/harbourfront-sectors.jpg) kept the 20.25-second theoretical best after a 23.00-second finish and identified the first sector as the biggest loss. The [sector test](../scene/sectors.test.mjs) checks the two-run example below. Sector history is local to the event, gate distances, car and weather.
 
 **Pass when** a first finish sets a baseline without invented deltas. For a two-sector test, a 5 + 7 second run followed by 4 + 9 leaves the 12-second record and ghost intact, shows an 11-second theoretical best and highlights the second sector's 2-second loss on the latest attempt. Retry keeps the sector bests.
 
@@ -105,7 +105,7 @@ The example freezes a fictional turn 30 m ahead and uses [paved braking and trac
 
 ### In-game results
 
-`f438c38` added the [planner](../deck/racing-line.js) and independent panels for solo trials. Press R, select Full or Corners and drive Harbourfront. In Chromium the [keyboard driver](../scene/check-line.mjs) cleared all four gates in 20.25 to 20.31 seconds across repeated runs with no contact in the default GT. The [tests](../scene/racing-line.test.mjs) check car, grip, speed and marker response. A clean replay demonstrates a driveable path. It does not establish a global optimum, a gain over an equally fast centreline driver or mobile frame pacing.
+`f438c38` added the [planner](../deck/racing-line.js) and [independent panels for solo trials](screenshots/harbourfront-line.jpg). Press R, select Full or Corners and drive Harbourfront. In Chromium the [keyboard driver](../scene/check-line.mjs) cleared all four gates in 20.25 to 20.33 seconds across repeated runs with no contact in the default GT. The [tests](../scene/racing-line.test.mjs) check car, grip, speed and marker response. A clean replay demonstrates a driveable path. It does not establish a global optimum, a gain over an equally fast centreline driver or mobile frame pacing.
 
 ### Validation plan
 
