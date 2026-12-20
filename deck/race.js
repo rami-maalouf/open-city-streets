@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { racingGuide } from "./racing-guide.js";
 import { createRivals } from "./rivals.js";
 import { cityEvents, eventRun, career } from "./events.js";
 import { eventBoard, objective } from "./event-board.js";
@@ -42,7 +43,8 @@ function courseArt(canvas, route) {
   }
 }
 
-function raceObjects(scene, car) {
+function raceObjects(scene, car, district, controls) {
+  const racingLine = racingGuide(scene, district, controls.positions, controls.eye);
   const ghost = car.clone();
   ghost.material = car.material.clone();
   Object.assign(ghost.material, { transparent: true, opacity: 0.34, depthWrite: false, roughness: 0.35 });
@@ -108,11 +110,13 @@ function raceObjects(scene, car) {
   const temp = new T.Object3D();
   scene.add(markers);
   let lastLine, lastStep;
-  return (race, pose, route, along, off, elapsed) => {
+  return (race, pose, route, along, off, elapsed, mode) => {
     const run = race && race.phase !== "complete";
     gate.visible = Boolean(run);
     ghost.visible = false;
-    markers.visible = Boolean(run && off < 20);
+    const solo = run && !race.course.type;
+    racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
+    markers.visible = Boolean(run && !solo && off < 20);
     if (!run) return;
     const replay = race.ghost(elapsed);
     if (replay) {
@@ -129,6 +133,7 @@ function raceObjects(scene, car) {
     beam.color.setHex(last ? 0xffca64 : 0x54ffd1);
     stripe.color.copy(beam.color);
     stripe.opacity = 0.74;
+    if (solo) return;
     const step = Math.max(0, Math.floor(along / 6) - 1);
     if (step === lastStep && lastLine === route) return;
     lastLine = route;
@@ -151,7 +156,7 @@ export function createRaces(view, scene, car, district, controls) {
   const { directions, courses } = makeCourses(district.roads);
   const events = cityEvents(directions);
   const raceCount = events.filter((event) => event.type === "race").length;
-  const objects = raceObjects(scene, car);
+  const objects = raceObjects(scene, car, district, controls);
   const ui = document.createElement("div");
   ui.className = "racing";
   ui.innerHTML = `
@@ -171,6 +176,12 @@ export function createRaces(view, scene, car, district, controls) {
             <span><strong>Street scramble</strong><small>90 s · Drift &amp; smash</small></span><b class="best"></b>
           </button>
         </div>
+        <div class="line-mode" role="group" aria-label="Solo racing line">
+          <span>Solo racing line</span>
+          <button type="button" data-line="full">Full</button>
+          <button type="button" data-line="corners">Corners</button>
+          <button type="button" data-line="off">Off</button>
+        </div>
         <div class="event-actions"><button type="button" class="cruise">Free drive</button><button type="button" class="directions"></button></div>
         <p>Select a city event to race other drivers, or chase your best ghost in a solo time trial.</p>
       </div>
@@ -181,6 +192,25 @@ export function createRaces(view, scene, car, district, controls) {
     panel = el(".event-picker"),
     guide = el(".guide"),
     timer = el(".timing");
+  const lineKey = place.key + ":racing-line";
+  const modes = ui.querySelectorAll("[data-line]");
+  let lineMode = "full";
+  try {
+    const saved = localStorage.getItem(lineKey);
+    if (saved === "corners" || saved === "off") lineMode = saved;
+  } catch {}
+  const showMode = () => {
+    for (const option of modes) option.setAttribute("aria-pressed", String(option.dataset.line === lineMode));
+  };
+  for (const option of modes) option.onclick = () => {
+    lineMode = option.dataset.line;
+    showMode();
+    try {
+      localStorage.setItem(lineKey, lineMode);
+    } catch {}
+    controls.schedule();
+  };
+  showMode();
   const records = new Map(courses.map((c) => [c.id, readRecord(c)]));
   let challenge = null,
     highScore = stuntBest(),
@@ -475,7 +505,7 @@ export function createRaces(view, scene, car, district, controls) {
               : metres(remaining) + " remaining",
       );
     }
-    objects(race, pose, route, along, off, elapsed);
+    objects(race, pose, route, along, off, elapsed, lineMode);
     Object.assign(state, {
       route: guide.hidden ? null : route,
       along,
@@ -492,7 +522,7 @@ export function createRaces(view, scene, car, district, controls) {
     board,
     replay,
     get closedRoad() {
-      return !!race?.course.type;
+      return !!race && (race.phase !== "complete" || !!race.course.type);
     },
     suspend() {
       board.hideMarker();

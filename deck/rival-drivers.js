@@ -37,7 +37,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 const mix = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function courseEdges(district, parking) {
+export function courseEdges(district, parking) {
   const widths = spatialGrid(20),
     objects = spatialGrid(20);
   for (const road of district.roads) {

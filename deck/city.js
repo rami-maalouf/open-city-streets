@@ -831,6 +831,7 @@ function mount(world) {
     bounds = district.bounds;
     props = createProps(scene, district, parking);
     races = createRaces(view, scene, cars[0], district, {
+      eye: camera.position,
       positions,
       pace,
       gameTime,
