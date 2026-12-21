@@ -16,6 +16,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
+| 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Measured in Exact Racing, change proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -92,6 +93,16 @@ The original post was unavailable at review. A screenshot in a direct reply show
 **Proposed experiment.** Finish the [Eaton Centre solo trial](../README.md#solo-events) and choose a poster design featuring your car colour, the course and your finish time. Preview it on the [curved screen at Yonge and Dundas](../scene/yonge_dundas.py#L71), then drive past it in solo free drive. Start with local templates and swap only the [mall screen artwork](../deck/surfaces.js#L220). Keep the surrounding ads intact. As with [ChronoRush](#chronorush), distinguish a completed run from a theoretical best. Only a time the player actually drove belongs on the poster.
 
 **Pass when** the player can frame the car and the legible poster in one HUD-free shot from the street. Check that the design stays aligned around the curve, cancelling the preview leaves the current artwork alone, and restoring the original works without reloading the city.
+
+## Formula Racer update
+
+[Mindblown's 70-second clip](https://x.com/mindblown_ai/status/2134706705782943940) · [Play](https://formula.mindblown.ai/) · Reviewed 2026-12-21
+
+Watch the pedals at 36.7 and 37.7 seconds. The Formula car is in gravel with full throttle and no brake, yet the display drops from 224 to 150 km/h. The gap to Cruz grows from 4.38 to 4.84 seconds. Seeing the next car pull away gives the excursion a cost. The wing is already damaged, so the clip cannot tell us how much of that loss came from the gravel.
+
+**Proposed experiment for Exact Racing.** Run the same one-second test on Costa Aurelia at full throttle. At `9fd09b4`, the Formula car accelerated from 224 to 239.61 km/h on gravel and to 248.34 on asphalt. The GT slowed to 220.26 on gravel. The setup and six samples are in the Exact Racing project under `docs/gravel-runoff.md`.
+
+**Pass when** both classes shed speed with all four tyres in the gravel at this entry speed, a two-wheel excursion costs less, and a car can still drive out at low speed. Compare time to the next timing point against a clean run. Keep steering manual and apply the same surface rules to opponents.
 
 ## Dynamic racing line
 
