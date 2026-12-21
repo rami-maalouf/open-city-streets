@@ -50,6 +50,7 @@ test.each([
   ["/play/?start=union", "toronto"],
   ["/worlds/san-francisco/", "san-francisco"],
   ["/cities/", null],
+  ["/race/", null],
 ])("google callback establishes an https session and returns to %s", async (next, world) => {
   const origin = "https://game.example.test";
   using db = new Database(":memory:");

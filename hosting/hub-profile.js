@@ -3,8 +3,8 @@ import { worldPages } from "./worlds.js";
 const day = 86400;
 const noStore = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer" };
 const deny = status => new Response(null, { status, headers: noStore });
-const value = () => crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
-const digest = async text => {
+export const value = () => crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+export const digest = async text => {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
 };
@@ -29,17 +29,21 @@ export function gameLink(path) {
 // browser history, access logs and referrers. only the account origin can post.
 export async function linkProfile(db, hub, sessionId, next) {
   const code = value();
-  const nonce = crypto.randomUUID();
   await db.batch([
     db.prepare("DELETE FROM hub_profiles WHERE expires_at <= unixepoch()"),
     db.prepare(`INSERT INTO hub_profiles(digest, session_id, pending, expires_at, destination)
       VALUES (?, ?, 1, unixepoch()+60, ?)`).bind(await digest(code), sessionId, next),
   ]);
+  return linkForm(hub, code, "Open City Streets");
+}
+
+export function linkForm(hub, code, title) {
+  const nonce = crypto.randomUUID();
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="dark">
-    <title>Opening Open City Streets</title>
+    <title>Opening ${title}</title>
     <form action="${hub}/account/link" method="post">
       <input type="hidden" name="code" value="${code}">
-      <noscript><button>Continue to Open City Streets</button></noscript>
+      <noscript><button>Continue to ${title}</button></noscript>
     </form><script nonce="${nonce}">document.forms[0].submit()</script></html>`;
   return new Response(html, { headers: {
     ...noStore, "Content-Type": "text/html; charset=utf-8",

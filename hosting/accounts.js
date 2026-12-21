@@ -48,6 +48,12 @@ export function publicPlayer({ name, username, number }) {
 const protectedNames = new Set(["admin", "administrator", "moderator", "staff", "support", "system", "playthe6ix", "the6ix"]);
 const reply = (status, body) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
+function candidate(input) {
+  const username = typeof input === "string" ? input.trim().replace(/^@/, "") : "";
+  if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) return null;
+  return { username, reserved: protectedNames.has(username.toLowerCase().replaceAll("_", "")) };
+}
+
 export async function usernameRequest(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method !== "POST" || request.headers.get("Origin") !== url.origin || url.search) return error(403);
@@ -55,10 +61,10 @@ export async function usernameRequest(request, env, ctx) {
   const size = Number(request.headers.get("Content-Length"));
   if (!size || size > 512) return error(413);
   const body = await request.json().catch(() => null);
-  const username = typeof body?.username === "string" ? body.username.trim().replace(/^@/, "") : "";
-  if (!/^[a-zA-Z0-9_]{3,16}$/.test(username)) return reply(400, { error: "invalid" });
-  const reserved = protectedNames.has(username.toLowerCase().replaceAll("_", ""));
+  const name = candidate(body?.username);
+  if (!name) return reply(400, { error: "invalid" });
   if (url.pathname === "/api/username/check") {
+    const { username, reserved } = name;
     const key = request.headers.get("CF-Connecting-IP") || "local";
     if (!(await env.NAME_LOOKUPS.limit({ key })).success) return error(429);
     const taken = reserved || await env.PLAYERS.prepare("SELECT 1 FROM driver_profiles WHERE username = ?")
@@ -68,6 +74,13 @@ export async function usernameRequest(request, env, ctx) {
 
   const player = await currentPlayer(request, env);
   if (!player) return error(401);
+  return claimUsername(env, ctx, url.origin, player, name.username);
+}
+
+export async function claimUsername(env, ctx, origin, player, input) {
+  const name = candidate(input);
+  if (!name) return reply(400, { error: "invalid" });
+  const { username, reserved } = name;
   if (!(await env.NAME_CLAIMS.limit({ key: player.id })).success) return error(429);
   // the unique, case-insensitive index decides races. a conflict leaves the old name intact.
   const saved = !reserved && await env.PLAYERS.prepare(`
@@ -76,7 +89,7 @@ export async function usernameRequest(request, env, ctx) {
   `).bind(username, player.id).first();
   if (!saved) return reply(409, { error: "taken" });
   // a disconnected socket reads the saved name on its next join.
-  ctx.waitUntil(drive(env, player).fetch(url.origin + "/rename", {
+  ctx.waitUntil(drive(env, player).fetch(origin + "/rename", {
     method: "POST", headers: { "X-Player-Id": player.id, "X-Driver-Name": saved.name },
   }).then(response => {
     if (!response.ok) console.warn("live driver name update failed", response.status);

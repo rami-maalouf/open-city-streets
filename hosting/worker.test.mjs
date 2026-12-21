@@ -4,7 +4,7 @@ import { session } from "./session.js";
 
 // exercise the sign-in page and worker without requiring a staged game.
 const gate = await Bun.file(new URL("./gate.html", import.meta.url)).text();
-mock.module("cloudflare:workers", () => ({ DurableObject: class {} }));
+mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
 mock.module("./gate.html", () => ({ default: gate }));
 mock.module("./.build/landing.json", () => ({ default: ["/index.html"] }));
 mock.module("./.build/media.json", () => ({ default: {} }));
@@ -43,6 +43,13 @@ test("count play links on both homepages without counting account redirects or m
     ["hub", "XX", "other"], ["hub_select", "beirut", "XX"], ["hub_select", "toronto", "XX"],
     ["toronto", "XX", "other"], ["toronto_select", "toronto", "XX"],
   ]);
+});
+
+test("only the fixed racing destination survives the sign-in callback", async () => {
+  expect((await entry(await visit("/account/?next=%2Frace%2F"))).next).toBe("/race/");
+  for (const path of ["/race/?next=elsewhere", "//race.opencitystreets.com", "/race/other"]) {
+    expect((await entry(await visit("/account/?next=" + encodeURIComponent(path)))).next).toBe("/play/");
+  }
 });
 
 test("account screens stay private and use only first-party scripts", async () => {

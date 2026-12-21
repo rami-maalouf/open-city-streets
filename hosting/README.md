@@ -49,6 +49,12 @@ LEFT JOIN world_plays w ON w.player_id = p.id
 WHERE d.number = 42 ORDER BY w.last_played_at DESC;
 ```
 
+## Exact Racing accounts
+
+Apply [migration 0009](migrations/0009_racing_sessions.sql) before publishing the account service. The racing sign-in destination is `/account/?next=%2Frace%2F`. Verified Google and email sessions use the same player, driver number, username reservation and revocation checks as Toronto. A form posts a single-use, 60-second code to the fixed racing origin. For local testing only, set `RACE_ORIGIN` on the loopback account Worker.
+
+Only the named [RacingAccounts](racing-account.js) service binding can exchange a racing code, validate a racing session, claim a name or revoke that racing session. The game receives a public driver record. Auth credentials and D1 stay on the account Worker. The hub profile remains read-only. Signing out of the source session revokes access for both linked sites.
+
 ## Multiplayer launch notifications
 
 The signed-in launch screen for each solo city offers **Notify me about multiplayer**. Choosing it requests one email when multiplayer opens in that city. **Undo** removes only that request. Launching a city never signs a player up. Toronto keeps its existing mode choices.

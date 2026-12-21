@@ -313,7 +313,8 @@ function account(state) {
   const error = el("auth-error");
   const address = el("address");
   const otp = el("otp");
-  const draft = next === "/controller/" ? "" : suggestedName();
+  const racing = next === "/race/";
+  const draft = next === "/controller/" || racing ? "" : suggestedName();
   if (draft) {
     for (const link of document.querySelectorAll(".back, .launch")) link.onclick = () => remember("");
   }
@@ -340,7 +341,7 @@ function account(state) {
     }
   }
 
-  if (state.city || next === "/cities/") {
+  if (state.city || next === "/cities/" || racing) {
     document.title = (state.city || "Sign in") + " | Open City Streets";
     document.querySelector(".back").href = "https://opencitystreets.com/#next";
     document.querySelector(".back span").textContent = "All cities";
@@ -349,6 +350,13 @@ function account(state) {
     el("city-brand").hidden = false;
     el("heading").textContent = state.city ? "Play " + state.city + " solo" : "Sign in to your account";
     el("world-detail").hidden = false;
+    if (racing) {
+      document.title = "Exact Racing | Open City Streets";
+      document.querySelector(".back").href = state.race || "/";
+      document.querySelector(".back span").textContent = "Back to racing";
+      el("heading").textContent = "Sign in to Exact Racing";
+      el("world-detail").textContent = "Use your Open City Streets account or create one here. Your driver number and username work in every city and on the track.";
+    }
   }
   if (state.player) {
     el("member").hidden = false;
