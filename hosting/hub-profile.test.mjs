@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, mock, test } from "bun:test";
 import { publicPlayer } from "./accounts.js";
-import { acceptProfile, gameLink, gameOrigin, hubOrigin, hubPlayer, linkProfile } from "./hub-profile.js";
+import { acceptProfile, digest, gameLink, gameOrigin, hubOrigin, hubPlayer, linkProfile } from "./hub-profile.js";
 import { worldPages } from "./worlds.js";
 
 mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
@@ -99,6 +99,8 @@ test("racing grants are single use, separate from the hub and use the same usern
   const [key] = keys;
   expect(key).not.toBe(code);
   expect(await service.profile(key)).toEqual({ name: "Driver 101", number: 1, username: null });
+  expect(await service.connected(key)).toBeNull();
+  expect(await service.connected(await digest(key))).toEqual(await service.profile(key));
   expect(await service.redeem(key)).toBeNull();
   expect((await service.claim(key, "admin", 1)).status).toBe(409);
   expect((await service.claim(key, "Guest 123", 1)).status).toBe(400);
@@ -111,6 +113,7 @@ test("racing grants are single use, separate from the hub and use the same usern
   expect((await service.claim(key, "rEserved", 1)).status).toBe(409);
   expect((await service.profile(key)).username).toBe("FastOne");
   await service.revoke(key);
+  expect(await service.connected(await digest(key))).toBeNull();
   expect((await service.claim(key, "Changed")).status).toBe(401);
   expect(await service.profile(key)).toBeNull();
   expect((await read(profile)).player.username).toBe("FastOne");

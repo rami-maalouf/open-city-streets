@@ -55,6 +55,22 @@ Apply [migration 0009](migrations/0009_racing_sessions.sql) before publishing th
 
 Only the named [RacingAccounts](racing-account.js) service binding can exchange a racing code, validate a racing session, claim a name or revoke that racing session. The game receives a public driver record. Auth credentials and D1 stay on the account Worker. The hub profile remains read-only. Signing out of the source session revokes access for both linked sites.
 
+## Running the racing site
+
+[Exact Racing](https://race.opencitystreets.com/) has its own Worker. A browser can hold a guest cookie, a racing session or both. The server chooses the visible identity when admitting a player. Guests have a separate name format. A claimed username always comes from the shared profile. Local guest runs stay separate until the driver imports them. Each driver number has its own private [save store](race/saves.js), limited to 5,000 results or 512 MiB. Recordings over 8 MiB stay local.
+
+The [matchmaker](race/join.js) groups public grids by circuit and car class. Invitations go directly to a room. Each [room](race/room.js) simulates two to four cars at 60 Hz using the same Rust WebAssembly module as the clients. The only driving messages accepted are controls. The room sends full field snapshots roughly 20 times per second. A driver can reclaim their seat for 15 seconds after a disconnect. A deliberate exit retires that car. The race ends 90 seconds after the winner crosses the line or after 20 minutes. Each rematch receives a new race ID.
+
+Set `EXACT_RACING` to the racing checkout if it is not beside this one. Use `bun run build` in that checkout first. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
+
+| Where | Command | Check |
+| --- | --- | --- |
+| hosting | `bun race/verify.mjs` | Matchmaking, admission, contact, reconnects and retirement |
+| exact-racing | `bun run test:accounts` | Sign-in, username, file transfer, revocation and recovery in a fresh browser |
+| exact-racing | `MEMBER=1 bun run test:multiplayer` | Full race, account backup, rematch and two replays through real browser controls |
+
+For a release, first pass [the security gate](security-ci.md), apply the account migration, and publish the account service including its named entrypoint. Leave its existing secrets in place. Build with `bun run release` in Exact Racing. Run `bun race/stage.mjs --release` and `bun run wrangler deploy --config race/wrangler.jsonc --dry-run` here to verify that the packaged client and server match. Test the staged pair with `bun race/dev.mjs --staged`. Publish with `bun run deploy:race`. The race deployment adds three SQLite Durable Object classes, one service binding and the custom domain. It uses no copy of the sign-in keys.
+
 ## Multiplayer launch notifications
 
 The signed-in launch screen for each solo city offers **Notify me about multiplayer**. Choosing it requests one email when multiplayer opens in that city. **Undo** removes only that request. Launching a city never signs a player up. Toronto keeps its existing mode choices.
