@@ -1,13 +1,16 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { publicPlayer } from "./accounts.js";
 import { acceptProfile, gameLink, gameOrigin, hubOrigin, hubPlayer, linkProfile } from "./hub-profile.js";
 import { worldPages } from "./worlds.js";
 
+mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
+const { linkRacing, RacingAccounts, raceOrigin } = await import("./racing-account.js");
+
 const game = "https://playthe6ix.com";
 const hub = "https://opencitystreets.com";
 const migrations = [];
-for (const file of ["0001_better_auth", "0002_players", "0003_driver_profiles", "0005_world_activity", "0006_hub_profiles"]) {
+for (const file of ["0001_better_auth", "0002_players", "0003_driver_profiles", "0005_world_activity", "0006_hub_profiles", "0009_racing_sessions"]) {
   migrations.push(await Bun.file(import.meta.dir + "/migrations/" + file + ".sql").text());
 }
 
@@ -62,8 +65,55 @@ function fixture(db) {
     expect(result.headers.has("set-cookie")).toBe(false);
     return result.json();
   }
-  return { issue, accept, read };
+  const env = {
+    PLAYERS, ACCOUNT_ORIGIN: game, RACE_ORIGIN: "http://localhost:9090",
+    NAME_CLAIMS: { limit: async () => ({ success: true }) },
+    DRIVES: { getByName: () => ({ fetch: async () => new Response() }) },
+  };
+  const service = Object.assign(Object.create(RacingAccounts.prototype), { env, ctx: { waitUntil() {} } });
+  async function ticket() {
+    const response = await linkRacing(env, new URL(game), "private-session");
+    const html = await response.text();
+    expect(html).toContain('action="https://race.opencitystreets.com/account/link"');
+    expect(html).not.toMatch(/private-|alice@example/);
+    return html.match(/name="code" value="([a-f0-9]{64})"/)[1];
+  }
+  return { issue, accept, read, ticket, service };
 }
+
+test("racing grants are single use, separate from the hub and use the same username index", async () => {
+  using db = new Database(":memory:");
+  const { issue, accept, read, ticket, service } = fixture(db);
+  expect(raceOrigin(service.env, new URL("http://localhost:9180"))).toBe("http://localhost:9090");
+  expect(raceOrigin(service.env, new URL("https://other.example"))).toBeNull();
+  const code = await ticket();
+  expect((await accept(code)).headers.has("set-cookie")).toBe(false);
+  const profileCode = await issue();
+  expect(await service.redeem(profileCode)).toBeNull();
+  const profile = (await accept(profileCode)).headers.get("set-cookie").split(";")[0];
+  expect(await service.profile(profile.split("=")[1])).toBeNull();
+  expect(await service.profile(code)).toBeNull();
+  const results = await Promise.all([service.redeem(code), service.redeem(code)]);
+  const keys = results.filter(Boolean);
+  expect(keys).toHaveLength(1);
+  const [key] = keys;
+  expect(key).not.toBe(code);
+  expect(await service.profile(key)).toEqual({ name: "Driver 101", number: 1, username: null });
+  expect(await service.redeem(key)).toBeNull();
+  expect((await service.claim(key, "admin")).status).toBe(409);
+  expect((await service.claim(key, "Guest 123")).status).toBe(400);
+  expect((await service.claim(key, "FastOne")).status).toBe(200);
+  expect((await read(profile)).player.username).toBe("FastOne");
+  db.exec(`INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES ('b','b','b@test.invalid',1,1,1);
+    INSERT INTO players(id,auth_user_id,name) VALUES ('other','b','Driver 102');
+    UPDATE driver_profiles SET username='Reserved' WHERE player_id='other';`);
+  expect((await service.claim(key, "rEserved")).status).toBe(409);
+  expect((await service.profile(key)).username).toBe("FastOne");
+  await service.revoke(key);
+  expect((await service.claim(key, "Changed")).status).toBe(401);
+  expect(await service.profile(key)).toBeNull();
+  expect((await read(profile)).player.username).toBe("FastOne");
+});
 
 test("production handoff origins and game destinations are fixed, local overrides stay on loopback", () => {
   const env = { ACCOUNT_ORIGIN: game, HUB_ORIGIN: "http://localhost:9182", GAME_ORIGIN: "http://localhost:9180" };
@@ -132,11 +182,17 @@ test.each([
   ["ticket and cookie expiry", "UPDATE hub_profiles SET expires_at = unixepoch()"],
 ])("%s revokes pending codes and existing profile access", async (reason, invalidate) => {
   using db = new Database(":memory:");
-  const { issue, accept, read } = fixture(db);
+  const { issue, accept, read, ticket, service } = fixture(db);
+  const key = await service.redeem(await ticket());
+  const raceCode = await ticket();
   const cookie = (await accept(await issue("/play/"))).headers.get("set-cookie").split(";")[0];
   const pending = await issue();
   expect((await read(cookie)).player.number).toBe(1);
   db.exec(invalidate);
+  if (invalidate.includes("hub_profiles")) db.exec(invalidate.replace("hub_profiles", "racing_sessions"));
+  expect(await service.profile(key)).toBeNull();
+  expect(await service.redeem(raceCode)).toBeNull();
+  expect((await service.claim(key, "Expired")).status).toBe(401);
   if (reason === "sign-out") expect(db.query("SELECT count(*) FROM hub_profiles").values()).toEqual([[0]]);
   expect(await read(cookie)).toEqual({ player: null });
   const response = await accept(pending);

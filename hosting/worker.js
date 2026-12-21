@@ -11,6 +11,8 @@ import { providers } from "./auth-config.js";
 import { multiplayerAvailable } from "./drive-budget.js";
 import { isSubscribed, multiplayerNotifications } from "./multiplayer-notifications.js";
 import { hubOrigin, linkProfile } from "./hub-profile.js";
+import { linkRacing, raceOrigin, racePath } from "./racing-account.js";
+export { RacingAccounts } from "./racing-account.js";
 import { regions, worldPages } from "./worlds.js";
 import { recordPlay } from "./world-activity.js";
 import { launch, navigation } from "./analytics.js";
@@ -42,11 +44,12 @@ const rooms = env => env.ROOMS.get(env.ROOMS.idFromName("beta"));
 
 // only known pages can be sign-in destinations.
 function destination(path) {
-  return path === "/cities/" || pages.has(path) || starts.has(path) ? path : "/play/";
+  return path === racePath || path === "/cities/" || pages.has(path) || starts.has(path) ? path : "/play/";
 }
 
-async function entry(env, next, player) {
+async function entry(env, next, player, url) {
   const state = { ...providers(env), next, player: player && publicPlayer(player) };
+  if (next === racePath) state.race = raceOrigin(env, url);
   const city = worldPages.get(next);
   const region = regions[city];
   if (region) {
@@ -229,9 +232,17 @@ export default {
         : destination(path === "/play/" && start ? "/play/?start=" + start : path);
       if (path === "/play/" && !url.searchParams.has("online")) navigation(request, env, ctx, "toronto", "toronto");
       const driver = await player();
-      if (!driver) return entry(env, next, null);
+      if (!driver) return entry(env, next, null, url);
       if (account && next === "/controller/") return Response.redirect(url.origin + next, 302);
       if (account && url.searchParams.get("next") === next) {
+        if (next === racePath) {
+          if (request.method !== "GET") return deny(405);
+          try {
+            return await linkRacing(env, url, driver.sessionId);
+          } catch {
+            return deny(503);
+          }
+        }
         const hub = hubOrigin(url, env);
         if (hub && request.method === "GET") {
           try {
