@@ -59,9 +59,10 @@ export class RacingAccounts extends WorkerEntrypoint {
     return player ? publicPlayer(player) : null;
   }
 
-  async claim(key, username) {
+  async claim(key, username, number) {
     const player = await driver(this.env, key);
     if (!player) return new Response(null, { status: 401 });
+    if (number !== player.number) return new Response(null, { status: 409 });
     return claimUsername(this.env, this.ctx, this.env.ACCOUNT_ORIGIN, player, username);
   }
 
