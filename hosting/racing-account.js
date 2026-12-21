@@ -27,6 +27,10 @@ export async function linkRacing(env, url, sessionId) {
 
 async function driver(env, key) {
   if (!token.test(key)) return null;
+  return sessionDriver(env, await digest(key));
+}
+
+async function sessionDriver(env, hash) {
   return env.PLAYERS.prepare(`
     SELECT p.id, COALESCE(d.username, p.name) AS name, d.username, d.number
     FROM racing_sessions r JOIN session s ON s.id = r.session_id
@@ -34,7 +38,7 @@ async function driver(env, key) {
       JOIN driver_profiles d ON d.player_id = p.id
     WHERE r.digest = ? AND r.pending = 0 AND r.expires_at > unixepoch()
       AND unixepoch(s.expiresAt) > unixepoch() AND u.emailVerified = 1 AND COALESCE(u.banned,0) = 0
-  `).bind(await digest(key)).first();
+  `).bind(hash).first();
 }
 
 // named service binding only. no email, internal ids, auth secrets or database
@@ -56,6 +60,12 @@ export class RacingAccounts extends WorkerEntrypoint {
 
   async profile(key) {
     const player = await driver(this.env, key);
+    return player ? publicPlayer(player) : null;
+  }
+
+  // recheck open sockets without leaving a usable login in the room.
+  async connected(hash) {
+    const player = token.test(hash) && await sessionDriver(this.env, hash);
     return player ? publicPlayer(player) : null;
   }
 

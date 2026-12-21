@@ -10,6 +10,10 @@
 !hosting/ocs/*.js
 !hosting/ocs/*.mjs
 !hosting/ocs/wrangler.jsonc
+!hosting/race/drivers.js
+!hosting/race/join.js
+!hosting/race/saves.js
+!hosting/race/services.test.mjs
 !hosting/www/redirect.js
 !hosting/www/redirect.test.mjs
 !controller/*.js

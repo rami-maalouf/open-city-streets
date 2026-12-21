@@ -1,4 +1,7 @@
 import { account, empty, history, link, local } from "./drivers.js";
+import { connect } from "./join.js";
+export { RaceQueue } from "./join.js";
+export { RaceRoom } from "./room.js";
 import * as codec from "./.build/assets/deck/archive.js";
 import hashes from "./.build/hashes.json";
 export { DriverSaves } from "./saves.js";
@@ -16,6 +19,7 @@ async function serve(request, env, url) {
   if (path.startsWith("/api/")) {
     const origin = request.headers.get("Origin");
     if (url.search || ((request.method !== "GET" || origin) && origin !== url.origin)) return empty(403);
+    if (path.startsWith("/api/room/")) return connect(request, env, url);
     if (path === "/api/runs" || path.startsWith("/api/runs/")) return history(request, env, url, codec);
     return account(request, env, url);
   }
