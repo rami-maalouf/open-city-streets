@@ -15,6 +15,7 @@
   },
   "services": [{ "binding": "ACCOUNTS", "service": "the-6ix-beta", "entrypoint": "RacingAccounts" }],
   "ratelimits": [
+    { "name": "PAIRINGS", "namespace_id": "61103", "simple": { "limit": 24, "period": 60 } },
     { "name": "CONNECTIONS", "namespace_id": "61101", "simple": { "limit": 90, "period": 60 } },
     { "name": "UPLOADS", "namespace_id": "61102", "simple": { "limit": 100, "period": 60 } }
   ],
@@ -22,10 +23,14 @@
     "bindings": [
       { "name": "SAVES", "class_name": "DriverSaves" },
       { "name": "ROOMS", "class_name": "RaceRoom" },
+      { "name": "WHEELS", "class_name": "RaceWheel" },
       { "name": "QUEUES", "class_name": "RaceQueue" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DriverSaves", "RaceRoom", "RaceQueue"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["DriverSaves", "RaceRoom", "RaceQueue"] },
+    { "tag": "v2", "new_sqlite_classes": ["RaceWheel"] }
+  ],
   "observability": {
     "enabled": true,
     "logs": { "invocation_logs": false },

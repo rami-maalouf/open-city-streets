@@ -1,5 +1,7 @@
 import { account, empty, history, link, local } from "./drivers.js";
 import { connect } from "./join.js";
+import { controller } from "./wheel.js";
+export { RaceWheel } from "./wheel.js";
 export { RaceQueue } from "./join.js";
 export { RaceRoom } from "./room.js";
 import * as codec from "./.build/assets/deck/archive.js";
@@ -15,6 +17,7 @@ async function serve(request, env, url) {
     return empty(403);
   }
   const path = url.pathname;
+  if (path.startsWith("/api/controller/")) return controller(request, env, url);
   if (path === "/account/link") return link(request, env, url);
   if (path.startsWith("/api/")) {
     const origin = request.headers.get("Origin");
@@ -25,6 +28,7 @@ async function serve(request, env, url) {
   }
   if (!["GET", "HEAD"].includes(request.method)) return empty(405);
   if (path === "/") url.pathname = "/index.html";
+  if (path === "/controller" || path === "/controller/") url.pathname = "/deck/phone.html";
   url.search = "";
   const headers = new Headers();
   for (const key of ["If-None-Match", "If-Modified-Since", "Range", "If-Range"]) {
@@ -37,6 +41,14 @@ async function serve(request, env, url) {
   h.set("X-Content-Type-Options", "nosniff");
   h.set("Referrer-Policy", "no-referrer");
   h.set("X-Frame-Options", "DENY");
+  if (url.pathname === "/deck/phone.html") {
+    h.set("Cache-Control", "no-cache, no-transform");
+    h.set("Content-Security-Policy", [
+      "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+      "script-src 'self'", "style-src 'self'", "font-src 'self'",
+      "connect-src 'self' " + url.origin.replace(/^http/, "ws"),
+    ].join("; "));
+  }
   if (url.pathname === "/index.html") {
     const socket = url.origin.replace(/^http/, "ws");
     // preserve the document covered by the script hashes during edge delivery.

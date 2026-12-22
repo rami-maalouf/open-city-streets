@@ -28,7 +28,10 @@ export async function stage(release = false) {
   const skip = new Set(["app.plan.map.json", "bake.json"]);
   await cp(source, staging, { recursive: true, filter: path =>
     !basename(path).startsWith(".") && !skip.has(basename(path)) });
-  for (const file of ["app.wasm", "deck/racing.js", "deck/multiplayer.js", "deck/archive.js", "deck/grid.wasm", "deck/grid.js"]) {
+  for (const file of [
+    "app.wasm", "deck/racing.js", "deck/multiplayer.js", "deck/archive.js", "deck/grid.wasm", "deck/grid.js",
+    "deck/phone.html", "deck/phone.js", "deck/phone.css", "deck/touch.js", "deck/wheel-link.js",
+  ]) {
     if (!await Bun.file(join(staging, file)).exists()) throw Error("Rebuild Exact Racing first. Missing " + file);
   }
   const assets = join(build, "assets");

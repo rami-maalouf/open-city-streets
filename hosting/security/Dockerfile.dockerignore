@@ -13,6 +13,7 @@
 !hosting/race/drivers.js
 !hosting/race/join.js
 !hosting/race/saves.js
+!hosting/race/wheel.js
 !hosting/race/services.test.mjs
 !hosting/www/redirect.js
 !hosting/www/redirect.test.mjs
