@@ -15,7 +15,7 @@ export function plantTrees(scene, positions, maps) {
   const limbs = [];
   const forks = [];
   const origin = vector(0, 0, 0);
-  const fork = vector(-0.08, 2.63, 0.12);
+  const fork = vector(-0.08, 2.45, 0.12);
   function branch(from, to, radius, main = false) {
     const transform = new T.Object3D();
     transform.position.lerpVectors(from, to, 0.5);
@@ -26,28 +26,34 @@ export function plantTrees(scene, positions, maps) {
     if (main) forks.push(transform.matrix);
   }
   branch(origin, fork, 0.205, true);
+  // stagger the branch junctions up a crooked trunk. the same three
+  // leaders carry both levels of detail, so their silhouettes agree.
+  const leaders = [vector(-0.58, 4.82, 0.47), vector(0.76, 4.51, 0.08), vector(-0.27, 4.16, -0.81)];
+  for (const leader of leaders) branch(fork, leader, 0.105, true);
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4,
-      reach = 2.38 - i * 0.16;
-    const centre = vector(Math.sin(a) * reach, 4.7 + i * 0.25 + random() * 1.31, Math.cos(a) * reach);
-    const elbow = centre.clone().lerp(fork, 0.54).addScaledVector(up, 0.43);
+      reach = 2.58 - i * i * 0.022;
+    const centre = vector(Math.sin(a) * reach, 4.65 + i * 0.21 + random() * 1.22, Math.cos(a) * reach);
+    const leader = leaders.reduce((x, y) => x.distanceToSquared(centre) < y.distanceToSquared(centre) ? x : y);
+    const joint = fork.clone().lerp(leader, 0.34 + i * 0.066);
+    const elbow = centre.clone().lerp(joint, 0.48).addScaledVector(up, i % 2 ? 0.24 : -0.12);
     elbow.x += random() * 0.6 - 0.3;
     elbow.z += random() * 0.6 - 0.3;
-    branch(fork, elbow, 0.085 - i * 0.003, true);
+    branch(joint, elbow, 0.072 - i * 0.002, true);
     branch(elbow, centre, 0.041);
     branch(elbow, centre.clone().add(vector(0.7 * Math.sin(a + 1.6), -0.15, 0.7 * Math.cos(a + 1.6))), 0.032);
     for (let j = 0; j < 68; j++) {
       const axis = vector(random() - 0.5, random() - 0.5, random() - 0.5).normalize();
-      const p = centre.clone().addScaledVector(axis, random() ** 0.43 * 1.27);
-      const size = 0.36 + random() * 0.38;
+      const p = centre.clone().addScaledVector(axis, random() ** 0.43 * 1.52);
+      const size = 0.38 + random() * 0.38;
       const u = vector(Math.cos(j), random() - 0.5, Math.sin(j)).multiplyScalar(size * 0.67);
       const v = vector(random() - 0.5, random() * 0.9 + 0.16, random() - 0.5)
         .normalize()
         .multiplyScalar(size);
-      const normal = p.clone().sub(centre).normalize().addScaledVector(up, 0.65).normalize();
+      const normal = p.clone().sub(centre).normalize().addScaledVector(up, 0.84).normalize();
       // bake a cooler underside and warmer sun-facing tips into the existing colours.
       const exposure = Math.min(1, Math.max(0, (p.y - 3.6) * 0.22 + 0.14 * normal.y));
-      const brightness = (0.72 + random() * 0.75) * (0.64 + 0.54 * exposure);
+      const brightness = (0.71 + random() * 0.52) * (0.62 + 0.48 * exposure);
       const k = points.length / 3;
       for (const [x, y] of [
         [-1, -1],
@@ -83,6 +89,14 @@ export function plantTrees(scene, positions, maps) {
     roughness: 0.94,
     emissive: 0x0b1005,
   });
+  // the authored normals describe the volume of a branch, independent
+  // of which side of an individual leaf card happens to face the viewer.
+  foliage.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      "#include <normal_fragment_begin>\nnormal *= faceDirection;",
+    );
+  };
   const bark = new T.MeshStandardMaterial({ map: maps.bark, color: 0x93816b });
   // bake the common branch transforms once on phones. each tree then needs
   // just one instance matrix, including when the distant branches are swapped in.
@@ -139,8 +153,8 @@ export function plantTrees(scene, positions, maps) {
     tree.position.set(x, -0.15, z);
     tree.rotation.y = random() * Math.PI * 2;
     const height = 0.82 + random() * 0.61;
-    const spread = height * (0.95 + 0.14 * Math.sin(x * 13 + z * 7));
-    tree.scale.set(spread, height, spread);
+    const spread = 0.55 + height * 0.55 + 0.22 * Math.sin(x * 13 + z * 7);
+    tree.scale.set(spread, height, spread * (0.92 + 0.13 * Math.cos(z)));
     tree.updateMatrix();
     const matrix = tree.matrix.clone();
     const colour = new T.Color(0.82 + random() * 0.6, 0.82 + random() * 0.26, 0.72 + random() * 0.25);

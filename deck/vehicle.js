@@ -4,6 +4,7 @@ import { drawNumberPlate } from "./number-plate.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
+import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
 import { motor } from "./vector.js";
 
@@ -147,7 +148,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   const ground = curbHeight(scene);
   const car = new T.Object3D();
   car.name = "player-car";
-  if (!fleet.has(scene)) fleet.set(scene, { shadow: contactShadow() });
+  if (!fleet.has(scene)) fleet.set(scene, {});
   const shared = fleet.get(scene);
   // only the default remote plate is shared. rivals need their own canvas
   // for liveries and each numbered driver needs one for all their cars.
@@ -177,6 +178,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     model.root = new T.Group();
     model.root.add(model.body, ...model.wheels);
     if (remote) model.root.add(model.tyres);
+    else {
+      model.shadow = vehicleShadow(scene, model);
+      model.root.add(model.shadow);
+    }
     model.root.visible = false;
     model.crumple = crumple(model.body, tag);
     car.add(model.root);
@@ -184,7 +189,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     return model;
   }
   let current = remote ? null : select(gt ? "gt" : "sedan");
-  car.add(shared.shadow.clone());
+  if (remote) car.add((shared.shadow ??= contactShadow()).clone());
   scene.add(car);
   const effects = !remote && camera ? tyreEffects(scene, camera, renderer) : null;
   let velocity = 0,
@@ -202,6 +207,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     current = select(pose.vehicle);
     current.root.visible = true;
     if (remote) current.distance(distance);
+    else current.shadow.userData.indoors = pose.room === "garage";
     if (current.driver) current.driver.visible = !walking && !current.tyres.visible;
     const { body, wheels, paint, lights, radius } = current;
     paint.color.set(pose.paint || "#8eacc5");

@@ -155,7 +155,8 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
         // when the rear tyres slide instead of following the nose all the way.
         const lead = chase ? 0.068 - 0.1 * Math.min(1, slip * 2.8) : 0.037;
         yaw = walking ? 0 : lead * steering * Math.min(1, pace / 14);
-        pitch = walking ? -0.025 : chase ? -0.229 : -0.055;
+        // keep the rear wheels above the route card in portrait.
+        pitch = walking ? -0.025 : chase ? -0.118 - 0.15 * portrait : -0.055;
       }
     }
 
@@ -168,14 +169,14 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
         : cinematic
           ? 1.74 + 0.68 * Math.sin(orbit * 2)
           : chase
-            ? 3.15 + 0.22 * fast
+            ? 2.32 + 0.42 * portrait + 0.31 * fast
             : 1.55;
     const reach = showcase
       ? 6.45 + 2.7 * portrait
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? 7.18 + 0.6 * portrait + 0.6 * fast + 0.27 * slip
+          ? 6.55 + 1.15 * portrait + 0.6 * fast + 0.27 * slip
           : 0;
     const fov = showcase
       ? camera.fov
@@ -186,7 +187,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
           : cinematic
             ? 44 + 39 * portrait
             : chase
-              ? 57 + 25 * portrait + fast * 8
+              ? 53 + 29 * portrait + fast * 8
               : inSeat
                 ? 65 + 11 * portrait + fast * 6
                 : 70 + 13 * portrait + fast * 6;

@@ -1,6 +1,8 @@
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
+import { asphalt, paving, roadPaint } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
+import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
 import { destinationMaterials } from "./destinations.js";
 import { skylineMaterials } from "./skyline.js";
@@ -459,15 +461,15 @@ export function applyMaterials(model, maps, citySigns) {
       depthWrite: false,
       envMapIntensity: 1.55,
     },
-    asphalt: { ...surface("road", 0x92989d, 0.5), roughness: 0.63 },
-    white: surface("road", 0xffffff, 0.2),
-    yellow: surface("road", 0xffae18, 0.2),
+    asphalt: { ...surface("road", 0x9ba1aa, 0.4), roughness: 0.66, onBeforeCompile: asphalt },
+    white: { ...surface("road", 0xfffdf6, 0.28), onBeforeCompile: roadPaint },
+    yellow: { ...surface("road", 0xffb527, 0.28), onBeforeCompile: roadPaint },
     gutter: surface("concrete", 0x999694),
     stone: surface("concrete", 0xc3c0bb),
     concrete: surface("concrete", 0xe7dfd1),
     cnTower: { color: 0xffffff },
     tower: surface("concrete", 0xe9e4da, 0.16),
-    path: surface("paving", 0xe7e2dc),
+    path: { ...surface("paving", 0xd6dadd), onBeforeCompile: paving },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
     grass: { map: maps.grass, color: 0x92ab6f },
@@ -603,6 +605,7 @@ export function applyMaterials(model, maps, citySigns) {
       settings[key] = { map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 1.35 };
     }
   }
+  if (settings.shopfront) shopWindows(settings.shopfront, canvasMap);
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
     const name = mesh.material.name;

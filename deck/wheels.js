@@ -51,10 +51,24 @@ export function trafficPaint(car) {
       );
     shader.fragmentShader =
       "varying float enamel;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        "diffuseColor.rgb = mix(vec3(1.),diffuseColor.rgb,enamel) * vColor.rgb;",
-      );
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          "diffuseColor.rgb = mix(vec3(1.),diffuseColor.rgb,enamel) * vColor.rgb;",
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+        // the glazing has a cool vertex tint. leave rubber and trim matte.
+        float glazing = (1. - enamel) * smoothstep(.018,.04,vColor.b - vColor.r);
+        roughnessFactor = mix(roughnessFactor,.24,enamel);
+        roughnessFactor = mix(roughnessFactor,.115,glazing);`,
+        )
+        .replace(
+          "#include <lights_fragment_maps>",
+          `#include <lights_fragment_maps>
+        radiance *= 1. + .48 * enamel + 1.72 * glazing;`,
+        );
   };
   return paint;
 }
