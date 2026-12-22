@@ -29,8 +29,6 @@ Solo play runs without a public drive connection. The hosted game still needs in
 
 When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
 
-The **Characters** tab downloads a model when the driver chooses it. Cities on the same origin share these downloads through the browser cache. Other drivers see the character if they already have it. Otherwise they see its regular car in the character's colour. Meeting someone never initiates a character download.
-
 Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the verified session before serving either game page. A ten-minute signed cookie tied to that session speeds up asset requests. The Worker rechecks the session when the cookie expires.
 
 ## Shared accounts and city activity

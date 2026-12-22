@@ -16,7 +16,7 @@ MOTORS = (
     Path(os.environ.get("EXACT_RACING", ROOT.parent / "exact-racing")) / "tools/motors"
 )
 CARS = ("gt3", "m3", "g63")
-CHARACTERS = ("pip", "tide", "fern")
+CHARACTERS = ()
 
 
 def traffic_mesh(car):

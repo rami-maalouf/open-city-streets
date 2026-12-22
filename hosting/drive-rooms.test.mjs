@@ -26,6 +26,8 @@ beforeAll(async () => {
   }
   // only this loopback fixture accepts identity headers directly and can advance deadlines.
   await Bun.write(join(dir, "fixture.mjs"), `
+    import { characters } from "./deck/vehicle-options.js";
+    characters.push({ id: "sample", vehicle: "sedan", paint: "#ffca28" });
     import { DriveRooms as Relay } from "./hosting/drive-rooms.js";
     import { DriveDistrict as District } from "./hosting/district.js";
     export class DriveDistrict extends District {
@@ -362,9 +364,9 @@ test("garage and pose survive late joins, socket restoration and refresh without
     fresh.send("pose", { pose: next });
     expect((await c.next("pose", from(fresh))).pose).toEqual(next);
   }
-  const pip = { ...car, vehicle: "sedan", character: "pip", paint: "#ffca28" };
-  fresh.send("pose", { pose: pip });
-  expect((await c.next("pose", from(fresh))).pose).toEqual(pip);
+  const sample = { ...car, vehicle: "sedan", character: "sample", paint: "#ffca28" };
+  fresh.send("pose", { pose: sample });
+  expect((await c.next("pose", from(fresh))).pose).toEqual(sample);
   expect(await fresh.post("/leave")).toBe(204);
   await c.next("state", missing(fresh));
   expect((await fresh.next("closed")).code).toBe(4001);
@@ -432,8 +434,8 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     ...[
       { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
       { vehicle: "gt" }, { paint: car.paint }, { ...car, track: 1 }, { ...car, paint: "#123456" },
-      { ...car, character: "unlisted" }, { ...car, character: "fern" },
-      { ...car, character: "tide", track: true, paint: "#2852db" },
+      { ...car, character: "unlisted" }, { ...car, character: "sample" },
+      { ...car, character: "sample", vehicle: "sedan", track: true, paint: "#ffca28" },
       { ...car, vehicle: "track" }, { ...car, vehicle: "sedan", track: true }, { ...car, vehicle: "unknown" },
     ]
       .map(fields => JSON.stringify({ type: "pose", pose: { ...pose, ...fields } })),

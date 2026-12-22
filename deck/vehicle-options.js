@@ -27,8 +27,4 @@ export const finishes = [
 export const isPaint = hex => finishes.some(([, color]) => color === hex);
 
 // each character borrows an unlocked handling profile and has a fixed livery.
-export const characters = [
-  { id: "pip", name: "Pip", role: "Honey courier", vehicle: "sedan", paint: "#ffca28" },
-  { id: "tide", name: "Tide", role: "Manta racer", vehicle: "gt", paint: "#2852db" },
-  { id: "fern", name: "Fern", role: "Forest ranger", vehicle: "trail", paint: "#158577" },
-];
+export const characters = [];

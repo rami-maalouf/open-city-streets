@@ -87,3 +87,9 @@ test("an old compact model cannot ship with a new wheel rig", async () => {
   await fixture(build, file, "previous model");
   await expect(checkRuntime(source(build), id)).rejects.toThrow("stale " + file);
 });
+
+test("a retired character cannot stay in an incremental city build", async () => {
+  const { build, id } = Object.values(regions)[0];
+  await fixture(build, "deck/characters/retired.glb", "old");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("retired character asset");
+});

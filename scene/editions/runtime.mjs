@@ -9,6 +9,14 @@ const root = resolve(import.meta.dir, "../..");
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
+  const installed = await readdir(join(site, "deck/characters")).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  for (const name of installed) {
+    if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
+      throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
+  }
   const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
   for (const name of [...code, ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
     const folder = city && name === "location.js" ? join(root, "scene", city) : deck;

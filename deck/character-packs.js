@@ -23,12 +23,12 @@ async function decode(bytes) {
   return scene;
 }
 
-export function characterLibrary({ open = openCache, parse = decode, download = globalThis.fetch } = {}) {
+export function characterLibrary({ catalog = characterFiles, open = openCache, parse = decode, download = globalThis.fetch } = {}) {
   const models = new Map();
   const jobs = new Map();
   // serialize only the same pack. a local click can race a peer or a restore.
   function run(id, action) {
-    if (!Object.hasOwn(characterFiles, id)) return Promise.reject(Error("unknown character"));
+    if (!Object.hasOwn(catalog, id)) return Promise.reject(Error("unknown character"));
     const task = (jobs.get(id) ?? Promise.resolve()).then(action, action);
     jobs.set(id, task);
     return task.finally(() => {
@@ -41,7 +41,7 @@ export function characterLibrary({ open = openCache, parse = decode, download = 
   async function saved(id) {
     const store = await storage();
     const copy = await store?.match(key(id)).catch(() => null);
-    if (copy?.headers.get("x-version") === characterFiles[id].version) return copy;
+    if (copy?.headers.get("x-version") === catalog[id].version) return copy;
   }
 
   async function status(id) {
@@ -50,7 +50,7 @@ export function characterLibrary({ open = openCache, parse = decode, download = 
   }
 
   async function unpack(id, bytes) {
-    const { size, version } = characterFiles[id];
+    const { size, version } = catalog[id];
     if (size !== bytes.byteLength) throw Error("incomplete character");
     if (globalThis.crypto?.subtle) {
       const sum = await crypto.subtle.digest("SHA-256", bytes);
@@ -81,7 +81,7 @@ export function characterLibrary({ open = openCache, parse = decode, download = 
       }
     }
     if (!install) return;
-    const { version } = characterFiles[id];
+    const { version } = catalog[id];
     const url = new URL(`characters/${id}.glb?v=${version}`, import.meta.url);
     const response = await download(url, { signal, cache: "no-store" });
     if (!response.ok) throw Error("character download failed");

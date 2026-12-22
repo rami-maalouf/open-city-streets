@@ -72,6 +72,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
     <a target="_blank" rel="noopener" href="${attribution}">Vehicle credits</a>`;
   view.append(trigger, panel);
   const el = (s) => panel.querySelector(s);
+  el(".garage-pages").hidden = characters.length === 0;
   const picker = characterPicker(panel, {
     signal,
     select(next) {

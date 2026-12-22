@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { chromium } from "../../.exact/checkout/node_modules/playwright-core/index.mjs";
 import { characters } from "../../deck/vehicle-options.js";
 
+if (!characters.length) process.exit(0);
 const deck = join(import.meta.dir, "../../deck");
 const browser = await chromium.launch({ channel: "chromium", headless: true });
 try {
@@ -34,7 +35,13 @@ try {
       const car = motor(asset.scene);
       car.paint.color.set(paint);
       scene.add(car.body, ...car.wheels);
-      const centre = id === "fern" ? 1.04 : id === "pip" ? 0.92 : 0.69;
+      let top = 0;
+      car.body.traverse((part) => {
+        if (!part.geometry) return;
+        part.geometry.computeBoundingBox();
+        top = Math.max(top, part.geometry.boundingBox.max.y);
+      });
+      const centre = top / 2;
       camera.position.set(4.4, centre + 1.44, 5.96);
       camera.lookAt(0, centre, 0.47);
       renderer.render(scene, camera);

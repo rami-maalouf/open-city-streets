@@ -60,7 +60,12 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  await mkdir(join(root, "deck/characters"), { recursive: true });
+  // incremental city builds must drop assets that have left the roster.
+  const packs = join(root, "deck/characters");
+  await mkdir(packs, { recursive: true });
+  for (const name of await readdir(packs)) {
+    if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name)) await rm(join(packs, name));
+  }
   for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
   for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb"]) {

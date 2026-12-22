@@ -460,12 +460,12 @@
   .road-view .garage {
     padding: 10px 12px;
   }
-  .garage header {
+  .garage:has(.garage-pages:not([hidden])) header {
     position: absolute;
     right: 12px;
     top: 11px;
   }
-  .garage h2 {
+  .garage:has(.garage-pages:not([hidden])) h2 {
     display: none;
   }
   .garage .garage-pages {
