@@ -3,12 +3,13 @@
 // ground.webp holds two shares of each five metre square: trees in green, from the
 // 2023 lidar flight, and railway gravel in red. see scene/massing.py. the trees
 // also tell a leafy street of houses, with its lawns, from the paved core.
+import { worldPoint } from "./lean.js";
 import { variation } from "./street-finish.js";
 
 // district bounds with the survey's 180 metre margin, x south and z west.
 export const survey = { x: -3810, z: -3180, width: 4370, height: 5160 };
 
-const point = "vec3 groundPoint = cameraPosition - vViewPosition * mat3(viewMatrix);";
+const point = `vec3 groundPoint = ${worldPoint};`;
 const read = `
   vec2 groundAt = (groundPoint.xz - vec2(${survey.x}.,${survey.z}.)) / vec2(${survey.width}.,${survey.height}.);
   float patches = streetNoise(groundPoint.xz * .11);

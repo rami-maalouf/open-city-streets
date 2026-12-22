@@ -1,13 +1,15 @@
+import { shareNormalUv } from "./lean.js";
+
 // individual dashes and crosswalk bars restart their uvs. project the same
 // aggregate and its normal map across the road and the paint above it.
 function street(shader, finish) {
   shader.vertexShader = shader.vertexShader.replace(
-    "#include <uv_vertex>",
-    `#include <uv_vertex>
+    "#include <begin_vertex>",
+    `#include <begin_vertex>
     vec2 roadMetres = (modelMatrix * vec4(position, 1.)).xz;
-    vMapUv = mat2(.957,.29,-.29,.957) * roadMetres;
-    vNormalMapUv = vMapUv / 4.7;`,
+    vMapUv = mat2(.957,.29,-.29,.957) * roadMetres;`,
   );
+  shareNormalUv(shader, "(vMapUv / 4.7)");
   shader.fragmentShader =
     variation +
     shader.fragmentShader.replace(

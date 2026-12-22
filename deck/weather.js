@@ -3,6 +3,7 @@ import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
 import { skyName, smooth, sunlight } from "./time.js";
 import { snowTracks } from "./snow-tracks.js";
+import { worldPoint } from "./lean.js";
 
 // flight weather follows the same ceiling even when the device skips 3d clouds.
 export const cloudBase = 202, cloudTop = 356;
@@ -93,6 +94,7 @@ const finish = `
   #endif
   if (snow>.5 || rain>.5) {
     float up = max(0.,dot(normal,viewMatrix[1].xyz));
+    vec3 weatherWorld = ${worldPoint};
     vec2 surface = weatherWorld.xz;
     float drift = weatherNoise(surface*.48);
     float clump = weatherNoise(surface*3.8);
@@ -192,22 +194,9 @@ function coat(shader, kind) {
     paint: "#define WHEEL_SNOW\n#define PAINT_SNOW",
     cap: "",
   };
-  shader.vertexShader =
-    "varying vec3 weatherWorld;\n" +
-    shader.vertexShader.replace(
-      "#include <project_vertex>",
-      `#include <project_vertex>
-      vec4 weatherPosition = vec4(transformed,1.);
-      #ifdef USE_INSTANCING
-        weatherPosition = instanceMatrix * weatherPosition;
-      #endif
-      weatherWorld = (modelMatrix * weatherPosition).xyz;
-    `,
-    );
   shader.fragmentShader =
     `
     ${flags[kind]}
-    varying vec3 weatherWorld;
     uniform float snow;
     uniform float rain;
     uniform float weatherTime;

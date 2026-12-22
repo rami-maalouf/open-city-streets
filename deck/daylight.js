@@ -9,6 +9,7 @@
 // average height around it. one texture read per pixel gives both answers.
 import * as T from "./three.js";
 import { haze } from "./air.js";
+import { lean, sameRepeat, shadowCoord, shareNormalUv, worldPoint } from "./lean.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
 
@@ -169,7 +170,7 @@ function sweeper(renderer, model, district) {
 // read the open ground in front of a wall, not the building behind it. a leaf or
 // a wheel has no such side.
 const lookup = (solid) => `
-  vec3 daylightPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
+  vec3 daylightPoint = ${worldPoint};
   vec2 daylightAt = (daylightPoint.xz - daylightOrigin) / daylightSpan;
   ${solid ? "daylightAt += (nonPerturbedNormal*mat3(viewMatrix)).xz * 5. / daylightSpan;" : ""}
   vec2 daylightEdge = min(daylightAt, 1.-daylightAt);
@@ -196,8 +197,11 @@ const lookup = (solid) => `
 // the shadow map has nothing to add once a climb has faded it out.
 const directional = T.ShaderChunk.lights_fragment_begin
   .replace("getDirectionalLightInfo( directionalLight, directLight );", "$&\n directLight.color *= sunReach;")
-  .replace("directLight.visible && receiveShadow )", "directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. )");
-if (!directional.includes("sunReach")) throw Error("three.js moved its directional light");
+  .replace("directLight.visible && receiveShadow )", "directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. )")
+  .replace(...shadowCoord);
+if (!directional.includes("sunReach") || directional.includes("vDirectionalShadowCoord")) {
+  throw Error("three.js moved its directional light");
+}
 
 export function createDaylight(renderer, model, district, { hazeSun, hazeGlow }) {
   const supported = renderer.isWebGLRenderer && model &&
@@ -222,11 +226,15 @@ export function createDaylight(renderer, model, district, { hazeSun, hazeGlow })
         if (!material.isMeshStandardMaterial || attached.has(material)) continue;
         attached.add(material);
         const { onBeforeCompile } = material;
-        const key = material.customProgramCacheKey() + "-daylight";
+        // a road works out both sets of coordinates by itself.
+        const shared = sameRepeat(material) && !["asphalt", "white", "yellow"].includes(material.name);
+        const key = material.customProgramCacheKey() + "-daylight" + (shared ? "-uv" : "");
         material.customProgramCacheKey = () => key;
         material.onBeforeCompile = (shader, context) => {
           onBeforeCompile.call(material, shader, context);
           Object.assign(shader.uniforms, uniforms);
+          if (shared) shareNormalUv(shader, "vMapUv");
+          lean(shader);
           shader.fragmentShader = `
             #define CITY_DAYLIGHT
             uniform sampler2D daylightField;
@@ -241,7 +249,7 @@ export function createDaylight(renderer, model, district, { hazeSun, hazeGlow })
             .replace("#include <aomap_fragment>", `#include <aomap_fragment>
               reflectedLight.indirectDiffuse *= 1. - enclosed * skyShade;
               reflectedLight.indirectSpecular *= 1. - enclosed * skyShade;`)
-            .replace("#include <fog_pars_fragment>", `#include <fog_pars_fragment>
+            .replace("#include <clipping_planes_pars_fragment>", `#include <clipping_planes_pars_fragment>
               #ifdef USE_FOG
               ${haze}
               #endif`)

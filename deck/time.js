@@ -12,6 +12,7 @@ import { lot, wallTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
 import { haze, skyLight } from "./air.js";
 import { mirrorSky } from "./glass.js";
+import { worldPoint } from "./lean.js";
 
 export const skyName = place.key + "-sky";
 
@@ -391,20 +392,8 @@ function streetShader(material, uniforms) {
   material.onBeforeCompile = (shader, renderer) => {
     finish.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader =
-      "varying vec3 localPoint;\n" +
-      shader.vertexShader.replace(
-        "#include <project_vertex>",
-        `
-      #include <project_vertex>
-      vec4 p = vec4(transformed,1.);
-      #ifdef USE_INSTANCING
-        p = instanceMatrix * p;
-      #endif
-      localPoint = (modelMatrix * p).xyz;
-      `,
-      );
     const spill = `
+      vec3 localPoint = ${worldPoint};
       if (dark > 0. && localPoint.y < 15.) {
         float level = 1.-smoothstep(2.,15.,localPoint.y);
         vec2 tex = (localPoint.xz-atlasOrigin) * atlasScale;
@@ -453,7 +442,6 @@ function streetShader(material, uniforms) {
     `;
     shader.fragmentShader =
       `
-      varying vec3 localPoint;
       uniform float dark;
       uniform sampler2D lightAtlas;
       uniform vec2 atlasOrigin;
