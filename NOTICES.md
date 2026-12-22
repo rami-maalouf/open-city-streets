@@ -17,7 +17,7 @@ Dependencies installed separately retain their own licenses. The [scene](scene/p
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The derived databases are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), including geographic data embedded in generated JavaScript and Rust files. The [Toronto data inventory](README.md#data-and-assets) lists the local extracts. The Toronto scene in `deck/bremner.glb` and the illustrated [launch map](launch/public/media/map.webp) also use this data.
 
-Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/), including traffic counts and TTC schedule data. See the [Toronto sources and modifications](README.md#data-and-assets).
+Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/), including traffic counts, TTC schedule data and 3D building massing. Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada), including Natural Resources Canada lidar heights. See the [Toronto sources and modifications](README.md#data-and-assets).
 
 The following regional notes give the sources, licenses, modifications and required attribution for each map pack. Keep the notices with the data.
 
