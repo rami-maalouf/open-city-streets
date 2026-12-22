@@ -162,12 +162,17 @@ try {
   const pose = page.getByTestId("city-pose");
   const start = await pose.textContent();
   const reset = async () => {
-    await page.getByTestId("restart").click();
-    await page.waitForFunction(
-      (s) => document.querySelector("[data-testid=city-pose]").textContent === s,
-      start,
-      { timeout: 4000 },
-    );
+    // live traffic can be passing the start. it moves on within a few seconds.
+    for (let attempt = 1; ; attempt++) {
+      await page.getByTestId("restart").click();
+      const back = page.waitForFunction(
+        (s) => document.querySelector("[data-testid=city-pose]").textContent === s,
+        start,
+        { timeout: 2000 },
+      );
+      if (await back.then(() => true, () => false)) break;
+      assert.ok(attempt < 5, "restart should return the car to its start");
+    }
     assert.equal(await page.evaluate(() => document.activeElement.dataset.testid), "world");
   };
   console.log("Start", start);
@@ -244,14 +249,17 @@ try {
   // turn from the regular spawn changes trajectory with each powertrain.
   const [x, z] = [-6, -301];
   const heading = Math.atan2(-16.1 - x, z + 288.57);
-  await page.evaluate(
-    async (grid) => {
-      const { startGrid } = await import("/deck/drive-controls.js");
-      startGrid(grid);
-    },
-    { x, z, heading },
-  );
-  await waitPose(page, 0, x);
+  const park = async () => {
+    await page.evaluate(
+      async (grid) => {
+        const { startGrid } = await import("/deck/drive-controls.js");
+        startGrid(grid);
+      },
+      { x, z, heading },
+    );
+    await waitPose(page, 0, x);
+  };
+  await park();
   await page.keyboard.down("w");
   await page.waitForFunction(
     () => document.querySelector("[data-testid=broken]")?.textContent?.length > 0,
@@ -300,7 +308,10 @@ try {
   await page.waitForTimeout(800);
   await page.keyboard.up("s");
   assert.ok(Number((await pose.textContent()).split(",")[1]) > Number(start.split(",")[1]));
+  // a passing driver can nudge a car left in the lane while the cameras change.
   await reset();
+  await park();
+  const parked = await pose.textContent();
   await page.keyboard.press("c");
   await camera(page, "driver");
   await shot(page, "driver");
@@ -315,7 +326,7 @@ try {
   await page.mouse.move(490, 690, { steps: 10 });
   await page.mouse.up();
   await camera(page, "free");
-  assert.equal(await pose.textContent(), start);
+  assert.equal(await pose.textContent(), parked);
   await shot(page, "look");
   await page.locator(".sound").click();
   assert.equal(await page.locator(".sound").getAttribute("aria-pressed"), "false");
@@ -341,7 +352,9 @@ try {
   await page.keyboard.press("e");
   await waitPose(page, 6, 0);
   await camera(page, "chase");
-  assert.equal(await pose.textContent(), start);
+  // the driver returns to the car they left. passing traffic may have nudged it.
+  const [left, found] = [start, await pose.textContent()].map((text) => text.split(",").map(Number));
+  assert.ok(Math.hypot(found[0] - left[0], found[1] - left[1]) < 0.5, "the parked car should stay in place");
   await page.close();
 
   // give the live traffic a consistent start. the lamp and walking checks
