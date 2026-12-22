@@ -64,7 +64,7 @@ def parts(`,
     replace(await read("scene/nyc/layout.py"), 'not name.endswith("Street")', "not name or width < 6"),
   );
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
-  for (const file of ["area.py", "footways.py", "storefronts.py"])
+  for (const file of ["area.py", "compact.py", "footways.py", "storefronts.py"])
     await put("scene/" + file, await read("scene/" + file));
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");

@@ -28,7 +28,7 @@ function fixture(edit = () => {}) {
     4, 30, 4, 5, 30, 4, 4, 30, 5,
   ]);
   const count = positions.length / 3;
-  const normals = Float32Array.from(positions, (_, i) => i % 3 === (i < 21 ? 1 : 2) ? 1 : 0);
+  const normals = Int16Array.from({ length: count * 4 }, (_, i) => i % 4 === (i < 28 ? 1 : 2) ? 32767 : 0);
   const uv = Float32Array.from({ length: count * 2 }, (_, i) => i / 7);
   const indices = new Uint32Array([
     0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 6, 8, 9, 10, 11, 12, 13, 14, 12, 14, 15, 16, 17, 18,
@@ -40,12 +40,12 @@ function fixture(edit = () => {}) {
   const binary = Buffer.concat(arrays.map(a => Buffer.from(a.buffer)));
   let byteOffset = 0;
   const bufferViews = arrays.map(({ byteLength }) => {
-    const view = { buffer: 0, byteOffset, byteLength };
+    const view = { buffer: 0, byteOffset, byteLength, ...(byteOffset === positions.byteLength && { byteStride: 8 }) };
     byteOffset += byteLength;
     return view;
   });
   const data = {
-    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: nodes.map(n => n.mesh) }], nodes,
+    asset: { version: "2.0" }, extensionsUsed: ["KHR_mesh_quantization"], scene: 0, scenes: [{ nodes: nodes.map(n => n.mesh) }], nodes,
     materials: names.map(name => ({ name })),
     meshes: names.map((name, material) => ({
       name, primitives: [{
@@ -55,7 +55,7 @@ function fixture(edit = () => {}) {
     })),
     accessors: [
       { bufferView: 0, type: "VEC3", componentType: 5126, count, min: [-514, 0, -513], max: [514, 30, 5] },
-      { bufferView: 1, type: "VEC3", componentType: 5126, count },
+      { bufferView: 1, type: "VEC3", componentType: 5122, normalized: true, count },
       { bufferView: 2, type: "VEC2", componentType: 5126, count },
       { bufferView: 3, type: "SCALAR", componentType: 5125, count: indices.length },
       { bufferView: 3, type: "SCALAR", componentType: 5125, count: 6 },
@@ -79,7 +79,7 @@ function triangles(scene) {
       const triangle = [material.name];
       for (const id of index.array.subarray(i, i + 3)) {
         for (const a of [position, normal, uv]) {
-          triangle.push(...a.array.subarray(id * a.itemSize, (id + 1) * a.itemSize));
+          for (let k = 0; k < a.itemSize; k++) triangle.push(a.getComponent(id, k));
         }
       }
       records.push(JSON.stringify(triangle));

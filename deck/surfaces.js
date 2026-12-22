@@ -11,6 +11,7 @@ import { nathanPhillipsMaterials } from "./nathan-phillips.js";
 import { waterfrontMaterials } from "./waterfront.js";
 import { distilleryMaterials } from "./distillery.js";
 import { squareScreens } from "./square-screens.js";
+import { brickFront, flatRoof, roofTones } from "./building-finish.js";
 
 export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
@@ -555,6 +556,8 @@ export function applyMaterials(model, maps, citySigns) {
     settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
     settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
     settings.masonry = { map: masonry(), roughness: 0.74 };
+    settings.rowhouse = { map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 };
+    settings.rooftop = { map: flatRoof(canvasMap, randomStream, mobile), roughness: 0.94, onBeforeCompile: roofTones };
     const station = unionStation(canvasMap);
     settings.union = {
       map: station,

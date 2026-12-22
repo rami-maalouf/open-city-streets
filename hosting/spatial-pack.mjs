@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const cellSize = 512;
+const quantized = "KHR_mesh_quantization";
 
 // scene/build.py extrudes whole buildings, then adds storefronts, balcony trim,
 // street furniture and road markings. stream only known detail batches. new
@@ -28,7 +29,7 @@ function readScene(bytes) {
   const gltf = JSON.parse(bytes.toString("utf8", 20, jsonEnd));
   const scene = gltf.scenes?.[0];
   check(gltf.scenes?.length === 1 && scene.nodes.length === gltf.nodes.length &&
-    gltf.buffers?.length === 1 && !gltf.buffers[0].uri && !gltf.extensionsUsed?.length &&
+    gltf.buffers?.length === 1 && !gltf.buffers[0].uri && String(gltf.extensionsUsed) === quantized &&
     !gltf.animations && !gltf.textures, "expected a single static scene");
 
   function attribute(id, type, count) {
@@ -47,6 +48,17 @@ function readScene(bytes) {
     return new Format(bytes.buffer, bytes.byteOffset + base + offset, length);
   }
 
+  // scene/compact.py pads three signed shorts to four, one row per vertex.
+  function directions(id, count) {
+    const a = gltf.accessors[id];
+    const view = gltf.bufferViews[a?.bufferView];
+    check(a?.type === "VEC3" && a.componentType === 5122 && a.normalized && a.count === count && !a.byteOffset &&
+      !a.sparse && view?.buffer === 0 && view.byteStride === 8 && view.byteLength === count * 8, "unexpected normals");
+    const base = start + (view.byteOffset ?? 0);
+    check(base + view.byteLength <= bytes.length, "accessor outside binary chunk");
+    return new Int16Array(bytes.buffer, bytes.byteOffset + base, count * 4);
+  }
+
   const names = new Set();
   return scene.nodes.map(id => {
     const node = gltf.nodes[id];
@@ -60,7 +72,7 @@ function readScene(bytes) {
     names.add(node.name);
     const positions = attribute(p.attributes.POSITION, "VEC3");
     const count = positions.length / 3;
-    const normals = attribute(p.attributes.NORMAL, "VEC3", count);
+    const normals = directions(p.attributes.NORMAL, count);
     const uv = attribute(p.attributes.TEXCOORD_0, "VEC2", count);
     const indices = attribute(p.indices, "SCALAR");
     check(indices.length % 3 === 0, "incomplete triangle");
@@ -123,12 +135,12 @@ function subset(mesh, faces) {
     }
   }
   const positions = new Float32Array(vertices.size * 3);
-  const normals = new Float32Array(vertices.size * 3);
+  const normals = new Int16Array(vertices.size * 4);
   const uv = new Float32Array(vertices.size * 2);
   for (const [source, dest] of vertices) {
     for (let k = 0; k < 3; k++) {
       positions[dest * 3 + k] = mesh.positions[source * 3 + k];
-      normals[dest * 3 + k] = mesh.normals[source * 3 + k];
+      normals[dest * 4 + k] = mesh.normals[source * 4 + k];
     }
     uv[dest * 2] = mesh.uv[source * 2];
     uv[dest * 2 + 1] = mesh.uv[source * 2 + 1];
@@ -152,10 +164,12 @@ function encode(parts) {
   const nodes = [], meshes = [], materials = [], accessors = [], bufferViews = [], buffers = [];
   let size = 0;
   function append(array, type, count, range) {
-    const componentType = array instanceof Float32Array ? 5126 : array instanceof Uint16Array ? 5123 : 5125;
+    const componentType = array instanceof Float32Array ? 5126 : array instanceof Uint16Array ? 5123
+      : array instanceof Int16Array ? 5122 : 5125;
     const target = type === "SCALAR" ? 34963 : 34962;
     const bufferView = bufferViews.length;
-    bufferViews.push({ buffer: 0, byteOffset: size, byteLength: array.byteLength, target });
+    const stride = componentType === 5122 && { byteStride: 8 };
+    bufferViews.push({ buffer: 0, byteOffset: size, byteLength: array.byteLength, ...stride, target });
     buffers.push(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
     size += array.byteLength;
     if (size % 4) {
@@ -170,7 +184,7 @@ function encode(parts) {
     const count = positions.length / 3;
     const attributes = {
       POSITION: append(positions, "VEC3", count, bounds(positions)),
-      NORMAL: append(normals, "VEC3", count),
+      NORMAL: append(normals, "VEC3", count, { normalized: true }),
       TEXCOORD_0: append(uv, "VEC2", count),
     };
     const primitive = { attributes, indices: append(indices, "SCALAR", indices.length), material: materials.length };
@@ -179,7 +193,8 @@ function encode(parts) {
     meshes.push({ name: mesh.node.name, primitives: [primitive] });
   }
   const json = Buffer.from(JSON.stringify({
-    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }],
+    asset: { version: "2.0" }, extensionsUsed: [quantized], extensionsRequired: [quantized],
+    scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }],
     nodes, meshes, materials, accessors, bufferViews, buffers: [{ byteLength: size }],
   }));
   const padded = Math.ceil(json.length / 4) * 4;

@@ -8,6 +8,7 @@ import { offices } from "./skyline.js";
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
+import { lot, wallTint } from "./building-finish.js";
 
 export const skyName = place.key + "-sky";
 
@@ -156,10 +157,11 @@ function atmosphere(scene, sky, sunDirection, daylight, twilight) {
 function windows(name) {
   const lobby = ["stadiumglass", "entryglass", "rotunda", "door"].includes(name);
   const stone = name === "masonry";
+  const house = name === "rowhouse";
   const front = offices[name];
   const random = randomStream(92 + name.charCodeAt(0));
-  const cols = stone || front ? 32 : lobby ? 16 : 64;
-  const rows = stone || front ? 32 : lobby ? 8 : 36;
+  const cols = stone || front || house ? 32 : lobby ? 16 : 64;
+  const rows = stone || front ? 32 : house ? 16 : lobby ? 8 : 36;
   const map = canvasMap(cols * 16, rows * 24, (ctx, w, h) => {
     ctx.fillStyle = "black";
     ctx.fillRect(0, 0, w, h);
@@ -168,10 +170,10 @@ function windows(name) {
       ? ["#ffe7b6", "#fff3da", "#fffaf5", "#c6e1ff"]
       : ["#ffd691", "#fff0d0", "#ffe0b0", "#ffb568", "#e7f0ff"];
     // keep light inside the narrower sash windows of the stone towers.
-    const gap = front?.side ?? (stone ? 4.4 : lobby ? 1 : name === "sand" ? 3 : 1.5);
-    const top = front?.top ?? (stone ? 4 : lobby ? 2 : name === "balcony" ? 8 : 6);
-    const height = (front?.end ?? (stone ? 19.5 : name === "balcony" ? 16 : 23)) - top;
-    const width = stone || front ? 16 - gap * 2 : 15.5 - gap;
+    const gap = front?.side ?? (house ? 5.6 : stone ? 4.4 : lobby ? 1 : name === "sand" ? 3 : 1.5);
+    const top = front?.top ?? (house ? 6 : stone ? 4 : lobby ? 2 : name === "balcony" ? 8 : 6);
+    const height = (front?.end ?? (house ? 18.3 : stone ? 19.5 : name === "balcony" ? 16 : 23)) - top;
+    const width = stone || front || house ? 16 - gap * 2 : 15.5 - gap;
     const glow = new Map();
     for (const tone of tones) {
       const grad = ctx.createLinearGradient(0, 0, 0, height);
@@ -214,7 +216,9 @@ function windows(name) {
 // offset in the atlas per wall plane, keeping the windows on the daylight grid.
 function varyWindows(material, daylight) {
   const glazed = ["facade", "slate", "sand", "balcony"].includes(material.name);
-  material.customProgramCacheKey = () => glazed ? "glazed-windows" : "office-windows";
+  const tinted = glazed || material.name === "rowhouse";
+  const tint = wallTint(material.name);
+  material.customProgramCacheKey = () => tinted ? "tinted-windows" + tint : "office-windows";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = "flat varying float occupancy;\n" + shader.vertexShader.replace(
       "#include <uv_vertex>",
@@ -225,6 +229,25 @@ function varyWindows(material, daylight) {
       occupancy = mix(.48,1.32,seed.z) * (1.-smoothstep(.45,.9,abs(normal.y)));
       `,
     );
+    if (tinted) {
+      // read the building's number, then drop it so the texture keeps its precision.
+      shader.vertexShader = "flat varying vec3 finishTint;\n" + shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>
+        ${lot}
+        vMapUv.x -= lot * 64.;
+        vEmissiveMapUv.x -= lot * 16.;
+        finishTint = ${tint};
+        `,
+      );
+      shader.fragmentShader = "flat varying vec3 finishTint;\n" + shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        float pane = smoothstep(.014,.062,diffuseColor.b - diffuseColor.r);
+        diffuseColor.rgb *= ${glazed ? "finishTint" : "mix(finishTint,vec3(1.),smoothstep(-.06,-.01,diffuseColor.b - diffuseColor.r))"};
+        `,
+      );
+    }
     shader.fragmentShader = "flat varying float occupancy;\n" + shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       "#include <emissivemap_fragment>\n totalEmissiveRadiance *= occupancy;",
@@ -236,7 +259,6 @@ function varyWindows(material, daylight) {
     shader.fragmentShader = "uniform float facadeDay;\n" + shader.fragmentShader.replace(
       "#include <lights_fragment_maps>",
       `#include <lights_fragment_maps>
-      float pane = smoothstep(.014,.062,diffuseColor.b - diffuseColor.r);
       vec3 reflected = reflect(-geometryViewDir, geometryNormal);
       float height = dot(reflected,viewMatrix[1].xyz);
       float sky = smoothstep(.04,.72,height);
@@ -525,7 +547,9 @@ function cityLights(scene, district, sky, daylight, dusk) {
   const stores = new Map();
   const landmarkWindows = [];
   const fixed = new Set();
-  const windowNames = ["facade", "slate", "sand", "balcony", "entryglass", "rotunda", "stadiumglass", "door", "masonry"];
+  const windowNames = [
+    "facade", "slate", "sand", "balcony", "entryglass", "rotunda", "stadiumglass", "door", "masonry", "rowhouse",
+  ];
   const base = [
     "asphalt",
     "gutter",
@@ -533,6 +557,7 @@ function cityLights(scene, district, sky, daylight, dusk) {
     "yellow",
     "path",
     "brick",
+    "rowhouse",
     "grass",
     "concrete",
     "hedge",
@@ -551,7 +576,7 @@ function cityLights(scene, district, sky, daylight, dusk) {
       if (!panes.has(name)) panes.set(name, windows(name));
       m.emissiveMap = panes.get(name);
       m.emissive.setHex(offices[name]?.light ?? 0xffffff);
-      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry"].includes(name)) varyWindows(m, daylight);
+      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry", "rowhouse"].includes(name)) varyWindows(m, daylight);
       lit.set(m, name === "entryglass" || name === "door" || name === "rotunda" ? 1.24 : 2.35);
     } else if (m.emissiveMap && [
       "shopfront", "bitondos", "mallwindow", "union", "cityPlaques", "learningCentre", "campusWindows", "palmGlass", "officeSigns",

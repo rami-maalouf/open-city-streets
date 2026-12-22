@@ -15,6 +15,7 @@ import bpy
 import district as city
 import mapbox_earcut
 import numpy as np
+from compact import compact
 from district import ROOT, add_obstacle, features, parts, pose
 from mathutils import Vector
 from shapely import (
@@ -22,11 +23,13 @@ from shapely import (
     MultiLineString,
     Point,
     Polygon,
+    STRtree,
     line_merge,
     union_all,
 )
 from shapely import box as rectangle
-from shapely.ops import substring
+from shapely.geometry.polygon import orient
+from shapely.ops import split, substring
 
 rng = random.Random(647)
 tau = math.tau
@@ -618,14 +621,290 @@ def landmark_roofs():
             polygon(cap, pts, high)
 
 
+class Roof:
+    """one measured roof: a level above a parapet, or two slopes from a ridge."""
+
+    def __init__(self, part, high, ridge=None):
+        self.part, self.high, self.ridge = orient(part), high, ridge
+        # a flat roof sits below its own wall top. a house has no upstand.
+        self.eaves = high - (0.9 if high > 12 else 0)
+        if ridge:
+            self.eaves, self.high, start, end = ridge
+            self.start = Vector(start)
+            along = (Vector(end) - self.start).normalized()
+            self.across = Vector((-along.y, along.x))
+            self.half = max(abs(self.away(p)) for p in part.exterior.coords)
+
+    def away(self, p):
+        return (Vector(p[:2]) - self.start).dot(self.across)
+
+    def surface(self, p):
+        if not self.ridge:
+            return self.eaves
+        return self.high - (self.high - self.eaves) * abs(self.away(p)) / self.half
+
+    def wall(self, p):
+        return self.surface(p) if self.ridge else self.high
+
+    def slopes(self):
+        if not self.ridge:
+            return [self.part]
+        along = Vector((self.across.y, -self.across.x)) * 200
+        line = LineString([self.start - along, self.start + along])
+        return parts(split(self.part, line))
+
+
+def measured_roofs():
+    """the roofs for each mapped outline, from the committed height survey.
+
+    the roofs of one building share exact edges and always fill its outline.
+    a height of zero marks ground that belongs to a smaller overlapping outline.
+    """
+    rows = json.loads((ROOT / "scene/massing.json").read_text())
+    if [r["id"] for r in rows] != [key for _, _, key in city.buildings]:
+        raise RuntimeError("the outlines have moved. run scene/massing.py again")
+    for (shape, h, key), row in zip(city.buildings, rows):
+        ridges = row.get("ridges", {})
+        roofs = [
+            Roof(
+                Polygon(rings[0], rings[1:]) if rings else shape,
+                high,
+                ridges.get(str(i)),
+            )
+            for i, (high, *rings) in enumerate(row["roofs"])
+        ] or [Roof(shape, h)]
+        filled = sum(r.part.area for r in roofs)
+        if abs(filled - shape.area) > 0.5 + shape.area * 0.002:
+            raise RuntimeError(f"roofs do not fill building {key}")
+        yield roofs
+
+
+class Neighbours:
+    """what already stands against a wall. a row of houses hides most of its sides."""
+
+    def __init__(self, blocks):
+        self.roofs = [r for roofs in blocks for r in roofs if r.high]
+        self.index = STRtree([r.part for r in self.roofs])
+
+    def height(self, a, b):
+        axis = (b - a).normalized()
+        out = Vector((axis.y, -axis.x, 0)) * 0.15
+        trim = axis * min(0.1, (b - a).length / 4)
+        face = LineString([(a + out + trim)[:2], (b + out - trim)[:2]])
+        found = self.index.query(face, "covered_by")
+        return max((self.roofs[i].eaves for i in found), default=0)
+
+
+def party_walls(roofs):
+    """each exposed wall once: its ends, the roof it stands on and both top corners."""
+    beside = defaultdict(list)
+    for roof in roofs:
+        for ring in (roof.part.exterior, *roof.part.interiors):
+            for a, b in itertools.pairwise(ring.coords):
+                beside[frozenset((a, b))].append(roof)
+    for roof in roofs:
+        for ring in (roof.part.exterior, *roof.part.interiors):
+            for a, b in itertools.pairwise(ring.coords):
+                other = next((r for r in beside[frozenset((a, b))] if r is not roof), None)
+                ends = [point(a), point(b)]
+                if roof.ridge and (near := roof.away(a)) * (far := roof.away(b)) < -1e-6:
+                    ends.insert(1, ends[0].lerp(ends[1], near / (near - far)))
+                for p, q in itertools.pairwise(ends):
+                    tops = roof.wall(p), roof.wall(q)
+                    if other and other.wall(p) + other.wall(q) >= sum(tops):
+                        continue
+                    low = min(other.surface(p), other.surface(q)) if other else 0
+                    yield p, q, low, tops
+
+
+# metres per window bay and floor, then bays and floors in one texture tile.
+fronts = {
+    **dict.fromkeys(("facade", "slate", "balcony", "sand"), (1.875, 10 / 3, 16, 9)),
+    "rowhouse": (2.5, 3.1, 8, 4),
+}
+# the plain brick between two windows of the rowhouse tile, for a gable end.
+pier = 94 / 1024, 160 / 1024
+
+
+def storeys(kind, low, high):
+    floor = fronts[kind][1]
+    first = round(low / floor)
+    return first, max(first + 1, round(high / floor))
+
+
+def glazed(kind, a, b, low, high, lot):
+    # finish on a whole bay and floor, so a roof line never cuts through a window.
+    if kind not in fronts:
+        wall(kind, a, b, low, high, 5)
+        return
+    bay, _, columns, rows = fronts[kind]
+    count = (b - a).length / bay
+    u = (count if count < 0.6 else max(1, round(count))) / columns
+    first, last = (n / rows for n in storeys(kind, low, high))
+    quad(
+        kind,
+        point(a, low),
+        point(b, low),
+        point(b, high),
+        point(a, high),
+        uv=[(lot, first), (lot + u, first), (lot + u, last), (lot, last)],
+    )
+
+
+def gable(kind, a, b, low, tops, lot):
+    # masonry only, from the eaves up to the slope.
+    left, right = pier
+    base = low / 12.4
+    corners_ = [point(a, low), point(b, low), point(b, tops[1]), point(a, tops[0])]
+    uv = [
+        (lot + left, base),
+        (lot + right, base),
+        (lot + right, tops[1] / 12.4),
+        (lot + left, tops[0] / 12.4),
+    ]
+    keep = [i for i in range(4) if i < 2 or tops[3 - i] > low + 0.02]
+    batches[kind].append((tuple(corners_[i] for i in keep), [uv[i] for i in keep]))
+
+
+def roofing(roof, lot):
+    # lay the roofing parallel to the longest wall, from that wall's own corner.
+    ring = roof.part.exterior.coords
+    a, b = max(itertools.pairwise(ring), key=lambda e: math.dist(*e))
+    axis = (point(b) - point(a)).normalized()
+    across = up.cross(axis)
+    for piece in roof.slopes():
+        first = len(batches["rooftop"])
+        surface("rooftop", piece, 0)
+        for i in range(first, len(batches["rooftop"])):
+            flat, _ = batches["rooftop"][i]
+            uv = [
+                (lot + (v - point(a)).dot(axis) / 32, (v - point(a)).dot(across) / 32)
+                for v in flat
+            ]
+            raised = tuple(point(v, roof.surface(v)) for v in flat)
+            batches["rooftop"][i] = (raised, uv)
+
+
+def material(shape, high, key):
+    """brick for homes and old lofts, the established tower finishes above them."""
+    pick = random.Random(key)
+    kind = pick.choice(["facade", "slate", "balcony", "sand", "slate"])
+    loft = high < 26 and shape.area < 2600 and pick.random() < 0.42
+    if high < 14 and shape.area < 450 or loft:
+        return "rowhouse"
+    return kind
+
+
+def slabs(kind, a, b, low, high):
+    # projecting floor edges on the towers nearest the start of the drive.
+    depth, every = {
+        "balcony": (1.5, 1),
+        "slate": (0.35, 3),
+        "facade": (0.72, 2),
+        "sand": (0.9, 1),
+    }[kind]
+    axis = (b - a).normalized()
+    out = Vector((axis.y, -axis.x, 0)) * depth
+    first, last = storeys(kind, low, high)
+    for floor in range(first + 1, last + 1):
+        if floor % every or floor < every * 3:
+            continue
+        y = low + (high - low) * (floor - first) / (last - first)
+        wall(
+            "rim" if kind in ("balcony", "sand") else "steel", a + out, b + out, y - 0.26, y
+        )
+        under = up * (y - 0.26)
+        quad("dark", a + under, b + under, b + out + under, a + out + under)
+
+
+def corners(part):
+    ring = part.simplify(0.3).exterior.coords[:-1]
+    for before, at, after in zip(ring[-1:] + ring[:-1], ring, ring[1:] + ring[:1]):
+        a, b = point(at) - point(before), point(after) - point(at)
+        if a.normalized().cross(b.normalized()).z > 0.4:
+            yield point(at)
+
+
+def surveyed(shape, roofs, key, neighbours):
+    """raise the real roof levels above one outline and dress its street front."""
+    high = max(r.high for r in roofs)
+    kind = material(shape, high, key)
+    central = city.core.intersects(shape)
+    # whole repeats of a texture carry a number to deck/building-finish.js, which
+    # gives each building its own tint. houses take the second fifteen for roofs.
+    number = 1 + key % 15
+    cottage = high < 14 and shape.area < 450
+    detail = (
+        high > 40
+        and kind != "rowhouse"
+        and shape.centroid.distance(Point(-95, 408)) < 425
+    )
+    for a, b, low, tops in party_walls(roofs):
+        low = max(low, neighbours.height(a, b))
+        eaves = min(tops)
+        if eaves > low + 0.05:
+            glazed(kind, a, b, low, eaves, 64 * number)
+        if max(tops) > max(low, eaves) + 0.05 and kind in fronts:
+            gable(kind, a, b, max(low, eaves), tops, 64 * number)
+        if (
+            detail
+            and (b - a).length >= 7
+            and city.roadway.dwithin(LineString([a[:2], b[:2]]), 26)
+        ):
+            slabs(kind, a, b, low, eaves)
+    for roof in roofs:
+        if roof.high:
+            roofing(roof, 64 * (number + 15 * cottage))
+        if detail and roof.high > 40:
+            for v in corners(roof.part):
+                box("steel", v + up * roof.high * 0.5, 0.38, 0.38, roof.high)
+    if high < 9 or not city.extent.intersects(shape):
+        return
+    ring = orient(shape).exterior
+    for a, b in itertools.pairwise(map(point, ring.coords)):
+        length = (b - a).length
+        if length < 7:
+            continue
+        edge = LineString([a[:2], b[:2]])
+        # a shop front needs a wall behind its full height.
+        strip = edge.buffer(0.05)
+        behind = min(
+            (r.eaves for r in roofs if r.part.intersection(strip).area > 0.1), default=0
+        )
+        n = (b - a) / length
+        out = Vector((n.y, -n.x, 0))
+        if not central:
+            if length > 9 and behind > 4 and city.roadway.dwithin(edge, 15):
+                wall("entryglass", a + out * 0.17, b + out * 0.17, 0.3, 4, 5)
+            continue
+        if behind < 7.6 or not city.roadway.dwithin(edge, 26):
+            continue
+        for j in range(min(12, int(length / 7))):
+            pos = a + n * (j + 0.3) * 7 + out * 0.31
+            wall("steel", pos - n * 0.2, pos + n * 0.2, 0, 7.5)
+        wall("entryglass", a + out * 0.21, b + out * 0.21, 0.3, 7.5, 5)
+        quad(
+            "dark", a + up * 6, b + up * 6, b + up * 6 + out * 2, a + up * 6 + out * 2
+        )
+        wall("rim", a + out * 2, b + out * 2, 6, 6.4)
+
+
 def district(custom=()):
     profiles = {}
+    surveys = itertools.repeat(None)
     if city.midtown:
         from nyc.setbacks import towers
 
         profiles = towers(city.data)
+    else:
+        surveys = list(measured_roofs())
+        neighbours = Neighbours(
+            roofs
+            for (_, _, key), roofs in zip(city.buildings, surveys)
+            if key not in custom and key not in landmark_bases and key != 4321312
+        )
     # a stable per-building palette keeps the view deterministic after extending the map
-    for shape, h, key in city.buildings:
+    for (shape, h, key), roofs in zip(city.buildings, surveys):
         if key in custom or (not city.midtown and key == 4321312):
             continue
         pts = [point(p) for p in shape.exterior.coords[:-1]]
@@ -645,6 +924,9 @@ def district(custom=()):
             if name in ("royal_york", "commerce_north", "st_james"):
                 landmark_frontage(name, shape, h)
                 continue
+        elif roofs and not historic:
+            surveyed(shape, roofs, key, neighbours)
+            continue
         if city.midtown:
             kind = city.layout.facade(h, key, kind)
         if key in profiles:
@@ -1360,14 +1642,16 @@ def export():
             )
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
+    path = ROOT / "deck" / "bremner.glb"
     bpy.ops.export_scene.gltf(
-        filepath=str(ROOT / "deck" / "bremner.glb"),
+        filepath=str(path),
         export_format="GLB",
         export_extras=True,
         export_yup=True,
         export_cameras=False,
         export_lights=False,
     )
+    compact(path)
 
 
 signs = {

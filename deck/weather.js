@@ -172,6 +172,7 @@ function surfaceKind(node) {
     case "grass":
       return "lawn";
     case "roof":
+    case "rooftop":
     case "roofedge":
     case "hedge":
     case "rim":
