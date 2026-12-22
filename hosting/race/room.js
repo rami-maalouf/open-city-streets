@@ -40,7 +40,7 @@ export class RaceRoom extends DurableObject {
   }
 
   makeGrid() {
-    return grid(physics, this.room.circuit, this.room.formula, this.room.players.length);
+    return grid(physics, this.room.circuit, this.room.formula, this.room.players.length, this.room.model);
   }
 
   persist() {
@@ -50,18 +50,18 @@ export class RaceRoom extends DurableObject {
 
   notify() {
     this.persist();
-    const { id, circuit, formula, round, phase, players, quick, raceId } = this.room;
+    const { id, circuit, formula, model, round, phase, players, quick, raceId } = this.room;
     const roster = players.map(({ name, number, ready, away }) => ({ name, number, ready, connected: !away }));
     for (const [key, ws] of this.links) {
       const slot = players.findIndex(p => p.id === key);
-      send(ws, JSON.stringify({ type: "room", code: id, phase, round, raceId, circuit, formula, quick, slot, roster }));
+      send(ws, JSON.stringify({ type: "room", code: id, phase, round, raceId, circuit, formula, model, quick, slot, roster }));
     }
   }
 
   unlist() {
-    const { circuit, formula, id, quick } = this.room;
+    const { circuit, formula, model, id, quick } = this.room;
     if (!quick) return;
-    const queue = this.env.QUEUES.getByName(circuit + "/" + (formula ? "formula" : "gt"));
+    const queue = this.env.QUEUES.getByName(circuit + "/" + (model ?? (formula ? "formula" : "gt")));
     this.ctx.waitUntil(queue.release(id).catch(() => {}));
   }
 
@@ -72,7 +72,7 @@ export class RaceRoom extends DurableObject {
       this.room = { id, ...match, round: 0, phase: "lobby", players: [], since: Date.now() };
       this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + 30000));
     } else if (match && (!match.quick || !this.room.quick || this.room.phase !== "lobby" ||
-        match.circuit !== this.room.circuit || match.formula !== this.room.formula)) {
+        match.circuit !== this.room.circuit || match.formula !== this.room.formula || match.model !== this.room.model)) {
       return reject(409);
     }
     const { players, phase } = this.room;
