@@ -23,6 +23,8 @@ uv run scene/production/build.py
 bun test scene/{vehicle-model,vehicle-light,lenses,wheels,tyre-effects,cockpit}.test.mjs
 ```
 
+Run `uv run scene/production/build.py --studio` for four editable Blender files under `artifacts/motors/`. The two 911 scenes share a chassis and show the Touring and fixed-wing versions. The front and chase cameras, floor and lighting are for inspection in Blender. Traffic geometry stays hidden. This command leaves the game files alone. Use `--only m3` to build just the sedan or `--out` to choose a different folder. Save a separate copy before editing a scene because the next export replaces it.
+
 The checked-in models were built with Blender 5.3.1 and Exact Racing at `bd934a4`. The builder shares the Blender material, wheel, mesh compression and ambient occlusion helpers with Exact Racing. The loader in `deck/vector.js` also comes from that project. [vehicle-options.js](../../deck/vehicle-options.js) names the city files for loading, packaging and tests. After exporting, rebuild Toronto and run the other city launchers with `--refresh --build-only` to pick up both resolutions.
 
 In the garage, orbit both ends of each car. Check the 911's central exhaust, the four M3 pipes and the G 63 side outlets. The rear lamps, plate and wheels should stay attached when driving over a ramp. Check the mirror, the instrument label, the steering wheel and the view past the spare tyre in portrait. Buy the track car in a test profile and reload to confirm ownership, paint and wing visibility.

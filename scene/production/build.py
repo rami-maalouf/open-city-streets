@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -51,7 +52,7 @@ def traffic_mesh(car):
     return result
 
 
-def export(car, destination, mobile, draft):
+def assemble(car, mobile, draft):
     import bpy
     from build import SURFACES, blender, make_part, node, place, shadow
     from finishes import wheel as build_wheel
@@ -89,9 +90,37 @@ def export(car, destination, mobile, draft):
     if not draft:
         shadow(body, 36)
     if car.__name__ in ("m3", "g63"):
-        make_part("Traffic", traffic_mesh(car), None, "Mesh")
+        return make_part("Traffic", traffic_mesh(car), None, "Mesh")
+    return None
+
+
+def studio_files(car, destination, draft):
+    import bpy
+    from studio import save
+
+    proxy = assemble(car, False, draft)
+    stem = Path(car.spec.file).stem
     destination.mkdir(exist_ok=True, parents=True)
-    path = destination / spec.file
+    # the shared studio names scenes by chassis. keep the city files separate
+    # even if the two fleets are exported to the same directory.
+    with TemporaryDirectory(dir=destination) as scratch:
+        save(car.spec, proxy, Path(scratch), None)
+        scene = Path(scratch) / (car.spec.name + ".blend")
+        scene.replace(destination / (stem + ".blend"))
+    if car.__name__ == "gt3":
+        wing = bpy.data.objects["Wing"]
+        wing.hide_set(True)
+        wing.hide_render = True
+        touring = destination / (stem + "-touring.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=str(touring), compress=True)
+
+
+def export(car, destination, mobile, draft):
+    import bpy
+
+    assemble(car, mobile, draft)
+    destination.mkdir(exist_ok=True, parents=True)
+    path = destination / car.spec.file
     result = bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",
@@ -119,13 +148,28 @@ def build():
     group.add_argument("--only", choices=CARS + CHARACTERS)
     group.add_argument("--characters", action="store_true")
     parser.add_argument("--draft", action="store_true")
+    parser.add_argument(
+        "--studio",
+        action="store_true",
+        help="save editable cars in artifacts/motors or --out",
+    )
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
-    if args.draft and not args.out:
+    if args.studio and (args.characters or args.only in CHARACTERS):
+        parser.error("studio scenes are available for the regular cars")
+    if args.draft and not args.out and not args.studio:
         parser.error("use --out for a draft without ambient occlusion")
     if not (MOTORS / "geometry.py").exists():
         parser.error("set EXACT_RACING to the exact-racing checkout")
     sys.path[:0] = [str(MOTORS), str(HERE)]
     meshopt.EXP_FILTER_BITS = 18
+    if args.studio:
+        for model in (args.only,) if args.only else CARS:
+            studio_files(
+                importlib.import_module(model),
+                args.out or ROOT / "artifacts/motors",
+                args.draft,
+            )
+        return
     dest = args.out or ROOT / "deck"
     models = CHARACTERS if args.characters else CARS
     for model in (args.only,) if args.only else models:
