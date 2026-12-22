@@ -18,6 +18,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
 | 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | Proposed |
+| 11 | Keep driving west from Calgary into the Rockies | [Sorpasso](#sorpasso) | Proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -118,6 +119,18 @@ Watch Chinatown around 0:31. The handlebars and hands stay close, parked cars sw
 **Try one seam on [Seventh Avenue near West 43rd](../scene/nyc/README.md#street-tour).** We already have [suspension movement](../deck/camera.js#L223) and [road noise that reacts to speed and weather](../deck/audio.js#L290). Put a visible repair seam across one lane. Use the same line for the artwork and wheel contacts. Each axle crossing should produce a small sound and a damped response through the driver's seat. Keep the horizon readable and respect reduced motion. Compare the same drive with the cues off and on.
 
 **Pass when** crossing straight at 20 km/h gives twice the gap between axle contacts as at 40 km/h, consistent with the car's wheelbase. Stopping astride the seam must delay the second sound until the rear wheels cross. Missing the seam must produce neither cue. Check timing with the HUD hidden and compare 95th-percentile frame times on the same machine.
+
+## Sorpasso
+
+[Launch clip](https://x.com/aryagm01/status/2135087909267197980) · [Play](https://sorpasso.club/) · [Creator's terrain diagram](https://x.com/aryagm01/status/2135087918150508978) · Reviewed 2026-12-21
+
+By 0:10 the clip has switched from [generated roads](https://x.com/aryagm01/status/2135087914111406152) to a drive from Phoenix to Las Vegas. On these city-to-city trips, a mapped route and elevation samples determine where the road bends and climbs. The game smooths the grade, cuts the road into the hillside and prepares vegetation and rocks ahead of the car. [Climate and density guide the choice of scenery](https://x.com/aryagm01/status/2135126481923702855). A driver can follow a familiar valley even when individual buildings are invented.
+
+**What makes a climb convincing?** A [player driving near Ouray](https://x.com/pa_mckay/status/2135165043784483228) recognized the mountains but said the switchbacks felt flat. After [Arya adjusted the terrain](https://x.com/aryagm01/status/2135193507954294935), [the same player](https://x.com/pa_mckay/status/2135205189581930546) recognized the first switchback by how the town came into view below the road. Test what a driver can see from a moving car as well as the silhouette of the peaks.
+
+**Try the first 10 km beyond Calgary's western edge.** The [Trans-Canada start near Springbank](../scene/calgary/region/README-sources.md) sits about 6.5 km east of the playable boundary. The [mountain scenery](../scene/calgary/region/terrain-sources.md) reaches 180 km west of downtown. Extend Highway 1 toward Canmore using a strip of mapped road and terrain. Keep the bends, crests and crossings tied to the map. Generate roadside detail from stable locations so it stays put on the return trip. Reuse the [regional road renderer](../scene/editions/world/roads.js#L431) to build nearby sections and release distant ones.
+
+**Pass when** a driver can cross the old boundary in both directions without a loading screen, a jump in road height or a shift in the skyline. Pick one crest with a known view beyond it. Check from the cockpit that the road below comes into view at the right point and disappears on the return. Repeat the drive and verify that roadside objects stay put and resident memory levels off.
 
 ## Dynamic racing line
 
