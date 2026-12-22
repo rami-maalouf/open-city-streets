@@ -5,6 +5,7 @@ import { account, history, link } from "./drivers.js";
 mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
 const { DriverSaves } = await import("./saves.js");
 const { connect, RaceQueue } = await import("./join.js");
+const { controller, validInput, RaceWheel } = await import("./wheel.js");
 const base = "https://race.opencitystreets.com";
 const driver = new URL("/api/driver", base);
 const session = "__Host-race-session=" + "e".repeat(64);
@@ -116,4 +117,97 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
   expect(queue.next()).toBe(id);
   queue.release(id);
   expect(queue.ctx.storage.kv.size).toBe(0);
+});
+
+test("a controller has its own origin, connection budget and temporary room without driver credentials", async () => {
+  let id, budget = true;
+  const env = {
+    PAIRINGS: { limit: async () => ({ success: budget }) },
+    WHEELS: { getByName(code) { return { fetch(url, { headers }) {
+      id = code;
+      expect(code).toMatch(/^\d{6}$/);
+      expect(new URL(url).origin).toBe(base);
+      expect(url.endsWith("/" + code)).toBeTrue();
+      expect([...headers.keys()]).toEqual(["upgrade"]);
+      return new Response();
+    } }; } },
+  };
+  async function start(path, origin = base, upgrade = "websocket") {
+    const url = new URL("/api/controller/" + path, base);
+    return (await controller(new Request(url, { headers: {
+      origin, upgrade, Cookie: session, Authorization: "none", "X-Grid": "ignored",
+    } }), env, url)).status;
+  }
+  const launcher = "http://127.0.0.1:8794";
+  expect(await start("host", "https://another.test")).toBe(403);
+  expect(await start("host", "null")).toBe(403);
+  expect(await start("host?x=1")).toBe(403);
+  expect(await start("host", base, "http")).toBe(403);
+  expect(await start("phone/1234567")).toBe(403);
+  expect(await start("phone/123456", launcher)).toBe(403);
+  expect(await start("host", launcher)).toBe(200);
+  expect(await start("host")).toBe(200);
+  const code = id;
+  expect(await start("phone/" + code)).toBe(200);
+  expect(id).toEqual(code);
+  budget = false;
+  expect(await start("host")).toBe(429);
+});
+
+test("only finite driving axes and context-appropriate commands are valid", () => {
+  const input = { type: "input", mode: "drive", stamp: 321, x: -0.2, y: 1, lookX: 0, lookY: 0, rear: false };
+  expect(validInput(input)).toBeTrue();
+  expect(validInput({ ...input, action: "camera" })).toBeTrue();
+  expect(validInput({ ...input, mode: "menu", action: "select" })).toBeTrue();
+  for (const patch of [{ x: NaN }, { y: null }, { y: 1.001 }, { lookX: Infinity }, { rear: 1 },
+    { mode: "flight" }, { stamp: -1 }, { action: "account" }, { action: "select" },
+    { mode: "menu", action: "pause" }, { mode: "off", action: "select" }])
+    expect(validInput({ ...input, ...patch })).toBeFalsy();
+});
+
+test("phone confirmation, hibernation and timeout release both sockets and discard the invitation", () => {
+  let alarm;
+  const socket = state => ({
+    state, sent: [], readyState: WebSocket.OPEN,
+    serializeAttachment(data) { this.state = structuredClone(data); },
+    deserializeAttachment() { return structuredClone(this.state); },
+    send(data) { this.sent.push(JSON.parse(data)); },
+    close() { this.readyState = WebSocket.CLOSED; },
+  });
+  const expires = Date.now() + 6000;
+  const host = socket({ host: true, expires, token: crypto.randomUUID() });
+  const phone = socket({ host: false, expires });
+  const ctx = {
+    getWebSockets: () => [host, phone],
+    storage: { setAlarm(time) { alarm = time; }, deleteAlarm() { alarm = null; } },
+    waitUntil() {},
+  };
+  function resume() {
+    const wheel = new RaceWheel(ctx);
+    wheel.ctx = ctx;
+    return wheel;
+  }
+  let wheel = resume();
+  wheel.webSocketMessage(phone, JSON.stringify({ type: "pair" }));
+  expect(host.sent[0].type).toBe("confirm");
+  expect(host.sent[0].pin).toBe(phone.sent[0].pin);
+  wheel.webSocketMessage(host, JSON.stringify({ type: "accept", pin: "wrong" }));
+  expect(host.state.linked).toBeUndefined();
+  wheel = resume();
+  wheel.webSocketMessage(host, JSON.stringify({ type: "accept", pin: phone.sent[0].pin }));
+  expect(host.state.token).toBeUndefined();
+  expect(phone.state.pin).toBeUndefined();
+  expect(phone.sent.at(-1)).toEqual({ type: "connected" });
+  expect(alarm).toBeGreaterThan(Date.now());
+  wheel = resume();
+  wheel.webSocketMessage(phone, JSON.stringify({
+    type: "input", mode: "drive", stamp: 1, x: 0, y: 1, lookX: 0, lookY: 0, rear: false, untrusted: "drop",
+  }));
+  expect(host.sent.at(-1).y).toBe(1);
+  expect(host.sent.at(-1).untrusted).toBeUndefined();
+  phone.state.expires = Date.now() - 1;
+  resume().alarm();
+  expect(host.sent.at(-1).type).toBe("disconnected");
+  expect(phone.readyState).toBe(WebSocket.CLOSED);
+  expect(alarm).toBeNull();
 });

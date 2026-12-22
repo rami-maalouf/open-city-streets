@@ -61,15 +61,19 @@ Only the named [RacingAccounts](racing-account.js) service binding can exchange 
 
 The [matchmaker](race/join.js) groups public grids by circuit and car class. Invitations go directly to a room. Each [room](race/room.js) simulates two to four cars at 60 Hz using the same Rust WebAssembly module as the clients. The only driving messages accepted are controls. The room sends full field snapshots roughly 20 times per second. A driver can reclaim their seat for 15 seconds after a disconnect. A deliberate exit retires that car. The race ends 90 seconds after the winner crosses the line or after 20 minutes. Each rematch receives a new race ID.
 
+[Phone controllers](race/wheel.js) work for guests and signed-in drivers. The race screen opens a two-minute invitation. The phone can redeem a single-use QR link or enter the six digits and wait for the driver to confirm the matching number. The Worker passes only the WebSocket handshake headers to the relay. Each relay links one phone to one screen, discards its grant when connected and closes both sockets on disconnect or timeout. The phone sends controls and receives race telemetry. Account data, saves and multiplayer admission stay on the race screen.
+
 Set `EXACT_RACING` to the racing checkout if it is not beside this one. Use `bun run build` in that checkout first. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
 
 | Where | Command | Check |
 | --- | --- | --- |
 | hosting | `bun race/verify.mjs` | Matchmaking, admission, contact, reconnects and retirement |
+| exact-racing | `bun run test:controls http://127.0.0.1:8795/` | Gamepads, touch steering, motion permissions, menus and connection changes |
+| exact-racing | `DUEL=1 bun run test:phone` | Scan a rendered QR, test manual pairing, drive and join a private two-driver race with a phone and an Xbox controller |
 | exact-racing | `bun run test:accounts` | Sign-in, username, file transfer, revocation and recovery in a fresh browser |
 | exact-racing | `MEMBER=1 bun run test:multiplayer` | Full race, account backup, rematch and two replays through real browser controls |
 
-For a release, first pass [the security gate](security-ci.md), apply the account migration, and publish the account service including its named entrypoint. Leave its existing secrets in place. Build with `bun run release` in Exact Racing. Run `bun race/stage.mjs --release` and `bun run wrangler deploy --config race/wrangler.jsonc --dry-run` here to verify that the packaged client and server match. Test the staged pair with `bun race/dev.mjs --staged`. Publish with `bun run deploy:race`. The race deployment adds three SQLite Durable Object classes, one service binding and the custom domain. It uses no copy of the sign-in keys.
+For a release, first pass [the security gate](security-ci.md), apply the account migration, and publish the account service including its named entrypoint. Leave its existing secrets in place. Build with `bun run release` in Exact Racing. Run `bun race/stage.mjs --release` and `bun run wrangler deploy --config race/wrangler.jsonc --dry-run` here to verify that the packaged client and server match. Test the staged pair with `bun race/dev.mjs --staged`. Publish with `bun run deploy:race`. The race deployment uses four SQLite Durable Object classes, one service binding and the custom domain. It uses no copy of the sign-in keys.
 
 ## Multiplayer launch notifications
 
