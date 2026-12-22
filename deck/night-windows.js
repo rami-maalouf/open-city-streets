@@ -39,7 +39,7 @@ function buildingVertex(style) {
     vec2 count = max(vec2(1.), floor(vec2(wall / 2.6, dims.y / 3.35) + .5));
     vRoomGrid = vec2(uv.x, 1. - uv.y) * count;
     #ifdef USE_INSTANCING_COLOR
-      if (abs(face) < .5) vColor.rgb = vec3(1., .97, .92) * (.1 + .24 * seed.y);
+      if (abs(face) < .5) vColor.rgb = vec3(1., .97, .92) * (.16 + .44 * seed.y * seed.y);
       else vColor.rgb *= mix(.66, 1., uv.y);
     #endif
     `

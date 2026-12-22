@@ -45,6 +45,10 @@ export {
   ACESFilmicToneMapping,
   PCFShadowMap,
   HemisphereLight,
+  HalfFloatType,
+  OrthographicCamera,
+  RedFormat,
+  ShaderChunk,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";

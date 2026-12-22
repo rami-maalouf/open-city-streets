@@ -9,6 +9,9 @@ import { mobile } from "./mobile.js";
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTint } from "./building-finish.js";
+import { createDaylight } from "./daylight.js";
+import { haze, skyLight } from "./air.js";
+import { mirrorSky } from "./glass.js";
 
 export const skyName = place.key + "-sky";
 
@@ -57,16 +60,13 @@ export function sunlight(hour) {
 
 // keep the original hdri cloud cover and reconstruct sunlight at the correct azimuth.
 // draw at the far clip plane after the opaque city so only open sky is shaded.
-function atmosphere(scene, sky, sunDirection, daylight, twilight) {
+function atmosphere(scene, air) {
   const material = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     fog: true,
     uniforms: {
-      clouds: { value: sky },
-      sunDirection,
-      daylight,
-      twilight,
+      ...air,
       fogColor: { value: new T.Color() },
       fogDensity: { value: 0 },
     },
@@ -86,60 +86,24 @@ function atmosphere(scene, sky, sunDirection, daylight, twilight) {
       uniform float daylight;
       uniform float twilight;
       uniform vec3 fogColor;
+      ${haze}
 
       void main() {
+        vec3 ray = normalize(vDirection);
         // at altitude the haze below the horizon is opaque, including
         // the part of the sky that the lake will cover in the next draw.
-        if (cameraPosition.y >= 160. && vDirection.y <= 0.) {
-          gl_FragColor = vec4(fogColor, 1.);
+        if (cameraPosition.y >= 160. && ray.y <= 0.) {
+          gl_FragColor = vec4(hazeColour(ray), 1.);
           return;
         }
-        vec3 ray = normalize(vDirection);
-        vec2 uv = equirectUv(ray);
-        // replace the photographed sun with nearby cloud detail.
-        vec3 source = textureLod(clouds, uv, 0.).rgb;
-        float solarPatch = 1.0 - smoothstep(.035, .12, length((uv-vec2(.595, .767)) * vec2(1.4,1.)));
-        source = min(source,vec3(2.0));
-        if (solarPatch > 0.) {
-          source = mix(source, textureLod(clouds, uv - vec2(.13, 0.), 0.).rgb, solarPatch);
-        }
-        float elevation = clamp(ray.y, 0., 1.);
-        float horizon = exp(-elevation * 5.);
-        float scatter = dot(ray,sunDirection);
-        float facing = max(0., scatter);
-        float cloud = smoothstep(.09,.8,source.r);
-        vec3 sky = source * vec3(1.29,1.4,1.51);
-        if (daylight < 1.) {
-          vec3 midnight = mix(vec3(.024,.035,.063),vec3(.002,.004,.015),smoothstep(0.,.6,elevation));
-          midnight += cloud * vec3(.007,.009,.015);
-          sky = mix(midnight,sky,daylight);
-        }
-        float rise = 0.;
-        if (twilight > 0.) {
-          rise = facing * facing;
-          rise *= rise;
-          vec3 warm = mix(vec3(.055,.116,.26),mix(vec3(.51,.29,.24),vec3(1.08,.35,.10),facing),horizon);
-          warm += vec3(1.4,.34,.055)*rise*(.36+horizon);
-          warm *= .68+cloud*.70;
-          warm += vec3(.22,.065,.086)*cloud;
-          sky = mix(sky,warm,twilight*.89);
-        }
-        if (scatter > 0.) {
-          float sun = 1.0 - smoothstep(.004,.007,length(ray-sunDirection));
-          float glow = pow(facing, 265.) + .27 * pow(facing,18.);
-          vec3 fire = mix(vec3(1.,.39,.095),vec3(1.,.91,.7),daylight);
-          sky += fire * (sun*10. + glow*1.9) * (1.-.58*cloud) * smoothstep(-.06,.04,sunDirection.y);
-        } else {
-          float moon = 1.0 - smoothstep(.006,.008,length(ray+sunDirection));
-          sky += vec3(.82,.89,1.) * (moon*2.5+.066*pow(-scatter,320.)) * (1.-cloud*.85);
-        }
+        ${skyLight}
         gl_FragColor = vec4(sky,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // meet the lake and distant city at the same fog colour, even as weather changes.
         float airborne = smoothstep(25., 160., cameraPosition.y);
-        float haze = airborne * (1. - smoothstep(0., .075 - .043 * rise * twilight, ray.y));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
+        float depth = airborne * (1. - smoothstep(0., .075 - .043 * rise * twilight, ray.y));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(ray), depth);
       }
     `,
   });
@@ -214,11 +178,12 @@ function windows(name) {
 
 // facades share a mesh and restart their uvs at each wall. choose a different
 // offset in the atlas per wall plane, keeping the windows on the daylight grid.
-function varyWindows(material, daylight) {
+function varyWindows(material, air) {
   const glazed = ["facade", "slate", "sand", "balcony"].includes(material.name);
   const tinted = glazed || material.name === "rowhouse";
   const tint = wallTint(material.name);
-  material.customProgramCacheKey = () => tinted ? "tinted-windows" + tint : "office-windows";
+  const program = "windows/" + material.name;
+  material.customProgramCacheKey = () => program;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = "flat varying float occupancy;\n" + shader.vertexShader.replace(
       "#include <uv_vertex>",
@@ -243,7 +208,6 @@ function varyWindows(material, daylight) {
       shader.fragmentShader = "flat varying vec3 finishTint;\n" + shader.fragmentShader.replace(
         "#include <map_fragment>",
         `#include <map_fragment>
-        float pane = smoothstep(.014,.062,diffuseColor.b - diffuseColor.r);
         diffuseColor.rgb *= ${glazed ? "finishTint" : "mix(finishTint,vec3(1.),smoothstep(-.06,-.01,diffuseColor.b - diffuseColor.r))"};
         `,
       );
@@ -252,20 +216,7 @@ function varyWindows(material, daylight) {
       "#include <emissivemap_fragment>",
       "#include <emissivemap_fragment>\n totalEmissiveRadiance *= occupancy;",
     );
-    if (!glazed) return;
-    // cool sky in the upper panes, darker street reflections down below.
-    // blue-tinted glass is distinct from the neutral spandrels and blinds.
-    shader.uniforms.facadeDay = daylight;
-    shader.fragmentShader = "uniform float facadeDay;\n" + shader.fragmentShader.replace(
-      "#include <lights_fragment_maps>",
-      `#include <lights_fragment_maps>
-      vec3 reflected = reflect(-geometryViewDir, geometryNormal);
-      float height = dot(reflected,viewMatrix[1].xyz);
-      float sky = smoothstep(.04,.72,height);
-      radiance *= mix(.70,1.27,sky) * (.67 + .43 * occupancy);
-      radiance += vec3(.44,.62,.83) * (sky * pane * facadeDay);
-      `,
-    );
+    if (glazed || offices[material.name]) mirrorSky(shader, material.name, air);
   };
 }
 
@@ -522,7 +473,8 @@ function streetShader(material, uniforms) {
   };
 }
 
-function cityLights(scene, district, sky, daylight, dusk) {
+function cityLights(scene, district, air) {
+  const { clouds: { value: sky }, daylight, twilight: dusk } = air;
   const lamps = streetLamps(scene, district);
   const player = scene.getObjectByName("player-car");
   const lenses = player && playerLenses(player);
@@ -576,7 +528,7 @@ function cityLights(scene, district, sky, daylight, dusk) {
       if (!panes.has(name)) panes.set(name, windows(name));
       m.emissiveMap = panes.get(name);
       m.emissive.setHex(offices[name]?.light ?? 0xffffff);
-      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry", "rowhouse"].includes(name)) varyWindows(m, daylight);
+      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry", "rowhouse"].includes(name)) varyWindows(m, air);
       lit.set(m, name === "entryglass" || name === "door" || name === "rotunda" ? 1.24 : 2.35);
     } else if (m.emissiveMap && [
       "shopfront", "bitondos", "mallwindow", "union", "cityPlaques", "learningCentre", "campusWindows", "palmGlass", "officeSigns",
@@ -665,8 +617,22 @@ export function createTime(scene, renderer, sky, street, district) {
   const direction = { value: new T.Vector3() };
   const daylight = { value: 1 },
     dusk = { value: 0 };
-  atmosphere(scene, sky, direction, daylight, dusk);
-  const lights = cityLights(scene, district, sky, daylight, dusk);
+  const heavens = {
+    clouds: { value: sky },
+    sunDirection: direction,
+    daylight,
+    twilight: dusk,
+    overcast: { value: 0 },
+    hazeSun: direction,
+    hazeGlow: { value: new T.Color() },
+  };
+  atmosphere(scene, heavens);
+  const lights = cityLights(scene, district, heavens);
+  // the exported city shares one parent. read its roofs before anything moves.
+  const reach = createDaylight(renderer, scene.getObjectByName("grass")?.parent, district, heavens);
+  const player = scene.getObjectByName("player-car");
+  for (const node of scene.children) if (node !== player) reach.attach(node);
+  let airborne = false, stale = true;
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();
   const amber = new T.Color(0xff8237),
@@ -674,6 +640,7 @@ export function createTime(scene, renderer, sky, street, district) {
   const air = new T.Color(0xb6d5ff),
     ground = new T.Color(0x988e84);
   const overcast = new T.Color(0xdf9e92);
+  const glow = new T.Color(0.3, 0.13, -0.04);
   const fogDay = new T.Color(0xc7d3df),
     fogAir = new T.Color(0xbdcede);
   let lastHour, lastMode, lit;
@@ -703,17 +670,35 @@ export function createTime(scene, renderer, sky, street, district) {
     }
     // fade the small street shadow map before its moving edges are visible from above.
     const diffuse = pose.sky === "overcast" || pose.sky === "rain" || pose.sky === "snow";
-    sun.shadow.intensity = (diffuse ? 0.2 : 1) * (flight ? 1 - smooth(70, 210, flight.y) : 1);
+    const strength = diffuse ? 0.2 : 1;
+    heavens.overcast.value = +diffuse;
+    // the other cities draw their own horizon in the plain fog colour.
+    heavens.hazeGlow.value.setRGB(0.05, 0.05, 0.045).lerp(glow, dusk.value)
+      .multiplyScalar(place.regional || diffuse ? 0 : smooth(-0.08, 0.02, direction.value.y));
+    const climb = flight ? smooth(70, 210, flight.y) : 0;
+    sun.shadow.intensity = strength * (1 - climb);
+    const turned = (sun.intensity > 0 || !shadowDirection.y) && shadowDirection.distanceToSquared(desired) > 0.00022;
     if (
-      (sun.shadow.intensity > 0 && Math.hypot(x - sun.target.position.x, z - sun.target.position.z) > 125) ||
-      (sun.intensity > 0 && shadowDirection.distanceToSquared(desired) > 0.00022)
+      (climb < 1 && Math.hypot(x - sun.target.position.x, z - sun.target.position.z) > 125) || turned
     ) {
+      if (turned) reach.turn(desired);
       shadowDirection.copy(desired);
       sun.target.position.set(x, flight ? 0 : (pose.roadY ?? 0), z);
       sun.position.copy(sun.target.position).addScaledVector(desired, 520);
-      renderer.shadowMap.needsUpdate = true;
+      stale = true;
     }
+    // no part of the street shadow map is visible from cruising height.
+    if (stale && climb < 1) {
+      renderer.shadowMap.needsUpdate = true;
+      stale = false;
+    }
+    reach.update(sun.target.position, climb, strength, mix(0.3, 0.62, climb) * mix(0.5, 1, daylight.value));
     lights(pose, lit, broken, flight, diffuse);
+    if (flight && !airborne) {
+      // the first take-off adds the outskirts and both airports.
+      for (const node of scene.children) if (node !== player) reach.attach(node);
+      airborne = true;
+    }
     return lit;
   }
   return { update };
