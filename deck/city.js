@@ -22,6 +22,7 @@ import { applyMaterials, textures } from "./surfaces.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
+import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
 import { createProps } from "./props.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
@@ -78,6 +79,7 @@ function mount(world) {
     map = el(".atlas");
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(86, 1, 0.15, 1900);
+  let resolution = () => 1;
   const events = new AbortController();
   const { signal } = events;
   const sound = createAudio(el(".sound"), signal);
@@ -229,6 +231,9 @@ function mount(world) {
     online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp);
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
+    const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
+    const ratio = resolution(dt, moving);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
     const sky = replay?.weather ?? conditions.kind;
     driver.sky = sky;
     driver.cold = replay ? sky === "snow" : conditions.cold;
@@ -354,7 +359,9 @@ function mount(world) {
     if (!w || !h) return;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    const ratio = Math.min(mobile ? 1.25 : 1.5, devicePixelRatio);
+    resolution = drivingResolution(w, h, ratio);
+    renderer.setDrawingBufferSize(w, h, ratio);
     schedule();
   }
   function readFlight(raw) {
@@ -805,7 +812,6 @@ function mount(world) {
 
   async function start() {
     renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    renderer.setPixelRatio(Math.min(mobile ? 1.25 : 1.5, devicePixelRatio));
     view.prepend(renderer.domElement);
     const [regionalAssets, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([
