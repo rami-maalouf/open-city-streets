@@ -27,7 +27,7 @@ The landing page, trailer, multiplayer preview and privacy notice are public. [P
 
 Solo play runs without a public drive connection. The hosted game still needs internet access to sign in and fetch assets. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
 
-When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Vector GT. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
+When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
 
 Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the verified session before serving either game page. A ten-minute signed cookie tied to that session speeds up asset requests. The Worker rechecks the session when the cookie expires.
 

@@ -1,8 +1,12 @@
 Open City Streets
 
-The Vector GT, Vector R, Avenue S and Highland use original meshes made
-for Open City Streets and Exact Racing. The vehicles share a Blender
-build, wheel rig and materials. Both the model and the traffic version
-of each car are drawn from the same measurements.
+Porsche 911 GT3 with Touring Package and 911 GT3 (992.1)
+BMW M3 Sedan (G80)
+Mercedes-AMG G 63 (2019)
 
-The Vector R is the track variant of the Vector GT.
+We modelled these cars for Open City Streets from dimensions and visual
+references. The cars share wheel, material and rigging tools with Exact
+Racing. The interiors, performance and handling are game interpretations.
+
+These are unofficial depictions. Vehicle names and marks belong to their
+respective owners.

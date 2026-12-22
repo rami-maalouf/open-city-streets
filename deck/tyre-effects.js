@@ -45,9 +45,9 @@ function mistBatch(texture) {
 }
 
 const exhaust = {
-  gt: [0.54, 0.44, 2.26],
-  trail: [0.64, 0.34, 2.05],
-  sedan: [0.58, 0.25, 2.26],
+  gt: [0.073, 0.209, 2.304],
+  trail: [0.996, 0.304, 0.727],
+  sedan: [0.421, 0.242, 2.404],
 };
 
 export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
@@ -81,6 +81,7 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
   const previous = [new T.Vector3(), new T.Vector3()];
   const point = new T.Vector3(), stamp = new T.Object3D(), shade = new T.Color();
   const right = new T.Vector3(), up = new T.Vector3();
+  let bank = 1;
   let cursor = 0, plume = 0, wait = 0, vent = 0, marking = false, weather;
   function reset() {
     for (const cloud of clouds) cloud.life = 0;
@@ -197,9 +198,14 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
       if (vent <= 0) {
         const load = throttle || 0;
         const [offset, height, back] = exhaust[pose.vehicle] ?? exhaust.sedan;
-        emit(carX - s * back + c * offset, surface + height - back * (pose.roadPitch || 0),
-          carZ + c * back + s * offset, -s * (1.1 + load), 0.58, c * (1.1 + load),
+        // alternate banks so twin outlets keep the same particle budget.
+        const side = pose.vehicle === "trail";
+        const vx = side ? c * bank : -s;
+        const vz = side ? s * bank : c;
+        emit(carX - s * back + c * offset * bank, surface + height - back * (pose.roadPitch || 0),
+          carZ + c * back + s * offset * bank, vx * (1.1 + load), 0.58, vz * (1.1 + load),
           (0.27 + 0.18 * load) * (1 - pace / 9), 0.58, 0.78, 0.86, 0.9);
+        bank *= -1;
         vent = 0.15 - 0.05 * load;
       }
     }

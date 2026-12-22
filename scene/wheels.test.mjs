@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
+import { lampPosition } from "../deck/lenses.js";
 import { carLoader } from "../deck/vector.js";
+import { trafficFiles } from "../deck/vehicle-options.js";
 import { splitWheels } from "../deck/wheels.js";
 
 const loader = carLoader();
 
 for (const dir of ["", "mobile/"]) {
-  for (const name of ["red-crossover-suv", "realistic-modern-car"]) {
+  for (const name of trafficFiles) {
     test(dir + name + " keeps four intact wheels, lights and paint on the traffic copy", async () => {
-      const file = Bun.file(new URL("../deck/" + dir + name + ".glb", import.meta.url));
+      const file = Bun.file(new URL("../deck/" + dir + name, import.meta.url));
       const { scene } = await loader.parseAsync(await file.arrayBuffer(), "");
       const mesh = scene.getObjectByName("Mesh");
       const { geometry } = mesh;
@@ -17,6 +19,14 @@ for (const dir of ["", "mobile/"]) {
       expect(geometry.index.count / 3).toBeLessThan(3600);
       expect(batches.reduce((n, p) => n + p.index.count, 0)).toBe(geometry.index.count);
       expect(plate[2]).toBeLessThan(axles[0] - radius);
+      for (const [lamp, sign] of [[front, 1], [rear, -1]]) {
+        const { x, y, z } = lampPosition(lamp, sign);
+        expect(x).toBeGreaterThan(0.5);
+        expect(sign * z).toBeGreaterThan(2);
+        expect([...lamp.index.array].some((i) =>
+          points.getX(i) === x && points.getY(i) === y && points.getZ(i) + sign * 0.02 === z
+        )).toBeTrue();
+      }
       const claimed = new Set();
       for (const [i, part] of batches.entries()) {
         expect(part.attributes.position).toBe(points);

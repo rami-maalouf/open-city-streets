@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
 import { carLoader } from "../deck/vector.js";
+import { trafficFiles, vehicleFiles } from "../deck/vehicle-options.js";
 import { createVehicle } from "../deck/vehicle.js";
 
 // the models contain vertex finishes, so the actual materials load without a dom.
 const loader = carLoader();
 
 async function model(path) {
-  const file = Bun.file(new URL(`../deck/${path}.glb`, import.meta.url));
+  const file = Bun.file(new URL(`../deck/${path}`, import.meta.url));
   expect(file.size).toBeLessThan(path.startsWith("mobile/") ? 480_000 : 750_000);
   const { scene, parser } = await loader.parseAsync(await file.arrayBuffer(), "");
   expect(parser.json.extensionsRequired).toContain("EXT_meshopt_compression");
@@ -38,10 +39,32 @@ const drive = (car, appearance, distance = 5) =>
   );
 
 for (const dir of ["", "mobile/"]) {
+  test(`${dir}garage slots retain their production wheelbases, rooflines and traffic variants`, async () => {
+    for (const [id, name, wheelbase, roof] of [
+      ["gt", "gt3", 2.457, 1.279],
+      ["sedan", "m3", 2.857, 1.433],
+      ["trail", "g63", 2.89, 1.969],
+    ]) {
+      const scene = await model(dir + vehicleFiles[id]);
+      const body = scene.getObjectByName("Chassis");
+      const { model: type, axles } = body.userData;
+      expect(type).toBe(name);
+      expect(axles[1] - axles[0]).toBeCloseTo(wheelbase, 3);
+      let top = 0;
+      body.traverse((part) => {
+        if (!part.geometry) return;
+        part.geometry.computeBoundingBox();
+        top = Math.max(top, part.geometry.boundingBox.max.y);
+      });
+      expect(top).toBeCloseTo(roof, 2);
+      expect(!!scene.getObjectByName("Mesh")).toBe(id !== "gt");
+    }
+  });
+
   test(`${dir}driver and seven peers share car meshes but keep independent appearances`, async () => {
-    const gt = await model(dir + "vector-gt");
+    const gt = await model(dir + vehicleFiles.gt);
     const cars = [];
-    for (const name of ["realistic-modern-car", "red-crossover-suv"]) {
+    for (const name of trafficFiles) {
       const mesh = (await model(dir + name)).getObjectByName("Mesh");
       mesh.geometry.computeBoundingBox();
       cars.push(mesh);

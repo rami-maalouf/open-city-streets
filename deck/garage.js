@@ -56,11 +56,13 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
     <a target="_blank" rel="noopener" href="${attribution}">Vehicle credits</a>`;
   view.append(trigger, panel);
   const el = (s) => panel.querySelector(s);
+  const offer = el('[data-car="track"]');
+  const offerLabel = offer.querySelector("span");
+  const trackType = offerLabel.textContent;
   function display() {
-    const offer = el('[data-car="track"]');
     offer.disabled = !owned && credits() < price;
-    offer.querySelector("span").textContent = owned
-      ? "Track edition"
+    offerLabel.textContent = owned
+      ? trackType
       : offer.disabled
         ? "3,000 CR"
         : "Buy · 3,000 CR";

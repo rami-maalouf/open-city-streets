@@ -1,8 +1,9 @@
 // all editions copy the shared deck scripts and styles. each region supplies its own location.
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
 
-export const fleet = ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"];
+export const fleet = [...trafficFiles, vehicleFiles.gt];
 const root = resolve(import.meta.dir, "../..");
 
 export async function checkRuntime(site, city) {

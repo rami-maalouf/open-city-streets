@@ -60,8 +60,11 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  for (const name of fleet)
-    await copy(join(repo, "deck", name), "deck/" + name);
+  for (const name of fleet) await copy(join(repo, "deck", name), "deck/" + name);
+  // incremental builds keep their deck. retire both copies before exact inventories it.
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb"]) {
+    for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
+  }
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);
   for (const name of ["location.js", "courses.js", "signs.js"]) await copy(source(name), "deck/" + name);

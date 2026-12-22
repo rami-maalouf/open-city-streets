@@ -36,19 +36,22 @@ export function lensGlow() {
 
 // select a point on the outer running-light strip. the depth bias favours
 // forward-facing diodes over side repeaters and high centre brake lights.
-function locate(positions, sign) {
+export function lampPosition(geometry, sign, lateral = 0.63) {
+  const { index, attributes: { position: positions } } = geometry;
+  // traffic parts share one vertex buffer, with a separate index per lamp group.
   let closest = Infinity,
     diode;
-  for (let i = 0; i < positions.count; i++) {
+  for (let j = 0; j < (index ?? positions).count; j++) {
+    const i = index ? index.getX(j) : j;
     const x = positions.getX(i);
     if (x < 0) continue;
-    const score = Math.abs(x - 0.63) - sign * positions.getZ(i) * 0.3;
+    const score = Math.abs(x - lateral) - sign * positions.getZ(i) * 0.3;
     if (score < closest) {
       closest = score;
       diode = i;
     }
   }
-  return diode;
+  return new T.Vector3(positions.getX(diode), positions.getY(diode), positions.getZ(diode) + sign * 0.02);
 }
 
 // attach to the visible car so the glow disappears with the body in driver view.
@@ -80,13 +83,9 @@ export function playerLenses(car) {
     let i = 0;
     for (const lamp of [front, rear]) {
       const sign = lamp === front ? 1 : -1;
-      const p = lamp.geometry.attributes.position;
-      const led = locate(p, sign);
+      const led = lampPosition(lamp.geometry, sign);
       for (const side of [-1, 1]) {
-        glow.setMatrixAt(
-          i,
-          matrix.makeTranslation(side * p.getX(led), p.getY(led), p.getZ(led) + sign * 0.02),
-        );
+        glow.setMatrixAt(i, matrix.makeTranslation(side * led.x, led.y, led.z));
         glow.setColorAt(i++, sign > 0 ? head : tail);
       }
     }

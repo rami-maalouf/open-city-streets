@@ -100,6 +100,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     if (!inSeat) cockpit.hide();
     const slope = pose.roadPitch || 0;
     const showcase = mode === "showroom";
+    const tall = !walking && pose.vehicle === "trail";
     if (!showcase && camera.view?.enabled) camera.clearViewOffset();
     const chase = !walking && perspective === "chase";
     const cinematic = !walking && perspective === "cinematic";
@@ -156,7 +157,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
         const lead = chase ? 0.068 - 0.1 * Math.min(1, slip * 2.8) : 0.037;
         yaw = walking ? 0 : lead * steering * Math.min(1, pace / 14);
         // keep the rear wheels above the route card in portrait.
-        pitch = walking ? -0.025 : chase ? -0.118 - 0.15 * portrait : -0.055;
+        pitch = walking ? -0.025 : chase ? (tall ? -0.155 : -0.118) - 0.15 * portrait : -0.055;
       }
     }
 
@@ -169,14 +170,14 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
         : cinematic
           ? 1.74 + 0.68 * Math.sin(orbit * 2)
           : chase
-            ? 2.32 + 0.42 * portrait + 0.31 * fast
-            : 1.55;
+            ? (tall ? 2.93 : 2.32) + 0.42 * portrait + 0.31 * fast
+            : tall ? 1.79 : 1.55;
     const reach = showcase
       ? 6.45 + 2.7 * portrait
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? 6.55 + 1.15 * portrait + 0.6 * fast + 0.27 * slip
+          ? (tall ? 7.42 : 6.55) + 1.15 * portrait + 0.6 * fast + 0.27 * slip
           : 0;
     const fov = showcase
       ? camera.fov
@@ -229,7 +230,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const seat = walking ? 0 : 0.26 * Math.max(0, 1 - arm / 2);
     const seatX = x - Math.cos(heading) * seat;
     const seatZ = z - Math.sin(heading) * seat;
-    hood.position.set(seatX, road, seatZ);
+    hood.position.set(seatX, road + (tall ? 0.41 : 0), seatZ);
     hood.rotation.set(slope - suspension.x, -heading, -suspension.z, "YXZ");
     const feel = walking || cinematic || intro || tower || mode === "free" ? 0 : chase ? 0.38 : 0.82;
     const chatter = !reducedMotion.matches && slip > 0.35 && pace > 4
@@ -248,7 +249,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       const w = stacked ? width : Math.max(1, panel.left - bounds.left);
       const h = stacked ? Math.max(1, panel.top - bounds.top) : height;
       const elevation = clamp(tilt, -0.72, 0.04);
-      const target = pose.vehicle === "trail" ? 0.84 : pose.vehicle === "gt" ? 0.62 : 0.72;
+      const target = tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : 0.72;
       camera.position.y = road + target - arm * Math.tan(elevation);
       camera.rotation.set(elevation, -pan, 0, "YXZ");
       const radius = Math.max(

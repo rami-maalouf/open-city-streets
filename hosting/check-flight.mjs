@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { webkit } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { fleet } from "../scene/editions/runtime.mjs";
 import { isLocal, signInLocally } from "./check-login.mjs";
 
 const [address, shots] = process.argv.slice(2);
@@ -108,9 +109,9 @@ try {
     assert(assets.has(`/deck/region-${i}-mobile.webp`));
     assert(!assets.has(`/deck/region-${i}.webp`));
   }
-  for (const car of ["vector-gt", "realistic-modern-car", "red-crossover-suv"]) {
-    assert(assets.has(`/deck/mobile/${car}.glb`));
-    assert(!assets.has(`/deck/${car}.glb`));
+  for (const car of fleet) {
+    assert(assets.has(`/deck/mobile/${car}`));
+    assert(!assets.has(`/deck/${car}`));
   }
   assert(!assets.has("/deck/bremner.glb"));
   console.log("mobile assets, drive, both airports, cockpit, approach, detail eviction and street returns passed");

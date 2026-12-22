@@ -1,5 +1,6 @@
 import { place } from "./location.js";
 import { trafficPaint } from "./wheels.js";
+import { trafficFiles } from "./vehicle-options.js";
 import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
@@ -9,8 +10,8 @@ import { canvasMap } from "./surfaces.js";
 export function loadCars() {
   const loader = carLoader();
   return Promise.all(
-    ["realistic-modern-car", "red-crossover-suv"].map(async (name) => {
-      const path = (mobile ? "mobile/" : "") + name + ".glb";
+    trafficFiles.map(async (name) => {
+      const path = (mobile ? "mobile/" : "") + name;
       const { scene } = await loader.loadAsync(new URL(path, import.meta.url).href);
       const mesh = scene.getObjectByName("Mesh");
       mesh.geometry.computeBoundingBox();
@@ -47,7 +48,7 @@ function parkedShadow() {
   );
 }
 
-function parkedModel(source, suv, licence, shade) {
+function parkedModel(source, licence, shade) {
   const group = new T.Object3D();
   const car = source.clone();
   // never bake a movable body into the district's static shadow map.
@@ -55,7 +56,6 @@ function parkedModel(source, suv, licence, shade) {
   car.position.y = 0.018;
   const shadow = shade.clone();
   shadow.position.y = 0.034;
-  if (suv) shadow.scale.z = 0.91;
   const plate = licence.clone();
   plate.position.fromArray(source.parent.getObjectByName("Chassis").userData.plate);
   plate.position.y += car.position.y;
@@ -89,8 +89,8 @@ export function parkCars(scene, cars, positions) {
   });
   plate.flipY = true;
   const licence = new T.Mesh(new T.PlaneGeometry(0.32, 0.16), new T.MeshStandardMaterial({ map: plate }));
-  const models = cars.map((car, i) => parkedModel(car, i === 1, licence, shade));
-  const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc];
+  const models = cars.map((car) => parkedModel(car, licence, shade));
+  const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc, 0x9f2924, 0x163c39, 0x30323b];
   const groundAt = surfaceHeight(scene);
   const circles = [];
   const fleet = positions.map(([x, z, angle], id) => {
@@ -99,7 +99,7 @@ export function parkCars(scene, cars, positions) {
     group.name = "parked-" + id;
     const car = group.children[0];
     car.material = trafficPaint(car);
-    car.material.color.setHex(suv ? 0x9f2924 : colours[id % colours.length]);
+    car.material.color.setHex(colours[id % colours.length]);
     // one texture atlas keeps distinct plates on all parked cars.
     const tag = group.children[2];
     tag.geometry = tag.geometry.clone();

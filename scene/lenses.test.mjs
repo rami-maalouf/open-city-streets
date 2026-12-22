@@ -1,3 +1,4 @@
+import { vehicleFiles } from "../deck/vehicle-options.js";
 import { expect, test } from "bun:test";
 import { playerLenses } from "../deck/lenses.js";
 import * as T from "../deck/three.js";
@@ -15,8 +16,8 @@ test("halos follow the actual running lights, suspension and damaged bodywork", 
     glow.getMatrixAt(index, matrix);
     return new T.Vector3().setFromMatrixPosition(matrix);
   };
-  for (const name of ["vector-gt", "realistic-modern-car", "red-crossover-suv"]) {
-    const glb = Bun.file(new URL(`../deck/${name}.glb`, import.meta.url));
+  for (const name of Object.values(vehicleFiles)) {
+    const glb = Bun.file(new URL(`../deck/${name}`, import.meta.url));
     const { scene } = await loader.parseAsync(await glb.arrayBuffer(), "");
     const body = scene.getObjectByName("Chassis");
     update(body, 0.5);

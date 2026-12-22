@@ -274,7 +274,7 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 ## Driving and events
 
-Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. The Vector GT coupe, Avenue S sedan and Highland crossover come with the game. The Vector R adds a rear wing, faster shifts, more torque, stronger brakes and extra grip. Each star in your best city event ratings earns 1,000 credits. Buy the R for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of seven paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
+Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. The Porsche 911 GT3 Touring, BMW M3 and Mercedes-AMG G 63 come with the game. The winged 911 GT3 adds faster shifts, more torque, stronger brakes and extra grip in the game. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
@@ -350,7 +350,7 @@ bun exact.mjs web-build
 
 The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
-The [vehicle rig](deck/vector.js) and the cars under `deck/` and `deck/mobile/` are built with Exact Racing. With the repositories side by side, run `uv run ../exact-racing/tools/motors/build.py --city "$PWD"` from here to refresh both games. Set `BLENDER` to the Blender 5.3 executable if it is outside your PATH. Each city copies these files during packaging. Use `--refresh --build-only` with the city launchers after a change.
+The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
 A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.
 

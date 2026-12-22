@@ -1,3 +1,4 @@
+import { vehicleFiles } from "../deck/vehicle-options.js";
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
 import * as T from "../deck/three.js";
@@ -44,8 +45,8 @@ test("sunlight, shade and contact follow the actual wheels and roof of each mode
   const sun = new T.DirectionalLight(0xffffff, 4);
   sun.position.set(3, 4, 0);
   world.add(sun);
-  for (const name of ["vector-gt", "realistic-modern-car", "red-crossover-suv"]) {
-    const file = Bun.file(new URL(`../deck/${name}.glb`, import.meta.url));
+  for (const name of Object.values(vehicleFiles)) {
+    const file = Bun.file(new URL(`../deck/${name}`, import.meta.url));
     const { scene } = await loader.parseAsync(await file.arrayBuffer(), "");
     const model = motor(scene);
     const patch = vehicleShadow(world, model);
@@ -75,7 +76,7 @@ test("sunlight, shade and contact follow the actual wheels and roof of each mode
 });
 
 test("reflections preserve the lamp shader, isolate player glass and drop broken lights while parked", async () => {
-  const file = Bun.file(new URL("../deck/vector-gt.glb", import.meta.url));
+  const file = Bun.file(new URL("../deck/" + vehicleFiles.gt, import.meta.url));
   const { scene } = await carLoader().parseAsync(await file.arrayBuffer(), "");
   const { body, paint } = motor(scene);
   const shared = body.getObjectByName("Glass").material;

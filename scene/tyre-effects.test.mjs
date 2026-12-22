@@ -59,6 +59,16 @@ test("cold exhaust comes from behind the stopped car and dissipates after exit",
   expect(mist.visible).toBeFalse();
 });
 
+test("cold plumes follow the 911 centre pipes, M3 diffuser and G 63 side exits", () => {
+  for (const [vehicle, x, z] of [["gt", 0.073, 2.32], ["sedan", 0.421, 2.42], ["trail", 1.01, 0.727]]) {
+    const { step, mist } = rig();
+    step({ vehicle, speed: 0, cold: true });
+    const p = mist.geometry.attributes.position;
+    expect(Math.abs((p.getX(0) + p.getX(2)) / 2 - x)).toBeLessThan(0.01);
+    expect(Math.abs((p.getZ(0) + p.getZ(2)) / 2 - z)).toBeLessThan(0.01);
+  }
+});
+
 test("wind follows the south and west scene axes and is sheltered at street level", () => {
   expect(streetWind({})).toBeNull();
   const wind = bearing => streetWind({ wind_speed_10m: 20, wind_direction_10m: bearing });

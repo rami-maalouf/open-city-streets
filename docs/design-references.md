@@ -113,6 +113,8 @@ The part of [Sorpasso](#sorpasso) to watch is the sweep of light over the rear s
 
 **In game at `c921598`.** Compare the Vector GT on [Bremner Boulevard at 18:00](screenshots/bremner-gt.jpg) with the [same car in Times Square at 16:00](screenshots/midtown-glass.jpg). In Toronto the sky reaches across the rear glass. In Midtown the towers leave a narrow strip of sky down the middle. The [paint and glass](../deck/vehicle-reflections.js) use nearby roof edges and working streetlights. A 512-sample skyline updates every half metre. It approximates the buildings and windows, so the lettering on a passing billboard will not appear in the paint.
 
+**Production cars.** Compare the [current garage](screenshots/garage.jpg) with the earlier Vector GT above. On the 911, follow the reflection from the rear arch over the low engine cover. The [BMW M3](screenshots/bmw-m3.jpg) has a separate trunk and carbon roof. On the [G 63](screenshots/amg-g63.jpg) the windows stay nearly vertical, so more of a building stays visible across the side glass. [Model sources and references](../scene/production/README.md) record how to reproduce the fleet.
+
 **How to check it.** Pick Drive in the garage, hide the controls with H and drag around the car. The [sun shadow](../deck/vehicle-shadow.js) should stay on the same side of the car as the camera moves. Drive into building shade and look for the smaller shadows under the tyres. Switch to night with N and pass a streetlight. The highlight should travel across the paint while the tail lights stay distinct. On Seventh Avenue, use the cockpit view to watch displays slip behind the [shop window frames](../deck/shop-window.js). Check the worn [crosswalk paint](../deck/street-finish.js) against the road texture.
 
 The driving physics, road layout and sound are unchanged. The axle and mountain route ideas below remain separate proposals.
@@ -159,7 +161,7 @@ The example freezes a fictional turn 30 m ahead and uses [paved braking and trac
 
 ### Validation plan
 
-Use the two turns on the [Harbourfront solo trial](../README.md#solo-events). Start with the Vector GT and Highland in dry conditions and rain. Keep the same car physics across maps. A future open-wheel class can add speed-dependent downforce while a heavier GT class emphasizes weight transfer and traction on exit.
+Use the two turns on the [Harbourfront solo trial](../README.md#solo-events). Start with the 911 GT3 Touring and G 63 in dry conditions and rain. Keep the same car physics across maps. A future open-wheel class can add speed-dependent downforce while a heavier GT class emphasizes weight transfer and traction on exit.
 
 1. **Plan the whole run.** Start with the [rivals' route samples and backward braking pass](../deck/rival-drivers.js#L94). Try paths within the road edges that clear obstacles and pass every gate. Work back from each bend for braking and forward for acceleration. Score complete runs using the player's steering, power, grip and braking limits. A slower first turn can win time all the way down Rees. [TUM's trajectory planner](https://github.com/TUMFTM/global_racetrajectory_optimization) explains why minimizing curvature and minimizing time differ.
 2. **Adapt the next corner.** Cache the fastest validated run by course version, car setup, surface and physics version. In the browser, project the driver's current speed and heading along the next section. Update the cue as they brake, run wide or encounter another car. Suppress a blocked path. Use the same plan for the cockpit and chase views.

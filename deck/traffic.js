@@ -4,7 +4,7 @@ import { trafficImpact } from "./drive-controls.js";
 import * as T from "./three.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
-import { lensGlow } from "./lenses.js";
+import { lampPosition, lensGlow } from "./lenses.js";
 import { sunlight } from "./time.js";
 import { gardinerFlow } from "./gardiner-flow.js";
 import { trafficFlow } from "./traffic-flow.js";
@@ -195,6 +195,9 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     const paint = trafficPaint(car);
     const wheels = car.material.clone();
     model.shapes = model.parts.map((part, k) => batch(part, k ? wheels : paint));
+    model.headlight = lampPosition(model.front, 1);
+    model.taillight = lampPosition(model.rear, -1);
+    model.indicator = lampPosition(model.rear, -1, 0.765);
     model.front = batch(model.front, lensMaterial);
     model.back = batch(model.rear, lensMaterial);
     return model;
@@ -321,19 +324,16 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
       add(m.back, backColor, 0, 0, 0);
       if (lights > 0.01) {
         add(spill, null, 0, 0.025, 7.65);
+        const { headlight, taillight } = m;
         for (const side of [-1, 1]) {
-          add(glow, frontColor, side * 0.64, suv ? 0.76 : 0.61, suv ? 2.08 : 2.32);
-          add(glow, backColor, side * 0.61, suv ? 1 : 0.856, suv ? -2.063 : -2.266);
+          add(glow, frontColor, side * headlight.x, headlight.y, headlight.z);
+          add(glow, backColor, side * taillight.x, taillight.y, taillight.z);
         }
       }
-      if (c.indicator && seconds % 0.82 < 0.41)
-        add(
-          amber,
-          amberLight,
-          -c.indicator * (suv ? 0.775 : 0.712),
-          suv ? 1.022 : 0.86,
-          suv ? -2.014 : -2.218,
-        );
+      if (c.indicator && seconds % 0.82 < 0.41) {
+        const { x, y, z } = m.indicator;
+        add(amber, amberLight, -c.indicator * x, y, z);
+      }
     }
     count = fleet.length;
     for (const mesh of meshes) {

@@ -4,6 +4,7 @@ import { timeText } from "./clock.js";
 
 const tau = Math.PI * 2;
 export const cabinColours = { sedan: "#8bf6ed", trail: "#ffbd76", gt: "#ff644b" };
+const modelBadges = { sedan: "M3", trail: "AMG G 63", gt: "911 GT3" };
 const red = "#ff5345";
 const white = "#f0f8ff";
 
@@ -114,14 +115,6 @@ function clusterFace() {
   text(ctx, "km/h", 455, 206, 31, "#aac1d6");
   ctx.fillStyle = "#536f85";
   ctx.fillRect(506, 188, 2, 35);
-  for (let i = 0; i < 3; i++) {
-    ctx.save();
-    ctx.translate(470 + i * 21, 37);
-    ctx.transform(1, 0, -0.32, 1, 0, 0);
-    ctx.fillStyle = white;
-    ctx.fillRect(0, 0, 13, 16);
-    ctx.restore();
-  }
   return ctx.canvas;
 }
 
@@ -145,6 +138,7 @@ export function cluster() {
     ctx.drawImage(face, 0, 0);
     needle(ctx, 188, speed / 240, accent);
     needle(ctx, 804, rpm / 8000, rpm >= 6500 ? red : accent);
+    text(ctx, modelBadges[pose.vehicle] ?? modelBadges.sedan, 496, 39, 28, white, 700);
     text(ctx, speed, 496, 119, 123, white, 650);
     text(ctx, gear, 552, 206, 46, gear === "R" ? "#ffc172" : accent, 650);
     material.map.needsUpdate = true;

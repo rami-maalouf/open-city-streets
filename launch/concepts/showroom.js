@@ -1,6 +1,6 @@
 import * as T from "../../deck/three.js";
 import { carLoader, motor } from "../../deck/vector.js";
-import compressedCar from "../../deck/vector-gt.glb";
+import compressedCar from "./vector-gt.glb";
 
 function studio() {
   const c = document.createElement("canvas");

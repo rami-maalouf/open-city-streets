@@ -32,6 +32,9 @@ try {
   await key("v");
   const track = button('[data-car="track"]');
   assert.ok(await track.isDisabled());
+  assert.deepEqual(await button(".lineup-cars strong").allTextContents(), [
+    "Porsche 911 GT3 Touring", "BMW M3", "Mercedes-AMG G 63", "Porsche 911 GT3",
+  ]);
   await shot("garage");
   for (const id of ["trail", "sedan", "gt"]) {
     await button('[data-car="' + id + '"]').click();
@@ -82,6 +85,13 @@ try {
   await key("v");
   assert.equal(await button('[data-paint="#2852db"]').getAttribute("aria-pressed"), "true");
   assert.ok(await track.isEnabled());
+  await page.setViewportSize({ width: 568, height: 320 });
+  const fits = await button(".lineup-cars button").evaluateAll((buttons) =>
+    buttons.every((b) => b.scrollWidth <= b.clientWidth && b.querySelector("strong").offsetHeight <= b.clientHeight),
+  );
+  assert.ok(fits, "production model names and the available purchase fit short landscape screens");
+  await shot("landscape-offer");
+  await page.setViewportSize({ width: 1440, height: 880 });
   await track.click();
   assert.ok((await page.getByTestId("vehicle-input").inputValue()).startsWith("track,"));
   assert.match(await button(".cr-label").textContent(), /^0 CR/);

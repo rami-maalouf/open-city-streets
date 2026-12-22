@@ -1,4 +1,5 @@
 import { createPlaces } from "./places.js";
+import { vehicleFiles } from "./vehicle-options.js";
 import { createGarage } from "./garage.js";
 import { approaches, highwaySigns } from "./gardiner.js";
 import { place } from "./location.js";
@@ -813,7 +814,7 @@ function mount(world) {
               .then((response) => response.json())
               .catch(() => ({}))
           : {},
-        carLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
+        carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
       ]);
     if (signal.aborted) return;
     scene.background = sky;

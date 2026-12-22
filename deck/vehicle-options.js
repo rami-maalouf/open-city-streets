@@ -1,9 +1,16 @@
-// the garage and room relay share the same finishes and model ids.
+// saved garages and room messages use the original ids. both 911 variants share a switchable wing.
+export const vehicleFiles = {
+  gt: "porsche-911-gt3.glb",
+  sedan: "bmw-m3.glb",
+  trail: "amg-g63.glb",
+};
+export const trafficFiles = [vehicleFiles.sedan, vehicleFiles.trail];
+
 export const vehicles = [
-  ["gt", "Vector GT", "Sport coupe", "Quick shifts, sharp turn-in", "#dc283a"],
-  ["sedan", "Avenue S", "Sedan", "Balanced grip and power", "#6899c7"],
-  ["trail", "Highland", "Crossover", "Softer ride, heavier steering", "#f6fbfc"],
-  ["track", "Vector R", "Track edition", "Rear wing, race brakes and shorter shifts", "#ff751e"],
+  ["gt", "Porsche 911 GT3 Touring", "Coupé", "Quick shifts, sharp turn-in", "#dc283a"],
+  ["sedan", "BMW M3", "Sedan", "Balanced grip and power", "#158577"],
+  ["trail", "Mercedes-AMG G 63", "SUV", "Softer ride, heavier steering", "#f6fbfc"],
+  ["track", "Porsche 911 GT3", "Track", "Rear wing, race brakes and shorter shifts", "#ff751e"],
 ];
 
 export const finishes = [
