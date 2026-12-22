@@ -119,6 +119,32 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
   expect(queue.ctx.storage.kv.size).toBe(0);
 });
 
+test("road models get separate queues and carry their identity into a private grid", async () => {
+  for (const model of ["gt3", "touring", "m3", "g63"]) {
+    for (const quick of [false, true]) {
+      const url = new URL("/api/room/" + (quick ? "quick" : "host") + "/spielberg/" + model, base);
+      let visited = false;
+      const env = {
+        CONNECTIONS: { limit: async () => ({ success: true }) },
+        ACCOUNTS: { profile: async () => ({ name: "Cedar", number: 7 }) },
+        QUEUES: { getByName(id) {
+          expect(id).toBe("spielberg/" + model);
+          visited = true;
+          return { next: () => "ABCD567" };
+        } },
+        ROOMS: { getByName() { return { fetch(_, { headers }) {
+          const { match } = JSON.parse(headers.get("X-Grid"));
+          expect(match).toEqual({ circuit: "spielberg", formula: false, model, quick });
+          return new Response("joined");
+        } }; } },
+      };
+      const request = new Request(url, { headers: { origin: base, cookie: session, Upgrade: "websocket" } });
+      expect(await (await connect(request, env, url)).text()).toBe("joined");
+      expect(visited).toBe(quick);
+    }
+  }
+});
+
 test("a controller has its own origin, connection budget and temporary room without driver credentials", async () => {
   let id, budget = true;
   const env = {

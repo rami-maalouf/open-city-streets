@@ -5,7 +5,7 @@ import { empty, identity } from "./drivers.js";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const code = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), n => alphabet[n % 32]).join("");
 const valid = /^[A-HJ-NP-Z2-9]{7}$/;
-const event = /^\/(host|quick)\/(aurelia|spa|spielberg)\/(formula|gt)$/;
+const event = /^\/(host|quick)\/(aurelia|spa|spielberg)\/(formula|gt|gt3|touring|m3|g63)$/;
 
 // each circuit and class has a separate open grid. an invitation still goes
 // straight to its own room, even if a new public race is filling up.
@@ -47,6 +47,7 @@ export async function connect(request, env, url) {
   for (let attempt = 0; attempt < 3; attempt++) {
     id = quick ? await queue.next(id) : choice ? code() : path.slice(1);
     const match = choice && { circuit: choice[2], formula: choice[3] === "formula", quick };
+    if (match && !match.formula && choice[3] !== "gt") match.model = choice[3];
     headers.set("X-Grid", JSON.stringify({ id, driver, match }));
     const response = await env.ROOMS.getByName(id).fetch("https://room.internal/join", { headers });
     if (response.status !== 409 || !choice) return response;
