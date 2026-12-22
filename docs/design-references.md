@@ -17,6 +17,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
+| 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | Proposed |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -103,6 +104,20 @@ Watch the pedals at 36.7 and 37.7 seconds. The Formula car is in gravel with ful
 **What changed in Exact Racing.** At `9fd09b4` the Formula car accelerated from 224 to 239.61 km/h in one second of full throttle on gravel. The GT slowed to 220.26 km/h. Sampling grip and resistance under each tyre now brings the Formula car down to 191.44 km/h and the GT to 182.25 km/h. Asphalt speeds stayed the same. The setup and samples are in [the runoff test](../../exact-racing/docs/gravel-runoff.md).
 
 **How we checked it.** At the 50 m gate both cars lost about 0.09 s with all four tyres off, compared with 0.04 to 0.05 s with two off. Both could drive back from a standstill on either side. Drivers retain steering control and opponents use the same surface rules.
+
+## Bike Around NYC
+
+[Anmol Tukrel's ride](https://x.com/anmoltukrel/status/2135147978532737435) · [Play](https://bikearoundnyc.com/) · [Data and asset credits](https://bikenyc.netlify.app/credits) · [Browser code reviewed](https://bikenyc.netlify.app/code/main-CGLIIyFK.js) · Reviewed 2026-12-21
+
+Watch Chinatown around 0:31. The handlebars and hands stay close, parked cars sweep past and the far end of the street barely shifts. The lanterns cast shadows across the rider's path. Real kerb lines, tree sizes and shop locations give the street a convincing scale even though the shop names are invented.
+
+**Why the ride feels physical.** The handlebar camera follows pedal strokes, leans into turns and responds to the surface under the wheels. The camera vibration setting for stone paving blocks is five times the one for ordinary asphalt. The same surface selects the rolling sound. On paving with joints, the game plays a second thump after 1.08 metres divided by speed in metres per second. At 16 mph the rear wheel follows about 151 ms after the front. The wind mix also changes between ears as you turn.
+
+**Where the frame time goes.** The [world manifest](https://bikenyc.netlify.app/files/world__manifest-e465507085.json) separates 94 area packs from three distant scenery files. The game streams detail, prepares geometry in workers and tries WebGPU with a WebGL 2 fallback. The desktop renderer uses roughly 1.1 million pixels as a starting target for the main scene, subject to scale limits. It adapts resolution to frame timing and can use depth and motion to reposition the last image between full renders in handlebar view. The active settings can vary from ride to ride. The creator's [48 seconds to under 20](https://x.com/anmoltukrel/status/2135147985281712234) refers to startup.
+
+**Try one seam on [Seventh Avenue near West 43rd](../scene/nyc/README.md#street-tour).** We already have [suspension movement](../deck/camera.js#L223) and [road noise that reacts to speed and weather](../deck/audio.js#L290). Put a visible repair seam across one lane. Use the same line for the artwork and wheel contacts. Each axle crossing should produce a small sound and a damped response through the driver's seat. Keep the horizon readable and respect reduced motion. Compare the same drive with the cues off and on.
+
+**Pass when** crossing straight at 20 km/h gives twice the gap between axle contacts as at 40 km/h, consistent with the car's wheelbase. Stopping astride the seam must delay the second sound until the rear wheels cross. Missing the seam must produce neither cue. Check timing with the HUD hidden and compare 95th-percentile frame times on the same machine.
 
 ## Dynamic racing line
 
