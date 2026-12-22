@@ -4,6 +4,8 @@ Start here when someone shares a game, clip or production technique. Add the ori
 
 First review on 2026-12-19. Existing features below come from the [game guide](../README.md) at `b4e9754`. These proposals have no scheduled release.
 
+See [Cars film character references](cars-character-references.md) for McQueen, the four neon tuners and cast galleries from all three films.
+
 ## Experiments
 
 | Order | Experiment | Source | Status |
