@@ -3,6 +3,7 @@ import * as T from "./three.js";
 import { randomStream } from "./surfaces.js";
 import { createAerialLights } from "./aerial-lights.js";
 import { attachNightWindows } from "./night-windows.js";
+import { suburbs } from "./ground.js";
 import { skyName } from "./time.js";
 
 function water(group, scene) {
@@ -55,6 +56,7 @@ export function horizon(group, scene, { region }) {
         polygonOffsetUnits: -1,
       }),
     );
+    land.material.onBeforeCompile = suburbs;
     land.position.set(north + h / 2, -0.02, west - w * (i + 0.5));
     group.add(land);
   }

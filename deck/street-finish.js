@@ -21,7 +21,7 @@ function street(shader, finish) {
 }
 
 // continuous shifts in the age of the finish break up the repeating scans.
-const variation = `
+export const variation = `
   float streetNoise(vec2 p) {
     vec2 tile = floor(p);
     vec4 x = tile.x + vec4(0.,1.,0.,1.);

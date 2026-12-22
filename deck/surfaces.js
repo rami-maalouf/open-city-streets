@@ -12,6 +12,8 @@ import { waterfrontMaterials } from "./waterfront.js";
 import { distilleryMaterials } from "./distillery.js";
 import { squareScreens } from "./square-screens.js";
 import { brickFront, flatRoof, roofTones } from "./building-finish.js";
+import { parkland, yards } from "./ground.js";
+import { place } from "./location.js";
 
 export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
@@ -438,6 +440,14 @@ export async function textures() {
   add("leaves", "tree_small_02_leaves_diff", true);
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
+  if (place.key === "toronto-drive") {
+    pending.push(
+      loader.loadAsync(new URL("ground.webp", import.meta.url).href).then((map) => {
+        map.flipY = false;
+        entries.ground = map;
+      }),
+    );
+  }
   await Promise.all(pending);
   return entries;
 }
@@ -556,6 +566,11 @@ export function applyMaterials(model, maps, citySigns) {
     settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
     settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
     settings.masonry = { map: masonry(), roughness: 0.74 };
+    settings.path.onBeforeCompile = (shader) => {
+      paving(shader);
+      yards(shader, maps.ground, maps.grass);
+    };
+    settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
     settings.rowhouse = { map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 };
     settings.rooftop = { map: flatRoof(canvasMap, randomStream, mobile), roughness: 0.94, onBeforeCompile: roofTones };
     const station = unionStation(canvasMap);

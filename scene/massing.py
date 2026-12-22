@@ -3,6 +3,7 @@
 # dependencies = [
 #   "fiona==1.10.1",
 #   "numpy>=2,<3",
+#   "pillow>=11,<13",
 #   "pyproj>=3.7,<4",
 #   "rasterio>=1.4,<2",
 #   "scipy>=1.15,<2",
@@ -22,6 +23,10 @@ sharp drawn edges. the federal 2023 lidar surface is a direct measurement. where
 they agree the drawn edges win. where lidar found a taller structure than the city
 drew, the shape comes from lidar. where the city draws something taller than lidar
 saw, it was built after the flight, so the city wins.
+
+the same lidar also shows where the trees stand. deck/ground.webp keeps their
+share of each five metre square in green, and the railway's gravel in red, for the
+ground between the mapped buildings.
 """
 
 import itertools
@@ -38,8 +43,10 @@ import pyproj
 import rasterio
 import shapely
 from affine import Affine
+from area import BOUNDS
 from district import ROOT, buildings, data, parts, special
-from rasterio.features import shapes
+from PIL import Image
+from rasterio.features import rasterize, shapes
 from rasterio.windows import from_bounds
 from scipy import ndimage
 from shapely import MultiPolygon, Polygon, STRtree
@@ -644,6 +651,51 @@ def survey(shape, tagged, guess, index, outlines, heights, lidar, owned):
     return "lidar", assemble(shape, measured(shape, cells), owned, guess, 1.7)
 
 
+def ground_cover(lidar, outlines, margin=180, cell=5):
+    """trees and rail gravel in every square, as the drive's x across and z down."""
+    north, west, south, east = BOUNDS
+    x = np.arange(north - margin + 0.5, south + margin)
+    # z runs west, against the survey's metres east.
+    y = np.arange(east + margin - 0.5, west - margin, -1)
+    index = STRtree([s.buffer(2) for s in outlines])
+    rows = []
+    for top in range(0, len(y) // cell * cell, 200):
+        band = y[top - 1 if top else 0 : top + 201]
+        height = lidar.at(*np.meshgrid(x, band))
+        height[~np.isfinite(height)] = 0
+        # leaves scatter the pulses. a roof or a deck nobody mapped is smooth.
+        rough = ndimage.generic_gradient_magnitude(height, ndimage.sobel) / 8 > 0.45
+        leaf = (height > 2.5) & (height < 32) & ndimage.median_filter(rough, 3)
+        rows.append(leaf[1 if top else 0 :][:200])
+    # close the smooth top of a round crown. then drop tram wires, cranes and the
+    # lip of a wall, which are all thinner than any tree.
+    leaf = ndimage.binary_closing(np.concatenate(rows), np.ones((3, 3)), 2)
+    leaf = ndimage.binary_opening(leaf, np.ones((3, 3)))
+    grid = np.array(np.nonzero(leaf))
+    points = shapely.points(x[grid[1]], y[grid[0]])
+    hidden = index.query(points, "within")[0]
+    leaf[grid[0][hidden], grid[1][hidden]] = False
+    high, wide = (n // cell for n in leaf.shape)
+    share = leaf[: high * cell, : wide * cell].reshape(high, cell, wide, cell)
+    trees = np.rint(share.mean((1, 3)) * 255).astype(np.uint8)
+    # gravel fills the yard between neighbouring tracks and stops just past the last.
+    tracks = shapely.MultiLineString([p for kind, p in data["rails"] if kind == "rail"])
+    across = Affine(cell, 0, north - margin, 0, -cell, east + margin)
+    gravel = rasterize(
+        parts(tracks.buffer(14, quad_segs=2).buffer(-8, quad_segs=2)),
+        (high, wide),
+        default_value=255,
+        transform=across,
+        all_touched=True,
+        dtype="uint8",
+    )
+    # signal bridges and overpasses cross the tracks. no tree stands between them.
+    trees[gravel > 0] = 0
+    image = Image.fromarray(np.dstack([gravel, trees, trees]))
+    image.save(ROOT / "deck/ground.webp", quality=72, method=6)
+    print(f"trees over {share.mean():.0%} of {wide} x {high} squares")
+
+
 def main():
     source, cache = Path(sys.argv[1]), Path(sys.argv[2])
     cache.mkdir(parents=True, exist_ok=True)
@@ -701,6 +753,7 @@ def main():
             print(i, dict(tally), flush=True)
     rows = ",\n".join(json.dumps(r, separators=(",", ":")) for r in result)
     (ROOT / "scene/massing.json").write_text(f"[\n{rows}\n]\n")
+    ground_cover(lidar, everything)
     levels = sum(len(r["roofs"]) for r in result)
     print(dict(tally), levels, "roofs", slopes, "of them pitched")
 
