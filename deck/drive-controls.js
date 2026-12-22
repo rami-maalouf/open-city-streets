@@ -43,6 +43,11 @@ export function selectVehicle(model) {
   input("vehicle-input", model);
 }
 
+let impacts = 0;
+export function reportImpact(hit) {
+  trafficImpact([++impacts, ...hit.map((n) => n.toFixed(5))].join(","));
+}
+
 export function trafficImpact(contact) {
   input("traffic-input", contact);
 }

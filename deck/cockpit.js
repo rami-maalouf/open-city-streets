@@ -427,7 +427,7 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
         lastPaint = pose.paint;
         m.paint.color.set(lastPaint || 0x6788a3);
       }
-      wheel.rotation.z = (-2.7 * pose.steering) / (1 + Math.abs(pose.speed) * 0.12);
+      wheel.rotation.z = pose.rack === undefined ? (-2.7 * pose.steering) / (1 + Math.abs(pose.speed) * 0.12) : -pose.rack * 6.2;
       accelerator.rotation.x = -0.34 + 0.29 * (pose.throttle || 0);
       brake.rotation.x = -0.34 + 0.29 * (pose.brake || 0);
       const night = sunlight(hour).lights;

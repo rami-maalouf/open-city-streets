@@ -12,10 +12,12 @@ function tuple(values, size) {
 }
 
 if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) throw new Error("Invalid district bounds");
-const faces = [...buildings, ...(district.water ?? [])].map((points) => {
-  if (points.length < 3) throw new Error("Missing building vertices");
+function polygon(points) {
+  if (points.length < 3) throw new Error("Missing polygon vertices");
   return "&[" + points.map((p) => tuple(p, 2)).join(", ") + "]";
-});
+}
+const faces = [...buildings, ...(district.water ?? [])].map(polygon);
+const parks = (district.parks ?? []).map(polygon);
 const segments = [];
 for (const { name, width, points } of roads) {
   if (!Number.isFinite(width) || width <= 0 || points.length < 2) throw new Error("Invalid road " + name);
@@ -66,6 +68,7 @@ const output =
   tuple(bounds, 4) +
   ";\n" +
   array("BUILDINGS", "&[[f32; 2]]", faces) +
+  array("PARKS", "&[[f32; 2]]", parks) +
   array("OBSTACLES", "[f32; 3]", circles) +
   array(
     "PARKING",

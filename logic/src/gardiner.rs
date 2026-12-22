@@ -157,7 +157,7 @@ mod tests {
             let mut joined = false;
             let lane = LANES[index];
             for _ in 0..4800 {
-                car.step(Vec2::Y, false, false, DT);
+                car.step(Vec2::Y, Brake::Released, false, DT);
                 if car.highway == 0 {
                     if joined {
                         break;
@@ -203,7 +203,7 @@ mod tests {
         car.highway = 1;
         car.position = point(LANES[0][150]);
         car.car = car.position;
-        car.step(Vec2::ZERO, false, true, DT);
+        car.step(Vec2::ZERO, Brake::Released, true, DT);
         assert!(!car.walking);
         assert!(car.highway_pose().starts_with("1,11.350"));
         car.position = point(LANES[0][0]) + Vec2::Y;

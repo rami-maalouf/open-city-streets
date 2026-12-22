@@ -7,10 +7,10 @@ export const vehicleFiles = {
 export const trafficFiles = [vehicleFiles.sedan, vehicleFiles.trail];
 
 export const vehicles = [
-  ["gt", "Porsche 911 GT3 Touring", "Coupé", "Quick shifts, sharp turn-in", "#dc283a"],
-  ["sedan", "BMW M3", "Sedan", "Balanced grip and power", "#158577"],
+  ["gt", "Porsche 911 GT3 Touring", "Coupé", "Quick shifts, sharp turn-in", "#343b48"],
+  ["sedan", "BMW M3 Competition", "Sedan", "Balanced grip and power", "#158577"],
   ["trail", "Mercedes-AMG G 63", "SUV", "Softer ride, heavier steering", "#f6fbfc"],
-  ["track", "Porsche 911 GT3", "Track", "Rear wing, race brakes and shorter shifts", "#ff751e"],
+  ["track", "Porsche 911 GT3", "Track", "Fixed wing, more grip in fast corners", "#dc283a"],
 ];
 
 export const finishes = [

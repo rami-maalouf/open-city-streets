@@ -145,7 +145,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
-On a touchscreen, drag the drive stick up or down for speed and sideways for steering. The Brake button applies the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
+On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
 
 ### The 6ix FM
 
@@ -179,7 +179,7 @@ Touch works over local HTTP. Use a trusted network because HTTP traffic is unenc
 
 ## Exploring Toronto
 
-After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default is the CN Tower on Bremner Boulevard. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
+After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
 
 Press **M** or tap the minimap, then choose **Places**. Use **Set GPS** to drive the route or **Drive here** to start nearby. **On foot** puts you at a viewpoint and leaves the car on the nearest selected street. Choose **Drive here** at the same place to get back in the car.
 
@@ -209,7 +209,7 @@ If a walker cannot get out of the way, the speed and direction of your car deter
 
 Look for two raccoons on the right sidewalk as you pull away from the Bremner start. Others forage alone or in pairs on sidewalks and in parks throughout Toronto. They look up when you approach on foot and scamper away from traffic. Visit at dusk or night to see more of them. Each browser simulates nearby wildlife locally, with a maximum of 32 animals on screen.
 
-Traffic density follows historical vehicle counts at the same 557 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A collision transfers a limited impulse to both cars, then the traffic car steers back into its lane.
+Traffic density follows historical vehicle counts at the same 557 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A centred rear impact slows you down and pushes the other driver forward. Clipping a corner can turn both cars. The outcome depends on the two masses, the relative speed at the point of contact and how far that point is from each centre. Traffic and computer opponents steer back toward their lanes as they recover.
 
 ### Road conditions
 
@@ -274,11 +274,11 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 ## Driving and events
 
-Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. The Porsche 911 GT3 Touring, BMW M3 and Mercedes-AMG G 63 come with the game. The winged 911 GT3 adds faster shifts, more torque, stronger brakes and extra grip in the game. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
+Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
-Try a brisk turn under power on Bremner at about 45 to 55 km/h. As the car rotates, ease off the steering and throttle to catch the rear. The six-speed automatic, weight transfer and lateral grip respond to the road surface. A small steering correction stays composed, while a committed corner lets the rear slide. Space locks the rear for a much bigger slide. The gear readout and rev bar share their inputs with the engine sound.
+Try a brisk turn under power on Bremner at about 45 to 55 km/h. As the car rotates, ease off the steering and throttle to catch the rear. Both Porsches and the eight-speed M3 drive the rear wheels. The nine-speed G 63 drives all four. On a slope or under braking the weight on each tyre changes. A wheel on park grass loses grip and adds rolling resistance even if the others are on the pavement. A small steering correction stays composed, while a committed corner lets the rear slide. Space locks the rear for a much bigger slide. The gear readout and rev bar share their inputs with the engine sound.
 
 Steer briefly into a slide to help the rear regain grip. On dry pavement the rear tyres leave darker marks and thicker smoke as slip increases. Select **Rain** or **Snow** in the weather menu to see spray or powder instead. In snow or live weather at 6 °C and below, watch for exhaust vapour at idle. Live wind moves the plumes with an estimate of shelter at street level. These effects are local to your car. The renderer shares a 16-puff budget across both tyres and the exhaust.
 
@@ -286,7 +286,7 @@ Steer briefly into a slide to help the rear regain grip. On dry pavement the rea
 
 Press **M** to open the map. Select a numbered pin or a name under **Races** or **Jobs**. Choose **Set GPS** to drive there, or start from the event card. Slow down near a start and press **Enter** or tap the prompt to see its details. Hold **W** during the three-second countdown to launch on green.
 
-Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The seven street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. These are simulated opponents. They change lanes and brake to avoid the player, without exchanging collision forces. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
+Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The seven street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
 
 For **Bitondo’s Pizza Run**, open [11 Clinton Street](https://playthe6ix.com/play/?start=bitondos) or find the gold **Bitondo’s** label on the west side of the map. Choose **Teleport** to pull up outside the shop. Press **Enter** or tap the courier prompt and choose **Start job**. Stop in the first gate for the pizza, follow College, Manning and Dundas, then stop at the Eaton Centre before the 3½ minutes run out.
 
@@ -309,7 +309,7 @@ The four solo events restart the car on Bremner and wait for motion before start
 | Downtown circuit | 5.539 km, 58 gates. Continue past Eaton Centre on Dundas, then take University, King, Blue Jays Way and Navy Wharf back to Bremner. |
 | Street scramble | Score for 90 seconds anywhere in the district. A sustained drift earns 75 points, a post 100 and a displaced car 200. Chain within three seconds for up to 4×. |
 
-Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs are in `deck/pace.json`. They were recorded before the latest cornering adjustment.
+Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs in [pace.json](deck/pace.json) are recorded by driving the three courses with keyboard input in the browser.
 
 For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
 
@@ -319,7 +319,7 @@ In Street scramble, posts and cars score only once each. Drive fast enough to br
 
 ## How it works
 
-Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. Three overlapping discs approximate the vehicle body. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 5,495 streetlights, 856 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
+Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. The [drivetrain](logic/src/drive.rs) and [four tyre contacts](logic/src/dynamics.rs) advance four times per tick. Five overlapping discs approximate each vehicle body for fixed street and parked car collisions. Moving traffic and race opponents use oriented boxes with a lever arm for off-centre hits. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 5,495 streetlights, 856 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
 
 The web renderer uses the impact velocity and angle to throw each broken object into the air. The base, shaft and lamp head can strike building edges and fixed obstacles. If a falling pole comes to rest on your car, it drops when you pull away. Poles that land on the ground stay there until restart. They no longer block driving, and debris can pass through other vehicles. A wheel can briefly intersect a curb because the car follows the surface height at its centre. The native fallback is the earlier simplified environment.
 
@@ -352,6 +352,8 @@ The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `l
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
+Exact Racing shares the same road cars. Its `tools/motors/garage.mjs` copies the three full meshes from this project. Run `bun tools/motors/specs.mjs --city` in Exact Racing to update this project's [chassis](logic/src/road_data.rs), tyre forces, gearbox, [speed planning data](deck/vehicle-data.js) and [chase view](deck/chase.js). Append `--check` to compare the shared files. The city [guide](deck/racing-line.js) estimates a clear route using the selected car's acceleration, grip, weather, damage and changes in elevation. It has no connection to the driver's steering controls.
+
 A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.
 
 ## Verification
@@ -376,6 +378,7 @@ bun scene/check-aerial-scenery.mjs
 bun scene/check-flight-speed.mjs
 TOUCH=1 bun scene/check-flight-speed.mjs http://127.0.0.1:8785/
 bun scene/check-handling.mjs
+bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs

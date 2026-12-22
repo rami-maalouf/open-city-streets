@@ -86,7 +86,7 @@ const sights = [
   { id: "kensington", title: "Kensington Market", label: "Kensington", subtitle: "Augusta Ave", road: { x: -1568.13, z: 854.54 } },
 ];
 
-// a blank id keeps the original bremner opening shot. shared walking and
+// a blank id keeps the original bremner start. shared walking and
 // transit links have their own starts, separate from the road outside.
 const spawns = [
   { id: "", title: "CN Tower", street: "Bremner Boulevard" },

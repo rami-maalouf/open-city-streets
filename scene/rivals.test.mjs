@@ -125,3 +125,65 @@ test("all city grids reach the last gate with space between cars, even through n
       }
     }
 });
+
+test("a rear hit moves the other driver, holds both bumpers apart and only reports once", () => {
+  const hits = [];
+  const game = rivalField({ route }, straight, [], (hit) => hits.push(hit));
+  const target = game.state.rivals[2];
+  const pose = {
+    ...atStart,
+    vehicle: "gt",
+    speed: 14,
+    carX: target.x - 4.3,
+    carZ: target.z,
+    carHeading: target.heading,
+    x: target.x - 4.3,
+    z: target.z,
+  };
+  const original = target.x;
+  game.update(pose, 0, pose.x, "ready", "clear");
+  expect(hits).toHaveLength(0);
+  game.update(pose, 1, pose.x, "racing", "clear");
+  expect(hits).toHaveLength(1);
+  expect(target.speed).toBeGreaterThan(6);
+  expect(target.speed).toBeLessThan(8);
+  expect(target.x).toBeGreaterThan(original);
+  expect(target.x - pose.carX).toBeGreaterThan(4.68);
+  expect(hits[0][2]).toBeCloseTo(1);
+  expect(hits[0][6]).toBe(0);
+  expect(hits[0][7]).toBeCloseTo(0);
+  const speed = target.speed;
+  const distance = target.x;
+  game.update(pose, 1, pose.x, "racing", "clear");
+  expect(target.speed).toBe(speed);
+  expect(target.x).toBe(distance);
+  for (let tick = 2; tick < 9; tick++) {
+    pose.x = pose.carX += pose.speed / 60;
+    game.update(pose, tick, pose.x, "racing", "clear");
+    expect(target.x - pose.carX).toBeGreaterThan(4.68);
+  }
+  expect(hits).toHaveLength(1);
+});
+
+test("spectators, grid redraws, replays and finished races cannot deliver impulses", () => {
+  for (const [phase, extra] of [
+    ["ready", {}],
+    ["complete", {}],
+    ["racing", { replay: true }],
+    ["racing", { spectating: true }],
+  ]) {
+    const hits = [];
+    const game = rivalField({ route }, straight, [], (hit) => hits.push(hit));
+    const other = game.state.rivals[2];
+    const pose = {
+      ...atStart,
+      speed: 14,
+      carHeading: other.heading,
+      carX: other.x - 4,
+      carZ: other.z,
+      ...extra,
+    };
+    game.update(pose, 4, pose.carX, phase, "clear");
+    expect(hits).toHaveLength(0);
+  }
+});

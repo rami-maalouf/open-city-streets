@@ -139,7 +139,7 @@ fn madison_avenue_curb_costs_one_fifth_then_full_throttle_recovers() {
         assert_eq!(p[10], 0., "a curb is not a crash");
         if speed < previous - 2. {
             bumps += 1;
-            assert!((98.0..102.).contains(&previous), "approach {previous}");
+            assert!((101.0..104.).contains(&previous), "approach {previous}");
             assert!((speed - previous * 0.8).abs() < 1., "exit {speed}");
         }
         previous = speed;
@@ -372,12 +372,12 @@ fn steering_and_momentum_survive_a_save_round_trip() {
 #[test]
 fn turn_from_bremner_onto_rees_street() {
     let mut game = game();
-    game.hold("KeyW", 1400.);
-    game.hold("KeyA", 300.);
-    game.hold("KeyW", 700.);
-    game.run(2600.);
-    game.hold("KeyD", 1700.);
-    game.hold("KeyW", 1900.);
+    game.hold("KeyW", 1550.);
+    game.hold("KeyA", 500.);
+    game.hold("KeyW", 150.);
+    game.run(2034.);
+    game.hold("KeyD", 1967.);
+    game.hold("KeyW", 1500.);
 
     // across the intersection, within a lane of the rees street centreline.
     let end = pose(&game);
@@ -389,25 +389,45 @@ fn turn_from_bremner_onto_rees_street() {
 }
 
 #[test]
-fn straight_ahead_grazes_parked_cars_then_stops_at_a_building() {
+fn a_graze_displaces_a_parked_car_and_rotates_the_driver() {
     let mut game = game();
+    let heading = pose(&game)[2];
     game.key_down("KeyW");
     let mut scrape = false;
-    let mut hit_wall = false;
-    for _ in 0..125 {
+    for _ in 0..36 {
         game.run(100.);
         let p = pose(&game);
         if p[1] > -305. && p[10] > 0.2 {
             scrape = true;
             assert!(p[7] > 8., "side contact should preserve momentum");
         }
-        if p[1] < -365. && p[10] > 0.35 {
+    }
+    assert!(scrape && !parked(&game).is_empty());
+    assert!((pose(&game)[2] - heading).abs() > 0.1);
+}
+
+#[test]
+fn full_throttle_cannot_push_through_the_roundhouse_wall() {
+    // start on bremner pointing at a known wall, independent of the
+    // rotation from a glancing impact with the cars at the normal spawn.
+    let mut game = Game::new(Options {
+        grid: "-31,-327,-0.036347".into(),
+        ..Options::default()
+    })
+    .unwrap();
+    let mut hit_wall = false;
+    game.key_down("KeyW");
+    for _ in 0..125 {
+        game.run(100.);
+        let p = pose(&game);
+        if p[1] < -368. && p[10] > 0.35 {
             hit_wall = true;
         }
-        assert!(p[1] > -372., "passed through the wall {p:?}");
+        assert!(p[1] > -370., "passed through the wall {p:?}");
     }
     let stopped = pose(&game);
-    assert!(scrape && hit_wall && stopped[7] < 1., "{stopped:?}");
+    assert!(hit_wall && stopped[7].abs() < 0.1, "{stopped:?}");
+    assert!((stopped[0] + 32.55).abs() < 0.15 && (stopped[1] + 369.5).abs() < 0.15);
     game.key_up("KeyW");
     game.hold("KeyS", 1500.);
     let reverse = pose(&game);
@@ -451,9 +471,9 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
     let mut first = game();
     assert!(broken(&first).is_empty());
     first.key_down("KeyW");
+    first.run(667.);
+    first.hold("KeyD", 550.);
     first.run(600.);
-    first.hold("KeyD", 775.);
-    first.run(750.);
     let hit = broken(&first);
     let fields: Vec<&str> = hit.split(',').collect();
     assert_eq!(fields.len(), 5, "{hit}");
@@ -486,8 +506,8 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
 fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let mut g = game();
     g.key_down("KeyW");
-    g.run(1600.);
-    g.key_down("KeyA");
+    g.run(1467.);
+    g.hold("KeyA", 2217.);
     let mut hit = None;
     for _ in 0..30 {
         g.run(100.);
@@ -529,7 +549,7 @@ fn moving_parked_car_survives_save_and_restart_resets_the_curb() {
     let mut first = game();
     assert!(parked(&first).is_empty());
     first.key_down("KeyW");
-    first.run(3200.);
+    first.run(2750.);
     let moving = parked(&first);
     assert!(!moving.is_empty());
     let mut restored = game();

@@ -93,3 +93,17 @@ test("only the nose of each braking tile rises and corners mode hides long strai
   draw(route, pose, 245, 0, "full", "clear");
   expect(markers.visible).toBe(false);
 });
+
+test("engine condition, available corner grip and gradient change attainable speed", () => {
+  for (const vehicle of ["gt", "track", "sedan", "trail"]) {
+    const plan = planRacingLine(route,district,{vehicle});
+    const shunted = planRacingLine(route,district,{vehicle,damage:.9});
+    const wet = planRacingLine(route,district,{vehicle,weather:"rain"});
+    expect(plan.acceleration(30)).toBeGreaterThan(shunted.acceleration(30));
+    expect(plan.acceleration(10,.055)).toBeLessThanOrEqual(plan.acceleration(10));
+    expect(plan.braking(25,.012)).toBeLessThan(plan.braking(25));
+    expect(plan.braking(25)).toBeGreaterThan(wet.braking(25));
+    expect(plan.braking(25,0,1)).toBeGreaterThan(plan.braking(25,0,-1));
+    expect(plan.acceleration(30,0,1)).toBeLessThan(plan.acceleration(30,0,-1));
+  }
+});

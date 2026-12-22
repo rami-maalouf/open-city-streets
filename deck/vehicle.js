@@ -246,7 +246,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     spin = (spin + wheelTravel) % (Math.PI * 2);
     // rear wheel speed drops under lock, then flares as power comes back.
     const slide = Math.min(1, (pose.slip || 0) * 1.8);
-    const drive = 1 + slide * (0.35 * (pose.throttle || 0) - brake);
+    const lock = pose.rearLock ?? slide * brake;
+    const drive = (1 - lock) * (1 + 0.35 * slide * (pose.throttle || 0));
     rearSpin = (rearSpin + wheelTravel * drive) % (Math.PI * 2);
     car.visible = visible;
     const surface = pose.carY ?? pose.roadY ?? ground(carX, carZ);
@@ -254,9 +255,11 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const smoking = effects?.update(pose, dt, surface, wheels[0].position);
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
+    const rack = pose.rack ?? (0.49 * steering) / (1 + 0.014 * speed * speed);
+    const axle = wheels[2].position.z - wheels[0].position.z;
     for (const pivot of wheels) {
       const front = pivot.position.z > 0;
-      const steer = front ? (-0.49 * steering) / (1 + 0.014 * speed * speed) : 0;
+      const steer = front ? -rack / (1 + (0.83 * rack * pivot.position.x) / axle) : 0;
       const rotation = front ? spin : rearSpin;
       pivot.rotation.y = steer;
       pivot.userData.hub.rotation.x = rotation;
@@ -264,8 +267,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const softness = pose.vehicle === "gt" ? 0.8 : pose.vehicle === "trail" ? 1.33 : 1;
     const yaw = carHeading - (lastHeading ?? carHeading);
     lastHeading = carHeading;
-    const lateral = Math.abs(yaw) < 0.25 && dt > 0 ? (speed * yaw) / dt : 0;
-    const pitch = softness * (-0.0026 * acceleration + impact * 0.028);
+    const lateral = pose.lateral ?? (Math.abs(yaw) < 0.25 && dt > 0 ? (speed * yaw) / dt : 0);
+    const pitch = softness * (-0.0026 * (pose.longitudinal ?? acceleration) + impact * 0.028);
     const roll = -softness * Math.max(-0.054, Math.min(0.054, lateral * 0.0036));
     // damped springs let the sprung mass settle after braking or changing direction.
     // bound the step on slow frames, leaving wheels planted at the road surface.

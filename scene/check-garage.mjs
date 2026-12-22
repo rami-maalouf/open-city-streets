@@ -47,7 +47,7 @@ try {
   const track = button('[data-car="track"]');
   assert.ok(await track.isDisabled());
   assert.deepEqual(await button(".lineup-cars strong").allTextContents(), [
-    "Porsche 911 GT3 Touring", "BMW M3", "Mercedes-AMG G 63", "Porsche 911 GT3",
+    "Porsche 911 GT3 Touring", "BMW M3 Competition", "Mercedes-AMG G 63", "Porsche 911 GT3",
   ]);
   await shot("garage");
   for (const id of ["trail", "sedan", "gt"]) {

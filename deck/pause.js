@@ -69,7 +69,11 @@ function guide(world, flight) {
     [foot ? "Move" : "Gas / reverse", "W S", stick + " up / down"],
     [foot ? "Turn" : "Steer", "A D", stick + " left / right"],
   ];
-  if (!foot) rows.push(["Handbrake", "Space", "Brake"], ["Switch camera", "C", viaMenu + "Camera"]);
+  if (!foot) rows.push(
+    ["Brake", "S", "Brake"],
+    ["Handbrake", "Space", "Slide"],
+    ["Switch camera", "C", viaMenu + "Camera"],
+  );
   if (foot || !menu) rows.push(["Look around", "Drag", "Drag"]);
   if (!room || room === "garage") {
     rows.push([foot ? "Enter nearby car" : "Exit when stopped", "E", viaMenu + (foot ? "Get in" : "Get out")]);

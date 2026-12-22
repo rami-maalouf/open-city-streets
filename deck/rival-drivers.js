@@ -1,3 +1,4 @@
+import { transfer } from "./traffic-contact.js";
 import { spatialGrid } from "./spatial.js";
 
 // speeds are metres per second, acceleration and braking are metres per second squared.
@@ -37,7 +38,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 const mix = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function courseEdges(district, parking) {
+export function courseEdges(district, parking, car) {
+  const widthReserve = (car?.halfWidth ?? .94) - .94;
+  const clearance = 1.22 + widthReserve;
   const widths = spatialGrid(20),
     objects = spatialGrid(20);
   for (const road of district.roads) {
@@ -74,7 +77,7 @@ export function courseEdges(district, parking) {
         width = edge.width;
       }
     }
-    let right = Math.max(0, Math.min(2.38, width / 2 - (width < 7 ? 2.12 : 1.36))),
+    let right = Math.max(0, Math.min(2.38, width / 2 - (width < 7 ? 2.12 : 1.36) - widthReserve)),
       left = -right;
     const co = Math.cos(heading),
       si = Math.sin(heading);
@@ -82,10 +85,10 @@ export function courseEdges(district, parking) {
       const u = ob.x - x,
         v = ob.z - z;
       const along = u * si - v * co;
-      if (Math.abs(along) > 3.45 + ob.r) continue;
+      if (Math.abs(along) > (car?.halfLength ?? 2.25) + 1.2 + ob.r) continue;
       const side = u * co + v * si;
-      if (side > 0) right = Math.min(right, Math.max(0, side - ob.r - 1.22));
-      else left = Math.max(left, Math.min(0, side + ob.r + 1.22));
+      if (side > 0) right = Math.min(right, Math.max(0, side - ob.r - clearance));
+      else left = Math.max(left, Math.min(0, side + ob.r + clearance));
     }
     return { right, left };
   };
@@ -171,11 +174,13 @@ function position(car, point, steer = 0) {
   car.x = x + Math.cos(h) * car.offset;
   car.z = z + Math.sin(h) * car.offset;
   car.heading = h + steer;
+  car.dx = Math.sin(car.heading);
+  car.dz = -Math.cos(car.heading);
   car.steering = clamp(point.bend * 6 + steer * 1.55, -1, 1);
 }
 const lanePosition = (line, side) => (side < 0 ? Math.max(line.left, -2.21) : Math.min(line.right, 2.21));
 
-export function rivalField(course, district, parking = []) {
+export function rivalField(course, district, parking = [], reportImpact) {
   const { route } = course;
   const track = racingLine(route, courseEdges(district, parking));
   const difficulty = { rookie: 0.81, club: 0.91, pro: 1.03 }[course.difficulty] ?? 0.91;
@@ -284,6 +289,7 @@ export function rivalField(course, district, parking = []) {
   }
   function update(pose, elapsedTicks, along, phase, weather) {
     if (complete || phase === "ready") return state;
+    const previous = time;
     const road = track.sample(along);
     player.offset = (pose.x - road.x) * Math.cos(road.h) + (pose.z - road.z) * Math.sin(road.h);
     player.along = along;
@@ -294,6 +300,21 @@ export function rivalField(course, district, parking = []) {
       time += step;
       for (const car of rivals) {
         if (car.finishTicks === null && time > car.delay * 60) advance(car, step / 60, grip);
+      }
+    }
+    // exchange the after-contact velocity with the same driver simulation
+    // as street traffic. a ranking redraw, a replay or the grid must never
+    // deliver an impulse twice. the next tick starts from the changed speed.
+    if (reportImpact && phase === "racing" && time > previous && !pose.replay) {
+      const dt = Math.min(0.1, (time - previous) / 60);
+      transfer(pose, rivals, dt, reportImpact, 48);
+      for (const car of rivals) {
+        const drift = car.recovery;
+        if (!drift || car.finishTicks != null) continue;
+        const across = drift.vz * car.dx - drift.vx * car.dz;
+        car.heading += drift.angle;
+        car.steering = clamp(car.steering - across * 0.25 - drift.spin * 0.4, -1, 1);
+        car.brakeLight ||= drift.cooldown > 0;
       }
     }
     complete = phase === "complete";

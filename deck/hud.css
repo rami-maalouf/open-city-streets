@@ -458,3 +458,68 @@
     padding-block: 4px;
   }
 }
+
+/* keep the map, turn cue and speed clear of the chassis and both pedals.
+   on shorter phones the map sits under the event shortcut instead. */
+@media (pointer: coarse) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) {
+    & .road-view:not([data-cabin]) .guide {
+      line-height: 1.25;
+      padding-block: 7px;
+    }
+    & .road-view:not([data-cabin]) .guide > div {
+      overflow: hidden;
+    }
+    & .road-view:not([data-cabin]) .guide :is(strong, small) {
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+  }
+}
+@media (pointer: coarse) and (min-height: 521px) and (max-height: 920px) and (max-width: 600px) {
+  [data-testid="world"]:not([data-flight="true"], [data-walking="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) {
+    --nav-top: calc(var(--hud-top) + 104px);
+    --nav-height: clamp(76px, 14vh, 104px);
+    --nav-width: clamp(111px, 32vw, 140px);
+    & .atlas[aria-expanded="false"] {
+      top: var(--nav-top);
+      bottom: auto;
+      height: var(--nav-height);
+      width: var(--nav-width);
+    }
+    & .guide {
+      width: var(--nav-width);
+      box-sizing: border-box;
+      min-width: 0;
+      top: calc(var(--nav-top) + var(--nav-height) + 6px);
+      bottom: auto;
+    }
+    & .metro-service .metro-near {
+      top: auto;
+      bottom: 206px;
+    }
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) and (max-width: 740px) {
+  [data-testid="world"]:not([data-flight="true"], [data-walking="true"], [data-transit], [data-room]) {
+    & .road-view:not([data-cabin]) .atlas[aria-expanded="false"] {
+      height: clamp(66px, calc(100vh - 254px), 86px);
+    }
+    & .road-view:not([data-cabin]) .guide {
+      top: clamp(134px, calc(100vh - 186px), 156px);
+      padding-block: 6px;
+    }
+    & .tach {
+      right: 12px;
+      bottom: 136px;
+    }
+    & [data-testid="dashboard"] {
+      right: 12px !important;
+      bottom: 141px !important;
+    }
+    & .road-view:not([data-cabin]) .vehicle-choice {
+      bottom: 200px;
+    }
+  }
+}

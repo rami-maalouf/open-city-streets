@@ -3,11 +3,14 @@ mod airports;
 mod airspace;
 mod controller;
 mod district;
+mod dynamics;
 mod flight;
 mod location;
 mod physics;
+mod road;
+mod road_data;
 mod route;
-use physics::Driver;
+use physics::{Brake, Driver};
 use route::ROAD;
 
 #[derive(Default, Args)]
@@ -60,6 +63,7 @@ fn publish_position(w: &mut World, ticks: u64) {
         d.throttle,
         d.brake,
     );
+    w.publish("chassis", d.chassis_pose());
     w.publish("damage", d.damage() as f64);
     w.publish("highway", d.highway_pose());
     w.publish("room", d.visit.room.as_str());
@@ -153,11 +157,16 @@ impl Game for TorontoDrive {
     fn actions() -> Actions {
         Actions::new()
             .stick("drive", controller::stick(Stick::wasd().or_arrows()))
+            .button("drive_left", &["KeyA", "ArrowLeft"])
+            .button("drive_right", &["KeyD", "ArrowRight"])
+            .button("accelerate", &["KeyW", "ArrowUp"])
+            .button("slow", &["KeyS", "ArrowDown"])
             .stick(
                 "yoke",
                 controller::stick(Stick::wasd().or_keys("KeyW", "KeyS", "ArrowLeft", "ArrowRight")),
             )
             .button("brake", &["Space"])
+            .button("footbrake", &[])
             .button("interact", &["KeyE"])
             .button("plane", &["KeyF"])
             .button("bishop", &["KeyY"])
@@ -193,7 +202,7 @@ impl Game for TorontoDrive {
     }
 
     fn setup(w: &mut World, options: &Options) {
-        w.insert_resource(Driver::at_grid(&options.grid));
+        w.insert_resource(Driver::start(&options.grid, &options.vehicle));
         w.insert_resource(flight::Flight::default());
         w.insert_resource(flight::Journey::default());
         w.publish("flight", "");
@@ -246,13 +255,15 @@ impl Game for TorontoDrive {
                 "clear"
             };
             driver.set_weather(weather);
-            let advanced = moved
-                || driver.step(
-                    controls.axes(input.stick("drive")),
-                    controls.brake || input.held("brake"),
-                    input.pressed("interact"),
-                    dt,
-                );
+            let axis = controls.pedals(input, driver.walking);
+            let brake = if input.held("footbrake") {
+                Brake::Service
+            } else if controls.brake || input.held("brake") {
+                Brake::Hand
+            } else {
+                Brake::Released
+            };
+            let advanced = moved || driver.step(axis, brake, input.pressed("interact"), dt);
             driver.register_damage(before);
             advanced || contact || configured
         };

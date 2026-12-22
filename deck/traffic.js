@@ -1,6 +1,6 @@
 import { splitWheels, trafficPaint } from "./wheels.js";
 import { transfer } from "./traffic-contact.js";
-import { trafficImpact } from "./drive-controls.js";
+import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
@@ -236,7 +236,6 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     if (tint) mesh.setColorAt(mesh.count, tint);
     mesh.count++;
   }
-  let contacts = 0;
   let seconds = 0,
     count = 0,
     lastSignal = -1,
@@ -245,9 +244,7 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
     if (dt > 0)
-      transfer(flight || pose.spectating || pose.replay ? null : pose, streets, dt, (hit) =>
-        trafficImpact([++contacts, ...hit.map((n) => n.toFixed(5))].join(",")),
-      );
+      transfer(flight || pose.spectating || pose.replay ? null : pose, streets, dt, reportImpact);
     fleet = expressway && !closedRoad ? streets.concat(expressway(pose, dt, flight)) : streets;
     const { lights } = sunlight(hour);
     frontColor.setRGB(0.35 + 0.85 * lights, 0.4 + 0.82 * lights, 0.46 + 0.72 * lights);
@@ -297,7 +294,7 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
       const taxi = taxis && !suv && c.style % 3 === 0;
       const m = models[Number(suv)];
       obj.position.set(c.x, (c.roadY ?? 0) + 0.018, c.z);
-      obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz), 0, "YXZ");
+      obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz) - (c.recovery?.angle ?? 0), 0, "YXZ");
       obj.updateMatrix();
       add(
         m.shapes[0],

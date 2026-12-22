@@ -40,7 +40,7 @@ function arc(ctx, r, a, b, color, width) {
 
 const angle = (ratio) => (0.375 + 0.75 * ratio) * tau;
 
-function dial(ctx, x, rpm) {
+function dial(ctx, x, rpm, ceiling, redline = 0) {
   ctx.save();
   ctx.translate(x, 184);
   const gradient = ctx.createRadialGradient(0, 0, 49, 0, 0, 152);
@@ -53,13 +53,13 @@ function dial(ctx, x, rpm) {
   ctx.fill();
   arc(ctx, 153, 0, tau, "#5d788d", 3);
   arc(ctx, 140, angle(0), angle(1), "#344354", 8);
-  if (rpm) arc(ctx, 140, angle(0.8125), angle(1), red, 8);
-  const ticks = rpm ? 40 : 48;
+  if (rpm) arc(ctx, 140, angle(redline / ceiling), angle(1), red, 8);
+  const ticks = rpm ? ceiling / 200 : ceiling / 5;
   for (let i = 0; i <= ticks; ++i) {
     const v = i / ticks;
     const a = angle(v);
-    const major = i % (rpm ? 5 : 4) === 0;
-    const color = rpm && v > 0.8125 ? red : white;
+    const major = i % (rpm ? 5 : 8) === 0;
+    const color = rpm && v >= redline / ceiling ? red : white;
     ctx.save();
     ctx.rotate(a);
     ctx.fillStyle = color;
@@ -102,31 +102,37 @@ function needle(ctx, x, value, color) {
   ctx.restore();
 }
 
-function clusterFace() {
-  const ctx = canvas(992, 368);
+function clusterFace(ctx, redline, ceiling) {
   const bg = ctx.createLinearGradient(0, 0, 0, 368);
   bg.addColorStop(0, "#172536");
   bg.addColorStop(0.45, "#060b12");
   bg.addColorStop(1, "#010307");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 992, 368);
-  dial(ctx, 188, false);
-  dial(ctx, 804, true);
+  dial(ctx, 188, false, 320);
+  dial(ctx, 804, true, ceiling, redline);
   text(ctx, "km/h", 455, 206, 31, "#aac1d6");
   ctx.fillStyle = "#536f85";
   ctx.fillRect(506, 188, 2, 35);
-  return ctx.canvas;
 }
 
-// paint the calibrated scales once. only the needles and readouts depend on the car.
+// repaint the scales only on car changes and reuse both canvases.
 export function cluster() {
-  const face = clusterFace();
-  const ctx = canvas(face.width, face.height);
+  let previousLimit;
+  const face = canvas(992, 368);
+  const ctx = canvas(992, 368);
   const material = display(ctx);
   material.name = "instrument-cluster";
   let lastSpeed, lastRpm, lastGear, lastColor, lastModel;
   function update(pose, night, accent) {
     const speed = Math.round(Math.abs(pose.speed) * 3.6);
+    const limit = pose.redline || 8000;
+    const ceiling = Math.ceil(limit / 1000 + 0.5) * 1000;
+    if (limit !== previousLimit) {
+      previousLimit = limit;
+      clusterFace(face, limit, ceiling);
+      lastModel = null;
+    }
     const rpm = Math.round(pose.rpm / 50) * 50;
     const gear = pose.gear < 0 ? "R" : pose.gear ? "D" + pose.gear : "N";
     material.color.setScalar(1 - 0.27 * night);
@@ -137,9 +143,9 @@ export function cluster() {
     lastRpm = rpm;
     lastGear = gear;
     lastColor = accent;
-    ctx.drawImage(face, 0, 0);
-    needle(ctx, 188, speed / 240, accent);
-    needle(ctx, 804, rpm / 8000, rpm >= 6500 ? red : accent);
+    ctx.drawImage(face.canvas, 0, 0);
+    needle(ctx, 188, speed / 320, accent);
+    needle(ctx, 804, rpm / ceiling, rpm >= limit * 0.92 ? red : accent);
     text(ctx, model, 496, 39, 28, white, 700);
     text(ctx, speed, 496, 119, 123, white, 650);
     text(ctx, gear, 552, 206, 46, gear === "R" ? "#ffc172" : accent, 650);

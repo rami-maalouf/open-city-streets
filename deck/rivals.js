@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
+import { reportImpact } from "./drive-controls.js";
 import { createVehicle } from "./vehicle.js";
 import { drivers, rivalField } from "./rival-drivers.js";
 
@@ -216,7 +217,7 @@ export function createRivals(scene, car, district, parking) {
     start(course) {
       clear();
       models ??= labels(drivers.map((driver, i) => model(scene, car, driver, i)));
-      field = rivalField(course, district, parking);
+      field = rivalField(course, district, parking, reportImpact);
       return field.state;
     },
     update(pose, elapsedTicks, along, phase, weather) {

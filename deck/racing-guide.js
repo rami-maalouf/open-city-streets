@@ -19,20 +19,24 @@ export function racingGuide(scene, district, parking, eye) {
   });
   material.forceSinglePass = true;
   const markers = new T.InstancedMesh(geometry, material, 48);
+  // draw the guide behind the tinted glass even when the camera is close.
+  markers.renderOrder = -2;
   markers.frustumCulled = false;
   markers.visible = false;
   scene.add(markers);
   const frame = new T.Object3D();
   const color = new T.Color();
   const height = surfaceHeight(scene);
-  let lastRoute, lastWeather, lastVehicle, plan;
+  let lastRoute, lastWeather, lastVehicle, lastDamage, plan;
 
   return (route, pose, along, off, mode, weather) => {
     markers.visible = false;
     if (!route || mode === "off" || off > 8 || pose.speed < -.5) return;
     const vehicle = pose.track ? "track" : pose.vehicle;
-    if (route !== lastRoute || weather !== lastWeather || vehicle !== lastVehicle) {
-      plan = planRacingLine(route, district, { vehicle, weather, parking });
+    const damage = pose.damage || 0;
+    if (route !== lastRoute || weather !== lastWeather || vehicle !== lastVehicle || damage !== lastDamage) {
+      plan = planRacingLine(route, district, { vehicle, weather, parking, damage, height });
+      lastDamage = damage;
       lastRoute = route;
       lastVehicle = vehicle;
       lastWeather = weather;

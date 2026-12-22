@@ -272,10 +272,10 @@ export function createAudio(button, signal) {
     // four-stroke firing rate and intake resonate differently in each cabin.
     const sport = p.vehicle === "gt",
       suv = p.vehicle === "trail";
-    const pitch = Math.max(28, (p.rpm * (sport ? 8 : suv ? 4 : 6)) / 120);
+    const pitch = Math.max(28, (p.rpm * (suv ? 8 : 6)) / 120);
     // unload the engine during an upshift and bring the higher harmonics back under power.
     const load = p.throttle * Math.min(1, 0.18 + (now - lastShift) * 6);
-    const revs = Math.min(1, p.rpm / 7400);
+    const revs = Math.min(1, p.rpm / (p.redline || 9000));
     harmonics.gain.setTargetAtTime(0.19 + 0.36 * revs + 0.28 * load, now, 0.04);
     motor.frequency.setTargetAtTime(pitch, now, 0.034);
     bass.frequency.setTargetAtTime(pitch * 0.5, now, 0.04);
@@ -285,7 +285,7 @@ export function createAudio(button, signal) {
       now,
       0.058,
     );
-    engine.gain.setTargetAtTime(p.walking ? 0 : 0.016 + 0.023 * load + (0.014 * p.rpm) / 7400, now, 0.065);
+    engine.gain.setTargetAtTime(p.walking ? 0 : 0.016 + 0.023 * load + 0.014 * revs, now, 0.065);
     intake.setTargetAtTime(p.walking ? 0 : load * (0.065 + 0.000016 * p.rpm), now, 0.06);
     const wet = p.sky === "rain", powder = p.sky === "snow";
     const scrub = Math.max(0, (p.slip - 0.12) / 0.88);

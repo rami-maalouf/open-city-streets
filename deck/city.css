@@ -109,7 +109,7 @@
   font-size: 15px;
 }
 [data-near="false"] [data-testid="interact"],
-[data-walking="true"] :is(.drift, .camera, [data-testid="brake"], [data-testid="dashboard"]) {
+[data-walking="true"] :is(.drift, .camera, [data-testid="brake"], [data-testid="handbrake"], [data-testid="dashboard"]) {
   display: none !important;
 }
 @media (hover: hover) {
@@ -444,12 +444,13 @@
       inset 0 0 0 1px #ffffff65,
       inset 0 0 0 22px #ffffff12 !important;
   }
+  [data-testid="handbrake"]:active,
   [data-testid="brake"]:active,
   [data-testid="drive"]:active {
     background: #17615ad9 !important;
   }
   [data-testid="world"]:has(.atlas[aria-expanded="true"])
-    :is([data-testid="drive"], [data-testid="brake"], [data-testid="dashboard"]) {
+    :is([data-testid="drive"], [data-testid="brake"], [data-testid="handbrake"], [data-testid="dashboard"]) {
     visibility: hidden;
   }
   [data-walking="true"] .atlas:not([aria-expanded="true"]) {
@@ -764,6 +765,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   :is(
     [data-testid="drive"],
     [data-testid="brake"],
+    [data-testid="handbrake"],
     [data-testid="dashboard"],
     [data-testid="interact"],
     [data-testid="restart"]

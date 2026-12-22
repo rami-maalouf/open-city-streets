@@ -45,7 +45,8 @@ async function environment(name) {
 }
 
 function mount(world) {
-  const startId = new URLSearchParams(location.search).get("start");
+  const params = new URLSearchParams(location.search);
+  const startId = params.get("start");
   const arrival = place.starts?.find(({ id }) => id === startId);
   const view = document.createElement("div");
   view.className = "road-view";
@@ -460,6 +461,9 @@ function mount(world) {
       throttle,
       brake,
     ] = values;
+    const chassis = world.querySelector("[data-testid=chassis]")?.textContent;
+    const [rack, yaw, drift, longitudinal, lateral, redline = 9000, velocityX, velocityZ, rearLock] =
+      chassis ? chassis.split(",").map(Number) : [];
     const highway = world.querySelector("[data-testid=highway]")?.textContent;
     const [carriageway, roadY, roadPitch] = highway ? highway.split(",").map(Number) : [];
     if (!place.regional && carriageway && !pose?.carriageway && races) races.navigate(null, "");
@@ -485,7 +489,8 @@ function mount(world) {
     const distance = Math.hypot(x - carX, z - carZ);
     const canInteract = walking ? distance <= 3.5 : !carriageway && Math.abs(speed) <= 1.5;
     if (world.dataset.near !== String(canInteract)) world.dataset.near = String(canInteract);
-    const reverse = !walking && speed < -0.1;
+    // the car may travel sideways or backwards during a spin while still in drive.
+    const reverse = !walking && transmission < 0;
     if (world.dataset.reverse !== String(reverse)) world.dataset.reverse = String(reverse);
     let message = "";
     if (bounds) {
@@ -514,14 +519,23 @@ function mount(world) {
       slip,
       impact,
       ticks,
+      rack,
+      yaw,
+      drift,
+      longitudinal,
+      lateral,
+      redline,
+      velocityX,
+      velocityZ,
+      rearLock,
       rpm: engineRpm,
       gear: transmission,
       throttle,
       brake,
     };
     label(gear, transmission < 0 ? "R" : String(transmission));
-    rpm.style.transform = "scaleX(" + Math.min(1, engineRpm / 7400) + ")";
-    tach.classList.toggle("redline", engineRpm >= 6500);
+    rpm.style.transform = "scaleX(" + Math.min(1, engineRpm / redline) + ")";
+    tach.classList.toggle("redline", engineRpm >= 0.92 * redline);
     if (!flight && !transit?.active) sound.update(pose);
     schedule();
   }
@@ -887,6 +901,7 @@ function mount(world) {
       renderer.shadowMap.needsUpdate = true;
     }
     roadRig = rig = createCameraRig(scene, camera, cars, district, parking, gt.scene, renderer, view);
+    if (!arrival && params.get("view") === "skyline") roadRig.setMode("intro");
     const hostedToronto = hosted && place.key === "toronto-drive";
     if (hostedToronto) {
       const number = document.querySelector('meta[name="six-driver-number"]')?.content;

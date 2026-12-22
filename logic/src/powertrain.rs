@@ -7,55 +7,14 @@ pub(super) struct Powertrain {
     pub(super) damage: f32,
 }
 
-pub(super) struct Tune {
-    pub torque: f32,
-    pub gearing: f32,
-    pub brakes: f32,
-    pub grip: f32,
-    pub response: f32,
-    pub mass: f32,
-    pub shift_time: f32,
-}
-
 impl Powertrain {
-    pub fn tune(&self) -> Tune {
+    pub(super) fn car(&self) -> crate::road_data::RoadCar {
+        use crate::road_data::{G63, GT3, M3, TOURING};
         match self.selection.split(',').next() {
-            Some("track") => Tune {
-                torque: 1.39,
-                gearing: 1.24,
-                brakes: 1.16,
-                grip: 1.14,
-                response: 1.11,
-                mass: 0.89,
-                shift_time: 0.075,
-            },
-            Some("gt") => Tune {
-                torque: 1.24,
-                gearing: 1.14,
-                brakes: 1.09,
-                grip: 1.07,
-                response: 1.06,
-                mass: 0.93,
-                shift_time: 0.10,
-            },
-            Some("trail") => Tune {
-                torque: 0.87,
-                gearing: 0.92,
-                brakes: 0.91,
-                grip: 0.94,
-                response: 0.87,
-                mass: 1.29,
-                shift_time: 0.18,
-            },
-            _ => Tune {
-                torque: 1.,
-                gearing: 1.,
-                brakes: 1.,
-                grip: 1.,
-                response: 1.,
-                mass: 1.,
-                shift_time: 0.13,
-            },
+            Some("track") => GT3,
+            Some("sedan") => M3,
+            Some("trail") => G63,
+            _ => TOURING,
         }
     }
 }
@@ -68,6 +27,7 @@ impl Driver {
         {
             return false;
         }
+        self.stop();
         self.motor.selection = selection.to_owned();
         self.motor.damage = 0.;
         true
@@ -98,22 +58,116 @@ impl Driver {
         let [_, x, z, nx, nz, vx, vz] = values;
         let normal = Vec2::new(nx, nz);
         let other = Vec2::new(vx, vz);
+        // older recordings stop at the other car's velocity.
+        let (target, arm) = match (parts.next(), parts.next()) {
+            (None, None) => (M3, 0.),
+            (Some(body), Some(lever)) => {
+                let target = match body.parse::<f32>() {
+                    Ok(0.) => M3,
+                    Ok(1.) => G63,
+                    _ => return false,
+                };
+                let Ok(arm) = lever.parse::<f32>() else {
+                    return false;
+                };
+                if !(0.0..=2.65).contains(&arm.abs()) {
+                    return false;
+                }
+                (target, arm)
+            }
+            _ => return false,
+        };
+        // earlier city builds only recorded the player's contact arm.
+        let (other_arm, spin) = match (parts.next(), parts.next()) {
+            (None, None) => (0., 0.),
+            (Some(other_arm), Some(spin)) => {
+                let (Ok(arm), Ok(rate)) = (other_arm.parse::<f32>(), spin.parse::<f32>()) else {
+                    return false;
+                };
+                if !(0.0..=2.65).contains(&arm.abs()) || !(0.0..=2.).contains(&rate.abs()) {
+                    return false;
+                }
+                (arm, rate)
+            }
+            _ => return false,
+        };
         if parts.next().is_some()
             || self.position.distance_squared(Vec2::new(x, z)) > 7. * 7.
             || !(0.99..=1.01).contains(&normal.length_squared())
-            || other.length_squared() > 32. * 32.
+            || other.length_squared() > 56. * 56.
         {
             return false;
         }
-        let closing = (self.velocity - other).dot(normal);
+        let closing = (self.velocity - other).dot(normal) + arm * self.yaw_rate - other_arm * spin;
         if closing <= 0.2 {
             return false;
         }
-        let impulse = (1.12 * closing / (1. + self.motor.tune().mass)).min(40.);
+        let car = self.motor.car();
+        let inverse = 1. / car.mass
+            + 1. / target.mass
+            + arm * arm / car.inertia
+            + other_arm * other_arm / target.inertia;
+        let impulse = (1.12 * closing / inverse / car.mass).min(40.);
         self.velocity -= normal * impulse;
-        let arm = right(Vec2::new(x, z) - self.position).dot(normal);
-        self.yaw_rate = (self.yaw_rate - arm * impulse * 0.08).clamp(-2., 2.);
+        self.yaw_rate = (self.yaw_rate - arm * impulse * car.mass / car.inertia).clamp(-2., 2.);
         self.impact = self.impact.max((impulse / 12.).min(1.));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opposing_rotation_changes_the_contact_speed_and_impulse() {
+        for spin in [-1.2, 0., 1.2] {
+            let mut driver = Driver::default();
+            driver.position = Vec2::ZERO;
+            driver.heading = 0.;
+            driver.velocity = Vec2::new(0., -19.);
+            let event = format!("123,1.1,-4,0,-1,0,-5,0,-0.5,0.6,{spin}");
+            assert!(driver.traffic_contact(&event));
+            let car = driver.motor.car();
+            let impulse = 1.12 * (14. - 0.6 * spin)
+                / (1. / car.mass + 1. / M3.mass + 0.25 / car.inertia + 0.36 / M3.inertia);
+            assert!((19. - driver.signed_speed() - impulse / car.mass).abs() < 0.001);
+            let expected = (0.5 * impulse / car.inertia).min(2.);
+            assert!((driver.yaw_rate - expected).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn incomplete_and_invalid_traffic_events_do_not_move_the_car() {
+        let mut driver = Driver::default();
+        driver.position = Vec2::ZERO;
+        driver.heading = 0.;
+        driver.velocity = Vec2::new(0., -19.);
+        for extra in [",0", ",0,0,1", ",0,0,1,3", ",0,0,NaN,0", ",0,0,1,0,2"] {
+            assert!(!driver.traffic_contact(&format!("123,0,-4,0,-1,0,-5{extra}")));
+            assert_eq!(driver.signed_speed(), 19.);
+        }
+        assert!(driver.traffic_contact("123,0,-4,0,-1,0,-5"));
+    }
+
+    #[test]
+    fn moving_traffic_shares_the_normal_impulse_and_a_corner_strike_adds_yaw() {
+        for (suv, target) in [(0, M3), (1, G63)] {
+            for arm in [0., 0.2, -0.2, 0.65, -0.65] {
+                let mut driver = Driver::default();
+                driver.position = Vec2::ZERO;
+                driver.heading = 0.;
+                driver.velocity = Vec2::new(0., -19.);
+                let event = format!("123,0,-4,0,-1,0,-5,{suv:.5},{arm:.5}");
+                assert!(driver.traffic_contact(&event));
+                assert!(!driver.traffic_contact(&event));
+                let player = driver.motor.car();
+                let impulse =
+                    1.12 * 14. / (1. / player.mass + 1. / target.mass + arm * arm / player.inertia);
+                assert!((19. - driver.signed_speed() - impulse / player.mass).abs() < 0.001);
+                let expected_yaw = (-arm * impulse / player.inertia).clamp(-2., 2.);
+                assert!((driver.yaw_rate - expected_yaw).abs() < 0.001);
+            }
+        }
     }
 }

@@ -44,6 +44,21 @@ impl Controls {
         }
     }
 
+    // directional keys on a stick are normalized to a unit circle. in a car
+    // the driver can move the steering rack and the pedal independently.
+    pub fn pedals(&self, input: &Input, walking: bool) -> Vec2 {
+        let mut axes = self.axes(input.stick("drive"));
+        if !walking {
+            if input.held("drive_left") || input.held("drive_right") {
+                axes.x = (input.held("drive_right") as i8 - input.held("drive_left") as i8) as f32;
+            }
+            if input.held("accelerate") || input.held("slow") {
+                axes.y = (input.held("accelerate") as i8 - input.held("slow") as i8) as f32;
+            }
+        }
+        axes
+    }
+
     pub fn axes(&self, keys: Vec2) -> Vec2 {
         Vec2::new(
             if keys.x != 0. { keys.x } else { self.axis.x },

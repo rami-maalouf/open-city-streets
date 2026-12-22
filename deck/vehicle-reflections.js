@@ -110,6 +110,12 @@ const reflection = `
   tower = mix(vec3(.01,.015,.026) + vec3(.34,.23,.12)*pow(pane,5.),tower,carDaylight);
   vec3 street = mix(tower,overhead,openSky);
   float above = smoothstep(-.05,.12,ray.y);
+  // low panels see the pavement. intersect the reflection with the local
+  // road plane so passing pools of street light slide over the rear apron.
+  float roadDistance = clamp((point.y - profileCentre.y + 1.) / max(.035,-ray.y),0.,24.);
+  vec3 pavement = point + ray * roadDistance;
+  vec3 asphalt = mix(vec3(.009,.013,.021),vec3(.145,.148,.153),carDaylight);
+  asphalt *= .48 + .52 * smoothstep(.36,2.8,roadDistance);
   vec3 lamps = vec3(0.);
   if (carIndoors) {
     // intersect the reflected ray with the strips over the parking bays.
@@ -123,15 +129,19 @@ const reflection = `
       vec3 emitter = carLamps[i] - point;
       float power = 1. - smoothstep(13.,32.,length(emitter));
       float alignment = max(0.,dot(ray,normalize(emitter)));
+      vec3 path = carLamps[i] - pavement;
+      float spill = max(0.,path.y) * inversesqrt(1. + dot(path,path));
+      asphalt += carLights * carLampTints[i] * (.23 * spill * spill * spill);
       lamps += carLights * power * carLampTints[i] * (15.*pow(alignment,260.) + 1.65*pow(alignment,44.));
     }
   }
   // retain the broad street irradiance under the coloured base coat. the
   // clear layer catches much sharper roof edges and passing light fixtures.
   radiance *= carIndoors ? .08 : .65 + .32 * carDaylight;
-  radiance += .14 * (street * above + lamps);
+  vec3 surroundings = mix(asphalt,street,above);
+  radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance * 1.65,street * 1.43,above * .82) + lamps;
+    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings * 1.55,.86) + lamps;
   #endif
 `;
 

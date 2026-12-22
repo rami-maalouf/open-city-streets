@@ -161,7 +161,7 @@ mod tests {
         assert!(d.enter("garage,1"));
         assert!(!d.enter("lobby,2"));
         for _ in 0..30 {
-            d.step(Vec2::Y, false, false, 1. / 60.);
+            d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
         }
         assert!(d.position.y < 14.5);
         d.stop();
@@ -172,7 +172,7 @@ mod tests {
         assert!(d.enter("roof,4"));
         assert!(!d.change_mode());
         for _ in 0..480 {
-            d.step(Vec2::Y, false, false, 1. / 60.);
+            d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
         }
         assert!((-9.66..-9.6).contains(&d.position.y));
         assert!(d.enter("lobby,5"));
@@ -247,7 +247,7 @@ mod tests {
         assert!(!d.enter("lobby,4"));
         assert!(!d.change_mode());
         for _ in 0..1300 {
-            d.step(Vec2::Y, false, false, 1. / 60.);
+            d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
         }
         assert!((-37.66..-37.6).contains(&d.position.y));
         assert!(d.enter("street,5"));

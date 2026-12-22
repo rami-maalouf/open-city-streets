@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const out = process.env.SHOTS;
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", channel: "chromium" });
 const errors = [];
 async function load(page) {
   page.on("pageerror", (e) => errors.push(e.message));
@@ -111,7 +111,7 @@ async function waterfront(page) {
     const turn = direction - heading - steer * (0.07 + Math.abs(steer) * 0.08);
     const error = Math.atan2(Math.sin(turn), Math.cos(turn));
     await hold("w", speed < target - 0.3);
-    await hold("Space", speed > target + 1);
+    await hold("s", speed > target + 1);
     await hold("a", error < -0.042);
     await hold("d", error > 0.042);
     if (last !== index) {
@@ -172,6 +172,7 @@ try {
   };
   console.log("Start", start);
   assert.equal(await page.locator(".street").textContent(), "Bremner Blvd");
+  await camera(page, "chase");
   await shot(page, "arrival");
   await page.keyboard.press("m");
   await page.locator(".atlas[aria-expanded=true]").waitFor();
@@ -225,8 +226,17 @@ try {
   );
   await shot(page, "shunt");
   await page.keyboard.up("w");
+  // above 120 km/h use the service brakes. the handbrake locks only the rear.
+  await page.keyboard.down("s");
+  await page.waitForFunction(
+    () => Math.abs(Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[7])) < 5,
+    null,
+    { timeout: 8000 },
+  );
+  // hold the car once it slows. holding the reverse pedal alone backs up.
   await page.keyboard.down("Space");
   await waitPose(page, 7, 0);
+  await page.keyboard.up("s");
   await page.keyboard.up("Space");
   await reset();
   assert.equal(await page.getByTestId("parked").textContent(), "");
@@ -332,8 +342,14 @@ try {
   await waitPose(page, 6, 0);
   await camera(page, "chase");
   assert.equal(await pose.textContent(), start);
-  await waterfront(page);
   await page.close();
+
+  // give the live traffic a consistent start. the lamp and walking checks
+  // take different amounts of wall time depending on the renderer.
+  const drive = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await load(drive);
+  await waterfront(drive);
+  await drive.close();
 
   const phone = await browser.newPage({
     hasTouch: true,
@@ -359,8 +375,15 @@ try {
   await separated(parking, event);
   await separated(garage, phone.locator(".tach"));
   assert.ok(await phone.getByTestId("drive").isVisible());
-  await phone.locator(".look").tap();
-  await phone.waitForTimeout(660);
+  await camera(phone, "chase");
+  const menu = async (item) => {
+    await phone.locator(".quick-menu").tap();
+    await phone.locator('.city-menu [data-item="' + item + '"]').tap();
+  };
+  await menu("view");
+  await camera(phone, "tower");
+  await menu("view");
+  await camera(phone, "chase");
   await shot(phone, "touchdrive");
   const stick = await phone.getByTestId("drive").boundingBox();
   const session = await phone.context().newCDPSession(phone);
@@ -387,10 +410,10 @@ try {
   await touch("touchMove", 110, 280);
   await touch("touchEnd");
   await camera(phone, "free");
-  await phone.getByTestId("interact").tap();
+  await menu("car");
   await waitPose(phone, 6, 1);
   await shot(phone, "touchwalk");
-  await phone.getByTestId("interact").tap();
+  await menu("car");
   await waitPose(phone, 6, 0);
   await phone.setViewportSize({ width: 844, height: 390 });
   await camera(phone, "chase");
