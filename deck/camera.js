@@ -75,6 +75,13 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     if (["chase", "driver", "cinematic"].includes(next)) drivingMode = next;
   }
 
+  function showCharacter() {
+    if (mode !== "showroom") return;
+    yaw = 2.54;
+    pitch = -0.12;
+    pan = undefined;
+  }
+
   function drag(dx, dy) {
     if (mode !== "free" && mode !== "showroom") setMode("free");
     yaw = wrap(yaw + dx * 0.004);
@@ -249,7 +256,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       const w = stacked ? width : Math.max(1, panel.left - bounds.left);
       const h = stacked ? Math.max(1, panel.top - bounds.top) : height;
       const elevation = clamp(tilt, -0.72, 0.04);
-      const target = tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : 0.72;
+      const target = tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : pose.character ? 0.93 : 0.72;
       camera.position.y = road + target - arm * Math.tan(elevation);
       camera.rotation.set(elevation, -pan, 0, "YXZ");
       const radius = Math.max(
@@ -275,6 +282,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       arrivalView = site;
       pan = undefined;
     },
+    showCharacter,
     setDriverNumber: vehicle.setDriverNumber,
     cabin(pose, hour, weather, dt) {
       if (inSeat) cockpit.update(pose, hour, weather, dt);

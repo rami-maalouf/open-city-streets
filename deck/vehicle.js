@@ -6,6 +6,7 @@ import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
+import { packs } from "./character-packs.js";
 import { motor } from "./vector.js";
 
 const fleet = new WeakMap();
@@ -167,12 +168,14 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     plateMaterial = reward ? assigned.material : standard.material;
     for (const model of Object.values(models)) model.tag.material = plateMaterial;
   }
-  function select(name) {
-    const key = name === "gt" && gt ? "gt" : name === "trail" && cars[1] ? "trail" : "sedan";
+  const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  function select(name, character) {
+    const custom = character && packs.model(character);
+    const key = custom ? character : name === "gt" && gt ? "gt" : name === "trail" && cars[1] ? "trail" : "sedan";
     if (models[key]) return models[key];
     const tag = standard.clone();
     tag.material = plateMaterial;
-    const source = key === "gt" ? gt : cars[key === "trail" ? 1 : 0].parent;
+    const source = custom || (key === "gt" ? gt : cars[key === "trail" ? 1 : 0].parent);
     const model = motor(source, tag);
     model.tag = tag;
     model.root = new T.Group();
@@ -181,6 +184,27 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     else {
       model.shadow = vehicleShadow(scene, model);
       model.root.add(model.shadow);
+    }
+    if (custom) {
+      const eyes = model.body.getObjectByName("Eyes");
+      eyes.geometry.computeBoundingBox();
+      const { min, max } = eyes.geometry.boundingBox;
+      const centre = (min.y + max.y) / 2;
+      let clock = 0;
+      model.blink = (dt) => {
+        clock = (clock + dt) % 4.2;
+        const t = Math.max(0, 1 - Math.abs(clock - 2.9) / 0.105);
+        eyes.scale.y = reducedMotion?.matches ? 1 : 1 - 0.9 * t * t * (3 - 2 * t);
+        eyes.position.y = centre * (1 - eyes.scale.y);
+      };
+      custom.addEventListener("uninstall", () => {
+        car.remove(model.root);
+        model.paint.dispose();
+        model.lights.dispose();
+        model.shadow?.geometry.dispose();
+        model.shadow?.material.dispose();
+        delete models[key];
+      });
     }
     model.root.visible = false;
     model.crumple = crumple(model.body, tag);
@@ -204,7 +228,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   function updateVehicle(pose, dt, visible, distance = 0) {
     const { carX, carZ, carHeading, steering, walking, impact, brake = 0 } = pose;
     if (current) current.root.visible = false;
-    current = select(pose.vehicle);
+    current = select(pose.vehicle, pose.character);
+    current.blink?.(dt);
     current.root.visible = true;
     if (remote) current.distance(distance);
     else current.shadow.userData.indoors = pose.room === "garage";

@@ -362,6 +362,9 @@ test("garage and pose survive late joins, socket restoration and refresh without
     fresh.send("pose", { pose: next });
     expect((await c.next("pose", from(fresh))).pose).toEqual(next);
   }
+  const pip = { ...car, vehicle: "sedan", character: "pip", paint: "#ffca28" };
+  fresh.send("pose", { pose: pip });
+  expect((await c.next("pose", from(fresh))).pose).toEqual(pip);
   expect(await fresh.post("/leave")).toBe(204);
   await c.next("state", missing(fresh));
   expect((await fresh.next("closed")).code).toBe(4001);
@@ -429,6 +432,8 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     ...[
       { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
       { vehicle: "gt" }, { paint: car.paint }, { ...car, track: 1 }, { ...car, paint: "#123456" },
+      { ...car, character: "unlisted" }, { ...car, character: "fern" },
+      { ...car, character: "tide", track: true, paint: "#2852db" },
       { ...car, vehicle: "track" }, { ...car, vehicle: "sedan", track: true }, { ...car, vehicle: "unknown" },
     ]
       .map(fields => JSON.stringify({ type: "pose", pose: { ...pose, ...fields } })),

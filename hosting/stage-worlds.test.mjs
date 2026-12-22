@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkRuntime, fleet } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
-runtime.push(...fleet, ...fleet.map(name => "mobile/" + name));
+runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
 let folder;
 const source = build => join(folder, build, "target/web-dist");
 const fixture = (build, name, value) => Bun.write(join(source(build), name), value);
@@ -49,6 +49,7 @@ test("each installed app and runtime is scoped to its signed-in world", async ()
     for (const name of ["app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       expect(await file(name).exists()).toBe(false);
     }
+    for (const name of characterAssets) expect(await file("deck/" + name).exists()).toBe(true);
     expect(await Bun.file(join(source(build), "index.html")).text()).toContain('<base href="/">');
   }
 });

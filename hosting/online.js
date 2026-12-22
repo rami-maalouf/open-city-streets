@@ -1,4 +1,5 @@
 import * as T from "/deck/three.js";
+import { packs } from "/deck/character-packs.js";
 import { createVehicle } from "/deck/vehicle.js";
 import { createPeople } from "/deck/pedestrians.js";
 import { surfaceHeight } from "/deck/spatial.js";
@@ -326,6 +327,7 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
   const session = new AbortController();
   const drive = AbortSignal.any([signal, session.signal]);
   const display = panel(view, drive);
+  const seenCharacters = new Set();
   const peers = new Map(), vehicles = [], plates = [], walkers = [], visible = [];
   const labels = [], placed = [];
   const point = new T.Vector3();
@@ -423,8 +425,8 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
     if (now - lastSent < 70) return;
     // share the visible car only. credits, unlocks and other saved paints stay local.
     const { x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
-      impact, rpm, gear, throttle, brake, roadY, roadPitch, vehicle, track, paint } = local;
-    const pose = { vehicle, track, paint, x, z, heading, carX, carZ, carHeading, walking, speed, steering,
+      impact, rpm, gear, throttle, brake, roadY, roadPitch, vehicle, track, paint, character } = local;
+    const pose = { vehicle, track, paint, character, x, z, heading, carX, carZ, carHeading, walking, speed, steering,
       slip, impact, rpm, gear, throttle, brake, roadY: roadY || 0, roadPitch: roadPitch || 0 };
     lastSent = now;
     const next = JSON.stringify(pose);
@@ -522,6 +524,11 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
         peer.vehicle.root.name = "online-car";
       }
       const { pose } = peer;
+      // a peer may use a pack this browser already has. missing packs use the base car.
+      if (pose.character && !seenCharacters.has(pose.character)) {
+        seenCharacters.add(pose.character);
+        packs.load(pose.character, { signal: drive }).then(schedule, () => {});
+      }
       peer.vehicle.update({
         ...pose, vehicle: pose.vehicle ?? "gt", paint: pose.paint ?? peer.color,
         slip: 0, roadY: pose.roadY || undefined,

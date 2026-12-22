@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { isPaint, vehicles } from "../deck/vehicle-options.js";
+import { characters, isPaint, vehicles } from "../deck/vehicle-options.js";
 import { coverage, home } from "./district.js";
 import { presence, withDeadline } from "./drive-budget.js";
 import { distanceSquared, exitRadius } from "./neighborhood.js";
@@ -14,7 +14,7 @@ function cleanPose(value) {
   if (!value || typeof value !== "object") return;
   const {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
-    impact, rpm, gear, throttle, brake, roadY = 0, roadPitch = 0, vehicle, track, paint,
+    impact, rpm, gear, throttle, brake, roadY = 0, roadPitch = 0, vehicle, track, paint, character,
   } = value;
   if (![x, z, heading, carX, carZ, carHeading, speed, steering, slip, impact,
     rpm, gear, throttle, brake, roadY, roadPitch].every(Number.isFinite)) return;
@@ -27,12 +27,15 @@ function cleanPose(value) {
       Math.abs(roadY) > 30 || Math.abs(roadPitch) > 0.5) return;
   // older clients omit all three fields. the track edition uses the gt model.
   const appearance = vehicle !== undefined || track !== undefined || paint !== undefined;
+  if (character !== undefined && (track || !characters.some(c =>
+    c.id === character && c.vehicle === vehicle && c.paint === paint))) return;
   if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
       (track && vehicle !== "gt") || !isPaint(paint))) return;
   return {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
     impact, rpm, gear, throttle, brake, roadY, roadPitch,
     ...(appearance ? { vehicle, track, paint } : {}),
+    ...(character ? { character } : {}),
   };
 }
 

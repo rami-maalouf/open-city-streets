@@ -45,6 +45,9 @@ function mistBatch(texture) {
 }
 
 const exhaust = {
+  pip: [0.42, 0.24, 2.04],
+  tide: [0.485, 0.311, 2.246],
+  fern: [0.55, 0.29, 2.16],
   gt: [0.073, 0.209, 2.304],
   trail: [0.996, 0.304, 0.727],
   sedan: [0.421, 0.242, 2.404],
@@ -197,9 +200,9 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
       vent -= dt;
       if (vent <= 0) {
         const load = throttle || 0;
-        const [offset, height, back] = exhaust[pose.vehicle] ?? exhaust.sedan;
+        const [offset, height, back] = exhaust[pose.character ?? pose.vehicle] ?? exhaust.sedan;
         // alternate banks so twin outlets keep the same particle budget.
-        const side = pose.vehicle === "trail";
+        const side = !pose.character && pose.vehicle === "trail";
         const vx = side ? c * bank : -s;
         const vz = side ? s * bank : c;
         emit(carX - s * back + c * offset * bank, surface + height - back * (pose.roadPitch || 0),

@@ -257,7 +257,7 @@ function wheelShape() {
 
 // a single strip lets the steering wheel keep one material when changing cars.
 function wheelBadges() {
-  const map = canvasMap(384, 128, (ctx) => {
+  const map = canvasMap(512, 128, (ctx) => {
     const disc = (radius, colour) => {
       ctx.fillStyle = colour;
       ctx.beginPath();
@@ -310,9 +310,23 @@ function wheelBadges() {
     }
     disc(16, "#e1b258");
     disc(11, "#201817");
+    ctx.translate(128, 0);
+    disc(59, "#ffffff");
+    disc(52, "#111827");
+    ctx.fillStyle = "#ffffff";
+    for (const x of [-18, 18]) {
+      ctx.beginPath();
+      ctx.arc(x, -9, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 3, 28, 0.37, Math.PI - 0.37);
+    ctx.stroke();
   });
   map.flipY = true;
-  map.repeat.x = 1 / 3;
+  map.repeat.x = 1 / 4;
   return new T.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.3, metalness: 0.5 });
 }
 
@@ -417,10 +431,12 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
       accelerator.rotation.x = -0.34 + 0.29 * (pose.throttle || 0);
       brake.rotation.x = -0.34 + 0.29 * (pose.brake || 0);
       const night = sunlight(hour).lights;
-      const accent = cabinColours[pose.vehicle] || cabinColours.sedan;
+      const accent = pose.character ? pose.paint : cabinColours[pose.vehicle] || cabinColours.sedan;
       if (lastCabin !== accent) {
         lastCabin = accent;
-        m.badge.map.offset.x = pose.vehicle === "gt" ? 2 / 3 : pose.vehicle === "trail" ? 1 / 3 : 0;
+        const badge = pose.character ? 3 : pose.vehicle === "gt" ? 2 : pose.vehicle === "trail" ? 1 : 0;
+        m.badge.map.offset.x = badge * m.badge.map.repeat.x;
+        m.badge.color.set(pose.character ? accent : 0xffffff);
         m.strip.color.set(accent);
         m.yarn.color.set(accent);
         m.hide.color.setHex(

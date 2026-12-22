@@ -107,6 +107,8 @@ test("instruments follow speed, gear and steering, dim at night and switch out s
   expect(wheel.rotation.z).toBeGreaterThan(0);
   update({ vehicle: "trail" });
   expect(cluster.map.image.labels.slice(-3)).toEqual(["AMG G 63", "90", "D3"]);
+  update({ vehicle: "trail", character: "fern" });
+  expect(cluster.map.image.labels.slice(-3)).toEqual(["FERN", "90", "D3"]);
   update({ vehicle: "gt", speed: -5, gear: -1, replay: true }, 23);
   expect(cluster.map.image.labels.slice(-3)).toEqual(["911 GT3", "18", "R"]);
   expect(gps.map.image.labels).toContain("Event replay");

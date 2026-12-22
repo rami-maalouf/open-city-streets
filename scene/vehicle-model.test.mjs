@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
 import { carLoader } from "../deck/vector.js";
-import { trafficFiles, vehicleFiles } from "../deck/vehicle-options.js";
+import { packs } from "../deck/character-packs.js";
+import { characters, trafficFiles, vehicleFiles } from "../deck/vehicle-options.js";
 import { createVehicle } from "../deck/vehicle.js";
 
 // the models contain vertex finishes, so the actual materials load without a dom.
@@ -213,6 +214,28 @@ for (const dir of ["", "mobile/"]) {
       expect(front(blue).visible).toBe(true);
       expect(paint(blue).material.color.getHex()).toBe(0xdc283a);
       expect(blue.body.getObjectByName("gt-wing").visible).toBe(false);
+
+      // nearby players use the base car until a local install and after removal.
+      for (const { id, vehicle, paint: finish } of characters) {
+        const choice = { character: id, vehicle, paint: finish };
+        drive(blue, choice);
+        const fallback = blue.body;
+        expect(fallback.getObjectByName("Eyes")).toBeUndefined();
+        await packs.load(id, { install: true });
+        drive(blue, choice);
+        drive(local, choice);
+        const eyes = blue.body.getObjectByName("Eyes");
+        expect(eyes.geometry).toBe(local.body.getObjectByName("Eyes").geometry);
+        expect(paint(blue).material.color.getHex()).toBe(parseInt(finish.slice(1), 16));
+        for (let frame = 1; frame < 174; frame++) drive(blue, choice);
+        expect(eyes.scale.y).toBeCloseTo(0.1);
+        expect(local.body.getObjectByName("Eyes").scale.y).toBe(1);
+        await packs.remove(id);
+        drive(blue, choice);
+        drive(local, choice);
+        expect(blue.body).toBe(fallback);
+        expect(local.body.getObjectByName("Eyes")).toBeUndefined();
+      }
     } finally {
       if (previous === undefined) delete globalThis.document;
       else globalThis.document = previous;

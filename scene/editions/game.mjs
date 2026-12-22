@@ -3,7 +3,7 @@
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { fleet } from "./runtime.mjs";
+import { characterAssets, fleet } from "./runtime.mjs";
 import { geography } from "./region.mjs";
 import { $ } from "bun";
 
@@ -60,7 +60,8 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  for (const name of fleet) await copy(join(repo, "deck", name), "deck/" + name);
+  await mkdir(join(root, "deck/characters"), { recursive: true });
+  for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
   for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });

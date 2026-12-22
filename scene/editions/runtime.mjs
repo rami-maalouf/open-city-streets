@@ -1,15 +1,16 @@
 // all editions copy the shared deck scripts and styles. each region supplies its own location.
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
+import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
 
 export const fleet = [...trafficFiles, vehicleFiles.gt];
+export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 const root = resolve(import.meta.dir, "../..");
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
   const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
-  for (const name of [...code, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
+  for (const name of [...code, ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
     const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));

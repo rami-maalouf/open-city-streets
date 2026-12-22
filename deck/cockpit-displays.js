@@ -124,13 +124,15 @@ export function cluster() {
   const ctx = canvas(face.width, face.height);
   const material = display(ctx);
   material.name = "instrument-cluster";
-  let lastSpeed, lastRpm, lastGear, lastColor;
+  let lastSpeed, lastRpm, lastGear, lastColor, lastModel;
   function update(pose, night, accent) {
     const speed = Math.round(Math.abs(pose.speed) * 3.6);
     const rpm = Math.round(pose.rpm / 50) * 50;
     const gear = pose.gear < 0 ? "R" : pose.gear ? "D" + pose.gear : "N";
     material.color.setScalar(1 - 0.27 * night);
-    if (lastSpeed === speed && lastRpm === rpm && lastGear === gear && lastColor === accent) return;
+    const model = pose.character?.toUpperCase() ?? modelBadges[pose.vehicle] ?? modelBadges.sedan;
+    if (lastSpeed === speed && lastRpm === rpm && lastGear === gear && lastColor === accent && lastModel === model) return;
+    lastModel = model;
     lastSpeed = speed;
     lastRpm = rpm;
     lastGear = gear;
@@ -138,7 +140,7 @@ export function cluster() {
     ctx.drawImage(face, 0, 0);
     needle(ctx, 188, speed / 240, accent);
     needle(ctx, 804, rpm / 8000, rpm >= 6500 ? red : accent);
-    text(ctx, modelBadges[pose.vehicle] ?? modelBadges.sedan, 496, 39, 28, white, 700);
+    text(ctx, model, 496, 39, 28, white, 700);
     text(ctx, speed, 496, 119, 123, white, 650);
     text(ctx, gear, 552, 206, 46, gear === "R" ? "#ffc172" : accent, 650);
     material.map.needsUpdate = true;
