@@ -293,14 +293,14 @@
   .game-pause .pause-guide h3 { font-size: 16px; margin-bottom: 6px; }
   .game-pause :is(dt, dd) { min-height: 29px; }
 }
-@media (max-height: 520px), (max-width: 670px) and (max-height: 635px) {
+@media (max-height: 520px), (max-width: 670px) and (max-height: 665px) {
   .game-pause header { padding: 14px 18px 9px; }
   .game-pause h2 { font-size: 30px; margin-top: 4px; }
   .game-pause :is(button,a) { height: 44px; font-size: 15px; }
   .game-pause :is(.pause-actions, .pause-confirm) { padding: 4px 14px 14px; gap: 6px; }
   .game-pause .pause-guide { padding: 14px 16px; }
   .game-pause .pause-guide h3 { font-size: 16px; margin-bottom: 7px; }
-  .game-pause :is(dt, dd) { min-height: 29px; font-size: 13px; }
+  .game-pause :is(dt, dd) { min-height: 25px; font-size: 13px; }
   .game-pause kbd { font-size: 11px; }
   .game-pause :is(.pause-online, .pause-confirm p) { font-size: 13px; margin-bottom: 0; }
 }

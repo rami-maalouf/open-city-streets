@@ -70,7 +70,7 @@ function guide(world, flight) {
     [foot ? "Turn" : "Steer", "A D", stick + " left / right"],
   ];
   if (!foot) rows.push(
-    ["Brake", "S", "Brake"],
+    ["Slow / stop", "S", "Brake"],
     ["Handbrake", "Space", "Slide"],
     ["Switch camera", "C", viaMenu + "Camera"],
   );
