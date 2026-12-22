@@ -19,6 +19,7 @@ First review on 2026-12-19. Existing features below come from the [game guide](.
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
 | 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | Proposed |
 | 11 | Keep driving west from Calgary into the Rockies | [Sorpasso](#sorpasso) | Proposed |
+| 12 | Make the car and street share the same light and sense of scale | [Sorpasso](#sorpasso) and [Bike Around NYC](#bike-around-nyc) | [In game, `c921598`](#the-car-and-the-street) |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
 
@@ -105,6 +106,16 @@ Watch the pedals at 36.7 and 37.7 seconds. The Formula car is in gravel with ful
 **What changed in Exact Racing.** At `9fd09b4` the Formula car accelerated from 224 to 239.61 km/h in one second of full throttle on gravel. The GT slowed to 220.26 km/h. Sampling grip and resistance under each tyre now brings the Formula car down to 191.44 km/h and the GT to 182.25 km/h. Asphalt speeds stayed the same. The setup and samples are in [the runoff test](../../exact-racing/docs/gravel-runoff.md).
 
 **How we checked it.** At the 50 m gate both cars lost about 0.09 s with all four tyres off, compared with 0.04 to 0.05 s with two off. Both could drive back from a standstill on either side. Drivers retain steering control and opponents use the same surface rules.
+
+## The car and the street
+
+The part of [Sorpasso](#sorpasso) to watch is the sweep of light over the rear shoulders as the road turns. In [Bike Around NYC](#bike-around-nyc), watch how the nearest shop windows move against the far end of the street. Both give the eye a way to judge distance while moving.
+
+**In game at `c921598`.** Compare the Vector GT on [Bremner Boulevard at 18:00](screenshots/bremner-gt.jpg) with the [same car in Times Square at 16:00](screenshots/midtown-glass.jpg). In Toronto the sky reaches across the rear glass. In Midtown the towers leave a narrow strip of sky down the middle. The [paint and glass](../deck/vehicle-reflections.js) use nearby roof edges and working streetlights. A 512-sample skyline updates every half metre. It approximates the buildings and windows, so the lettering on a passing billboard will not appear in the paint.
+
+**How to check it.** Pick Drive in the garage, hide the controls with H and drag around the car. The [sun shadow](../deck/vehicle-shadow.js) should stay on the same side of the car as the camera moves. Drive into building shade and look for the smaller shadows under the tyres. Switch to night with N and pass a streetlight. The highlight should travel across the paint while the tail lights stay distinct. On Seventh Avenue, use the cockpit view to watch displays slip behind the [shop window frames](../deck/shop-window.js). Check the worn [crosswalk paint](../deck/street-finish.js) against the road texture.
+
+The driving physics, road layout and sound are unchanged. The axle and mountain route ideas below remain separate proposals.
 
 ## Bike Around NYC
 
