@@ -390,8 +390,14 @@ function streetLamps(scene, district) {
 // light the existing geometry so spill follows road textures, sidewalks and
 // storefronts without a separate shadow-casting light for every pole.
 function streetShader(material, uniforms) {
-  material.customProgramCacheKey = () => "street-spill";
-  material.onBeforeCompile = (shader) => {
+  // parked vehicles share this pass with the street. preserve their paint
+  // mask, otherwise dark paint also tints their glass, wheels and lamps.
+  const finish = material.onBeforeCompile;
+  if (material.name === "Paint") material.defines = { ...material.defines, PLAYER_PAINT: 1 };
+  const program = material.customProgramCacheKey() + "-street-spill";
+  material.customProgramCacheKey = () => program;
+  material.onBeforeCompile = (shader, renderer) => {
+    finish.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
       "varying vec3 localPoint;\n" +
@@ -415,6 +421,13 @@ function streetShader(material, uniforms) {
         float pool = mix(pools.r*level,pools.g,deck);
         // normals are in view space. roofs catch more of the lamp than vertical panels.
         float overhead = max(0.,dot(normal,viewMatrix[1].xyz));
+        float led = min(1.,pools.b / max(.02,pools.r)) * (1.-deck);
+        vec3 lamp = mix(vec3(1.84,1.09,.42),vec3(1.57,1.49,1.22),led);
+        #ifdef PLAYER_PAINT
+        // the sill catches the same overhead light as the door. only the
+        // ground pass receives wet asphalt glints and the car's own beams.
+        totalEmissiveRadiance += diffuseColor.rgb * lamp * min(1.,pool) * (.08+.39*overhead) * dark;
+        #else
         pool *= mix(1.,.17+.55*overhead,smoothstep(.16,.48,localPoint.y));
         vec2 diff = localPoint.xz - carPosition;
         float range = dot(diff,carForward);
@@ -427,8 +440,6 @@ function streetShader(material, uniforms) {
         beam *= 1.-smoothstep(.45+.08*stretch,1.95+.22*stretch,abs(across-.68));
         float height = localPoint.y - roadHeight - range*roadGrade;
         beam *= (1.-smoothstep(.94,1.48+stretch*.024,height)) * smoothstep(-2.2,-.94,height);
-        float led = min(1.,pools.b / max(.02,pools.r)) * (1.-deck);
-        vec3 lamp = mix(vec3(1.84,1.09,.42),vec3(1.57,1.49,1.22),led);
         vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
         // reflect nearby lamps across the road plane using the existing street and deck atlas.
         vec3 eye = cameraPosition - localPoint;
@@ -445,6 +456,7 @@ function streetShader(material, uniforms) {
           local += vec3(1.85,.021,.012)*tail*tailGlow*(1.-smoothstep(.12,1.3,abs(across-.65)));
         }
         totalEmissiveRadiance += diffuseColor.rgb * local * dark;
+        #endif
       }
     `;
     shader.fragmentShader =
@@ -473,6 +485,8 @@ function cityLights(scene, district) {
   const lamps = streetLamps(scene, district);
   const player = scene.getObjectByName("player-car");
   const lenses = player && playerLenses(player);
+  const painted = new WeakSet();
+  let lastRig, body;
   const uniforms = {
     lightAtlas: { value: lamps.map },
     atlasOrigin: { value: lamps.shift },
@@ -532,7 +546,6 @@ function cityLights(scene, district) {
     else if (
       base.includes(name) ||
       node.parent?.name.startsWith("parked-") ||
-      node.parent?.parent?.name === "player-car" ||
       node.parent?.name === "pedestrians" ||
       node.parent?.name === "raccoons" ||
       node.name.startsWith("street-")
@@ -558,7 +571,20 @@ function cityLights(scene, district) {
       for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
     }
     lamps.update(lights, broken);
-    lenses?.(pose.vehicle, flight || pose.walking ? 0 : lights);
+    if (player) {
+      const active = player.children.find((node) => node.isGroup && node.visible);
+      if (active !== lastRig) {
+        lastRig = active;
+        body = active?.getObjectByName("Chassis");
+        const paint = body?.getObjectByName("Paint").material;
+        if (paint && !painted.has(paint)) {
+          streetShader(paint, uniforms);
+          paint.needsUpdate = true;
+          painted.add(paint);
+        }
+      }
+      lenses(body, flight || pose.walking ? 0 : lights);
+    }
     const heading = flight ? flight.heading : pose.carHeading;
     uniforms.carForward.value.set(Math.sin(heading), -Math.cos(heading));
     uniforms.carPosition.value.set(flight ? flight.x : pose.carX, flight ? flight.z : pose.carZ);

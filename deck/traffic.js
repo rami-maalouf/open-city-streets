@@ -1,4 +1,4 @@
-import { splitWheels } from "./wheels.js";
+import { splitWheels, trafficPaint } from "./wheels.js";
 import { transfer } from "./traffic-contact.js";
 import { trafficImpact } from "./drive-controls.js";
 import * as T from "./three.js";
@@ -14,7 +14,7 @@ import { trafficFlow } from "./traffic-flow.js";
 export function signalHeads(position) {
   if (!position) return [];
   const heads = [];
-  for (let first = 0; first < position.count; ) {
+  for (let first = 0; first < position.count;) {
     let n = 0,
       x = 0,
       y = 0,
@@ -42,84 +42,6 @@ export function signalHeads(position) {
     first += n * 4;
   }
   return heads;
-}
-
-function wheelSet(car, suv) {
-  const wheels = splitWheels(car.geometry, suv, true);
-  return { ...wheels, paint: trafficPaint(car, suv, place.taxis) };
-}
-
-// preserve glass and trim on vehicles with saturated custom finishes.
-export function trafficPaint(car, suv, maskSedan = false) {
-  const paint = car.material.clone();
-  paint.normalScale.setScalar(0.48);
-  paint.roughness = 0.61;
-  paint.envMapIntensity = 1.75;
-  if (suv) {
-    // isolate the red paint in the scanned atlas. leave lights, glass and trim untouched.
-    paint.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <map_fragment>",
-        `
-        #include <map_fragment>
-        float redness = diffuseColor.r-max(diffuseColor.g,diffuseColor.b);
-        float painted = smoothstep(.06,.22,redness);
-        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(diffuseColor.r),painted);
-      `,
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
-        #ifdef USE_COLOR
-          diffuseColor.rgb*=mix(vec3(1.),vColor.rgb,painted);
-        #endif
-      `,
-      );
-    };
-  } else if (maskSedan) {
-    // bright reflections on the sedan's glass share the body atlas, but are glossier.
-    paint.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
-        #ifdef USE_COLOR
-          float painted = smoothstep(.04,.16,min(diffuseColor.g,diffuseColor.b));
-          #ifdef USE_ROUGHNESSMAP
-            painted *= smoothstep(.275,.34,texture2D(roughnessMap,vRoughnessMapUv).g);
-          #endif
-          diffuseColor.rgb *= mix(vec3(1.),vColor.rgb,painted);
-        #endif
-      `,
-      );
-    };
-  }
-  return paint;
-}
-
-function lenses(suv, front) {
-  const positions = [],
-    ids = [];
-  for (const side of [-1, 1]) {
-    for (let i = 0; i <= 7; i++) {
-      const t = i / 7;
-      const x = front ? (suv ? 0.48 + 0.34 * t : 0.46 + 0.34 * t) : suv ? 0.46 + 0.32 * t : 0.35 + 0.365 * t;
-      const y = front ? (suv ? 0.805 : 0.675) + t * 0.053 : (suv ? 1.035 : 0.923) + 0.04 * t;
-      const z = front
-        ? suv
-          ? 1.98 - 0.09 * t - 0.106 * t * t
-          : 2.207 - 0.176 * t - 0.12 * t * t
-        : suv
-          ? -1.958 + 0.056 * t + 0.08 * t * t
-          : -2.156 + 0.04 * t + 0.08 * t * t + 0.15 * (y - 0.918);
-      const r = front ? 0.016 + t * 0.013 : 0.027 + 0.014 * t;
-      const k = positions.length / 3;
-      positions.push(side * x, y - r, z, side * x, y + r, z);
-      if (i) ids.push(k - 2, k - 1, k, k, k - 1, k + 1);
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  return geometry.setIndex(ids);
 }
 
 // the low roof light and both front door decals share a single instanced draw.
@@ -163,7 +85,7 @@ function taxiTrim(batch) {
     return decal
       .rotateX(-0.06)
       .rotateY((side * Math.PI) / 2)
-      .translate(side * 0.875, 0.63, 0.32);
+      .translate(side * 0.92, 0.63, 0.32);
   });
   return batch(
     T.mergeGeometries([light, ...doors]),
@@ -268,13 +190,13 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     return mesh;
   }
   const lensMaterial = new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false });
-  const models = cars.map((car, id) => {
-    const suv = id === 1;
-    const model = wheelSet(car, suv);
+  const models = cars.map((car) => {
+    const model = splitWheels(car);
+    const paint = trafficPaint(car);
     const wheels = car.material.clone();
-    model.shapes = model.parts.map((part, k) => batch(part, k ? wheels : model.paint));
-    model.front = batch(lenses(suv, true), lensMaterial);
-    model.back = batch(lenses(suv, false), lensMaterial);
+    model.shapes = model.parts.map((part, k) => batch(part, k ? wheels : paint));
+    model.front = batch(model.front, lensMaterial);
+    model.back = batch(model.rear, lensMaterial);
     return model;
   });
   const tag = batch(new T.PlaneGeometry(0.33, 0.165).rotateY(Math.PI), plates());
@@ -365,7 +287,8 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
           centre.z > radius ||
           Math.abs(centre.x) > marginX - centre.z * width ||
           Math.abs(centre.y) > marginY - centre.z * height
-        ) continue;
+        )
+          continue;
       }
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
@@ -377,32 +300,30 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
         m.shapes[0],
         suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],
         0,
-        m.floor,
         0,
         0,
-        m.scale,
       );
       for (let i = 0; i < 2; i++) {
         local.position.set(0, m.radius, m.axles[i]);
         local.rotation.x = c.s / m.radius;
-        local.scale.set(m.scale, m.scale, m.scale * m.depth);
+        local.scale.setScalar(1);
         local.updateMatrix();
-        shift.makeTranslation(0, (m.floor - m.radius) / m.scale, -m.axles[i] / m.scale);
+        shift.makeTranslation(0, -m.radius, -m.axles[i]);
         matrix.multiplyMatrices(obj.matrix, local.matrix).multiply(shift);
         const wheels = m.shapes[i + 1];
         wheels.setMatrixAt(wheels.count++, matrix);
       }
       add(patch, null, 0, 0.017, 0);
       if (taxi) add(taxis, null, 0, 0, 0);
-      add(tag, null, 0, suv ? 0.99 : 0.59, suv ? -1.99 : -2.274);
+      add(tag, null, 0, m.plate[1], m.plate[2]);
       add(m.front, frontColor, 0, 0, 0);
       backColor.setRGB(c.braking ? 1 : 0.34 + 0.27 * lights, c.braking ? 0.027 : 0.004, 0.006);
       add(m.back, backColor, 0, 0, 0);
       if (lights > 0.01) {
         add(spill, null, 0, 0.025, 7.65);
         for (const side of [-1, 1]) {
-          add(glow, frontColor, side * 0.64, suv ? 0.84 : 0.7, suv ? 2.01 : 2.22);
-          add(glow, backColor, side * 0.57, suv ? 1.05 : 0.94, suv ? -2 : -2.19);
+          add(glow, frontColor, side * 0.64, suv ? 0.76 : 0.61, suv ? 2.08 : 2.32);
+          add(glow, backColor, side * 0.61, suv ? 1 : 0.856, suv ? -2.063 : -2.266);
         }
       }
       if (c.indicator && seconds % 0.82 < 0.41)
@@ -410,8 +331,8 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
           amber,
           amberLight,
           -c.indicator * (suv ? 0.775 : 0.712),
-          suv ? 1.09 : 0.962,
-          suv ? -1.835 : -2.047,
+          suv ? 1.022 : 0.86,
+          suv ? -2.014 : -2.218,
         );
     }
     count = fleet.length;

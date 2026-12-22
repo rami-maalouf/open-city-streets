@@ -1,19 +1,8 @@
-Vector GT
+Open City Streets
 
-Adapted from Car Concept by Eric Chadwick. Model and textures © 2024
-Darmstadt Graphics Group GmbH. Based on Unity Fan's CC0 Concept Car 004.
-https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
-Creative Commons Attribution 4.0 International (CC BY 4.0)
-https://creativecommons.org/licenses/by/4.0/
-Provided without warranties. No endorsement is implied.
+The Vector GT, Vector R, Avenue S and Highland use original meshes made
+for Open City Streets and Exact Racing. The vehicles share a Blender
+build, wheel rig and materials. Both the model and the traffic version
+of each car are drawn from the same measurements.
 
-For The 6ix we removed the logo textures, plate, steering emblem and wiper
-mesh, simplified the glass and paint variants, straightened the axles,
-rigged the wheels, and added custom lighting, finish and local plates.
-
-Sedan and crossover
-
-CC0 1.0, Mint
-https://mint.gg/free-3d-models/realistic-modern-car
-https://mint.gg/free-3d-models/red-crossover-suv
-https://creativecommons.org/publicdomain/zero/1.0/
+The Vector R is the track variant of the Vector GT.

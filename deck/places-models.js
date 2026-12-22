@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { plantTrees } from "./trees.js";
+import { trafficPaint } from "./wheels.js";
 
 const sides = [-1, 1];
 const parked = [
@@ -246,11 +247,10 @@ function garage(parts, cars, site) {
   parked.forEach(([s, j], i) => {
     const source = cars[i % 3 ? 0 : 1];
     const mesh = source.clone();
-    mesh.material = source.material.clone();
+    mesh.material = trafficPaint(source);
     if (i % 3) mesh.material.color.setHex([0xcbd2cc, 0x384352, 0x899ca2, 0xb1aba4, 0xd5d1cb][i % 5]);
-    mesh.scale.setScalar(i % 3 ? 2.39 : 2.16);
     mesh.rotation.y = -s * Math.PI * 0.5;
-    mesh.position.set(12.85 * s, 0.02 - source.geometry.boundingBox.min.y * mesh.scale.y, j * 3.2);
+    mesh.position.set(12.85 * s, 0.02, j * 3.2);
     mesh.castShadow = false;
     group.add(mesh);
   });

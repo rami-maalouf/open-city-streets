@@ -5,8 +5,7 @@ import { drivers, rivalField } from "./rival-drivers.js";
 
 export { drivers };
 
-// the sedan shares one texture for paint, glass, trim and lamps. keep the dark
-// parts of the atlas and run two stripes over the light sheet metal.
+// the stripes are in body space, so they follow deformed painted panels.
 function livery(material, driver, number) {
   material.color.setHex(0xffffff);
   material.roughness = 0.45;
@@ -19,7 +18,7 @@ function livery(material, driver, number) {
       "varying vec3 panel;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\npanel=position * 2.39;",
+        "#include <begin_vertex>\npanel=position;",
       );
     shader.fragmentShader =
       `
@@ -31,13 +30,12 @@ function livery(material, driver, number) {
         "#include <map_fragment>",
         `
       #include <map_fragment>
-      float mask=smoothstep(0.055,0.32,min(diffuseColor.g,diffuseColor.b));
       float along=abs(panel.x-stripeCentre);
       float edge=max(fwidth(along),.002);
       float band=1.-smoothstep(.049-edge,.049+edge,abs(along-.086));
-      float trim=1.-smoothstep(.024,.036,abs(panel.y+.346));
+      float trim=1.-smoothstep(.024,.036,abs(panel.y-.314));
       vec3 finish=mix(bodyColour*1.14,vec3(.039,.046,.056),max(band,trim));
-      diffuseColor.rgb*=mix(vec3(1.),finish,mask);
+      diffuseColor.rgb=finish;
     `,
       );
   };
@@ -152,7 +150,7 @@ function model(scene, sedan, driver, index) {
   const vehicle = createVehicle(scene, [sedan]);
   const { body, root } = vehicle;
   root.name = "rival-" + driver.name.toLowerCase();
-  livery(body.children[0].material, driver, index);
+  livery(body.getObjectByName("Paint").material, driver, index);
   const plate = body.children.find(
     (mesh) => mesh.material.map?.isCanvasTexture && !mesh.material.emissiveMap,
   );

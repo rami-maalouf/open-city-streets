@@ -2,16 +2,17 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+export const fleet = ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"];
 const root = resolve(import.meta.dir, "../..");
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
-  for (const name of await readdir(deck)) {
-    if (!/\.(js|css)$/.test(name)) continue;
+  const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
+  for (const name of [...code, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
     const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));
-    if (source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {
+    if (!(await output.exists()) || source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {
       throw Error("refresh " + (city || "toronto") + " build, stale deck/" + name);
     }
   }

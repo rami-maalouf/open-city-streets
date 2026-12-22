@@ -16,6 +16,7 @@ import { journey, startGrid, setFlightHandling, setPaused, tapKey, visitRoom } f
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
+import { carLoader } from "./vector.js";
 import { applyMaterials, textures } from "./surfaces.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
@@ -812,7 +813,7 @@ function mount(world) {
               .then((response) => response.json())
               .catch(() => ({}))
           : {},
-        new T.GLTFLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
+        carLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
       ]);
     if (signal.aborted) return;
     scene.background = sky;

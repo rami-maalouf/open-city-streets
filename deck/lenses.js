@@ -16,9 +16,10 @@ export function lensGlow() {
         vec4 centre = model[3];
         float side = instanceColor.b > .3 ? 1. : -1.;
         float facing = dot(model[2].xyz*side, -normalize(centre.xyz));
-        tint = instanceColor * smoothstep(.05,.62,facing);
+        float distanceFade = smoothstep(5.,25.,-centre.z);
+        tint = instanceColor * smoothstep(.05,.62,facing)*mix(.42,1.,distanceFade);
         point = position.xy*2.;
-        centre.xy += position.xy * max(1.25,-centre.z*.023);
+        centre.xy += position.xy * max(mix(.68,1.25,distanceFade),-centre.z*.023);
         gl_Position = projectionMatrix * centre;
       }`,
     fragmentShader: `
@@ -33,12 +34,22 @@ export function lensGlow() {
   });
 }
 
-// half spacing, height and longitudinal offset of the lenses on each fitted body.
-const mounts = {
-  sedan: [[0.64, 0.7, 2.22], [0.57, 0.94, -2.19]],
-  trail: [[0.64, 0.84, 2.01], [0.57, 1.05, -2]],
-  gt: [[0.63, 0.625, 1.99], [0.49, 0.91, -1.84]],
-};
+// select a point on the outer running-light strip. the depth bias favours
+// forward-facing diodes over side repeaters and high centre brake lights.
+function locate(positions, sign) {
+  let closest = Infinity,
+    diode;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    if (x < 0) continue;
+    const score = Math.abs(x - 0.63) - sign * positions.getZ(i) * 0.3;
+    if (score < closest) {
+      closest = score;
+      diode = i;
+    }
+  }
+  return diode;
+}
 
 // attach to the visible car so the glow disappears with the body in driver view.
 export function playerLenses(car) {
@@ -50,19 +61,33 @@ export function playerLenses(car) {
   const matrix = new T.Matrix4();
   const head = new T.Color(0xe2f7ff);
   const tail = new T.Color(0xff1726);
-  let last;
-  return (vehicle, brightness) => {
-    glow.visible = brightness > 0;
+  let last, front, rear, version;
+  return (body, brightness) => {
+    glow.visible = Boolean(body) && brightness > 0;
     if (!glow.visible) return;
     glow.material.uniforms.brightness.value = brightness;
-    const mount = mounts[vehicle] ?? mounts.sedan;
-    if (mount === last) return;
-    last = mount;
+    glow.quaternion.copy(body.quaternion);
+    if (body !== last) {
+      last = body;
+      front = body.getObjectByName("Headlight");
+      rear = body.getObjectByName("Brakelight");
+      version = -1;
+    }
+    // damage and repair replace the lens positions, even on the same body.
+    const lights = front.geometry.attributes.position;
+    if (version === lights.version) return;
+    version = lights.version;
     let i = 0;
-    for (const [x, y, z] of mount) {
+    for (const lamp of [front, rear]) {
+      const sign = lamp === front ? 1 : -1;
+      const p = lamp.geometry.attributes.position;
+      const led = locate(p, sign);
       for (const side of [-1, 1]) {
-        glow.setMatrixAt(i, matrix.makeTranslation(side * x, y, z));
-        glow.setColorAt(i++, z > 0 ? head : tail);
+        glow.setMatrixAt(
+          i,
+          matrix.makeTranslation(side * p.getX(led), p.getY(led), p.getZ(led) + sign * 0.02),
+        );
+        glow.setColorAt(i++, sign > 0 ? head : tail);
       }
     }
     glow.instanceMatrix.needsUpdate = true;

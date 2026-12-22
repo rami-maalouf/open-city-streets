@@ -51,7 +51,6 @@ function raceObjects(scene, car, district, controls) {
   Object.assign(ghost.material, { transparent: true, opacity: 0.34, depthWrite: false, roughness: 0.35 });
   ghost.material.color.setHex(0x73ffdf);
   ghost.material.emissive.setHex(0x15816f);
-  ghost.scale.setScalar(2.39);
   ghost.castShadow = false;
   ghost.visible = false;
   const gate = new T.Object3D();
@@ -123,7 +122,7 @@ function raceObjects(scene, car, district, controls) {
     if (replay) {
       const [x, z, h] = replay;
       ghost.visible = Math.hypot(x - pose.x, z - pose.z) > 3;
-      ghost.position.set(x, 0.02 - car.geometry.boundingBox.min.y * 2.39, z);
+      ghost.position.set(x, 0.02, z);
       ghost.rotation.y = Math.PI - h;
     }
     const m = route.gates[race.passed],

@@ -1,18 +1,20 @@
 import { place } from "./location.js";
+import { trafficPaint } from "./wheels.js";
 import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { carLoader } from "./vector.js";
 import { canvasMap } from "./surfaces.js";
 
 export function loadCars() {
-  const loader = new T.GLTFLoader();
+  const loader = carLoader();
   return Promise.all(
     ["realistic-modern-car", "red-crossover-suv"].map(async (name) => {
       const path = (mobile ? "mobile/" : "") + name + ".glb";
       const { scene } = await loader.loadAsync(new URL(path, import.meta.url).href);
       const mesh = scene.getObjectByName("Mesh");
       mesh.geometry.computeBoundingBox();
-      mesh.material.roughness = 0.75;
+      mesh.material.roughness = 0.42;
       mesh.material.envMapIntensity = 1.6;
       mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
@@ -45,39 +47,20 @@ function parkedShadow() {
   );
 }
 
-function parkedModel(source, suv, licence, light, shade) {
+function parkedModel(source, suv, licence, shade) {
   const group = new T.Object3D();
   const car = source.clone();
   // never bake a movable body into the district's static shadow map.
   car.castShadow = false;
-  car.scale.setScalar(suv ? 2.16 : 2.39);
-  car.position.y = 0.018 - car.geometry.boundingBox.min.y * car.scale.y;
+  car.position.y = 0.018;
   const shadow = shade.clone();
   shadow.position.y = 0.034;
   if (suv) shadow.scale.z = 0.91;
   const plate = licence.clone();
-  plate.position.set(0, suv ? 0.99 : 0.59, suv ? -1.99 : -2.274);
+  plate.position.fromArray(source.parent.getObjectByName("Chassis").userData.plate);
+  plate.position.y += car.position.y;
   plate.rotation.y = Math.PI;
   group.add(car, shadow, plate);
-
-  // follow the tailgate curve of the two source models in metres.
-  const shape = new T.PlaneGeometry(1, 1, 8, 1);
-  const points = shape.attributes.position;
-  for (let i = 0; i < points.count; i++) {
-    const t = points.getX(i) + 0.5;
-    const x = suv ? 0.46 + 0.32 * t : 0.35 + 0.365 * t;
-    const y = (suv ? 1.035 : 0.923) + 0.04 * t + points.getY(i) * (0.073 + 0.04 * t);
-    const depth = suv
-      ? 1.958 - 0.056 * t - 0.08 * t * t
-      : 2.156 - 0.04 * t - 0.08 * t * t - 0.15 * (y - 0.918);
-    points.setXYZ(i, -x, y, -depth);
-  }
-  shape.computeVertexNormals();
-  for (const side of [-1, 1]) {
-    const lamp = new T.Mesh(shape, light);
-    lamp.scale.x = side;
-    group.add(lamp);
-  }
   return group;
 }
 
@@ -106,28 +89,7 @@ export function parkCars(scene, cars, positions) {
   });
   plate.flipY = true;
   const licence = new T.Mesh(new T.PlaneGeometry(0.32, 0.16), new T.MeshStandardMaterial({ map: plate }));
-  const lens = canvasMap(256, 64, (ctx, w, h) => {
-    ctx.fillStyle = "#390712";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#96111c";
-    ctx.fillRect(4, 5, 248, 54);
-    ctx.fillStyle = "#ed2431";
-    ctx.fillRect(7, 8, 239, 9);
-    ctx.fillRect(7, 46, 239, 9);
-    ctx.fillRect(235, 15, 11, 32);
-    ctx.fillStyle = "#47121a";
-    ctx.fillRect(12, 22, 207, 18);
-    ctx.fillStyle = "#c4b8b6";
-    ctx.fillRect(13, 23, 67, 16);
-  });
-  const light = new T.MeshStandardMaterial({
-    map: lens,
-    emissiveMap: lens,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.2,
-    roughness: 0.22,
-  });
-  const models = cars.map((car, i) => parkedModel(car, i === 1, licence, light, shade));
+  const models = cars.map((car, i) => parkedModel(car, i === 1, licence, shade));
   const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc];
   const groundAt = surfaceHeight(scene);
   const circles = [];
@@ -135,11 +97,9 @@ export function parkCars(scene, cars, positions) {
     const suv = id % 4 === 0;
     const group = models[suv ? 1 : 0].clone();
     group.name = "parked-" + id;
-    if (!suv) {
-      const car = group.children[0];
-      car.material = car.material.clone();
-      car.material.color.setHex(colours[id % colours.length]);
-    }
+    const car = group.children[0];
+    car.material = trafficPaint(car);
+    car.material.color.setHex(suv ? 0x9f2924 : colours[id % colours.length]);
     // one texture atlas keeps distinct plates on all parked cars.
     const tag = group.children[2];
     tag.geometry = tag.geometry.clone();
@@ -188,9 +148,9 @@ export function parkCars(scene, cars, positions) {
       const d2 = group.position.distanceToSquared(eye);
       group.visible = d2 < 240 ** 2;
       if (!group.visible) continue;
-      const [, shadow, plate, left, right] = group.children;
+      const [, shadow, plate] = group.children;
       shadow.visible = d2 < 120 ** 2;
-      plate.visible = left.visible = right.visible = d2 < 55 ** 2;
+      plate.visible = d2 < 55 ** 2;
     }
   }
 

@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkRuntime } from "../scene/editions/runtime.mjs";
+import { checkRuntime, fleet } from "../scene/editions/runtime.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
+runtime.push(...fleet, ...fleet.map(name => "mobile/" + name));
 let folder;
 const source = build => join(folder, build, "target/web-dist");
 const fixture = (build, name, value) => Bun.write(join(source(build), name), value);
@@ -77,4 +78,11 @@ test("toronto also checks the shared scripts against the current source", async 
   await checkRuntime(source(build));
   await fixture(build, "deck/routes.js", "old");
   await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/routes.js");
+});
+
+test("an old compact model cannot ship with a new wheel rig", async () => {
+  const { build, id } = Object.values(regions)[0];
+  const file = "deck/mobile/" + fleet[0];
+  await fixture(build, file, "previous model");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale " + file);
 });

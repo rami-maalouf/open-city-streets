@@ -11,8 +11,6 @@
   },
   "devDependencies": {
     "@gltf-transform/core": "4",
-    "@gltf-transform/extensions": "4",
-    "@gltf-transform/functions": "4",
     "sharp": "0.35.6"
   }
 }

@@ -274,7 +274,7 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 ## Driving and events
 
-Open **Garage** while stopped. The Vector GT coupe, Avenue S sedan and Highland crossover come with the game. The Vector R adds a rear wing, faster shifts, more torque, stronger brakes and extra grip. Each star in your best city event ratings earns 1,000 credits. Buy the R for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of seven paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
+Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. The Vector GT coupe, Avenue S sedan and Highland crossover come with the game. The Vector R adds a rear wing, faster shifts, more torque, stronger brakes and extra grip. Each star in your best city event ratings earns 1,000 credits. Buy the R for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of seven paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
@@ -350,7 +350,9 @@ bun exact.mjs web-build
 
 The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
-To rebuild the bundled GT after installing the scene dependencies, run `bun scene/import-gt.mjs`. You can pass a local copy of the source GLB as the last argument. The importer checks its SHA-256 digest before removing the logo textures and preparing the wheel rig.
+The [vehicle rig](deck/vector.js) and the cars under `deck/` and `deck/mobile/` are built with Exact Racing. With the repositories side by side, run `uv run ../exact-racing/tools/motors/build.py --city "$PWD"` from here to refresh both games. Set `BLENDER` to the Blender 5.3 executable if it is outside your PATH. Each city copies these files during packaging. Use `--refresh --build-only` with the city launchers after a change.
+
+A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.
 
 ## Verification
 
@@ -403,6 +405,4 @@ Airport layouts, regional scenery, roads, building footprints, height data and t
 
 [Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and [Urban Street 01](https://polyhaven.com/a/urban_street_01). The sky and reflection photographs were taken outside this simulated street.
 
-The Vector GT and Vector R adapt [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, based on Unity Fan’s CC0 Concept Car 004. The model is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [source license](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CarConcept/LICENSE.md) excludes logos and associated trademarks. We removed the branded textures, changed the finish, lights and plates, rigged the wheels and added a track variant. See [vehicle credits](deck/vehicle-credits.txt) in the garage.
-
-The [sedan](https://mint.gg/free-3d-models/realistic-modern-car) and [crossover](https://mint.gg/free-3d-models/red-crossover-suv) models are CC0 from Mint. The local Three.js bundle includes the GLTF and HDR loaders and is distributed under the [MIT license](deck/three-license.txt).
+The [current fleet](deck/vehicle-credits.txt) uses original Blender geometry, with separate mobile and traffic versions. The local Three.js bundle includes the GLTF and HDR loaders under the [MIT license](deck/three-license.txt) and a [meshoptimizer decoder](deck/meshopt-license.txt) for the vehicle meshes.

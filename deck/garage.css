@@ -156,7 +156,7 @@
   padding-top: 14px;
   color: #9eafc4;
 }
-@media (max-width: 740px) and (min-height: 550px) {
+@media (max-width: 740px) and (min-height: 551px), (max-width: 530px) {
   .road-view .garage {
     box-sizing: border-box;
     transform: translateX(50%);
@@ -164,6 +164,7 @@
     bottom: 26px;
     right: 50%;
     width: min(95%, 355px);
+    max-height: min(62%, calc(100% - 180px));
     padding: 16px;
   }
   .garage .lineup-cars {
@@ -179,7 +180,7 @@
     margin: 0 0 10px;
   }
 }
-@media (max-height: 550px) {
+@media (max-height: 550px) and (min-width: 531px) {
   .road-view .garage {
     right: 12px;
     width: min(42%, 288px);
@@ -294,7 +295,7 @@
     bottom: 91px;
   }
 }
-@media (max-width: 740px) and (min-height: 550px) {
+@media (max-width: 740px) and (min-height: 551px), (max-width: 530px) {
   .road-view .garage {
     max-height: 53vh;
   }

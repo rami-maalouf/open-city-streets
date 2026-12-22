@@ -44,6 +44,12 @@ function mistBatch(texture) {
   return mist;
 }
 
+const exhaust = {
+  gt: [0.54, 0.44, 2.26],
+  trail: [0.64, 0.34, 2.05],
+  sedan: [0.58, 0.25, 2.26],
+};
+
 export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
   const random = randomStream(262);
   const mist = mistBatch(texture(128, 128, haze));
@@ -190,9 +196,8 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
       vent -= dt;
       if (vent <= 0) {
         const load = throttle || 0;
-        const back = pose.vehicle === "trail" ? 2.02 : 2.16;
-        const offset = pose.vehicle === "gt" ? 0.59 : 0.48;
-        emit(carX - s * back + c * offset, surface + 0.27 - back * (pose.roadPitch || 0),
+        const [offset, height, back] = exhaust[pose.vehicle] ?? exhaust.sedan;
+        emit(carX - s * back + c * offset, surface + height - back * (pose.roadPitch || 0),
           carZ + c * back + s * offset, -s * (1.1 + load), 0.58, c * (1.1 + load),
           (0.27 + 0.18 * load) * (1 - pace / 9), 0.58, 0.78, 0.86, 0.9);
         vent = 0.15 - 0.05 * load;

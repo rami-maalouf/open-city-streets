@@ -100,6 +100,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     if (!inSeat) cockpit.hide();
     const slope = pose.roadPitch || 0;
     const showcase = mode === "showroom";
+    if (!showcase && camera.view?.enabled) camera.clearViewOffset();
     const chase = !walking && perspective === "chase";
     const cinematic = !walking && perspective === "cinematic";
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
@@ -177,7 +178,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
           ? 7.18 + 0.6 * portrait + 0.6 * fast + 0.27 * slip
           : 0;
     const fov = showcase
-      ? 39 + 43 * portrait
+      ? camera.fov
       : intro
         ? 86
         : tower
@@ -237,9 +238,24 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       (mode === "free" ? tilt : tilt - close * 0.31 - impact * 0.035) - feel * (suspension.x + 0.009 * shift + chatter);
     camera.position.set(seatX + dx * arm, eye + road - incline * arm + impact * 0.055, seatZ + dz * arm);
     if (showcase) {
-      const wide = view.clientWidth > 740 || view.clientHeight < 550;
-      camera.position.y = road + 0.72 + arm * Math.sin(-clamp(tilt, -0.72, 0.04));
-      camera.rotation.set(clamp(tilt, -0.72, 0.04) + (wide ? 0 : -0.26), -pan - (wide ? 0.16 : 0), 0, "YXZ");
+      // frame the whole car in the part of the canvas the garage leaves
+      // visible. an off-centre projection keeps the perspective true.
+      const bounds = view.getBoundingClientRect();
+      const panel = view.querySelector(".garage").getBoundingClientRect();
+      const { width, height } = bounds;
+      const stacked = Math.abs(panel.left + panel.right - (bounds.left + bounds.right)) < 2;
+      const w = stacked ? width : Math.max(1, panel.left - bounds.left);
+      const h = stacked ? Math.max(1, panel.top - bounds.top) : height;
+      const elevation = clamp(tilt, -0.72, 0.04);
+      const target = pose.vehicle === "trail" ? 0.84 : pose.vehicle === "gt" ? 0.62 : 0.72;
+      camera.position.y = road + target - arm * Math.tan(elevation);
+      camera.rotation.set(elevation, -pan, 0, "YXZ");
+      const radius = Math.max(
+        (2.99 * height) / w,
+        ((1.53 + 1.85 * Math.abs(Math.sin(elevation))) * height) / h,
+      );
+      camera.fov = (360 / Math.PI) * Math.atan(radius / Math.max(3.2, arm));
+      camera.setViewOffset(width, height, (width - w) / 2, (height - h) / 2, width, height);
     } else camera.rotation.set(clamp(angle + incline, -1.56, 1.56), -pan, roll, "YXZ");
     return (
       settling ||
@@ -247,7 +263,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       (cinematic && mode !== "free") ||
       Math.abs(wrap(bearing - pan)) + Math.abs(pitch - tilt) + Math.abs(roll - bank) > 0.0001 ||
       Math.abs(desiredHeight - height) + Math.abs(safe - arm) > 0.001 ||
-      Math.abs(camera.fov - fov) > 0.01
+      (!showcase && Math.abs(camera.fov - fov) > 0.01)
     );
   }
 

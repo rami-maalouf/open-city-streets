@@ -1,137 +1,152 @@
 import * as T from "./three.js";
 
-const templates = new WeakMap();
-
-// the glb is authored with -y forward and +z up in the underside frame.
-// bake the fixed panels together once, keeping only the four axles independent.
-function bake(source) {
-  const body = new T.Object3D();
-  const wheels = [];
-  const car = source.getObjectByName("BodyUnderside").clone();
-  const panels = new Map();
-  const finish = new Map();
-  const centre = -0.214;
-  const scale = 0.955;
-  car.position.set(0, -0.014, centre);
-  car.scale.setScalar(scale);
-  for (const axle of ["RearL", "RearR", "FrontL", "FrontR"]) {
-    const wheel = car.getObjectByName("Wheel" + axle);
-    wheel.removeFromParent();
-    const { x, y, z } = wheel.position;
-    const swivel = new T.Object3D();
-    swivel.position.set(x * scale, z * scale - 0.014, -y * scale + centre);
-    wheel.position.set(0, 0, 0);
-    wheel.rotation.x = -Math.PI / 2;
-    wheel.scale.setScalar(scale);
-    const brake = wheel.getObjectByName(wheel.name + "BrakePad");
-    const hub = new T.Object3D();
-    hub.add(wheel);
-    swivel.add(hub);
-    swivel.attach(brake);
-    wheels.push(swivel);
-  }
-  car.updateMatrixWorld(true);
-  car.traverse((obj) => {
-    if (!obj.isMesh) return;
-    const m = obj.material;
-    if (!panels.has(m)) panels.set(m, []);
-    const g = obj.geometry.clone().applyMatrix4(obj.matrixWorld);
-    // some authored meshes have unused secondary uv channels.
-    if (!m.aoMap) g.deleteAttribute("uv1");
-    panels.get(m).push(g);
-    finish.set(m.name, m);
-  });
-  for (const [material, sections] of panels) {
-    const groups = new Map();
-    for (const g of sections) {
-      const key = Object.keys(g.attributes).sort().join() + !!g.index;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(g);
-    }
-    for (const group of groups.values()) {
-      const mesh = new T.Mesh(group.length === 1 ? group[0] : T.mergeGeometries(group), material);
-      mesh.receiveShadow = true;
-      body.add(mesh);
-    }
-  }
-  const paint = finish.get("Paint 1 Carmine");
-  paint.metalness = 0.56;
-  paint.roughness = 0.31;
-  paint.clearcoat = 1;
-  paint.clearcoatRoughness = 0.065;
-  paint.envMapIntensity = 1.45;
-  paint.normalScale.setScalar(0.12);
-  const glass = finish.get("Glass");
-  glass.envMapIntensity = 1.25;
-  glass.depthWrite = false;
-  const brake = finish.get("Brakelight");
-  brake.emissive.setHex(0xff1420);
-  const signal = finish.get("Signallight");
-  signal.emissive.setHex(0xff3300);
-  signal.emissiveIntensity = 0.22;
-  const head = finish.get("Headlight");
-  head.emissive.setHex(0xd6faff);
-  head.emissiveIntensity = 2.1;
-  // an aero package uses the same fitted body and wheel rig.
-  const carbon = new T.MeshStandardMaterial({ color: 0x171921, roughness: 0.34, metalness: 0.46 });
-  const fin = (w, h, d, x, y, z, tilt = 0) => new T.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z);
-  const wing = new T.Mesh(
-    T.mergeGeometries([
-      fin(1.9, 0.042, 0.22, 0, 1.143, -1.91, 0.17),
-      ...[-1, 1].flatMap((s) => [
-        fin(0.055, 0.38, 0.1, s * 0.51, 0.961, -1.842, -0.29),
-        fin(0.022, 0.145, 0.27, s * 0.94, 1.16, -1.916, 0.16),
-      ]),
-    ]),
-    carbon,
-  );
-  wing.name = "gt-wing";
-  body.add(wing);
-  const vanes = new T.Mesh(
-    T.mergeGeometries(
-      [-3, -2, -1, 1, 2, 3].map((i) => fin(0.02, 0.104, 0.39, i * 0.189, 0.145, -1.925, 0.12)),
-    ),
-    carbon,
-  );
-  body.add(vanes);
-  // at street-block distances the four detailed wheel assemblies account
-  // for 65k triangles. preserve the tyre silhouette with a single draw.
-  const tyres = new T.Mesh(
-    T.mergeGeometries(wheels.map(({ position: p }) =>
-      new T.CylinderGeometry(0.36, 0.36, 0.265, 20).rotateZ(Math.PI / 2).translate(p.x, p.y, p.z),
-    )),
-    new T.MeshStandardMaterial({ color: 0x202126, roughness: 0.8 }),
-  );
-  return { body, wheels, paint, brake, tyres };
+// the decoder is bundled with three, including its wasm. the garage makes
+// no decoder request and the same models also work offline.
+export function carLoader() {
+  return new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
 }
 
-// keep the glass, trim, textures and geometry shared. each instance owns
-// its finish, brake intensity, suspension, steering and wheel spin.
-export function vectorGT(source, tag) {
-  if (!templates.has(source)) templates.set(source, bake(source));
-  const model = templates.get(source);
-  const body = model.body.clone();
-  const wheels = model.wheels.map((wheel) => wheel.clone());
-  const paint = model.paint.clone();
-  const lights = model.brake.clone();
-  const detail = [...wheels];
-  for (const mesh of body.children) {
-    if (mesh.material === model.paint) mesh.material = paint;
-    if (mesh.material === model.brake) mesh.material = lights;
-    if (/^(Interior|Floormat|Panel Sides|Hardware|Dashboard)/.test(mesh.material.name)) detail.push(mesh);
+// the glb contains one shaded shell and two linked pairs of wheels.
+// all instances can share their glass, metal, tyres and vertex buffers.
+const distant = new WeakMap();
+
+// one small linear texture per compound for the whole grid. a slightly
+// uneven rolling band on the slicks makes the speed visible from the nose.
+// angled cuts on street tyres continue around the shoulders. use mip levels
+// so these features fade smoothly at racing speed and across the grid.
+const compounds = new Map();
+
+function tyreTexture(slick) {
+  if (compounds.has(slick)) return compounds.get(slick);
+  const width = 128,
+    height = 512;
+  const data = new Uint8Array(width * height * 4);
+  let seed = 0x7ab4a1;
+  const noise = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296 - 0.5;
+  };
+  for (let i = 0; i < width; i++) {
+    const x = (i + 0.5) / width - 0.5;
+    const edge = Math.abs(x);
+    const belt = Math.min(1, Math.max(0, (0.4 - edge) * 16));
+    const grain = noise() * 0.21;
+    for (let j = 0; j < height; j++) {
+      const angle = (j / height) * Math.PI * 2;
+      const wear = grain + 0.094 * Math.sin(3 * angle + 7 * x) + 0.072 * Math.sin(8 * angle - 13 * x);
+      let intensity = 0.66 + belt * wear + 0.18 * noise();
+      if (!slick && edge < 0.383) {
+        const rib = edge < 0.17 ? 0.28 : 0;
+        const slot = Math.abs(Math.sin(angle * 24 + (edge * 1.14 + rib) * Math.PI));
+        if (slot < 0.37) intensity *= 0.27 + slot;
+      }
+      const k = (i + j * width) * 4;
+      const grey = Math.round(255 * Math.min(1, intensity));
+      data[k] = data[k + 1] = data[k + 2] = grey;
+      data[k + 3] = 255;
+    }
   }
-  for (const pivot of wheels) pivot.userData.hub = pivot.children[0];
-  const wing = body.getObjectByName("gt-wing");
-  tag.position.set(0, 0.322, -2.081);
-  tag.scale.setScalar(0.88);
-  body.add(tag);
-  const tyres = model.tyres.clone();
+  const texture = new T.DataTexture(data, width, height);
+  texture.generateMipmaps = true;
+  texture.wrapT = T.RepeatWrapping;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.anisotropy = 2;
+  texture.needsUpdate = true;
+  compounds.set(slick, texture);
+  return texture;
+}
+
+function simpleWheels(source, wheels, radius) {
+  if (!distant.has(source)) {
+    const geometry = T.mergeGeometries(
+      wheels.map((pivot) => {
+        const rubber = pivot.userData.hub.children.find((mesh) => mesh.material.name === "Rubber");
+        const g = rubber.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const width = g.boundingBox.max.x - g.boundingBox.min.x;
+        const { x, y, z } = pivot.position;
+        return new T.CylinderGeometry(radius, radius, width, 20).rotateZ(Math.PI / 2).translate(x, y, z);
+      }),
+    );
+    const material = new T.MeshStandardMaterial({ color: 0x202229, roughness: 0.72 });
+    distant.set(source, new T.Mesh(geometry, material));
+  }
+  return distant.get(source).clone();
+}
+
+export function motor(source, tag, lettering) {
+  const body = source.getObjectByName("Chassis").clone();
+  const { radius, plate } = body.userData;
+  const paintPanel = body.getObjectByName("Paint");
+  const paint = (paintPanel.material = paintPanel.material.clone());
+  paint.envMapIntensity = 1.45;
+  const driver = body.getObjectByName("Driver");
+  const rear = body.getObjectByName("Brakelight");
+  const lights = (rear.material = rear.material.clone());
+  lights.color.setHex(0x720602);
+  lights.emissive.setHex(0xff0a01);
+  const glass = body.getObjectByName("Glass")?.material;
+  if (glass && body.getObjectByName("Headlight")) {
+    glass.transparent = true;
+    glass.opacity = 0.748;
+    glass.depthWrite = false;
+  }
+  function reflect(view) {
+    for (const finish of [paint, glass]) {
+      if (!finish || finish.envMap === view) continue;
+      finish.envMap = view;
+      finish.envMapIntensity = finish === paint ? 1.34 : 1.65;
+      finish.needsUpdate = true;
+    }
+  }
+  const wing = body.getObjectByName("Wing");
+  if (wing) wing.name = "gt-wing";
+  const ink = body.getObjectByName("Ink");
+  if (ink) {
+    ink.visible = Boolean(lettering);
+    if (lettering) ink.material = lettering.body;
+  }
+  for (const mesh of body.children) mesh.receiveShadow = true;
+  if (tag) {
+    tag.position.fromArray(plate);
+    body.add(tag);
+  }
+  // ordered across each axle from -x to +x. the driver looks towards +z.
+  const wheels = ["RearR", "RearL", "FrontR", "FrontL"].map((key) => {
+    const pivot = source.getObjectByName(key).clone();
+    // negative scale is a mirror across the centre plane. keep the steer
+    // angle independent of the decomposition used by the gltf reader.
+    pivot.rotation.set(0, 0, 0);
+    pivot.scale.set(Math.sign(pivot.position.x), 1, 1);
+    const hub = new T.Group();
+    for (const mesh of [...pivot.children]) {
+      if (mesh.material.name === "Calliper") continue;
+      if (mesh.material.name === "Rubber" && !mesh.material.map) {
+        const rubber = mesh.material;
+        rubber.map = tyreTexture(body.userData.slicks);
+        if (body.userData.slicks) {
+          rubber.roughnessMap = rubber.map;
+          rubber.roughness = 1;
+        }
+        rubber.color.setRGB(1.46, 1.46, 1.46);
+      }
+      if (mesh.material.name === "Lettering") mesh.material = lettering.side[pivot.position.x > 0 ? 1 : 0];
+      hub.add(mesh);
+    }
+    pivot.userData.hub = hub;
+    // keep the caliper on the upright.
+    pivot.add(hub);
+    return pivot;
+  });
+  const tyres = simpleWheels(source, wheels, radius);
   tyres.visible = false;
+  const near = [...wheels, body.getObjectByName("Cockpit"), driver, lettering && ink].filter(Boolean);
   function distance(metres) {
-    const far = metres > (tyres.visible ? 48 : 55);
+    const far = metres > (tyres.visible ? 44 : 52);
     if (tyres.visible === far) return;
     tyres.visible = far;
-    for (const part of detail) part.visible = !far;
+    for (const part of near) part.visible = !far;
   }
-  return { body, wheels, lights, paint, wing, radius: 0.354, tyres, distance };
+  return { body, wheels, radius, paint, lights, wing, driver, tyres, distance, reflect };
 }

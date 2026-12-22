@@ -3,6 +3,7 @@
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { fleet } from "./runtime.mjs";
 import { geography } from "./region.mjs";
 import { $ } from "bun";
 
@@ -59,7 +60,7 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  for (const name of ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"])
+  for (const name of fleet)
     await copy(join(repo, "deck", name), "deck/" + name);
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);

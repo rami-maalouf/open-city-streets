@@ -7,6 +7,7 @@ export {
   Color,
   CylinderGeometry,
   Data3DTexture,
+  DataTexture,
   DirectionalLight,
   DoubleSide,
   Raycaster,
@@ -36,6 +37,7 @@ export {
   FrontSide,
   Group,
   LinearFilter,
+  LinearMipmapLinearFilter,
   RepeatWrapping,
   RGFormat,
   SRGBColorSpace,
@@ -45,6 +47,7 @@ export {
   HemisphereLight,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 export { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 export { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
