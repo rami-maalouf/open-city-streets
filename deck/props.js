@@ -316,6 +316,9 @@ function motion(scene, burst, clearance) {
     axis = new T.Vector3(),
     tangent = new T.Vector3(),
     normal = new T.Vector3(),
+    // street clearance writes x and z only. keep this normal horizontal
+    // even if a simultaneous roof contact has a vertical component.
+    wall = new T.Vector3(),
     before = new T.Vector3(),
     previous = new T.Vector3(),
     mast = new T.Vector3();
@@ -414,11 +417,11 @@ function motion(scene, burst, clearance) {
         dz = position.z + r.z - before.z;
       const distance = Math.hypot(dx, dz);
       if (distance > 0.00001) {
-        const safe = clearance(before.x, before.z, dx / distance, dz / distance, distance, normal);
+        const safe = clearance(before.x, before.z, dx / distance, dz / distance, distance, wall);
         if (safe < distance) {
-          const depth = -(dx * normal.x + dz * normal.z) * (1 - safe / distance);
-          position.addScaledVector(normal, depth + 0.0001);
-          collide(body, point.local.x, normal);
+          const depth = -(dx * wall.x + dz * wall.z) * (1 - safe / distance);
+          position.addScaledVector(wall, depth + 0.0001);
+          collide(body, point.local.x, wall);
         }
       }
       const floor = position.y + r.y - point.radius;

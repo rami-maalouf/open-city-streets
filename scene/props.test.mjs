@@ -102,3 +102,20 @@ test("a spinning lamp stays outside the facade and lands consistently across fra
   }
   expect(flight(30)).toEqual(flight(144));
 });
+
+test("a wall hit beside a stopped car cannot launch a lamp into the sky", () => {
+  const wall = [[5, -50], [5, 50], [8, 50], [8, -50]];
+  const { sample, props } = lamp("0,25,0,-1,0", [wall]);
+  const car = { ...here, carX: -1, carZ: 0, carHeading: Math.PI / 2 };
+  let peak = 0, near = 0;
+  for (let i = 0; i < 900 && props.active; i++) {
+    for (const p of sample(1 / 60, car)) {
+      peak = Math.max(peak, p.y);
+      near = Math.max(near, p.x);
+    }
+  }
+  expect(near).toBeGreaterThan(4.5);
+  expect(near).toBeLessThan(5);
+  expect(peak).toBeLessThan(12);
+  expect(props.active).toBe(0);
+});
