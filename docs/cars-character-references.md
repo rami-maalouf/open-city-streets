@@ -2,9 +2,12 @@
 
 ## Retrieval status (December 22, 2026)
 
-- **Retrieved:** the Tri-Core Studio Lightning McQueen (Gumroad, free checkout). The FBX and its three PNG paints are in `~/Downloads/cars-characters.zip`.
-- **Blocked on sign-ins:** all 18 other free listings. Sketchfab (7), SketchUp 3D Warehouse (9) and BlendSwap (2) each refused anonymous downloads in the shared browser on December 22, 2026. A credentials request went unanswered in the session. Each listing's own download button works once signed in; the links are below and in the zip's `SOURCES.md`.
-- **Still no verified free listing for Boost.**
+- **Retrieved: all 19 free listings.** Every file is in `~/Downloads/cars-characters.zip` (169.6 MB, 68 files), one folder per listing, with per-format details in the zip's `SOURCES.md`. Every download was verified (zip/glb/skp/dae signatures, sizes matched against each site's API).
+  - Gumroad (1): the Tri-Core Studio Lightning McQueen FBX + 3 PNG paints, via a free checkout.
+  - Sketchfab (7): Jackson Storm, DJ, Wingo, Snot Rod, Shu Todoroki, Cruz Ramirez and Bobby Swift — each as Sketchfab's glTF zip plus the artist's source archive.
+  - SketchUp 3D Warehouse (9): Doc Hudson, Fillmore, Sally, Sarge, Guido, Larry RV, RPM 64, Leak Less 52 and the Piston Cup Racers Pack 2 — each as game-ready `.glb`, Collada (`.dae`, most with textures) and native `.skp`.
+  - BlendSwap (2): the rigged Tow Mater `.blend` and the low-poly Lightning McQueen `.blend`, with their CC licenses.
+- **Still no verified free listing for Boost** (paid options exist, e.g. CGTrader at $5). The tuners are otherwise complete: DJ, Wingo and Snot Rod are in the zip.
 
 The visual target is Lightning McQueen and the four tuners from the highway sequence with Mack in the first film. The eyes follow the windshield, the mouth is part of the front bodywork, and the tuners cast coloured light onto the road. A similar make and paint job alone misses the character.
 
