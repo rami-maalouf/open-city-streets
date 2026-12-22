@@ -120,7 +120,6 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const follow = chase && mode === "chase" && !arrivalView && !glance;
     if (!follow || pan === undefined) boom.reset();
     const lens = chaseLens(pose.vehicle, pace, camera.aspect, reducedMotion.matches);
-    const orbitView = follow ? boom.follow(heading, pace, dt, reducedMotion.matches, pose.yaw, pose.drift) : null;
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
     const fast = walking ? 0 : Math.min(1, pace / 42);
     if (pose.gear > gear && gear > 0) shift = pose.throttle || 0;
@@ -192,7 +191,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? lens.reach + 0.27 * slip
+          ? lens.reach + (follow ? 0 : 0.27 * slip)
           : 0;
     const fov = showcase
       ? camera.fov
@@ -207,8 +206,8 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
               : inSeat
                 ? 65 + 11 * portrait + fast * 6
                 : 70 + 13 * portrait + fast * 6;
-    const bank = walking ? 0 : steering * Math.min(1, pace / 13) * (0.009 + 0.019 * slip);
-    const bearing = orbitView?.pan ?? heading + yaw;
+    const bank = walking || follow ? 0 : steering * Math.min(1, pace / 13) * (0.009 + 0.019 * slip);
+    const bearing = heading + yaw;
     const response = mode === "free" ? 22 : chase ? 10 - slip * 4 : cinematic ? 9 : 14;
     if (pan === undefined) {
       pan = bearing;
@@ -217,7 +216,9 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       arm = reach;
       camera.fov = fov;
     }
-    pan = orbitView ? bearing : bearing - damp(wrap(bearing - pan), 0, response, dt);
+    pan = follow
+      ? boom.follow(heading, dt, camera.aspect, reducedMotion.matches)
+      : bearing - damp(wrap(bearing - pan), 0, response, dt);
     tilt = damp(tilt, pitch, response, dt);
     height = damp(height, desiredHeight, walking ? 18 : 9, dt);
     roll = damp(roll, bank, 8, dt);
@@ -289,7 +290,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       );
       camera.fov = (360 / Math.PI) * Math.atan(radius / Math.max(3.2, arm));
       camera.setViewOffset(width, height, (width - w) / 2, (height - h) / 2, width, height);
-    } else camera.rotation.set(clamp(angle + incline, -1.56, 1.56), -pan - (orbitView?.lead ?? 0) * (1 - close), roll, "YXZ");
+    } else camera.rotation.set(clamp(angle + incline, -1.56, 1.56), -pan, roll, "YXZ");
     return (
       settling ||
       shift > 0.01 ||
