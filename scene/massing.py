@@ -55,9 +55,7 @@ def ground(points):
     """web mercator to metres south and east of the drive's origin."""
     lon = np.degrees(points[:, 0] / RADIUS)
     lat = np.degrees(np.arctan(np.sinh(points[:, 1] / RADIUS)))
-    return np.column_stack(
-        ((LAT - lat) * NORTH, (lon - LON) * EAST, points[:, 2])
-    )
+    return np.column_stack(((LAT - lat) * NORTH, (lon - LON) * EAST, points[:, 2]))
 
 
 def loops(geometry):
@@ -155,7 +153,11 @@ class Lidar:
             xs, ys = zip(*corners)
             window = (
                 from_bounds(
-                    min(xs) - 50, min(ys) - 50, max(xs) + 50, max(ys) + 50, top.transform
+                    min(xs) - 50,
+                    min(ys) - 50,
+                    max(xs) + 50,
+                    max(ys) + 50,
+                    top.transform,
                 )
                 .round_offsets()
                 .round_lengths()
@@ -409,7 +411,9 @@ def assemble(shape, regions, owned, guess, tolerance=1.05):
     faces = [
         face
         for face in shapely.get_parts(
-            shapely.polygonize([*shapely.get_parts(shapely.union_all(lines, grid_size=0.01))])
+            shapely.polygonize(
+                [*shapely.get_parts(shapely.union_all(lines, grid_size=0.01))]
+            )
         )
         if outline.contains(face.representative_point())
     ]
@@ -430,17 +434,21 @@ def assemble(shape, regions, owned, guess, tolerance=1.05):
         flaw = None
         for i, face in groups.items():
             thin = face.area < least or face.buffer(-0.75).is_empty
-            if levels[i] is None or thin:
-                if flaw is None or face.area < groups[flaw].area:
-                    flaw = i
+            if (levels[i] is None or thin) and (
+                flaw is None or face.area < groups[flaw].area
+            ):
+                flaw = i
         pair = None
         if flaw is not None:
-            pair = flaw, max(
-                (j for j in groups if j != flaw),
-                key=lambda j: (
-                    groups[flaw].intersection(groups[j]).length,
-                    levels[j] is not None,
-                    groups[j].area,
+            pair = (
+                flaw,
+                max(
+                    (j for j in groups if j != flaw),
+                    key=lambda j: (
+                        groups[flaw].intersection(groups[j]).length,
+                        levels[j] is not None,
+                        groups[j].area,
+                    ),
                 ),
             )
         else:
@@ -499,7 +507,10 @@ def tidy(regions):
     """remove survey nodes left on straight walls, in every region that shares them."""
     links = defaultdict(set)
     rings = [
-        [[tuple(p) for p in np.round(r.coords, 2)[:-1]] for r in (part.exterior, *part.interiors)]
+        [
+            [tuple(p) for p in np.round(r.coords, 2)[:-1]]
+            for r in (part.exterior, *part.interiors)
+        ]
         for part, _ in regions
     ]
     for ring in itertools.chain.from_iterable(rings):
@@ -516,7 +527,14 @@ def tidy(regions):
         if run and off / run < 0.012 and not ends & dropped:
             dropped.add(p)
     return [
-        ([kept for ring in part if len(kept := [p for p in ring if p not in dropped]) > 2], high)
+        (
+            [
+                kept
+                for ring in part
+                if len(kept := [p for p in ring if p not in dropped]) > 2
+            ],
+            high,
+        )
         for part, (_, high) in zip(rings, regions)
     ]
 
@@ -554,9 +572,7 @@ def halves(shape, cells):
         low[axis], high[axis] = near, far
         corners = [low, (high[0], low[1]), high, (low[0], high[1])]
         part = shape.intersection(Polygon(np.array(corners) @ cells.turn.T))
-        seen = cells.height[
-            cells.known & shapely.contains_xy(part, cells.x, cells.y)
-        ]
+        seen = cells.height[cells.known & shapely.contains_xy(part, cells.x, cells.y)]
         sides.append((part, float(np.median(seen))))
     return sides
 

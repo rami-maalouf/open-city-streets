@@ -49,7 +49,9 @@ def compact(path):
     text = json.dumps(gltf, separators=(",", ":"), ensure_ascii=False).encode()
     text += b" " * (-len(text) % 4)
     path.write_bytes(
-        struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(out), len(text), 0x4E4F534A)
+        struct.pack(
+            "<4sIIII", b"glTF", 2, 28 + len(text) + len(out), len(text), 0x4E4F534A
+        )
         + text
         + struct.pack("<II", len(out), 0x004E4942)
         + out

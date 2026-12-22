@@ -705,9 +705,14 @@ def party_walls(roofs):
     for roof in roofs:
         for ring in (roof.part.exterior, *roof.part.interiors):
             for a, b in itertools.pairwise(ring.coords):
-                other = next((r for r in beside[frozenset((a, b))] if r is not roof), None)
+                other = next(
+                    (r for r in beside[frozenset((a, b))] if r is not roof), None
+                )
                 ends = [point(a), point(b)]
-                if roof.ridge and (near := roof.away(a)) * (far := roof.away(b)) < -1e-6:
+                if (
+                    roof.ridge
+                    and (near := roof.away(a)) * (far := roof.away(b)) < -1e-6
+                ):
                     ends.insert(1, ends[0].lerp(ends[1], near / (near - far)))
                 for p, q in itertools.pairwise(ends):
                     tops = roof.wall(p), roof.wall(q)
@@ -811,7 +816,11 @@ def slabs(kind, a, b, low, high):
             continue
         y = low + (high - low) * (floor - first) / (last - first)
         wall(
-            "rim" if kind in ("balcony", "sand") else "steel", a + out, b + out, y - 0.26, y
+            "rim" if kind in ("balcony", "sand") else "steel",
+            a + out,
+            b + out,
+            y - 0.26,
+            y,
         )
         under = up * (y - 0.26)
         quad("dark", a + under, b + under, b + out + under, a + out + under)
@@ -883,9 +892,7 @@ def surveyed(shape, roofs, key, neighbours):
             pos = a + n * (j + 0.3) * 7 + out * 0.31
             wall("steel", pos - n * 0.2, pos + n * 0.2, 0, 7.5)
         wall("entryglass", a + out * 0.21, b + out * 0.21, 0.3, 7.5, 5)
-        quad(
-            "dark", a + up * 6, b + up * 6, b + up * 6 + out * 2, a + up * 6 + out * 2
-        )
+        quad("dark", a + up * 6, b + up * 6, b + up * 6 + out * 2, a + up * 6 + out * 2)
         wall("rim", a + out * 2, b + out * 2, 6, 6.4)
 
 
@@ -2108,8 +2115,14 @@ else:
     storefronts.build(
         builder,
         city,
-        exclude=set(landmark_bases) | {
-            4321312, 14744491, bitondos.SHOP, *destinations.CUSTOM, *distillery.CUSTOM, *skyline.CUSTOM,
+        exclude=set(landmark_bases)
+        | {
+            4321312,
+            14744491,
+            bitondos.SHOP,
+            *destinations.CUSTOM,
+            *distillery.CUSTOM,
+            *skyline.CUSTOM,
         },
     )
     landmark_roofs()
