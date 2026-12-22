@@ -222,7 +222,9 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
     },
     { capture: true, signal },
   );
-  selectVehicle(vehicle + ",0");
+  // the contract starts in the gt before the first model finishes loading.
+  // only a different saved choice needs to change the simulation on startup.
+  if (vehicle !== "gt") selectVehicle(vehicle + ",0");
   if (restore) {
     packs.load(restore.id, { signal }).then((model) => {
       if (!restore || signal.aborted) return;

@@ -22,7 +22,7 @@ component TorontoDrive
   state paused = false
   state weather = "clear"
   state controller = ""
-  state vehicle = ""
+  state vehicle = "gt,0"
   state traffic = ""
   state journey = ""
   state visit = ""

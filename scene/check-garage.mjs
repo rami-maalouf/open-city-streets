@@ -1,11 +1,13 @@
 // verify the browser controls, real contract inputs, local ownership and repair flow.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { vehicleFiles } from "../deck/vehicle-options.js";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADLESS === "1",
+  channel: "chromium",
   args: ["--disable-backgrounding-occluded-windows", "--mute-audio"],
 });
 try {
@@ -28,7 +30,19 @@ try {
     await button(".loading").waitFor({ state: "detached" });
     await page.getByTestId("world").focus();
   };
+  // hold back the first glb until we can read which car the world started in.
+  const selection = page.getByTestId("vehicle-input");
+  let beforeLoad;
+  await page.route("**/deck/" + vehicleFiles.gt, async (route) => {
+    try {
+      beforeLoad = await selection.inputValue();
+    } finally {
+      await route.continue();
+    }
+  }, { times: 1 });
   await load();
+  assert.equal(beforeLoad, "gt,0");
+  assert.equal(await selection.inputValue(), beforeLoad);
   await key("v");
   const track = button('[data-car="track"]');
   assert.ok(await track.isDisabled());
@@ -97,6 +111,7 @@ try {
   assert.match(await button(".cr-label").textContent(), /^0 CR/);
   await shot("track");
   await load();
+  assert.equal(await selection.inputValue(), "track,0");
   await key("v");
   assert.equal(await track.getAttribute("aria-pressed"), "true");
   await page.setViewportSize({ width: 390, height: 844 });
