@@ -1,9 +1,26 @@
 {
+  "ticks": {
+    "0": "0xa222836bc8b682b9"
+  },
+  "saves": {
+    "continuation": "bf545d6e0ad2a4b410b00ae0704575de98decdebff81f7bfc03e884bd95e5c66"
+  },
+  "hosts": [
+    "linux",
+    "web"
+  ],
+  "modes": [
+    "0",
+    "1",
+    "fresh-game"
+  ],
+  "profiles": [
+    "gpu-dev",
+    "release"
+  ],
+  "inputs": "94263a33931ca81a714798b614603ca916ceb3544274c6207918d0a51d80a13b",
+  "sourceInputs": "94263a33931ca81a714798b614603ca916ceb3544274c6207918d0a51d80a13b",
   "game": "toronto-drive",
-  "ticks": {},
-  "saves": {},
-  "hosts": [],
-  "generated": "bun game/prove.mjs toronto-drive",
-  "at": "unverified",
-  "help": "First baseline: bun game/prove.mjs toronto-drive; changed golden: add --repin. Empty pins fail ordinary proofs."
+  "generated": "bun ../../engines/exact2/game/prove.mjs /Volumes/Exact/projects/toronto-drive --release --hosts 'linux,web'",
+  "at": "a0a33f36711c34757a32703b627115260f93feb8"
 }
