@@ -182,14 +182,22 @@ impl Game for TorontoDrive {
             .button("level", &["KeyV"])
     }
 
+    // both hosts must save the same world. web draws the city in the
+    // street camera over a hidden exact surface, so keep its raster small.
+    fn render_scale(_: &Options) -> f32 {
+        if cfg!(target_arch = "wasm32") {
+            0.0625
+        } else {
+            AUTO_RENDER_SCALE
+        }
+    }
+
     fn setup(w: &mut World, options: &Options) {
         w.insert_resource(Driver::at_grid(&options.grid));
         w.insert_resource(flight::Flight::default());
         w.insert_resource(flight::Journey::default());
         w.publish("flight", "");
-        if !cfg!(target_arch = "wasm32") {
-            spawn_scenery(w);
-        }
+        spawn_scenery(w);
         w.spawn_named(
             "camera",
             (
