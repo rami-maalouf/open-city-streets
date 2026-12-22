@@ -20,4 +20,6 @@ The additional clips and effects in `scenes/` come from the existing trailer ses
 
 The cover illustrations and stickers were generated with OpenAI ImageGen. The map uses the game’s roads, buildings, parks and airport data, plus [OpenStreetMap](https://www.openstreetmap.org/copyright) shorelines. Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/). The credits on each page link to the vehicle, code and font licenses.
 
+When the GT model or studio lights change, run `bun launch/concepts/build.mjs --poster` to capture the actual showroom canvas as the fallback for browsers without WebGL. This also refreshes the still that appears while the model loads. It uses the Exact SDK’s Chromium install.
+
 Run `bun launch/concepts/check.mjs` after building. Set `CHECK_GAME=1` to follow the Play link, or `CONCEPTS_URL=http://localhost:8791/` to check the served version. The checks cover the trailer, captions, scroll direction, weather frames, map stops, boarding pass, paint, camera rotation, cockpit playback and WebGL fallback.
