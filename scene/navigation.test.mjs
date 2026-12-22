@@ -12,7 +12,7 @@ afterAll(() => {
 });
 
 // read the world width from the rendered atlas, including cached frames.
-function fixture() {
+function fixture(lifecycle) {
   let span,
     full = false;
   const width = 4800;
@@ -41,7 +41,7 @@ function fixture() {
   let draw;
   try {
     globalThis.document = { createElement: () => canvas };
-    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], roads: [], buildings: [] });
+    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], roads: [], buildings: [] }, lifecycle);
   } finally {
     if (document) globalThis.document = document;
     else delete globalThis.document;
@@ -110,4 +110,36 @@ test("the district map, walking and a fresh start don't inherit highway zoom", (
   expect(step(10, { walking: true }).span).toBeCloseTo(118);
   expect(step(160).span).toBeCloseTo(660);
   expect(step(0, { ticks: 0 }).span).toBeCloseTo(180);
+});
+
+test("driving uses the observed map size until it changes or the full map opens", () => {
+  const previous = globalThis.ResizeObserver;
+  const events = new AbortController();
+  let canvas, notify, disconnected = false, redraws = 0;
+  globalThis.ResizeObserver = class {
+    constructor(callback) { notify = callback; }
+    observe(target) { canvas = target; }
+    disconnect() { disconnected = true; }
+  };
+  try {
+    const step = fixture({ signal: events.signal, schedule: () => redraws++ });
+    step(15);
+    let reads = 0;
+    Object.defineProperty(canvas, "clientHeight", { get() { reads++; return 127; } });
+    for (let i = 16; i < 80; i++) step(i);
+    expect(reads).toBe(0);
+    notify([{ contentRect: { width: 175, height: 114 } }]);
+    step(81);
+    expect(redraws).toBe(1);
+    expect([canvas.width, canvas.height]).toEqual([175, 114]);
+    expect(reads).toBe(0);
+    step(81, { expanded: true });
+    expect(reads).toBe(1);
+    expect([canvas.width, canvas.height]).toEqual([206, 127]);
+    events.abort();
+    expect(disconnected).toBe(true);
+  } finally {
+    if (previous) globalThis.ResizeObserver = previous;
+    else delete globalThis.ResizeObserver;
+  }
 });

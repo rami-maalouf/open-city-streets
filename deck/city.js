@@ -4,7 +4,7 @@ import { createGarage } from "./garage.js";
 import { approaches, highwaySigns } from "./gardiner.js";
 import { place } from "./location.js";
 import { hosted } from "./hosted.js";
-import { loadScenery, streamScenery } from "./scenery.js";
+import { loadScenery, partitionScenery, streamScenery } from "./scenery.js";
 // exact owns the simulation. this camera reads the published local pose in metres.
 import { aerialScenery, flightModels } from "./aerial-scenery.js";
 import { createWeather } from "./weather.js";
@@ -876,7 +876,7 @@ function mount(world) {
       },
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
-    drawMap = navigation(map, district);
+    drawMap = navigation(map, district, { signal, schedule });
     let resolveStreet;
     function localArrival(point) {
       resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways);
@@ -1037,6 +1037,7 @@ function mount(world) {
       raccoons = createRaccoons(scene);
     }
     lighting = createTime(scene, renderer, sky, street, district);
+    partitionScenery(asset.scene);
     weather = createWeather(scene, renderer, district);
     places = createPlaces(view, scene, camera, cars, {
       signal,

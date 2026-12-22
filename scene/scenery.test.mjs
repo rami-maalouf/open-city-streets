@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { loadScenery, streamTiles } from "../deck/scenery.js";
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, Vector3 } from "../deck/three.js";
+import { loadScenery, partitionScenery, streamTiles } from "../deck/scenery.js";
 
 function city(xs, { mobile = false, mb = 1 } = {}) {
   const events = new AbortController();
@@ -88,4 +89,52 @@ test("a failed tile is retried even at a stationary spawn", async () => {
 test("the standalone exact build still uses the original model", async () => {
   const loader = { loadAsync: async url => url };
   expect(await loadScenery(loader, false)).toEndWith("/deck/bremner.glb");
+});
+
+test("scenery blocks share buffers and never clip or duplicate a boundary triangle", () => {
+  const geometry = new BufferGeometry();
+  const coords = new Float32BufferAttribute([
+    -70, 1, 8, -20, 0, 16, -25, 2, 18,
+    50, 1, -8, 70, 0, -16, 75, 2, -18,
+    -1300, 0, 0, 10, 100, 35, 880, 4, 35,
+  ], 3);
+  geometry.setAttribute("position", coords);
+  const indices = Array.from({ length: 66006 }, (_, i) => i % 9);
+  geometry.setIndex(indices);
+  const wall = new Mesh(geometry, new MeshBasicMaterial());
+  wall.receiveShadow = wall.castShadow = true;
+  wall.renderOrder = 4;
+  wall.position.set(1, 2, 3);
+  partitionScenery(wall);
+  wall.updateMatrixWorld();
+  const parts = [wall, ...wall.children];
+  expect(parts.length).toBe(2);
+  const counts = new Map();
+  const point = new Vector3();
+  for (const part of parts) {
+    const { index, attributes, boundingSphere, drawRange } = part.geometry;
+    expect(attributes.position).toBe(coords);
+    expect(index).toBe(wall.geometry.index);
+    expect(part.material).toBe(wall.material);
+    expect(part.matrixWorld.equals(wall.matrixWorld)).toBe(true);
+    expect(part.castShadow && part.receiveShadow).toBe(true);
+    expect(part.renderOrder).toBe(4);
+    const { start, count } = drawRange;
+    for (let i = start; i < start + count; i += 3) {
+      const face = index.array.subarray(i, i + 3);
+      const key = face.join();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      for (const j of face) {
+        point.fromBufferAttribute(coords, j);
+        if (point.distanceTo(boundingSphere.center) > boundingSphere.radius + 1e-6)
+          throw new Error("a visible part of the face can be culled");
+      }
+    }
+  }
+  expect([...counts].sort()).toEqual([["0,1,2", 7334], ["3,4,5", 7334], ["6,7,8", 7334]]);
+  expect(geometry.index.getX(3)).toBe(3);
+  const glass = new Mesh(geometry, new MeshBasicMaterial({ transparent: true }));
+  partitionScenery(glass);
+  expect(glass.geometry).toBe(geometry);
+  expect(glass.children).toHaveLength(0);
 });

@@ -29,7 +29,7 @@ function drivingSpan(speed) {
   return 180 + 480 * t * t * (3 - 2 * t);
 }
 
-export function navigation(button, district) {
+export function navigation(button, district, { signal, schedule } = {}) {
   const {
     roads,
     buildings,
@@ -154,12 +154,26 @@ export function navigation(button, district) {
   const address = button.querySelector(".street");
   let last;
   let transform;
+  // the live hud changes throughout a frame. measuring its layout here for
+  // every map draw forces a full style update during the driving loop.
+  let w, h;
+  if (signal) {
+    const size = new ResizeObserver(([{ contentRect }]) => {
+      w = Math.round(contentRect.width);
+      h = Math.round(contentRect.height);
+      schedule();
+    });
+    size.observe(canvas);
+    signal.addEventListener("abort", () => size.disconnect(), { once: true });
+  }
   const targets = [],
     pins = [];
   function draw(pose, nav, dt) {
     const full = button.getAttribute("aria-expanded") === "true";
-    const w = canvas.clientWidth,
+    if (last?.full !== full || !signal) {
+      w = canvas.clientWidth;
       h = canvas.clientHeight;
+    }
     if (!w || !h) return false;
 
     const explorer = full ? draw.explorer : null;
@@ -248,11 +262,13 @@ export function navigation(button, district) {
         surface(ctx, camera, w, h);
         ctx.restore();
       } else ctx.drawImage(atlas, left, top, width * scale, height * scale);
-      ctx.strokeStyle = "#eebd80";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(left, top, width * scale, height * scale);
-      ctx.setLineDash([]);
+      if (left >= -1 || top >= -1 || left + width * scale <= w + 1 || top + height * scale <= h + 1) {
+        ctx.strokeStyle = "#eebd80";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(left, top, width * scale, height * scale);
+        ctx.setLineDash([]);
+      }
     }
     ctx.lineJoin = "round";
     ctx.textAlign = "center";
@@ -500,9 +516,24 @@ export function navigation(button, district) {
     ctx.fillStyle = "#6dffe0";
     ctx.fill();
     ctx.restore();
-    ctx.font = "bold 11px system-ui";
-    if (explorer) explorer.paint(ctx);
-    else labelAt("N", w - 17, 19, "#fff");
+    if (explorer) {
+      ctx.font = "bold 11px system-ui";
+      explorer.paint(ctx);
+    } else {
+      // draw north as a path. resolving a system font here also forces style calculation.
+      ctx.beginPath();
+      ctx.moveTo(w - 20, 18.2);
+      ctx.lineTo(w - 20, 11.8);
+      ctx.lineTo(w - 14, 18.2);
+      ctx.lineTo(w - 14, 11.8);
+      ctx.lineCap = ctx.lineJoin = "round";
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = "#0b1726";
+      ctx.stroke();
+      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
     return zooming;
   }
   draw.location = (cx, cy) => {
