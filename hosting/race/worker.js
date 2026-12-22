@@ -39,6 +39,8 @@ async function serve(request, env, url) {
   h.set("X-Frame-Options", "DENY");
   if (url.pathname === "/index.html") {
     const socket = url.origin.replace(/^http/, "ws");
+    // preserve the document covered by the script hashes during edge delivery.
+    h.set("Cache-Control", "no-cache, no-transform");
     h.set("Content-Security-Policy", [
       "default-src 'none'", "base-uri 'self'", "frame-ancestors 'none'", "form-action 'self'",
       "script-src 'self' 'wasm-unsafe-eval' " + hashes.join(" "), "style-src 'self' 'unsafe-inline'",
