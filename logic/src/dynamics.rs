@@ -211,6 +211,7 @@ impl Tyre {
         longitudinal: f32,
         grip: f32,
         front_sine: Option<f32>,
+        brake_scale: f32,
     ) -> (f32, f32, f32) {
         let q = math::atan2(vy, vx.abs().max(3.5)) / self.peak;
         // heavier road cars keep the elastic slope through the slip angles
@@ -234,14 +235,17 @@ impl Tyre {
         if let Some(sw) = front_sine.filter(|_| vx * longitudinal <= 0.) {
             // at large rack angles part of the brake force points out of the
             // corner. ease pressure only where it opposes the tyre's side force.
-            let limit = grip * (0.985 - 0.31 * side.abs());
+            let limit = grip * (0.985 - 0.31 * side.abs()) * brake_scale;
             let opposing = (sw * vx.signum() * side.signum() - 0.08).max(0.);
             let fx = longitudinal.clamp(-limit, limit) * (1. - 1.3 * opposing * side.abs());
             // light trail braking leaves the initial steering response intact.
             // as brake demand approaches available grip, reduce lateral stiffness.
             let available = remaining(fx);
             let lateral = (side * grip).clamp(-available, available);
-            let usage = (longitudinal.abs() / grip).min(1.);
+            // once a road tyre saturates, pressure beyond the contact
+            // force cannot keep using up lateral grip.
+            let used = if self.road { fx } else { longitudinal };
+            let usage = (used.abs() / grip).min(1.);
             let fy = lateral + (side * available - lateral) * usage * usage;
             (fx, fy, q.abs())
         } else {
@@ -346,6 +350,15 @@ impl Motion {
     ) -> Forces {
         let rotation = math::sin_cos(wheel);
         let loads = spec.loads(self.speed, self.transfer, lateral);
+        // leave some room at the front contacts for a firmer pedal when
+        // trail braking. only saturated tyres are affected. no reserve at
+        // zero pressure or full braking, at most 7.5% at half pressure.
+        let brake_scale = if spec.road_car.is_some() && brake > 0. {
+            let demand = (brake / spec.braking(self.speed)).min(1.);
+            1. - 0.3 * demand * (1. - demand)
+        } else {
+            1.
+        };
         let mut result = Forces::default();
         let turning =
             brake > 0. && self.speed > 2. && self.yaw * wheel > 0. && self.yaw * self.ay > 0.;
@@ -424,7 +437,7 @@ impl Motion {
                     brake * bias * (0.5 + 0.86 * (share - 0.5)) - y.signum() * correction;
                 let longitudinal = drive - pressure.max(0.) * u.signum();
                 let (mut fx, mut fy, slip) =
-                    tyre.force(u, w, longitudinal, grip, front.then_some(sw));
+                    tyre.force(u, w, longitudinal, grip, front.then_some(sw), brake_scale);
                 // a locked rear wheel skids against its actual contact velocity.
                 // blend inside the same friction circle as the rolling tyre.
                 if !front && self.handbrake > 0. {
@@ -441,7 +454,7 @@ impl Motion {
                     // release only the driver's pressure. retain any brake
                     // already needed to catch a slide at the rear.
                     let base = -correction.abs() * u.signum();
-                    let (rx, ry, _) = tyre.force(u, w, base, grip, Some(sw));
+                    let (rx, ry, _) = tyre.force(u, w, base, grip, Some(sw), 1.);
                     outside_front = BrakeChange::at(
                         x,
                         y,

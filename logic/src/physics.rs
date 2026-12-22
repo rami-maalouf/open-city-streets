@@ -1090,6 +1090,46 @@ mod tests {
     }
 
     #[test]
+    fn increasing_pressure_slows_each_car_while_turning() {
+        // hold the same turn on dry tarmac, then brake for one second with
+        // the analogue trigger. repeat without steering or pedal history.
+        for (selection, kmh, stick, lead) in [
+            ("track", 155., 0.333, 36),
+            ("gt", 160., 0.333, 24),
+            ("sedan", 195., 0.495, 24),
+            ("trail", 215., 0.333, 24),
+        ] {
+            for sign in [-1., 1.] {
+                let mut previous = kmh;
+                for step in 15..=20 {
+                    let pressure = step as f32 / 20.;
+                    let mut d = Driver::default();
+                    d.configure(selection);
+                    d.velocity = d.forward() * (kmh / 3.6);
+                    for tick in 0..lead + 60 {
+                        let pedal = if tick < lead { 0. } else { -pressure };
+                        d.drive(
+                            Vec2::new(stick * sign, pedal),
+                            Brake::Released,
+                            true,
+                            1. / 60.,
+                        );
+                    }
+                    let exit = d.velocity.length() * 3.6;
+                    assert_eq!(d.brake, pressure);
+                    assert_eq!(d.handbrake, 0.);
+                    assert!(sign * d.yaw_rate > 0.);
+                    assert!(
+                        exit < previous,
+                        "{selection} at {kmh} km/h, steer {sign}, brake {pressure}, {previous} to {exit}"
+                    );
+                    previous = exit;
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_service_brake_overrides_drive_and_holds_without_reversing() {
         for speed in [12., -8., 0.] {
             let mut d = Driver::default();
