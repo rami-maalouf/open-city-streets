@@ -1,5 +1,11 @@
 # Cars film character references
 
+## Retrieval status (December 22, 2026)
+
+- **Retrieved:** the Tri-Core Studio Lightning McQueen (Gumroad, free checkout). The FBX and its three PNG paints are in `~/Downloads/cars-characters.zip`.
+- **Blocked on sign-ins:** all 18 other free listings. Sketchfab (7), SketchUp 3D Warehouse (9) and BlendSwap (2) each refused anonymous downloads in the shared browser on December 22, 2026. A credentials request went unanswered in the session. Each listing's own download button works once signed in; the links are below and in the zip's `SOURCES.md`.
+- **Still no verified free listing for Boost.**
+
 The visual target is Lightning McQueen and the four tuners from the highway sequence with Mack in the first film. The eyes follow the windshield, the mouth is part of the front bodywork, and the tuners cast coloured light onto the road. A similar make and paint job alone misses the character.
 
 ## Free listings checked on December 22, 2026
