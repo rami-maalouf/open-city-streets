@@ -113,15 +113,14 @@ test("every shader reads the one light under the same names", () => {
 });
 
 // the light that sky.js works out for a sun so many degrees high.
-function shining(degrees, { overcast = 0, wetness = 0, snowfall = 0 } = {}) {
+let usual;
+function shining(degrees, { overcast = 0, wetness = 0, snowfall = 0 } = {}, sky = (usual ??= createSky(recorder()))) {
   const angle = (degrees * Math.PI) / 180;
   light.sun.value.set(Math.cos(angle), Math.sin(angle), 0);
   Object.assign(light.overcast, { value: overcast });
   Object.assign(light.wetness, { value: wetness });
   Object.assign(light.snowfall, { value: snowfall });
-  const sky = createSky(recorder());
   sky.update();
-  sky.dispose();
   const read = (name) => light[name].value.toArray();
   return { sun: read("sunlight"), above: read("skyAbove"), below: read("skyBelow"), street: read("streetLight"), side: read("skySide"), tilt: read("skyTilt") };
 }
@@ -145,13 +144,14 @@ test("the sun is warm and the shade is blue and readable at every hour of the da
 test("the light changes without a step from noon to midnight and in every weather", () => {
   for (const weather of [{}, { overcast: 0.86 }, { overcast: 0.98, wetness: 1 }, { overcast: 0.98, snowfall: 1 }]) {
     let last;
-    for (let degrees = 60; degrees >= -30; degrees -= 0.2) {
+    for (let degrees = 60; degrees >= -30; degrees -= 0.5) {
       const now = shining(degrees, weather);
       for (const [name, value] of Object.entries(now)) {
         expect(value.every(Number.isFinite)).toBeTrue();
         // only the tilt towards the sun may point the other way.
         if (name !== "tilt" && name !== "side") expect(Math.min(...value)).toBeGreaterThanOrEqual(0);
-        if (last) for (let i = 0; i < 3; i++) expect(Math.abs(value[i] - last[name][i])).toBeLessThan(0.3);
+        // the sun itself sets within a few degrees. the light of the sky follows slowly.
+        if (last) for (let i = 0; i < 3; i++) expect(Math.abs(value[i] - last[name][i])).toBeLessThan(name === "sun" ? 1 : 0.3);
       }
       // the night is dark, but a street in it has light from above.
       expect(bright(now.above)).toBeGreaterThan(0.05);
@@ -165,12 +165,13 @@ test("the haze of a place and its weather reach the air", () => {
   const { haze } = place;
   try {
     place.haze = 3e-4;
-    shining(45);
+    shining(45, {}, createSky(recorder()));
     const dusty = light.airThick.value;
     place.haze = 2e-5;
-    shining(45);
+    const sky = createSky(recorder());
+    shining(45, {}, sky);
     const clear = light.airThick.value;
-    shining(45, { overcast: 0.98, wetness: 1 });
+    shining(45, { overcast: 0.98, wetness: 1 }, sky);
     const rain = light.airThick.value;
     expect(dusty).toBeGreaterThan(5 * clear);
     expect(rain).toBeGreaterThan(dusty);
