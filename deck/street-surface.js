@@ -89,7 +89,7 @@ export const cities = {
     dash: [3, 9], quiet: 0, bars: [0.6, 1.2], yellow: [0.66, 0.42, 0.05], yellowEdge: true,
     kerb: { wide: 0.16, tone: [0.6, 0.585, 0.55], turns: [0.05, 0.05, 0.05], block: 1 },
     flags: { herringbone: 0.1, tone: [0.395, 0.323, 0.238], other: [0.35, 0.217, 0.166], swing: 0.3 },
-    tactile: [0.6, 0.43, 0.08], pit: { size: [1.5, 1.5], grate: true, soil: [0.3, 0.225, 0.145] },
+    tactile: [0.6, 0.43, 0.08],
     works: [
       { ground: "patch", every: 71, share: 0.4, long: [2.4, 6], wide: [2, 3.6], high: [-3, 3] },
       drain(64, 0.7),
