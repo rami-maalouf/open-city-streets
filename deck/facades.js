@@ -413,8 +413,9 @@ const wallMain = `
     // three bays of an office look into the same hall.
     int unit = office ? bay / 3 : bay;
     vec4 home = dice(unit + 31, storey, seed);
-    float drawn = 0., on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.12, .5, pixel));
-    vec3 inside = vec3(.06);
+    float drawn = 0., on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.5, 1.6, pixel));
+    // the mean of the photographs of the rooms.
+    vec3 inside = vec3(.36, .30, .24);
     vec4 goods = vec4(0.);
     if (close > 0.) {
       vec3 spot = vec3(paneSpot.xy, .02), box = vec3(size, office ? 9. : open ? 6.6 : 4.6);
@@ -438,7 +439,7 @@ const wallMain = `
       }
       drawn *= close;
       goods *= close;
-      inside = mix(vec3(.06), inside, close);
+      inside = mix(vec3(.36, .30, .24), inside, close);
     }
     paint = mix(paint, vec3(0.), pane) + pane * (drawn * vec3(.34, .32, .28) + goods.rgb * .5);
     vec3 bulb = mix(vec3(1., .66, .36), vec3(1., .90, .76), step(open ? .3 : .7, home.z)) * (.5 + .6 * home.y);
