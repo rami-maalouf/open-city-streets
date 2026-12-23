@@ -186,10 +186,11 @@ export function makeAirframe(scene, parent = scene, renderer) {
     }
     const { spec, mesh, uniforms, ranges, state: now, lamps, disc } = active;
     time += dt;
-    plane.visible = mesh.visible = true;
+    plane.visible = true;
+    // the captain sees no part of the skin. the flight deck is a room of its own.
+    mesh.visible = !inside;
     extension += clamp(target - extension, -dt * 0.44, dt * 0.52);
-    // only the radome lies ahead of the captain's windshield.
-    mesh.show("body", inside ? "body" : extension > 0.02 ? "gear" : "back");
+    mesh.show("body", extension > 0.02 ? "gear" : "back");
 
     const airborne = state === 2 || state === 3, sink = pose.verticalSpeed ?? 0, load = pose.gLoad ?? 1;
     // the legs hang down in the air. the ground pushes them in, and the body sinks and rises again.

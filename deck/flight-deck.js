@@ -8,6 +8,21 @@ import { createFlightSpeed, rates } from "./flight-speed.js";
 
 const heading = (angle) => ((Math.round((angle * 180) / Math.PI + 90) % 360) + 360) % 360;
 const bearing = (angle) => String(heading(angle) || 360).padStart(3, "0") + "°";
+let strips;
+
+// where the runway of this flight lies, seen from the nose. the map of the cockpit draws it.
+export function runwayAhead(p) {
+  const { strip, runway } = finalApproach(p, strips) ?? runwayTrack(p, strips[p.runway]);
+  const way = runway === strip.end ? -1 : 1, from = way < 0 ? strip.length : 0;
+  const x = strip.x + strip.dx * from - p.x, z = strip.z + strip.dz * from - p.z;
+  const s = Math.sin(p.heading), c = Math.cos(p.heading);
+  return {
+    name: strip.code + " " + runway,
+    right: x * c + z * s,
+    ahead: x * s - z * c,
+    bearing: Math.atan2(way * (strip.dx * c + strip.dz * s), way * (strip.dx * s - strip.dz * c)),
+  };
+}
 
 export function flightPose(raw, runways, previous) {
   if (!raw) return null;
@@ -101,8 +116,7 @@ export function createInstruments(view, signal) {
   }
   const service = find(".service");
   const wheels = find(".gear-state");
-  let strips,
-    arriving = false,
+  let arriving = false,
     previous;
   function render(p) {
     speed(p);
