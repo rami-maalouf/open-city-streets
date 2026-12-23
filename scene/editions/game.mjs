@@ -109,6 +109,7 @@ export async function stageGame(repo, root, city) {
     credits.push(join(import.meta.dir, "../lebanon/README-sources.md"));
     // remove obsolete flight artwork and the old two-scene mode from the build cache.
     for (const name of [
+      "beirut-color.webp",
       "beirut-houses.bin",
       "cedar.js",
       "chart.js",
