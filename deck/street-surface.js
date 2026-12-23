@@ -7,7 +7,7 @@ import { dice, laneOf, marks } from "./street-map.js";
 
 // what can lie under a wheel or a foot. the first four can be a whole road, and their
 // number is the kind that street-map.js keeps for each piece.
-export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail", "water"];
+export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail", "water", "soil"];
 export const ground = Object.fromEntries(grounds.map((name, i) => [name, i]));
 
 // asphalt goes down in sections of this length, and each one ages by itself.
@@ -24,15 +24,20 @@ export const section = 61;
 // width of a bar of a crossing and the distance to the next one, and `rails` the two
 // lines that close it. `tracks` has the gauge of the rails and half the width of the
 // concrete around each track.
+//
+// a kerb may have a `strip` of concrete behind it, and `paint` on a share of its stretches.
+// a share of the `flags` is `broken`. `pit` is the hole of a tree along the road and across
+// it, with a grate or a rim of stone. `gum` is the share of small squares that have a spot,
+// and `leaf` the colour of what falls from the trees.
 const cover = (every, share, high, radius = 0.36) => ({ ground: "iron", every, share, radius, high });
 const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.6], wide: [0.36, 0.36], kerb: 0.3, high: [-14, -6] });
 export const cities = {
   "toronto-drive": {
     old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
     dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
-    kerb: { wide: 0.17, tone: [0.285, 0.272, 0.248] },
-    flags: { size: [1.52, 1.6], tone: [0.274, 0.261, 0.237], swing: 0.16 },
-    tactile: [0.2, 0.19, 0.18],
+    kerb: { wide: 0.17, strip: 0.45, tone: [0.318, 0.305, 0.279] },
+    flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.35 },
+    tactile: [0.2, 0.19, 0.18], pit: { size: [1.35, 1.2] }, gum: 0.4, leaf: [0.21, 0.14, 0.045],
     tracks: { tram: { gauge: 1.495, bed: 1.78 }, slab: 3 },
     works: [
       { ground: "seal", every: 17, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-4, 2] },
@@ -41,14 +46,16 @@ export const cities = {
       { ground: "patch", every: 21, share: 0.3, long: [0.8, 2.2], wide: [0.7, 1.6], high: [2, 9] },
       drain(52, 0.8),
       cover(43, 0.72, [-16, -5], 0.34),
+      { ground: "iron", every: 27, share: 0.4, long: [0.5, 0.7], wide: [0.5, 0.7], kerb: -1.3, high: [-2, 3] },
+      { ground: "steel", every: 61, share: 0.4, long: [1.2, 2.1], wide: [0.9, 1.3], kerb: -3.1, high: [1, 4] },
     ],
   },
   "midtown-drive": {
     old: [0.118, 0.112, 0.104], grit: 0.85, polish: 0.1, cracks: 0.6, slab: 6.1,
     dash: [3.05, 12.2], quiet: 9.5, bars: [0.5, 1.1], yellow: [0.62, 0.36, 0.045],
     kerb: { wide: 0.16, tone: [0.222, 0.213, 0.197] },
-    flags: { size: [1.52, 1.52], tone: [0.262, 0.25, 0.229], swing: 0.24 },
-    tactile: [0.5, 0.34, 0.07],
+    flags: { size: [1.52, 1.52], tone: [0.262, 0.25, 0.229], swing: 0.28, broken: 0.35 },
+    tactile: [0.5, 0.34, 0.07], pit: { size: [2.7, 1.45], rim: [0.15, 0.143, 0.132] }, gum: 0.8, leaf: [0.19, 0.135, 0.05],
     works: [
       { ground: "concrete", every: 173, share: 0.4, long: [14, 24], wide: [3, 3.3], high: [-4, 5] },
       { ground: "seal", every: 13, share: 0.55, long: [0.03, 0.07], wander: 0.16, high: [-3, 2] },
@@ -67,7 +74,8 @@ export const cities = {
     kinds: { Monot: "setts" },
     dash: [3, 9], quiet: 9.5, bars: [0.5, 1], yellow: [0.6, 0.4, 0.09],
     kerb: { wide: 0.2, tone: [0.325, 0.298, 0.25] },
-    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.32, 0.292, 0.242], swing: 0.24 },
+    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.32, 0.292, 0.242], swing: 0.3, broken: 0.45 },
+    pit: { size: [1.1, 1.1], rim: [0.36, 0.33, 0.275] }, gum: 0.3, leaf: [0.2, 0.14, 0.06],
     works: [
       { ground: "patch", every: 47, share: 0.5, long: [14, 30], wide: [0.5, 0.7], high: [-12, 4] },
       { ground: "patch", every: 19, share: 0.5, long: [1.2, 7], wide: [0.8, 2.6], high: [-13, 11] },
@@ -81,11 +89,12 @@ export const cities = {
     dash: [3, 9], quiet: 0, bars: [0.6, 1.2], yellow: [0.66, 0.42, 0.05], yellowEdge: true,
     kerb: { wide: 0.16, tone: [0.6, 0.585, 0.55], turns: [0.05, 0.05, 0.05], block: 1 },
     flags: { herringbone: 0.1, tone: [0.395, 0.323, 0.238], other: [0.35, 0.217, 0.166], swing: 0.3 },
-    tactile: [0.6, 0.43, 0.08],
+    tactile: [0.6, 0.43, 0.08], pit: { size: [1.5, 1.5], grate: true, soil: [0.3, 0.225, 0.145] },
     works: [
       { ground: "patch", every: 71, share: 0.4, long: [2.4, 6], wide: [2, 3.6], high: [-3, 3] },
       drain(64, 0.7),
       cover(59, 0.7, [-6, -1], 0.35),
+      { ground: "iron", every: 33, share: 0.4, long: [0.6, 0.6], wide: [0.6, 0.6], kerb: -2.4, high: [-1, 1] },
     ],
   },
   "sf-drive": {
@@ -93,9 +102,13 @@ export const cities = {
     kinds: { "California Street": "concrete", "Powell Street": "concrete", "Hyde Street": "concrete", "Lombard Street": "concrete" },
     dash: [2, 9], quiet: 8, bars: [0.6, 1.5], rails: true, yellow: [0.64, 0.4, 0.05],
     gutter: 0.6,
-    kerb: { wide: 0.15, tone: [0.275, 0.262, 0.235] },
-    flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.16 },
-    tactile: [0.6, 0.42, 0.07],
+    kerb: {
+      wide: 0.15, tone: [0.275, 0.262, 0.235],
+      // no stopping, goods, passengers, and ten minutes.
+      paint: [{ share: 0.13, tone: [0.36, 0.045, 0.035] }, { share: 0.1, tone: [0.55, 0.36, 0.045] }, { share: 0.08, tone: [0.56, 0.55, 0.51] }, { share: 0.05, tone: [0.06, 0.21, 0.095] }],
+    },
+    flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.24, broken: 0.3 },
+    tactile: [0.6, 0.42, 0.07], pit: { size: [1.2, 0.95], rim: [0.2, 0.09, 0.06] }, gum: 0.55, leaf: [0.18, 0.13, 0.05],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.1 }, slab: 2.4 },
     works: [
       { ground: "seal", every: 29, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-3, 2] },
@@ -103,6 +116,7 @@ export const cities = {
       { ground: "patch", every: 71, share: 0.5, long: [0.8, 1.6], high: [-10, -3] },
       drain(58, 0.7),
       cover(39, 0.7, [-12, -3], 0.33),
+      { ground: "iron", every: 11, share: 0.45, long: [0.3, 0.6], wide: [0.3, 0.45], kerb: -0.55, high: [-2, 2] },
     ],
   },
   "calgary-drive": {
@@ -110,7 +124,8 @@ export const cities = {
     dash: [3, 9], quiet: 9.5, bars: [0.6, 1.2], yellow: [0.63, 0.34, 0.035],
     gutter: 0.5,
     kerb: { wide: 0.16, tone: [0.29, 0.277, 0.254] },
-    flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.14 },
+    flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.22, broken: 0.4 },
+    pit: { size: [1.25, 1.25], grate: true }, gum: 0.25, leaf: [0.24, 0.17, 0.05],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, slab: 4 },
     works: [
       { ground: "seal", every: 9, share: 0.7, long: [0.03, 0.07], wander: 0.22, high: [-5, 3] },
@@ -119,6 +134,7 @@ export const cities = {
       { ground: "patch", every: 91, share: 0.4, radius: 0.32, high: [-24, -12] },
       drain(63, 0.7),
       cover(61, 0.65, [-15, -4], 0.34),
+      { ground: "iron", every: 37, share: 0.4, long: [0.6, 0.6], wide: [0.6, 0.6], kerb: -2.3, high: [-2, 2] },
     ],
   },
 };
@@ -177,7 +193,7 @@ export const touch = ({ works }) => (rows, mark) => {
 
 // what lies under a wheel or a foot: the ground, how high it stands in millimetres, and
 // a number that changes with every edge that a wheel passes.
-export function surfaceAt({ works, slab, flags }, rows, spot, out) {
+export function surfaceAt({ works, slab, flags, pit }, rows, spot, out) {
   const road = lanesOf(rows, spot.row), { along, aside, kerb } = spot;
   const lane = Math.min(Math.max(Math.floor((aside + road.paved) / road.laneWide), 0), road.lanes - 1);
   for (let k = works.length - 1; k >= 0; k--) {
@@ -189,6 +205,8 @@ export function surfaceAt({ works, slab, flags }, rows, spot, out) {
     if (radius ? Math.hypot(s, d) > radius : Math.abs(s) > at.long || Math.abs(d) > at.wide) continue;
     return found(out, ground[works[k].ground], k * 0x10000 + stretch * 16 + side + 0x1000000, high, at.roll);
   }
+  if (kerb < 0 && pit && inHole(pit.size, rows, spot))
+    return found(out, pit.grate ? ground.grate : ground.soil, 0x5000000 + Math.floor(along), pit.grate ? [-4, 0] : [-40, -20], road.number);
   if (kerb < 0) {
     const [long, wide] = flags.size ?? [flags.herringbone * 2, flags.herringbone];
     const piece = Math.floor(along / long) * 256 + Math.floor(-kerb / wide);
@@ -196,6 +214,11 @@ export function surfaceAt({ works, slab, flags }, rows, spot, out) {
   }
   const concrete = road.kind === ground.concrete, part = Math.floor(along / (concrete ? slab : section)) * 16 + (concrete ? lane : 15);
   return found(out, road.kind, part, [-2, 2], dice(road.number, part));
+}
+// a tree has a hole in its pavement, which lies like the flags around it.
+function inHole([long, wide], rows, { row, south, west }) {
+  const dx = rows[row + 2] - rows[row], dz = rows[row + 3] - rows[row + 1], length = Math.hypot(dx, dz);
+  return Math.abs(south * dx + west * dz) < (long / 2) * length && Math.abs(west * dx - south * dz) < (wide / 2) * length;
 }
 function found(out, ground, piece, [low, high], roll) {
   out.ground = ground;

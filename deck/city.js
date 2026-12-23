@@ -974,7 +974,7 @@ function mount(world) {
     if (place.flight && !place.regional) highwaySigns(scene);
     const { life } = city;
     bounds = city.bounds;
-    laying = streets(city.ways);
+    laying = streets(city.ways, life);
     trees = plantTrees(scene, life, (nursery = garden));
     parking = parkCars(scene, life, cars);
     props = createProps(scene, life, renderer);

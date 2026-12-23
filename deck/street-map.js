@@ -7,8 +7,9 @@
 export const cellSize = 512;
 // the cells form a square that wraps around. an index of small squares names the pieces
 // that can own a place, and a second table holds those pieces. the upper bits of the
-// first two names say which works of street-surface.js touch the square. a rail is
-// thinner than a pixel at some distance, so its table is finer and smaller.
+// first two names say which works of street-surface.js touch the square, and those of the
+// other two where the closest tree stands. a rail is thinner than a pixel at some
+// distance, so its table is finer and smaller.
 const rowWidth = 12, rowsAcross = 32, rowLimit = 1023, nameBits = 10, workBits = 6;
 const size = (side, texel) => ({
   side, texel, texels: cellSize / texel, layers: side * side, across: (rowsAcross * rowWidth) / 4, down: (rowLimit + 1) / rowsAcross,
@@ -18,6 +19,9 @@ export const streetSize = size(4, 4), trackSize = size(2, 2);
 const beside = 7;
 // the kerb turns the corner between two streets with this radius.
 const corner = 2.3;
+// a tree stands in a hole of its pavement. a square knows the trees whose holes reach into
+// it, in small steps from its corner. nought is no tree.
+const hole = { reach: 1.8, step: 0.125 };
 // a rail reaches this far past the end of its piece.
 const joint = 0.12;
 
@@ -113,7 +117,7 @@ export const trackRows = (tracks, kinds) => tracks.flatMap(([kind, points]) => {
 
 // the flag of a square that a track passes, after the flags of the works. most pixels
 // have no track near them, and need not ask.
-export const railed = 12;
+export const railed = 11;
 export function touchTracks(rows, mark) {
   for (const [ax, az, bx, bz] of rows) {
     const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
@@ -216,8 +220,8 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
       if (Math.min(u, v) < 0 || Math.max(u, v) >= texels) return;
       index[first + (v * texels + u) * 4 + Math.floor(work / workBits)] |= 1 << (nameBits + (work % workBits));
     };
-    touch?.(sorted, mark, i, j);
     held[layer] = i + "," + j;
+    touch?.(sorted, mark, i, j);
     return layer;
   }
   function add(...cell) {
@@ -239,10 +243,11 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
 
   // the entries of the square around a place: where they start, how many, and where the
   // rows of its cell start.
-  const square = { from: 0, count: 0, base: 0 };
+  const square = { from: -1, count: 0, base: 0 };
   function find(x, z) {
     const i = Math.floor(x / cellSize), j = Math.floor(z / cellSize), layer = layerOf(i, j);
     square.count = 0;
+    square.from = -1;
     if (held[layer] !== i + "," + j) return square;
     const u = Math.floor((x - i * cellSize) / texel), v = Math.floor((z - j * cellSize) / texel);
     square.from = (layer * texels * texels + v * texels + u) * 4;
@@ -268,17 +273,39 @@ export function streetMap() {
     return kept.sort((a, b) => a - b);
   });
 
-  // out.row is the place of the piece in rows, or -1 where no road is near, and out.works
-  // has a bit for each work that is near enough to ask for.
+  // out.row is the place of the piece in rows, or -1 where no road is near, out.works has a
+  // bit for each work that is near enough to ask for, and out.south and out.west are the
+  // metres from the closest tree.
   function at(x, z, out = {}, deck = 0) {
     const { from, count, base } = table.find(x, z), { index, rows } = table;
     out.row = -1;
     out.kerb = -1e9;
     if (!count) return out;
     out.works = (index[from] >> nameBits) | ((index[from + 1] >> nameBits) << workBits);
+    out.south = away(x, index[from + 2]);
+    out.west = away(z, index[from + 3]);
     return choose(rows, base, index, from, count, x, z, out, deck);
   }
-  return Object.assign(table, { at });
+  const away = (metres, name) => name >> nameBits ? metres - Math.floor(metres / texel) * texel - ((name >> nameBits) - 1) * hole.step + hole.reach : 1e3;
+
+  // put trees into the squares that their holes can touch, and say which layers changed. of
+  // two trees, a square keeps the one that stands closer to its middle.
+  function plant({ count, x, z }) {
+    const changed = new Set(), { index } = table, ends = [-hole.reach, hole.reach];
+    const steps = (metres) => (Math.round((metres + hole.reach) / hole.step) + 1) << nameBits;
+    const far = (south, west) => Math.hypot(away(texel / 2, south), away(texel / 2, west));
+    for (let n = 0; n < count; n++)
+      for (const u of ends) for (const v of ends) {
+        const a = Math.floor((x[n] + u) / texel) * texel, b = Math.floor((z[n] + v) / texel) * texel, { from } = table.find(a, b);
+        const south = steps(x[n] - a), west = steps(z[n] - b);
+        if (from < 0 || far(south, west) >= far(index[from + 2], index[from + 3])) continue;
+        index[from + 2] = (index[from + 2] & rowLimit) | south;
+        index[from + 3] = (index[from + 3] & rowLimit) | west;
+        changed.add(Math.floor(from / (4 * streetSize.texels ** 2)));
+      }
+    return changed;
+  }
+  return Object.assign(table, { at, plant });
 }
 
 export function trackMap() {
@@ -345,12 +372,16 @@ export const streetCode = `
     int number, marks, lanes, kind, works;
   };
 
+  // metres from the closest tree, for the last place that streetAt found.
+  vec2 fromTree = vec2(1e3);
+
   Street streetAt(vec2 world, int deck) {
     Street street = Street(vec2(1., 0.), world.x, world.y, 1., -1e9, vec2(0.), 0, 0, 1, 0, 0);
     ivec2 square = ivec2(floor(world / ${texel}.)), cell = square >> ${Math.log2(texels)}, place = cell - streetCorner;
     if (min(place.x, place.y) < 0 || max(place.x, place.y) >= ${side}) return street;
     int layer = (cell.x & ${side - 1}) * ${side} + (cell.y & ${side - 1}), rank = -1, number = -1;
     uvec4 list = texelFetch(streetIndex, ivec3(square & ${texels - 1}, layer), 0);
+    if (list.z >> ${nameBits} != 0u) fromTree = world - vec2(square * ${texel}) - (vec2(list.zw >> ${nameBits}) - 1.) * ${hole.step} + ${hole.reach};
     float inside = -1e9, other = -1e9;
     ivec3 row = ivec3(-1);
     for (int i = 0; i < 4; i++) {
@@ -378,7 +409,7 @@ export const streetCode = `
       } else if (own != number) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));
-    street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits} | list.z >> ${nameBits} << ${2 * workBits});
+    street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits});
     if (row.x >= 0) street.lines = texelFetch(streetRows, row + ivec3(2, 0, 0), 0).xy;
     return street;
   }

@@ -62,7 +62,7 @@ function pictured(table, { texels, across, down, layers }) {
     }
     return queue.length > 0;
   }
-  return { index, rows, corner, follow, renew };
+  return { index, rows, corner, follow, send, renew };
 }
 const map = streetMap(), rails = trackMap();
 const streetTable = pictured(map, streetSize), trackTable = pictured(rails, trackSize);
@@ -107,13 +107,17 @@ export function regionStreets(rowsOf) {
 }
 export const kinds = () => kindOf(city());
 
-// keep the map around the player. the files of the cells bring the pieces, see deck/ways.js.
-export function streets({ has, roads, tracks }) {
+// keep the map around the player. the files of the cells bring the pieces, see deck/ways.js,
+// and the trees, which have a hole in their pavement.
+export function streets({ has, roads, tracks }, life) {
   const works = touch(city());
+  const plant = ({ trees }) => trees && map.plant(trees).forEach(streetTable.send);
   const mark = (rows, set, i, j) => {
     works(rows, set);
     touchTracks(tracks(i, j), set);
+    life.over(i * cellSize - 1, j * cellSize - 1, (i + 1) * cellSize, (j + 1) * cellSize).forEach(plant);
   };
+  life.use({ add: plant });
   const around = (i, j) => [...roads(i, j), ...(region?.(i, j) ?? [])];
   return (x, z) => {
     const waits = city().tracks && trackTable.follow(has, tracks, null, x, z);
@@ -152,7 +156,7 @@ export function underShoe(height) {
   const under = underfoot(), out = {};
   return ({ x, z, roadY }) => {
     const name = grounds[under(x, z, out).ground];
-    if (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02) return "grass";
+    if (name === "soil" || (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02)) return "grass";
     return metal.has(name) ? "metal" : "stone";
   };
 }
@@ -166,7 +170,7 @@ function groundShader(shader, code, at) {
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = look.rough;")
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = look.metal;")
     .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-      normal = normalize(normal + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
+      normal = normalize(mix(normal, viewMatrix[1].xyz, look.level) + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
 }
 // an expressway stands on its piers above the streets.
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
@@ -181,12 +185,12 @@ export const regionRoad = (shader) => {
   groundShader(shader, roadLook(city()), `
     #ifdef USE_COLOR
       int deck = int(vColor.b * 2. + .5);
-      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.));
+      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.), 0.);
       else if (vColor.g > .5 && streetAt(spot.xz, deck).kerb < .05)
-        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.));
+        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.);
       else look = roadAt(spot, deck);
     #else
-      look = Look(diffuse, .9, 0., vec2(0.));
+      look = Look(diffuse, .9, 0., vec2(0.), 0.);
     #endif`);
   shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
 };
