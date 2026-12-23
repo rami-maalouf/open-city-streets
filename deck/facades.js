@@ -513,6 +513,13 @@ const wallLooks = `
         mask = mix(mask, vec4(0., 0., 0., 1.), (1. - parts) * .5);
     }
     paneSpot = vec3(spot, sunk);
+  } else if (mixed == 63) {
+    // boards along both slopes of a gable, with their shade, and a round vent between them.
+    float edge = wide * (.5 - abs(wallSpot.x - .5)) - (high - top) * .59, vent = length(vec2((wallSpot.x - .5) * wide, high - top - .72)) - .24;
+    if ((seed & 3) == 0) vent = 9.;
+    mask.r = clamp((max(.24 - edge, .07 - abs(vent)) / pixel) + .5, 0., 1.);
+    mask.a = clamp(-vent / pixel + .5, 0., 1.) * (1. - mask.r);
+    wallSky = mix(.5, 1., smoothstep(.24, .5, edge + .24 * step(edge, .24)));
   }
 
   // paint, and what the years did to it. rain leaves dark tongues below every edge.
