@@ -17,6 +17,8 @@ export const place = {
   startHour: 17.5,
   haze: .6e-4,
   mist: 3.5e-4,
+  clouds: .50,
+  cloudHigh: 1500,
   routeLabel: "Martyrs’ Square",
   intro: [-0.09, 0.035],
   portraitYaw: -0.1,

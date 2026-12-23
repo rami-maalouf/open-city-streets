@@ -72,6 +72,8 @@ export const light = {
 
 // the size of the table in sky.js, and the heights over which haze and mist thin out.
 export const columns = 48, rows = 40, hazeHeight = 1200, mistHeight = 130;
+// how high a tall cloud grows above its flat base.
+export const cloudDepth = 850;
 
 ShaderChunk.light = `
 #ifndef LIGHT
@@ -129,17 +131,16 @@ ShaderChunk.light = `
     return reachMapped(ground) * textureLod(reachMap, (ground - reachStart) / reachSpan, 0.).g;
   }
 
-  // how much cloud stands over a spot of the layer: below nought there is none. clouds
-  // gather in some parts of the sky and leave others open.
-  float cloudBody(highp vec2 p, float level) {
-    highp vec2 at = (p + cloudDrift) / 9600.;
-    return textureLod(cloudShape, at, level).r + .5 * textureLod(cloudShape, at.yx * .21 + .37, 0.).r - 1.25 + cloudAmount;
+  // clouds gather in some parts of the sky and leave others open.
+  float cloudGathered(highp vec2 p) {
+    return .5 * textureLod(cloudShape, (p + cloudDrift).yx * 2.1875e-5 + .37, 0.).r - 1.25 + cloudAmount;
   }
   // the share of the sun that the clouds let through to a place.
   float cloudReach(highp vec3 world) {
-    if (cloudAmount <= 0.) return 1.;
-    float body = cloudBody(world.xz + sun.xz / max(sun.y, .1) * (cloudHigh + 200. - world.y), 1.);
-    return 1. - .82 * smoothstep(0., .17, body);
+    highp float up = cloudHigh + 200. - world.y;
+    if (cloudAmount <= 0. || up < 0.) return 1.;
+    highp vec2 p = world.xz + sun.xz / max(sun.y, .1) * up;
+    return 1. - .82 * smoothstep(0., .17, textureLod(cloudShape, (p + cloudDrift) / 9600., 1.).r + cloudGathered(p));
   }
 
   // the share of the sun that passes the roofs of the city and the clouds and reaches a place.

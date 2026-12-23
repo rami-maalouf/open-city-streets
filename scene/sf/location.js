@@ -16,6 +16,8 @@ export const place = {
   startHour: 16.5,
   haze: .16e-4,
   mist: .8e-4,
+  clouds: .50,
+  cloudHigh: 1300,
   routeLabel: "Ferry Building",
   intro: [0.31, 0.119],
   tower: [-157, -300, 74],
