@@ -26,6 +26,13 @@ if "--keep" in files:
     del files[at : at + 2]
 ways, nodes = {}, {}
 bounds = []
+
+
+def has_lights(tags):
+    """a crossing with traffic lights. some have the tag at the lines where the cars stop."""
+    return "traffic_signals" in (tags.get("highway"), tags.get("crossing"))
+
+
 # these ways form the mainland from west to east in lake ontario relation 1206310.
 coast = (216862026, 22952597, 1249107412, 1249107413, 1249107411)
 shorelines = {}
@@ -66,7 +73,7 @@ def load_pbf(path):
                 continue
             if not any(
                 k in entry.tags for k in ("natural", "entrance", "shop", "amenity")
-            ):
+            ) and not has_lights(entry.tags):
                 continue
             nodes[entry.id] = {
                 "lat": entry.lat,
@@ -297,6 +304,11 @@ trees = [
     for _, n in sorted(nodes.items())
     if n.get("tags", {}).get("natural") == "tree" and in_district(position(n), 15)
 ]
+lights = [
+    position(n)
+    for _, n in sorted(nodes.items())
+    if has_lights(n.get("tags", {})) and in_district(position(n), 15)
+]
 # keep only the position and broad use. upper floors and the underground
 # pedestrian network must not become street-facing businesses.
 retail = []
@@ -387,10 +399,11 @@ def grown(old, new):
             for x1, y1, x2, y2 in windows
         )
 
-    margins = {"paths": 20, "trees": 15, "retail": 0}
+    margins = {"paths": 20, "trees": 15, "lights": 15, "retail": 0}
     joined = {}
     for key, rows in new.items():
-        before = old.get(key)
+        # the crossings of the first map have no list. scene/build.py knows their streets.
+        before = old.get(key, [])
         if key == "bounds":
             joined[key] = before + rows
         elif not isinstance(rows, list) or key == "shore":
@@ -404,7 +417,7 @@ def grown(old, new):
                     points = row["points"]
                     if row["id"] in ids:
                         continue
-                elif key in ("trees", "retail"):
+                elif key in ("trees", "lights", "retail"):
                     points = [row[:2]]
                 else:
                     points = row[1] if key == "rails" else row
@@ -424,6 +437,7 @@ result = {
     "roads": roads,
     "buildings": buildings,
     "trees": trees,
+    "lights": lights,
     "shore": shore,
     "rails": rails,
     "paths": paths,
