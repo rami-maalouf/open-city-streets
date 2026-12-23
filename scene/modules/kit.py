@@ -50,12 +50,10 @@ def inset(ring, by):
 class Module:
     def __init__(self, name, width, height, **facts):
         self.name, self.width, self.height, self.facts = name, width, height, facts
-        self.faces, self.holes = [], []
-        # what the next faces belong to: "wall", "part" or "thin".
-        self.layer = "wall"
+        self.faces, self.holes, self.cuts, self.parts = [], [], [], []
 
     def face(self, finish, points):
-        self.faces.append((finish, self.layer, [tuple(map(float, p)) for p in points]))
+        self.faces.append((finish, [tuple(map(float, p)) for p in points]))
 
     def plate(self, finish, outline, y, holes=(), bevel=0.0):
         """a flat shape with a thickness: its front, a small bevel and its edges."""
@@ -82,6 +80,10 @@ class Module:
     def box(self, finish, x, z, y, bevel=0.008):
         self.plate(finish, rect(x, z), y, bevel=min(bevel, (y[1] - y[0]) / 2))
 
+    def part(self, finish, x, z, y, bevel=0.02):
+        self.box(finish, x, z, y, bevel)
+        self.parts.append((finish, x, z, y))
+
     def tube(self, finish, start, end, radius, sides=8):
         a, b = np.array(start, float), np.array(end, float)
         axis = (b - a) / np.linalg.norm(b - a)
@@ -103,12 +105,24 @@ class Module:
             self.face(finish, [(x[0], high, foot), (x[1], high, foot), (x[1], low, top), (x[0], low, top)])
             self.face(finish, [(x[0], high, foot), (x[0], high, foot - depth * 0.3), (x[1], high, foot - depth * 0.3), (x[1], high, foot)])
 
-    def opening(self, outline, depth, reveal="wall"):
-        """cut through the wall and line the cut."""
+    def opening(self, outline, depth, reveal="wall", arch=(0, 0)):
+        """cut through the wall and line the cut. the largest opening tells the game how deep to look."""
         self.holes.append(outline)
+        x, z = zip(*outline)
+        self.cuts.append((min(x), max(x), min(z), max(z), depth, reveal == "trim", *arch))
         ring = list(orient(Polygon(outline)).exterior.coords)
         for a, b in itertools.pairwise(ring):
             self.face(reveal, [(a[0], 0, a[1]), (b[0], 0, b[1]), (b[0], -depth, b[1]), (a[0], -depth, a[1])])
+
+    def recess(self):
+        """the row of equal openings that covers the most wall: the first one, how many and how far apart."""
+        rows = {}
+        for cut in self.cuts:
+            rows.setdefault((round(cut[1] - cut[0], 2), *cut[2:]), []).append(cut)
+        if not rows:
+            return None
+        row = sorted(max(rows.values(), key=lambda r: sum((c[1] - c[0]) * (c[3] - c[2]) for c in r)))
+        return row[0], len(row), row[1][0] - row[0][0] if len(row) > 1 else 0
 
     def close(self, finish="wall"):
         """the wall itself, around every opening."""

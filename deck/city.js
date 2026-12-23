@@ -92,7 +92,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, stream;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, stream;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -333,6 +333,7 @@ function mount(world) {
       if (view.dataset.raccoons !== String(animals.length)) view.dataset.raccoons = String(animals.length);
     }
     regional?.light(camera, hour, flight);
+    detail?.update(camera.position);
     const precipitation = weather.update(camera, dt, sky, hour, flight, eye, conditions.wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
@@ -865,7 +866,7 @@ function mount(world) {
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
         loadScenery(carLoader(), hosted, signal),
-        textures(),
+        textures(renderer),
         environment("kloofendal_48d_partly_cloudy_puresky"),
         environment("urban_street_01"),
         loadCars(),
@@ -885,7 +886,7 @@ function mount(world) {
     if (signal.aborted) return;
     scene.background = sky;
     scene.environment = street;
-    applyMaterials(asset.scene, maps, place.citySigns);
+    detail = applyMaterials(asset.scene, maps, place.citySigns);
     scene.add(asset.scene);
     stream = streamScenery(asset, mobile, view, signal, () => {
       renderer.shadowMap.needsUpdate = true;

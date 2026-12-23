@@ -10,7 +10,7 @@ process.chdir(repo);
 const base = resolve(process.env.DRIVE_BUILDS || "/Volumes/Exact/cache/build");
 await mkdir(base, { recursive: true });
 const root = join(await realpath(base), city + "-drive");
-for (const dir of ["", "deck", "logic", "logic/src", "scene", "scene/geography"]) {
+for (const dir of ["", "deck", "logic", "logic/src", "scene", "scene/geography", "scene/modules"]) {
   const path = join(root, dir);
   await mkdir(path, { recursive: true });
   if ((await realpath(path)) !== path) throw Error("City folders must be independent: " + path);
@@ -38,6 +38,7 @@ area = box(*data["bounds"])
 core = box(-1250, -3200, 1100, 1600)
 extent = area.buffer(95, join_style="mitre")
 landmarks = set()
+tables = SOURCE
 
 
 def parts(`,
@@ -64,8 +65,9 @@ def parts(`,
     replace(await read("scene/nyc/layout.py"), 'not name.endswith("Street")', "not name or width < 6"),
   );
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
-  for (const file of ["area.py", "compact.py", "footways.py", "storefronts.py"])
+  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "styles.py"])
     await put("scene/" + file, await read("scene/" + file));
+  for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/" + file);
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
   if (await Bun.file(source("landmarks.py")).exists())

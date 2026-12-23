@@ -506,6 +506,8 @@ function cityLights(scene, district) {
     "hedge",
     "entryglass",
     "door",
+    "wall",
+    "parts",
   ];
   scene.traverse((node) => {
     if (!node.isMesh || !node.material.isMeshStandardMaterial) return;

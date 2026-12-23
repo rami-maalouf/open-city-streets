@@ -21,6 +21,33 @@ const coatings = {
   brookfield: [...cell(offices.brookfield), 0.24, [0.9, 1, 1.04]],
 };
 
+// the sky and the blocks across the street, as a pane at this place shows them.
+export const mirror = `
+  float blockSeed(vec2 p) {
+    vec3 v = fract(p.xyx * vec3(.1031,.1030,.0973));
+    v += dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+  }
+  vec3 cityMirror(vec3 from, vec3 ray, float tilt) {
+    float level = max(.08,length(ray.xz));
+    // looking down into the glass from the air shows the city's far side,
+    // paler with every kilometre. a low floor only sees its own street.
+    float drop = max(.004,-ray.y);
+    float blocked = smoothstep(.01,-.01,ray.y);
+      // look up the roofs one street away in the direction of the reflection.
+      vec2 across = from.xz + ray.xz/level*44.;
+      float roofs = roofsAt(across) * (.45+1.15*blockSeed(floor(across/21.)));
+      float height = from.y+44.*ray.y/level;
+      blocked *= exp(-from.y/drop*.0011);
+      blocked = max(blocked,reachMapped(from.xz)*(1.-smoothstep(-2.,3.,height-roofs)));
+    vec3 upward = normalize(vec3(ray.x,max(.02,ray.y),ray.z));
+    vec4 above = skyAlong(upward);
+    vec3 open = above.rgb + discLight(upward,above.w);
+    vec3 street = vec3(.115,.130,.150)*(.08+daylight)*(.8+.5*tilt) + twilight*vec3(.09,.045,.028);
+    return min(mix(open,street,blocked),vec3(14.));
+  }
+`;
+
 export function mirrorSky(shader, name) {
   const [grid, opening, strength, tint] = coatings[name];
   // the numbers of a coating are uniforms, so that every glass wall shares one shader.
@@ -32,6 +59,7 @@ export function mirrorSky(shader, name) {
   });
   shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
     #include <light>
+    ${mirror}
     uniform vec2 paneGrid;
     uniform vec4 paneEdge;
     uniform float paneStrength;
@@ -62,24 +90,7 @@ export function mirrorSky(shader, name) {
         float near = 1.-smoothstep(.12,.55,max(panePixel.x,panePixel.y));
         vec3 tilt = paneSeed(floor(paneAt)+17.)-.5;
         vec3 ray = reflect(-view,normalize(face+tilt*.03*near));
-        float level = max(.08,length(ray.xz));
-        // looking down into the glass from the air shows the city's far side,
-        // paler with every kilometre. a low floor only sees its own street.
-        float drop = max(.004,-ray.y);
-        float blocked = smoothstep(.01,-.01,ray.y);
-        #ifdef CITY_DAYLIGHT
-          // look up the roofs one street away in the direction of the reflection.
-          vec2 across = daylightPoint.xz + ray.xz/level*44.;
-          float roofs = roofsAt(across) * (.45+1.15*paneSeed(floor(across/21.)).x);
-          float height = daylightPoint.y+44.*ray.y/level;
-          blocked *= exp(-daylightPoint.y/drop*.0011);
-          blocked = max(blocked,reachMapped(daylightPoint.xz)*(1.-smoothstep(-2.,3.,height-roofs)));
-        #endif
-        vec3 upward = normalize(vec3(ray.x,max(.02,ray.y),ray.z));
-        vec4 above = skyAlong(upward);
-        vec3 open = above.rgb + discLight(upward,above.w);
-        vec3 street = vec3(.115,.130,.150)*(.08+daylight)*(.8+.5*tilt.x) + twilight*vec3(.09,.045,.028);
-        vec3 image = min(mix(open,street,blocked),vec3(14.));
+        vec3 image = cityMirror(cameraPosition - vViewPosition*mat3(viewMatrix), ray, tilt.x);
         float graze = pow(1.-clamp(dot(face,view),0.,1.),5.);
         reflectedLight.indirectSpecular += image * paneTint * glazing * mix(paneStrength,1.,graze);
       }`);

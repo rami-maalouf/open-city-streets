@@ -1,12 +1,12 @@
 """beirut: rooms open to the street, roller shutters, triple arches and cut sandstone."""
 
 from .kit import Module, arched, rect
-from .pieces import cooler, louvres, railing, roller, sash, shopfront, surround
+from .pieces import louvres, railing, roller, shopfront, surround
 
 
 def loggia(name="loggia", down=0.34, curtain=False):
     # rue hamra: a room open to the street, a scored back wall, a shutter box and four narrow doors.
-    m = Module(name, 3.6, 3.15, room="home")
+    m = Module(name, 3.6, 3.15, room="home", spot=(0.3, 0.24))
     m.opening(rect((0.14, 3.46), (0.98, 2.82)), 1.5)
     m.box("wall", (0.14, 3.46), (0.9, 2.82), (-1.55, -1.5))
     m.box("trim", (0.94, 2.96), (0.9, 2.44), (-1.5, -1.45), 0.02)
@@ -33,34 +33,32 @@ def drawn():
 
 def balcony():
     # a slab with a railing in front of a double door, louvred shutters folded back beside it.
-    m = Module("balcony", 3.3, 3.1, room="home")
+    m = Module("balcony", 3.3, 3.1, room="home", spot=(0.08, 2.44))
     m.opening(rect((1.02, 2.28), (0.06, 2.42)), 0.22)
     surround(m, (1.02, 2.28), (0.0, 2.42), 0.1)
     m.frame("trim", (1.02, 2.28), (0.06, 2.42), -0.16, 0.07, (2, 3), 0.045)
     for x in ((0.36, 0.9), (2.4, 2.94)):
         louvres(m, x, (0.08, 2.4))
     m.close()
-    m.layer = "part"
-    m.box("wall", (0.12, 3.18), (-0.15, 0.0), (0, 1.15), 0.015)
+    m.part("wall", (0.12, 3.18), (-0.15, 0.0), (0, 1.15), 0.015)
     railing(m, (0.15, 3.15), (0, 1.02), 1.12)
     return m
 
 
 def window():
-    # a plain window with its shutter half down, a sill and the cooler that every flat has.
-    m = Module("window", 3.3, 3.1, room="home")
+    # a plain window with its shutter half down and a sill.
+    m = Module("window", 3.3, 3.1, room="home", spot=(1.22, 0.16))
     m.opening(rect((0.95, 2.35), (0.95, 2.4)), 0.2)
     m.frame("trim", (0.95, 2.35), (0.95, 2.4), -0.13, 0.05, (2, 1), 0.06)
     roller(m, (0.95, 2.35), (0.95, 2.4), -0.05, 0.3)
     m.box("trim", (0.85, 2.45), (0.86, 0.95), (0, 0.09), 0.015)
     m.close()
-    cooler(m, 1.22, 0.16)
     return m
 
 
 def fins():
-    # offices of the sixties: concrete blades in front of aluminium windows, coolers on the ledge.
-    m = Module("fins", 3.2, 3.3, room="office")
+    # offices of the sixties: concrete blades in front of aluminium windows over a ledge.
+    m = Module("fins", 3.2, 3.3, room="office", spot=(1.95, 0.1))
     m.opening(rect((0.0, 3.2), (0.78, 2.95)), 0.55)
     m.frame("trim", (0.0, 3.2), (0.78, 2.95), -0.5, 0.05, (3, 1), 0.05)
     m.box("trim", (0.0, 3.2), (2.36, 2.41), (-0.54, -0.49), 0.005)
@@ -68,7 +66,8 @@ def fins():
     m.close()
     for x in (0.0, 1.6, 3.2):
         m.box("wall", (x - 0.07, x + 0.07), (0.0, 3.3), (-0.55, 0.32), 0.015)
-    cooler(m, 1.9, 0.12)
+    m.parts.append(("wall", (1.53, 1.67), (0.0, 3.3), (0, 0.32)))
+    m.parts.append(("wall", (-0.07, 0.07), (0.0, 3.3), (0, 0.32)))
     return m
 
 
@@ -78,7 +77,7 @@ def arches():
     for i in range(3):
         a = 0.93 + i
         x = (a, a + 0.94)
-        m.opening(arched(x, (0.08, 2.5), 0.86, 0.55), 0.3)
+        m.opening(arched(x, (0.08, 2.5), 0.86, 0.55), 0.3, arch=(0.86, 0.55))
         m.plate("trim", arched((a - 0.1, a + 1.04), (2.4, 2.5), 0.98, 0.55), (0, 0.05), [arched(x, (2.3, 2.5), 0.86, 0.55)], 0.015)
         m.frame("trim", x, (0.08, 2.44), -0.24, 0.06, (2, 3), 0.05)
         m.box("trim", x, (2.4, 2.5), (-0.28, -0.2))
@@ -90,8 +89,7 @@ def arches():
         m.box("trim", (a - 0.11, a + 0.11), (2.3, 2.46), (0, 0.09), 0.02)
         m.box("trim", (a - 0.1, a + 0.1), (0.08, 0.2), (0, 0.08), 0.015)
     m.close()
-    m.layer = "part"
-    m.box("trim", (0.5, 4.3), (-0.16, 0.0), (0, 1.2), 0.02)
+    m.part("trim", (0.5, 4.3), (-0.16, 0.0), (0, 1.2), 0.02)
     m.box("trim", (0.45, 4.35), (-0.05, 0.0), (0, 1.26), 0.015)
     for x in (0.8, 1.9, 2.9, 4.0):
         m.box("trim", (x - 0.09, x + 0.09), (-0.5, -0.16), (0, 0.32), 0.03)
@@ -121,10 +119,9 @@ def glazed():
     m.frame("metal", (0.0, 3.6), (0.0, 3.06), -1.5, 0.05, (3, 1), 0.05)
     m.box("trim", (0, 3.6), (3.06, 3.4), (0, 0.05), 0.02)
     m.close("trim")
-    m.layer = "part"
-    m.box("trim", (0, 3.6), (-0.3, 0.02), (0, 0.5), 0.02)
-    m.box("metal", (0, 3.6), (1.06, 1.1), (0.42, 0.47), 0.005)
-    m.face("glass", [(0, 0.44, 0.02), (3.6, 0.44, 0.02), (3.6, 0.44, 1.06), (0, 0.44, 1.06)])
+    m.part("trim", (0, 3.6), (-0.3, 0.02), (0, 0.5), 0.02)
+    # a pitch of nought is a sheet of glass.
+    railing(m, (0, 3.6), (0.02, 1.1), 0.46, 0)
     return m
 
 
@@ -171,8 +168,8 @@ def moulding():
     m.box("trim", (0, 2.4), (0.0, 0.1), (0, 0.08), 0.02)
     for i in range(6):
         m.box("trim", (0.1 + i * 0.4, 0.3 + i * 0.4), (0.34, 0.56), (0, 0.26), 0.03)
-    m.box("trim", (0, 2.4), (0.56, 0.68), (0, 0.3), 0.02)
-    m.box("trim", (0, 2.4), (0.68, 0.8), (0, 0.4), 0.05)
+    m.part("trim", (0, 2.4), (0.56, 0.68), (0, 0.3), 0.02)
+    m.part("trim", (0, 2.4), (0.68, 0.8), (0, 0.4), 0.05)
     m.box("wall", (0, 2.4), (0.8, 1.1), (0, 0.12), 0.02)
     m.close()
     return m
@@ -213,8 +210,24 @@ def entrance():
     m.box("metal", (2.8, 2.98), (1.35, 1.75), (0.05, 0.075), 0.01)
     m.box("wall", (0, 3.4), (3.72, 4.0), (0, 0.06), 0.02)
     m.close()
-    m.layer = "part"
-    m.box("trim", (0.4, 3.0), (3.0, 3.14), (0, 1.1), 0.02)
+    m.part("trim", (0.4, 3.0), (3.0, 3.14), (0, 1.1), 0.02)
+    return m
+
+
+def grille():
+    # a ground floor flat: a window behind iron bars over a stone base.
+    m = Module("grille", 3.4, 4.0, room="home")
+    m.opening(rect((0.95, 2.45), (1.35, 2.85)), 0.22)
+    m.frame("trim", (0.95, 2.45), (1.35, 2.85), -0.16, 0.06, (2, 1), 0.06)
+    for i in range(1, 11):
+        x = 0.95 + 1.5 * i / 11
+        m.box("metal", (x - 0.008, x + 0.008), (1.3, 2.9), (0.02, 0.036), 0)
+    for z in (1.45, 2.1, 2.75):
+        m.box("metal", (0.92, 2.48), (z, z + 0.03), (0.015, 0.03), 0)
+    m.box("trim", (0.85, 2.55), (1.25, 1.35), (0, 0.1), 0.015)
+    m.box("trim", (0, 3.4), (0.0, 0.8), (0, 0.05), 0.015)
+    m.box("wall", (0, 3.4), (3.72, 4.0), (0, 0.06), 0.02)
+    m.close()
     return m
 
 
@@ -233,7 +246,18 @@ def garage():
     return m
 
 
+def frame():
+    # a tower without its walls: slabs, columns and the dark behind them.
+    m = Module("frame", 4.2, 3.2)
+    m.opening(rect((0.22, 3.98), (0.0, 2.84)), 6.0)
+    m.box("wall", (0.0, 4.2), (0.0, 3.2), (-6.1, -6.0), 0)
+    for x in (0.0, 4.2):
+        m.box("wall", (x - 0.22, x + 0.22), (0.0, 2.84), (-0.5, 0.0), 0.02)
+    m.close()
+    return m
+
+
 modules = [
-    loggia, drawn, balcony, window, fins, arches, tall, glazed, service, blocks, parapet, moulding,
-    shop, closed, market, boutique, small, entrance, garage,
+    loggia, drawn, balcony, window, fins, arches, tall, glazed, service, blocks, frame, parapet, moulding,
+    shop, closed, market, boutique, small, entrance, garage, grille,
 ]

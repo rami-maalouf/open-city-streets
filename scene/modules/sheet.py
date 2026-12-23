@@ -1,0 +1,157 @@
+# /// script
+# requires-python = "==3.13.*"
+# dependencies = ["bpy==5.3.1", "mapbox-earcut==2.0.0", "numpy", "pillow", "shapely==2.2.0"]
+# ///
+"""bake the bays that a city uses into two sheets, and list its styles for deck/facades.js.
+
+usage: uv run scene/modules/sheet.py <toronto|nyc|beirut|dubai|sf|calgary> [folder that keeps finished bays]
+a sheet holds the bays from the bottom of the picture up, four in a row.
+"""
+
+import hashlib
+import importlib
+import json
+import pickle
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+SCENE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCENE))
+
+from modules import bake
+from modules.kit import finishes
+from styles import Styles, coats
+
+size, columns = 512, 4
+
+
+def used(table):
+    """the bays that the table names, in the order in which it names them."""
+    for style in table["style"].values():
+        yield from style["front"][:2]
+        yield from (style[k] for k in ("middle", "side") if k in style)
+        yield style["top"][0]
+        yield from style.get("hang", ())[:1]
+    for street in table["streets"].values():
+        yield from (*street["wide"], *street["narrow"], street["door"], *street.get("hang", ())[:1])
+
+
+def short(value):
+    if isinstance(value, dict):
+        return {k: short(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [short(v) for v in value]
+    return round(value, 4) if isinstance(value, float) else value
+
+
+def facts(module):
+    """what the shader must know about a bay, as shares of its width and height."""
+    w, h = module.width, module.height
+    out = {"name": module.name, "height": h, "room": module.facts.get("room", "")}
+    if recess := module.recess():
+        (x0, x1, z0, z1, depth, trim, rise, point), count, pitch = recess
+        out |= {"open": [x0 / w, x1 / w, z0 / h, z1 / h], "depth": depth, "lining": int(trim)}
+        out |= {"count": count, "pitch": pitch / w, "rise": rise / h, "point": point}
+    if board := module.facts.get("board"):
+        out["board"] = [board[0] / h, board[1] / h]
+    if rail := module.facts.get("rail"):
+        x0, x1, z0, z1, y, pitch = rail
+        out["rail"] = [x0 / w, x1 / w, z0 / h, z1 / h, y, pitch]
+    if spot := module.facts.get("spot"):
+        # where something may hang, and how large it is there when it has to fit.
+        x, z, *room = spot
+        out["spot"] = [x / w, z / h, *([room[0] / w, room[1] / h] if room else [0, 0])]
+    if module.parts:
+        slant = module.facts.get("slant", 0) / h
+        out["parts"] = [[x[0] / w, x[1] / w, z[0] / h, z[1] / h, *y, finishes.index(f), slant] for f, x, z, y in module.parts]
+    out["width"] = w
+    return short(out)
+
+
+def odds(share):
+    """a share that falls between two sides of the dice, so that no rounding decides."""
+    return round((round(share * 255) - 0.5) / 255, 4)
+
+
+def hung(row, names):
+    name, share = row.get("hang", (None, 0))
+    return [names.index(name), odds(share)] if name else [-1, 0]
+
+
+def book(table, names):
+    """the styles and the streets with a number for every bay, and minus one for none."""
+
+    def find(name):
+        return names.index(name) if name else -1
+
+    for style in table["style"].values():
+        first, *second = style["front"]
+        yield {
+            "front": [find(first), find(second[0]) if second else find(first), odds(second[1]) if second else 0],
+            **{k: find(style.get(k)) for k in ("middle", "side")},
+            "top": find(style["top"][0]),
+            "coat": coats.index(style["coat"]),
+            "glass": style.get("glass", 0.1),
+            "hang": hung(style, names),
+        }
+
+
+def main(city, keep):
+    folder = SCENE if city == "toronto" else SCENE / city
+    table = Styles(folder).table
+    names = list(dict.fromkeys(used(table)))
+    made = {}
+    for source in ("common", city):
+        if (SCENE / "modules" / f"{source}.py").exists():
+            for make in importlib.import_module("modules." + source).modules:
+                module = make()
+                made[module.name] = module
+    if missing := [n for n in names if n not in made]:
+        raise SystemExit(f"nobody has built {missing}")
+    keep.mkdir(parents=True, exist_ok=True)
+    scene, materials, pictures = None, None, []
+    for name in names:
+        module = made[name]
+        mark = hashlib.sha1(pickle.dumps((size, module.width, module.height, module.faces))).hexdigest()[:16]
+        saved = keep / f"{name}-{mark}.npz"
+        if not saved.exists():
+            if scene is None:
+                scene = bake.studio(size)
+                materials = bake.materials()
+            face, form = bake.bake(scene, module, materials)
+            np.savez_compressed(saved, face=face, form=form)
+        pictures.append(np.load(saved))
+    out = SCENE.parent / "deck" if city == "toronto" else folder / "deck"
+    out.mkdir(exist_ok=True)
+    rows = -(-len(names) // columns)
+    for kind, scale in (("face", 1), ("form", 2)):
+        # light and shade change slowly, so the second sheet needs half the size.
+        side = size // scale
+        sheet = np.zeros((rows * side, columns * side, 4), np.uint8)
+        for i, picture in enumerate(pictures):
+            bay = picture[kind].reshape(side, scale, side, scale, 4).mean((1, 3))
+            y, x = i // columns * side, i % columns * side
+            sheet[y : y + side, x : x + side] = np.rint(bay)
+        Image.fromarray(sheet).save(out / f"facade-{kind}.webp", lossless=True, exact=True, quality=80, method=5)
+        print(kind, sheet.shape, (out / f"facade-{kind}.webp").stat().st_size)
+    data = {
+        "size": size,
+        "columns": columns,
+        "modules": [facts(made[n]) for n in names],
+        "styles": list(book(table, names)),
+        "streets": [
+            {"wide": [names.index(n) for n in s["wide"]], "narrow": [names.index(n) for n in s["narrow"]]}
+            | {"door": names.index(s["door"]), "single": int(s.get("single", False)), "hang": hung(s, names)}
+            for s in table["streets"].values()
+        ],
+        "boards": table.get("boards", []),
+    }
+    text = json.dumps(data, separators=(",", ":"))
+    (out / "facades.json").write_text(text.replace("},{", "},\n{") + "\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], Path(sys.argv[2] if len(sys.argv) > 2 else SCENE.parent / "artifacts/bays"))

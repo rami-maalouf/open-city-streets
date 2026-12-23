@@ -34,7 +34,9 @@ if midtown:
     core = box(-720, -440, 1020, 965)
     extent = area.buffer(95, join_style="mitre")
     landmarks = set()
+    tables = SOURCE / "nyc"
 else:
+    tables = SOURCE
     ROOT = Path(__file__).resolve().parent.parent
     data = json.loads((ROOT / "scene/toronto.json").read_text())
     features = json.loads((ROOT / "scene/neighbourhood.json").read_text())["features"]

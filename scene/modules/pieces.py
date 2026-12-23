@@ -8,22 +8,9 @@ def surround(m, x, z, wide, out=0.035, finish="trim"):
     m.plate(finish, rect((x[0] - wide, x[1] + wide), (z[0], z[1] + wide)), (0, out), [rect(x, (z[0] - 1, z[1]))], 0.01)
 
 
-def railing(m, x, z, y, pitch=0.12, bar=0.014):
-    """an iron railing with thin bars, returned to the wall at both ends."""
-    low, high = z
-    m.layer = "thin"
-    for z0, z1, half in ((high - 0.045, high, 0.025), (low + 0.08, low + 0.11, 0.012)):
-        m.box("metal", x, (z0, z1), (y - 0.025 - half, y - 0.025 + half), 0.004)
-        for at in x:
-            m.box("metal", (at - half, at + half), (z0, z1), (0, y - 0.025), 0)
-    count = round((x[1] - x[0]) / pitch)
-    for i in range(count + 1):
-        at = x[0] + (x[1] - x[0]) * i / count
-        m.box("metal", (at - bar / 2, at + bar / 2), (low + 0.02, high - 0.04), (y - 0.032, y - 0.018), 0)
-    for i in range(1, round(y / pitch)):
-        for at in x:
-            m.box("metal", (at - bar / 2, at + bar / 2), (low + 0.02, high - 0.04), (i * pitch, i * pitch + bar), 0)
-    m.layer = "wall"
+def railing(m, x, z, y, pitch=0.12):
+    """an iron railing at a distance from the wall, returned to it at both ends."""
+    m.facts["rail"] = [*x, *z, y, pitch]
 
 
 def roller(m, x, z, y, down, finish="accent", box="trim"):
@@ -44,17 +31,6 @@ def louvres(m, x, z, finish="accent"):
         m.slats(finish, (x[0] + 0.07, x[1] - 0.07), f, (0.038, 0.066), 0.06)
 
 
-def cooler(m, x, z):
-    """a split air conditioner on the wall, with its fan behind a grille."""
-    m.layer = "part"
-    m.box("trim", (x, x + 0.82), (z, z + 0.56), (0.06, 0.37), 0.02)
-    m.tube("metal", (x + 0.3, 0.36, z + 0.28), (x + 0.3, 0.376, z + 0.28), 0.215, 20)
-    for r in (0.17, 0.11, 0.05):
-        m.tube("trim", (x + 0.3, 0.36, z + 0.28), (x + 0.3, 0.376 + (0.2 - r) * 0.02, z + 0.28), r, 18)
-        m.tube("metal", (x + 0.3, 0.36, z + 0.28), (x + 0.3, 0.377 + (0.2 - r) * 0.02, z + 0.28), r - 0.022, 18)
-    m.layer = "wall"
-
-
 def sash(m, x, z, y, bars=(1, 1), finish="trim"):
     """a window of two sliding halves: the upper one stands in front of the lower one."""
     middle = (z[0] + z[1]) / 2
@@ -68,7 +44,7 @@ def shopfront(name, width, height, door=None, shutters=(), riser=0.4, post=0.3, 
     the board takes the colour of the shop, so it is an accent. deck/facades.js writes
     the name on it.
     """
-    m = Module(name, width, height, room="shop", board=[board[0] + 0.08, board[1] - 0.08], open=open_)
+    m = Module(name, width, height, room="shop", board=[board[0] + 0.08, board[1] - 0.08])
     head = board[0] - 0.05
     x = (post, width - post)
     if shutters:
@@ -95,7 +71,8 @@ def shopfront(name, width, height, door=None, shutters=(), riser=0.4, post=0.3, 
             m.frame(frame, door, (2.3, head), -0.28, 0.05)
             m.box("trim", (door[0] + 0.12, door[0] + 0.15), (0.95, 1.35), (-0.3, -0.26), 0)
     m.close()
-    m.box("accent", (0.06, width - 0.06), board, (0, 0.16), 0.02)
+    m.part("accent", (0.06, width - 0.06), board, (0, 0.16))
+    m.facts["spot"] = (0.1, board[0] - 0.62, width - 0.2, 0.66)
     for a in (0, width):
         m.box("trim", (a - post * 0.6, a + post * 0.6), (0, board[0] - 0.02), (0, 0.06), 0.015)
     m.box("wall", (0, width), (height - 0.16, height), (0, 0.07), 0.02)

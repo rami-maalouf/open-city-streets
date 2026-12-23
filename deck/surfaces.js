@@ -1,4 +1,5 @@
 import { mobile } from "./mobile.js";
+import { facadeDetail, facadeTables, loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
 import { asphalt, paving, roadPaint } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
@@ -412,7 +413,7 @@ function windows(name) {
   });
 }
 
-export async function textures() {
+export async function textures(renderer) {
   const loader = new T.TextureLoader();
   const entries = {};
   const pending = [];
@@ -448,6 +449,7 @@ export async function textures() {
       }),
     );
   }
+  pending.push(loadFacades(renderer).then((facades) => { entries.facades = facades; }));
   await Promise.all(pending);
   return entries;
 }
@@ -624,6 +626,8 @@ export function applyMaterials(model, maps, citySigns) {
     }
   }
   if (settings.shopfront) shopWindows(settings.shopfront, canvasMap);
+  const tables = facadeTables(model, maps);
+  if (tables) Object.assign(settings, { wall: wallMaterial(maps, tables), roofing: roofMaterial(maps, tables) });
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
     const name = mesh.material.name;
@@ -666,4 +670,5 @@ export function applyMaterials(model, maps, citySigns) {
     ].includes(name);
     mesh.receiveShadow = true;
   });
+  return tables && facadeDetail(model, maps, tables);
 }
