@@ -32,6 +32,7 @@ export const place = {
   taxis: false,
   flight: true,
   regional: true,
+  land: true,
   rail: false,
   surveys: false,
   ghosts: false,

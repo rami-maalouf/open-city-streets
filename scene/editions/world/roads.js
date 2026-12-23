@@ -163,7 +163,29 @@ export function roadIndex(data, height) {
     pose.roadPitch = Math.atan2(surface(x + dx, z + dz) - surface(x - dx, z - dz), 3.6);
     if (pose.walking) pose.carY = surface(pose.carX, pose.carZ);
   }
-  const index = { chunks, gap, nearest, rise, position };
+  // the pieces of road and the footprints in a square, in metres south and east of its corner.
+  function within(x0, z0, [south, east], roofs) {
+    const strokes = [],
+      boxes = [],
+      seen = new Set();
+    for (let i = cell(x0 - 30); i <= cell(x0 + south + 30); i++)
+      for (let j = cell(z0 - east - 30); j <= cell(z0 + 30); j++) {
+        const chunk = chunks.get(key(i, j));
+        if (!chunk) continue;
+        const { refs, blocks } = chunk;
+        for (let a = 0; a < refs.length; a += 2) {
+          const [, width, layer, , p] = roads[refs[a]],
+            k = refs[a + 1],
+            id = refs[a] * 65536 + k;
+          if (layer < 0 || seen.has(id)) continue;
+          seen.add(id);
+          strokes.push(p[k] - x0, z0 - p[k + 1], p[k + 2] - x0, z0 - p[k + 3], width);
+        }
+        if (roofs) for (const [x, z, ...box] of blocks) boxes.push(x - x0, z0 - z, ...box);
+      }
+    return { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
+  }
+  const index = { chunks, gap, nearest, rise, position, within };
   return index;
 }
 

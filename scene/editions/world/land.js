@@ -1,0 +1,336 @@
+// the ground beyond the streets, from the kerb to the horizon. a tree of tiles follows
+// the camera, a worker paints them, and a fixed number of layers on the card holds them,
+// so a longer coast or a second valley costs a frame nothing.
+import * as T from "./three.js";
+import { mobile } from "./mobile.js";
+import { light } from "./air.js";
+import { side, rim, quarter, posts, top, landGrid, key, survey } from "./land-grid.js";
+import { corners, loadHeights, terrainHeight } from "./terrain.js";
+
+const full = side + 2 * rim;
+const shelves = mobile ? 44 : 116;
+// a pixel of the land covers about this many pixels of the screen before a finer tile takes over.
+const sharp = mobile ? 1.7 : 1.25;
+const finest = -3;
+const jobs = 3;
+
+const vertexShader = `
+  uniform sampler2DArray ground;
+  attribute vec4 place;
+  attribute vec4 tile;
+  attribute vec4 before;
+  varying vec3 world;
+  varying vec2 coord, coordBefore;
+  flat varying vec3 which;
+  flat varying vec2 metre;
+  const float cells = ${posts - 1}.;
+  // the drawn relief, and the plain facets that the wheels feel.
+  vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
+  void main() {
+    vec2 at = position.xy + tile.yz;
+    vec2 old = before.xy + at * .5;
+    vec2 y = height(ivec2(at), tile.x);
+    if (before.z < 1.) {
+      ivec2 low = ivec2(floor(old)), high = ivec2(ceil(old));
+      y = mix(.5 * (height(low, tile.w) + height(high, tile.w)), y, before.z);
+    }
+    world = vec3(place.x + position.x * place.z, 0., place.y - position.y * place.w);
+    float away = distance(world.xz, cameraPosition.xz);
+    // the car stands on the facets, so they are the ground wherever they are near.
+    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - position.z * place.z * 4.;
+    coord = (${rim}. + ${side}. * at / cells) / ${full}.;
+    coordBefore = (${rim}. + ${side}. * old / cells) / ${full}.;
+    which = vec3(tile.x, tile.w, before.z);
+    // how far a metre reaches in the pictures. far tiles have nothing standing on them.
+    metre = before.w * vec2(1. / place.w, 1. / place.z) * ${side}. / (cells * ${full}.);
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+  }`;
+
+const fragmentShader = `
+  #include <common>
+  #include <light>
+  uniform sampler2DArray paint, shape;
+  varying vec3 world;
+  varying vec2 coord, coordBefore;
+  flat varying vec3 which;
+  flat varying vec2 metre;
+  vec4 look(sampler2DArray map) {
+    vec4 now = texture(map, vec3(coord.yx, which.x));
+    // a new tile fades in over the one it replaces.
+    return which.z < 1. ? mix(texture(map, vec3(coordBefore.yx, which.y)), now, which.z) : now;
+  }
+  void main() {
+    vec4 soil = look(paint), face = look(shape);
+    vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
+    lean *= abs(lean);
+    vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
+    float open = face.z;
+    vec3 albedo = soil.rgb / 1.5;
+    float direct = max(0., dot(up, sun)) * sunReach(world);
+    if (metre.x > 0.) {
+      // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
+      // here. each step is longer than the last and looks at a coarser picture.
+      vec2 way = vec2(-sun.z, sun.x) / max(.15, sun.y) * metre,
+        a = dFdx(coord) * ${full}., b = dFdy(coord) * ${full}.;
+      float top = face.w * 25.5, shade = 0.,
+        fine = .5 * log2(max(1., min(dot(a, a), dot(b, b)))), mip = log2(length(way) * ${full}. * .5);
+      for (float rise = 1.2; rise < 13.; rise *= 1.6, mip += .68) {
+        float there = textureLod(shape, vec3(coord.yx + way * rise, which.x), max(fine, mip)).w * 25.5;
+        shade = max(shade, smoothstep(0., .8 + .25 * rise, there - top - rise));
+      }
+      direct *= 1. - shade;
+      open *= 1. - .35 * smoothstep(0., 3., textureLod(shape, vec3(coord.yx, which.x), max(fine, 2.)).w * 25.5 - top);
+    }
+    // the slopes around a hollow light it with what the sun sends them.
+    vec3 bounce = (1. - open) * .22 * (sunlight * max(0., sun.y) + skyAbove * .6);
+    vec3 lit = albedo * (ambient(up) * open + bounce + sunlight * direct);
+    gl_FragColor = vec4(air(lit, world), 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+// one quarter of a tile, with a hem that hides the gap to a coarser neighbour.
+function patch() {
+  const n = quarter + 1,
+    points = [],
+    index = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) points.push(r, c, 0);
+  // the seam runs from the south-west to the north-east, as in the physics.
+  for (let r = 0; r < quarter; r++)
+    for (let c = 0; c < quarter; c++) {
+      const a = r * n + c;
+      index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+    }
+  const edge = [];
+  for (let k = 0; k < quarter; k++) edge.push([0, k]);
+  for (let k = 0; k < quarter; k++) edge.push([k, quarter]);
+  for (let k = quarter; k > 0; k--) edge.push([quarter, k]);
+  for (let k = quarter; k > 0; k--) edge.push([k, 0]);
+  const first = points.length / 3;
+  for (const [r, c] of edge) points.push(r, c, 1);
+  edge.forEach(([r, c], k) => {
+    const next = (k + 1) % edge.length,
+      [s, d] = edge[next];
+    index.push(r * n + c, s * n + d, first + k, s * n + d, first + next, first + k);
+  });
+  const geometry = new T.InstancedBufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+function layers(size, options, count = 1) {
+  const map = new T.DataArrayTexture(null, size, size, shelves);
+  Object.assign(map, options);
+  // only make room. each tile fills one layer when it arrives.
+  map.mipmaps = Array(count);
+  map.source.dataReady = false;
+  map.needsUpdate = true;
+  const parts = Array.from({ length: count }, (_, k) => new T.DataTexture(null, size >> k, size >> k, map.format, map.type));
+  const spot = new T.Vector3();
+  return {
+    map,
+    put(renderer, layer, pictures) {
+      spot.z = layer;
+      pictures.forEach((data, k) => {
+        parts[k].image.data = data;
+        renderer.copyTextureToTexture(parts[k], map, null, spot, 0, k);
+        parts[k].image.data = null;
+      });
+    },
+  };
+}
+
+export async function createLand({ scene, renderer, profile, streets }) {
+  const { texture } = await loadHeights(profile);
+  const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
+  const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 8 };
+  const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
+    shape = layers(full, picture, 5),
+    ground = layers(posts, { format: T.RGFormat, type: T.FloatType });
+  const material = new T.ShaderMaterial({
+    uniforms: { ...light, paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } },
+    vertexShader,
+    fragmentShader,
+  });
+  const geometry = patch(),
+    room = shelves * 4;
+  const columns = ["place", "tile", "before"].map((name) => {
+    const column = new T.InstancedBufferAttribute(new Float32Array(room * 4), 4);
+    column.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute(name, column);
+    return column;
+  });
+  const mesh = new T.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.name = "land";
+  scene.add(mesh);
+
+  const tiles = new Map(),
+    free = Array.from({ length: shelves }, (_, k) => shelves - 1 - k),
+    arrived = [];
+  let grid,
+    index,
+    busy = 0,
+    frame = 0,
+    count = 0,
+    reach = 0,
+    slack = 1,
+    flying = false,
+    wishes = [];
+  const frustum = new T.Frustum(),
+    view = new T.Matrix4(),
+    box = new T.Box3(),
+    eye = new T.Vector3();
+
+  function tileAt(level, i, j) {
+    const id = key(level, i, j);
+    let tile = tiles.get(id);
+    if (!tile) {
+      if (!index.has(level, i, j)) return null;
+      const [x, z] = grid.corner(level, i, j),
+        size = grid.size(level);
+      tile = { id, level, i, j, x, z, size, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tiles.set(id, tile);
+    }
+    return tile;
+  }
+
+  function seen(x, z, [south, east], low, high) {
+    box.min.set(x, low - 30, z - east);
+    box.max.set(x + south, high + 30, z);
+    return frustum.intersectsBox(box);
+  }
+  const gap = (v, a, b) => Math.max(a - v, 0, v - b);
+  const away = ({ x, z, size: [south, east], low, high }) =>
+    Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
+
+  function draw(tile, parent, r, c, now) {
+    const half = [tile.size[0] / 2, tile.size[1] / 2];
+    const fade = parent ? Math.min(1, (now - tile.born) / 350) : 1;
+    const [place, which, before] = columns;
+    place.setXYZW(count, tile.x + r * half[0], tile.z - c * half[1], half[0] / quarter, half[1] / quarter);
+    which.setXYZW(count, tile.layer, r * quarter, c * quarter, parent ? parent.layer : 0);
+    before.setXYZW(count, (tile.i & 1) * quarter, (tile.j & 1) * quarter, fade, tile.level < 0 ? 1 : 0);
+    count++;
+  }
+
+  function visit(tile, parent, now) {
+    tile.used = frame;
+    const { x, z, size, level, low, high } = tile;
+    const finer = level > finest && away(tile) < size[0] * reach;
+    // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
+    const r = eye.x > x + size[0] / 2 ? 1 : 0,
+      c = eye.z < z - size[1] / 2 ? 1 : 0;
+    for (const [a, b] of [[r, c], [1 - r, c], [r, 1 - c], [1 - r, 1 - c]]) {
+      const half = [size[0] / 2, size[1] / 2];
+      if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
+      const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
+      if (child?.layer >= 0) visit(child, tile, now);
+      else {
+        if (child && !child.asked) wishes.push(child);
+        draw(tile, parent, a, b, now);
+      }
+    }
+  }
+
+  function ask(tile) {
+    const { level, i, j, size, x, z } = tile;
+    tile.asked = true;
+    busy++;
+    const job = { id: tile.id, level, i, j, size };
+    if (level <= 0) {
+      const [row, col] = grid.cell(0, i >> -level, j >> -level);
+      Object.assign(job, { nodes: corners(row, col, index.span), flying }, streets(x, z, size, level < 0));
+    }
+    worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
+  }
+
+  // the tile that nobody has looked at for the longest time makes room.
+  function layer() {
+    if (free.length) return free.pop();
+    let oldest = null;
+    for (const tile of tiles.values()) if (tile.layer >= 0 && tile.level < top && tile.used < frame - 1 && (!oldest || tile.used < oldest.used)) oldest = tile;
+    if (!oldest) return -1;
+    const spot = oldest.layer;
+    tiles.delete(oldest.id);
+    return spot;
+  }
+
+  function settle(now) {
+    const deadline = performance.now() + 2;
+    while (arrived.length && performance.now() < deadline) {
+      const data = arrived[0],
+        tile = tiles.get(data.id);
+      const spot = tile ? layer() : -1;
+      if (spot < 0) {
+        // everything on the card is in view: look at the land a little less closely.
+        if (tile) {
+          tile.asked = false;
+          slack = Math.max(0.5, slack * 0.97);
+        }
+        arrived.shift();
+        continue;
+      }
+      paint.put(renderer, spot, data.paint);
+      shape.put(renderer, spot, data.shape);
+      ground.put(renderer, spot, [data.ground]);
+      Object.assign(tile, { layer: spot, low: data.low, high: data.high, born: now });
+      arrived.shift();
+    }
+  }
+
+  await new Promise((resolve, reject) => {
+    worker.onerror = reject;
+    worker.onmessage = ({ data }) => {
+      if (data.survey) {
+        index = survey(data.survey);
+        grid = landGrid(profile, index);
+        ask(tileAt(top, 0, 0));
+        return;
+      }
+      busy--;
+      if (data.failed) return;
+      arrived.push(data);
+      if (tiles.get(data.id)?.level === top) resolve();
+    };
+    worker.postMessage({ begin: true });
+  });
+
+  function update(camera) {
+    const now = performance.now();
+    frame++;
+    settle(now);
+    const root = tiles.get(key(top, 0, 0));
+    count = 0;
+    wishes = [];
+    if (root?.layer >= 0) {
+      camera.updateMatrixWorld();
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      flying = eye.y > terrainHeight(eye.x, eye.z) + 60;
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      // how many lengths of a tile away its pixels are as large as the screen needs them.
+      const pixels = renderer.domElement.height;
+      reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
+      visit(root, null, now);
+      slack = Math.min(1, slack + 0.0002);
+    }
+    geometry.instanceCount = count;
+    for (const column of columns) column.needsUpdate = true;
+    // the coarse tiles come first: they stand in for everything below them.
+    wishes.sort((a, b) => b.size[0] / (away(b) + 200) - a.size[0] / (away(a) + 200));
+    for (const tile of wishes) {
+      if (busy + arrived.length >= jobs) break;
+      ask(tile);
+    }
+  }
+
+  function dispose() {
+    worker.terminate();
+    mesh.removeFromParent();
+    geometry.dispose();
+    material.dispose();
+    for (const { map } of [paint, shape, ground]) map.dispose();
+  }
+  return { group: mesh, material, image: texture.image, update, dispose };
+}

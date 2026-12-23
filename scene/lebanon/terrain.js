@@ -35,6 +35,15 @@ export function terrainHeight(x, z) {
     : (a + b - 1) * height(row + 1, col + 1) + (1 - a) * e + (1 - b) * s;
 }
 
+// the corners of a square of physics cells, row by row from the north-west. past the edge
+// of the simulation there are none.
+export function corners(row, col, count) {
+  if (row < 0 || col < 0 || row + count > cells || col + count > cells) return null;
+  const out = new Float32Array((count + 1) ** 2);
+  for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = samples[(row + r) * stride + col + c];
+  return out;
+}
+
 // even a distant tile keeps every edge vertex. a triangle fan along the rim
 // stitches it to any neighboring resolution without skirts or visible gaps.
 function topology(skip) {
@@ -180,7 +189,8 @@ function coastalDetail(material) {
   return { update, release };
 }
 
-export async function createTerrain(scene, profile) {
+// the heights that everything stands on, and the chart of the atlas.
+export async function loadHeights(profile) {
   cells = profile?.cells ?? 2048;
   stride = cells + 1;
   bounds = profile?.imageBounds ?? [-184320,-230400,184320,138240];
@@ -197,6 +207,11 @@ export async function createTerrain(scene, profile) {
   if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");
   samples = new Int16Array(data);
   street = false;
+  return { data, texture, border };
+}
+
+export async function createTerrain(scene, profile) {
+  const { data, texture, border } = await loadHeights(profile);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   const group = new T.Group();

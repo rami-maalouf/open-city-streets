@@ -2,6 +2,7 @@ import { place } from "./location.js";
 import { activityAt } from "./activity-profile.js";
 import { createRoadLife } from "./road-life.js";
 import { createTerrain, terrainHeight as height } from "./terrain.js";
+import { createLand } from "./land.js";
 import { roadIndex, createRoads } from "./roads.js";
 import { createAirports } from "./airports.js";
 import { createTransitLines } from "./transit-lines.js";
@@ -58,9 +59,11 @@ export async function loadWorld(signal) {
   });
   const runways = airports.flatMap((site) => site.runways);
   async function mount(context) {
-    const { scene, view, signal, focus, schedule, reset, available } = context;
-    const terrain = await createTerrain(scene, profile);
+    const { scene, city, view, signal, focus, schedule, reset, available } = context;
     const roads = roadIndex(data, height);
+    const terrain = place.land
+      ? await createLand({ scene, renderer: context.renderer, profile, streets: roads.within })
+      : await createTerrain(scene, profile);
     const scenery = await place.scenery?.({ scene, signal, data, roads, height, terrain });
     const highways = await place.highways?.({ scene, data, height, roads, signal });
     roads.highways = highways;
@@ -141,6 +144,8 @@ export async function loadWorld(signal) {
       light(camera, hour, flight) {
         const { day, lights } = sunlight(hour);
         terrain.update(camera, 0.012 + 0.988 * day);
+        // from afar a house is less than a pixel, and the land below it has the colour of the city.
+        city.visible = roads.gap(camera.position.x, camera.position.z) < 16000;
         landscape.windows.value = lights;
         streetLights.update(camera, lights);
         aerial.update(flight, lights);
