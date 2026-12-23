@@ -62,7 +62,14 @@ export async function loadWorld(signal) {
     const { scene, city, view, signal, focus, schedule, reset, available } = context;
     const roads = roadIndex(data, height);
     const terrain = place.land
-      ? await createLand({ scene, renderer: context.renderer, profile, streets: roads.within })
+      ? await createLand({
+          ...place.land,
+          scene,
+          renderer: context.renderer,
+          profile,
+          streets: roads.within,
+          runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
+        })
       : await createTerrain(scene, profile);
     const scenery = await place.scenery?.({ scene, signal, data, roads, height, terrain });
     const highways = await place.highways?.({ scene, data, height, roads, signal });

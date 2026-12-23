@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, pack, far, posts, planes, planar, survey } from "./land-grid.js";
+import { side, rim, relief, spare, pack, far, finest, scan, posts, planes, planar, survey } from "./land-grid.js";
 
 const full = side + 2 * rim,
   samples = relief + 2 * spare + 1;
@@ -10,10 +10,11 @@ const board = canvas(full, full),
   masks = canvas(planes.length * full, full);
 
 const load = async (name) => {
-  const response = await fetch(new URL("land/" + name, import.meta.url));
-  if (!response.ok) throw Error("Missing land " + name);
+  const response = await fetch(new URL(name, import.meta.url));
+  if (!response.ok) throw Error("Missing " + name);
   return response.arrayBuffer();
 };
+const plain = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
 const inflate = async (bytes) =>
   new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 
@@ -83,7 +84,7 @@ function shelf(size, make, drop) {
 }
 
 let land, coarse;
-const fetchPack = shelf(24, async (name) => unpack(await load(name + ".bin"), 0, pack));
+const fetchPack = shelf(24, async (name) => unpack(await load(`land/${name}.bin`), 0, pack));
 
 // the coarse levels follow the survey in one file.
 function unpackFar(buffer) {
@@ -98,7 +99,6 @@ const open = shelf(40, async (id, level, i, j) => {
   let tile;
   if (level >= far) tile = coarse[level - far][i * (128 >> level) + j];
   else tile = (await fetchPack(`${level}-${i >> 2}-${j >> 2}`))[(i % pack) * pack + (j % pack)];
-  const plain = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
   const [relief, colour, cover] = await Promise.all([tile.relief, tile.colour, tile.planes].map((part) => createImageBitmap(part, plain)));
   const pixels = (picture) => {
     board.drawImage(picture, 0, 0);
@@ -174,14 +174,25 @@ function shrink(from, size, tallest) {
       }
   return to;
 }
-function levels(pixels, tallest) {
+function levels(pixels, size, count, tallest) {
   const list = [pixels];
-  for (let size = full; list.length < 5; size >>= 1) list.push(shrink(list.at(-1), size, tallest));
+  for (; list.length < count; size >>= 1) list.push(shrink(list.at(-1), size, tallest));
   return list;
 }
 
+// a scan holds its colour above and its height below. the height goes into the fourth number.
+async function earth(name) {
+  const picture = await createImageBitmap(new Blob([await load(`earth/${name}.webp`)], { type: "image/webp" }), plain),
+    c = canvas(scan, 2 * scan);
+  c.drawImage(picture, 0, 0);
+  const { data } = c.getImageData(0, 0, scan, 2 * scan),
+    pixels = new Uint8Array(data.slice(0, data.length / 2).buffer);
+  for (let k = 0; k < pixels.length; k += 4) pixels[k + 3] = data[pixels.length + k];
+  return levels(pixels, scan, Math.log2(scan) + 1);
+}
+
 // a tile of its own level takes its source as it is. a finer one enlarges a part of level nought.
-async function paint({ level, i, j, size, nodes, strokes, roofs, flying }) {
+async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying }) {
   const parts = 2 ** Math.max(0, -level),
     row = i % parts,
     col = j % parts;
@@ -200,6 +211,7 @@ async function paint({ level, i, j, size, nodes, strokes, roofs, flying }) {
   const shape = new Uint8Array(full * full * 4);
   const metres = [size[0] / side, size[1] / side];
   relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, shape);
+  let crowns = [];
   if (level < 0) {
     const inside = ([r, c, w, d]) => Math.max(-r, -c, r - size[0], c - size[1]) < (w + d) / 2;
     // the survey of the game holds the houses at the roads, the tile holds the others. those have
@@ -207,8 +219,8 @@ async function paint({ level, i, j, size, nodes, strokes, roofs, flying }) {
     const near = Array.from({ length: roofs.length / 6 }, (_, k) => roofs.subarray(6 * k, 6 * k + 6)).filter(inside),
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
-    const marks = mark(flying ? all : near, strokes, size);
-    plant({ level, i, j, metres }, pixels, cover, shape, marks);
+    const marks = mark(flying ? all : near, strokes, size, corner);
+    crowns = plant({ level, i, j, metres }, pixels, cover, shape, marks);
     board.putImageData(picture, 0, 0);
     build(all, strokes, size, colour, { x, y, parts, row, col });
   } else {
@@ -217,7 +229,23 @@ async function paint({ level, i, j, size, nodes, strokes, roofs, flying }) {
   }
   const painted = new Uint8Array(board.getImageData(0, 0, full, full).data.buffer);
   for (let k = 0; k < full * full; k++) painted[4 * k + 3] = cover[plane(3, k)];
-  return { paint: levels(painted), shape: levels(shape, true), ...ground(h, level, parts, row, col, nodes) };
+  const drawn = ground(h, level, parts, row, col, nodes);
+  return { paint: levels(painted, full, 5), shape: levels(shape, full, 5, true), ...drawn, crowns: level === finest ? stand(crowns, corner, size, drawn.ground) : null };
+}
+
+// the crowns of the finest tiles stand on the ground: a place, a radius, a height, a tone and some luck.
+function stand(crowns, [x, z], [south, east], ground) {
+  const rows = [];
+  for (const [r, c, radius, tall, tone, luck] of crowns) {
+    const v = (r - rim) / side,
+      u = (c - rim) / side;
+    if (v < 0 || u < 0 || v >= 1 || u >= 1) continue;
+    const a = v * (posts - 1),
+      b = u * (posts - 1),
+      node = (d, g) => ground[2 * (((a | 0) + d) * posts + (b | 0) + g) + 1];
+    rows.push(x + v * south, planar(a % 1, b % 1, node(0, 0), node(1, 0), node(0, 1), node(1, 1)) - 0.22, z - u * east, radius, tall, tone, luck, 0);
+  }
+  return new Float32Array(rows);
 }
 // the planes lie side by side in one wide picture.
 const plane = (n, k) => 4 * (Math.floor(k / full) * planes.length * full + n * full + (k % full));
@@ -279,7 +307,10 @@ function relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, sha
           g = rough[m * size + n],
           lean = Math.sqrt(nx * nx + nz * nz);
         const crowns = cover[plane(0, q)] / 255,
-          wild = 1 - Math.max(cover[plane(1, q)], cover[plane(2, q)]) / 255;
+          farm = cover[plane(1, q)] / 255,
+          wild = 1 - Math.max(farm, cover[plane(2, q)] / 255);
+        // grass stands in patches on open ground and evenly on a field, up to half a metre high.
+        if (cover[plane(3, q)] > 132) shape[k + 3] = 10 * grass * (wild * (0.12 + 0.3 * ramp(g, -0.4, 0.5)) + 0.3 * farm);
         // a pixel of the satellite is a mix. take the crowns out of it, and split what
         // is left into bare rock and darker soil, with the same mean.
         const covered = Math.min(0.75, crowns),
@@ -317,7 +348,8 @@ const warmth = [-0.05, 0.01, 0.07];
 // set the crowns that the soil has lost, one by one, but not on a road or a house. every
 // level plants the same trees.
 function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
-  const rows = 48 << (level + 3),
+  const trees = [],
+    rows = 48 << (level + 3),
     pitch = side / rows,
     // the mean crown covers this many of the squares that it stands in.
     wide = (Math.PI * 9) / (pitch * pitch * metres[0] * metres[1]);
@@ -331,16 +363,20 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         const crowns = cover[plane(0, (y | 0) * full + (x | 0))] / 255;
         const wanted = -Math.log(1 - Math.min(0.97, crowns)) / wide / 2;
         const luck = ((d >> 16) & 255) / 256;
-        if (luck > wanted) continue;
-        const size = (0.62 + 0.76 * (d >>> 24) / 255) * Math.min(1.5, Math.max(1, Math.sqrt(wanted)));
-        crown(x, y, (3 * size) / metres[0], (4.5 + 3 * luck) * size, 0.7 + 0.6 * ((d >> 4) & 255) / 255, pixels, shape, marks);
+        if (luck > wanted || marks[4 * ((y | 0) * full + (x | 0)) + 2] > 128) continue;
+        const size = (0.62 + 0.76 * (d >>> 24) / 255) * Math.min(1.5, Math.max(1, Math.sqrt(wanted))),
+          tall = (4.5 + 3 * luck) * size,
+          tone = 0.7 + 0.6 * ((d >> 4) & 255) / 255;
+        crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
+        trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096]);
       }
-  // a roof is flat, whatever the slope below it does.
+  // a roof is flat, whatever the slope below it does, and no grass stands on a road.
   for (let k = 0; k < marks.length; k += 4)
     if (marks[k] > 20) {
       shape[k] = shape[k + 1] = 128;
       shape[k + 3] = marks[k];
-    }
+    } else if (marks[k + 1] > 40) shape[k + 3] = 0;
+  return trees;
 }
 function crown(x, y, radius, tall, tone, pixels, shape, marks) {
   const reach = Math.max(1, radius + 0.5);
@@ -435,14 +471,19 @@ function box(c, [south, east, w, d, , angle], style) {
   c.restore();
 }
 
-// where nothing can grow: red is the height of a house in decimetres, green a road.
-function mark(houses, strokes, size) {
+// where nothing can grow: red is the height of a house in decimetres, green a road or a
+// paved place, and blue the ground beside it, where no tree stands.
+function mark(houses, strokes, size, [x, z]) {
   tall.globalCompositeOperation = "source-over";
   tall.fillStyle = "#000";
   tall.fillRect(0, 0, full, full);
   tall.globalCompositeOperation = "lighten";
+  streets(tall, size, strokes, "#00f", verge + 5);
   streets(tall, size, strokes, "#0f0", verge);
+  streets(tall, size, runways.flatMap(([a, b, c, d, width]) => [a - x, z - b, c - x, z - d, width]), "#0ff", 200);
   measure(tall, size);
+  tall.fillStyle = "#0ff";
+  tall.fillRect(z - core[3], core[0] - x, core[3] - core[1], core[2] - core[0]);
   for (const house of houses) box(tall, house, `rgb(${Math.min(255, 10 * house[4])} 0 0)`);
   tall.resetTransform();
   return tall.getImageData(0, 0, full, full).data;
@@ -468,19 +509,26 @@ function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
   streets(board, size, strokes, asphalt);
 }
 
+// the streets of the city and its runways keep their own ground. `grass` says how well it grows here.
+let core, runways, grass;
 self.onmessage = async ({ data }) => {
   if (data.begin) {
-    const buffer = await load("far.bin");
+    ({ core, runways, grass } = data.begin);
+    const buffer = await load("land/far.bin");
     coarse = unpackFar(buffer);
     self.postMessage({ survey: new Uint8Array(buffer.slice(0, land.length)) });
     return;
   }
+  if (data.earth) {
+    self.postMessage({ earth: await Promise.all(data.earth.map(earth)) });
+    return;
+  }
   try {
     const tile = await paint(data);
-    const send = [...tile.paint, ...tile.shape, tile.ground].map((part) => part.buffer);
+    const send = [...tile.paint, ...tile.shape, tile.ground, tile.crowns].filter(Boolean).map((part) => part.buffer);
     self.postMessage({ id: data.id, ...tile }, send);
   } catch (error) {
-    console.warn("land", data.id, error);
+    console.error("land", data.id, error);
     self.postMessage({ id: data.id, failed: true });
   }
 };

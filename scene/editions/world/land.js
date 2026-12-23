@@ -4,14 +4,14 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
-import { side, rim, quarter, posts, top, landGrid, key, survey } from "./land-grid.js";
+import { side, rim, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { createGrowth } from "./growth.js";
 
 const full = side + 2 * rim;
 const shelves = mobile ? 44 : 116;
 // a pixel of the land covers about this many pixels of the screen before a finer tile takes over.
 const sharp = mobile ? 1.7 : 1.25;
-const finest = -3;
 const jobs = 3;
 
 const vertexShader = `
@@ -49,7 +49,8 @@ const vertexShader = `
 const fragmentShader = `
   #include <common>
   #include <light>
-  uniform sampler2DArray paint, shape;
+  uniform sampler2DArray paint, shape, earth;
+  uniform float close;
   varying vec3 world;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
@@ -59,13 +60,38 @@ const fragmentShader = `
     // a new tile fades in over the one it replaces.
     return which.z < 1. ? mix(texture(map, vec3(coordBefore.yx, which.y)), now, which.z) : now;
   }
+  // a scan twice: at its own size, and larger and turned, so that nobody sees it repeat.
+  mat2x4 grain(vec2 at, vec2 dx, vec2 dy, float layer) {
+    const mat2 turn = mat2(.13, .04, -.04, .13);
+    return mat2x4(textureGrad(earth, vec3(at, layer), dx, dy), textureGrad(earth, vec3(turn * at, layer), turn * dx, turn * dy));
+  }
   void main() {
     vec4 soil = look(paint), face = look(shape);
     vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
     lean *= abs(lean);
     vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
-    float open = face.z;
+    float open = face.z, bump = 0., away = distance(world, cameraPosition);
     vec3 albedo = soil.rgb / 1.5;
+    vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
+    if (away < close) {
+      // the satellite gives the colour. the scans say how each stone and each blade differs from it.
+      float green = smoothstep(.03, .2, (2. * soil.g - soil.r - soil.b) / (soil.r + soil.g + soil.b + .01)),
+        fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
+      mat2x4 bare = grain(at, dx, dy, 0.), grown = grain(at, dx, dy, 1.);
+      mat2x4 mixed = bare + (grown - bare) * smoothstep(.3, .7, green + .5 * (grown[0].a - bare[0].a));
+      float steep = smoothstep(.3, .55, length(lean));
+      if (steep > 0.) {
+        mat2x4 rock = grain(at * .5, dx * .5, dy * .5, 2.);
+        mixed += (rock - mixed) * smoothstep(.3, .7, steep + .5 * (rock[0].a - mixed[0].a));
+      }
+      albedo *= mix(vec3(1.), mixed[0].rgb * mixed[1].rgb * 6.25, fade);
+      bump = (mixed[0].a * .05 * fine + mixed[1].a * .16) * fade;
+      open *= 1. - fade * (.45 - .6 * min(.75, mixed[0].a));
+    }
+    // turn the surface by the slope of the grain.
+    vec3 px = dFdx(world), py = dFdy(world), r1 = cross(py, up), r2 = cross(up, px);
+    float det = dot(px, r1);
+    up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     float direct = max(0., dot(up, sun)) * sunReach(world);
     if (metre.x > 0.) {
       // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
@@ -119,8 +145,8 @@ function patch() {
   return geometry;
 }
 
-function layers(size, options, count = 1) {
-  const map = new T.DataArrayTexture(null, size, size, shelves);
+function layers(size, options, count = 1, depth = shelves) {
+  const map = new T.DataArrayTexture(null, size, size, depth);
   Object.assign(map, options);
   // only make room. each tile fills one layer when it arrives.
   map.mipmaps = Array(count);
@@ -141,18 +167,19 @@ function layers(size, options, count = 1) {
   };
 }
 
-export async function createLand({ scene, renderer, profile, streets }) {
+// `earth` names the scans of bare, green and steep ground, `grass` and `stony` are shares.
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, grass, stony, pale }) {
   const { texture } = await loadHeights(profile);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 8 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
     shape = layers(full, picture, 5),
-    ground = layers(posts, { format: T.RGFormat, type: T.FloatType });
-  const material = new T.ShaderMaterial({
-    uniforms: { ...light, paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } },
-    vertexShader,
-    fragmentShader,
-  });
+    ground = layers(posts, { format: T.RGFormat, type: T.FloatType }),
+    earth = layers(scan, { ...picture, colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 3);
+  const maps = { paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } };
+  // how far away the scans still show. nought until they are here.
+  const close = { value: 0 };
+  const material = new T.ShaderMaterial({ uniforms: { ...light, ...maps, earth: { value: earth.map }, close }, vertexShader, fragmentShader });
   const geometry = patch(),
     room = shelves * 4;
   const columns = ["place", "tile", "before"].map((name) => {
@@ -176,7 +203,8 @@ export async function createLand({ scene, renderer, profile, streets }) {
     count = 0,
     reach = 0,
     slack = 1,
-    flying = false,
+    flying = true,
+    growth,
     wishes = [];
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
@@ -238,7 +266,7 @@ export async function createLand({ scene, renderer, profile, streets }) {
     const { level, i, j, size, x, z } = tile;
     tile.asked = true;
     busy++;
-    const job = { id: tile.id, level, i, j, size };
+    const job = { id: tile.id, level, i, j, corner: [x, z], size };
     if (level <= 0) {
       const [row, col] = grid.cell(0, i >> -level, j >> -level);
       Object.assign(job, { nodes: corners(row, col, index.span), flying }, streets(x, z, size, level < 0));
@@ -275,7 +303,7 @@ export async function createLand({ scene, renderer, profile, streets }) {
       paint.put(renderer, spot, data.paint);
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
-      Object.assign(tile, { layer: spot, low: data.low, high: data.high, born: now });
+      Object.assign(tile, { layer: spot, low: data.low, high: data.high, crowns: data.crowns, born: now });
       arrived.shift();
     }
   }
@@ -286,7 +314,13 @@ export async function createLand({ scene, renderer, profile, streets }) {
       if (data.survey) {
         index = survey(data.survey);
         grid = landGrid(profile, index);
+        growth = createGrowth({ scene, uniforms: maps, grid, finest, stony, pale });
         ask(tileAt(top, 0, 0));
+        return;
+      }
+      if (data.earth) {
+        data.earth.forEach((pictures, k) => earth.put(renderer, k, pictures));
+        close.value = 180;
         return;
       }
       busy--;
@@ -294,8 +328,9 @@ export async function createLand({ scene, renderer, profile, streets }) {
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: true });
+    worker.postMessage({ begin: { core: profile.core, runways, grass } });
   });
+  let grounded = false;
 
   function update(camera) {
     const now = performance.now();
@@ -308,6 +343,16 @@ export async function createLand({ scene, renderer, profile, streets }) {
       camera.updateMatrixWorld();
       eye.setFromMatrixPosition(camera.matrixWorld);
       flying = eye.y > terrainHeight(eye.x, eye.z) + 60;
+      growth.group.visible = !flying;
+      if (!flying) {
+        // most flights never need the scans.
+        if (!grounded) worker.postMessage({ earth: scans });
+        grounded = true;
+        growth.update(camera, now, (i, j) => {
+          const tile = tiles.get(key(finest, i, j));
+          return tile?.layer >= 0 ? tile : null;
+        });
+      }
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       // how many lengths of a tile away its pixels are as large as the screen needs them.
       const pixels = renderer.domElement.height;
@@ -327,10 +372,11 @@ export async function createLand({ scene, renderer, profile, streets }) {
 
   function dispose() {
     worker.terminate();
+    growth.dispose();
     mesh.removeFromParent();
     geometry.dispose();
     material.dispose();
-    for (const { map } of [paint, shape, ground]) map.dispose();
+    for (const { map } of [paint, shape, ground, earth]) map.dispose();
   }
   return { group: mesh, material, image: texture.image, update, dispose };
 }

@@ -7,7 +7,10 @@ export const side = 256,
   spare = 4;
 export const pack = 4,
   far = 4,
-  top = 7;
+  top = 7,
+  finest = -3;
+// the scans of soil, grass and rock are squares of this many pixels.
+export const scan = 512;
 // what grows and stands on a tile lies in one grey picture beside its colour. each plane has
 // a corner, and one of its pixels covers this many pixels of the land.
 const half = side / 2 + rim;
@@ -34,6 +37,8 @@ export function landGrid({ imageBounds: [north, east, south, west], cells }, { s
     // the size of a tile, south and east.
     size: (level) => [span * step * 2 ** level, span * column * 2 ** level],
     corner: (level, i, j) => [x0 + i * span * step * 2 ** level, z0 - j * span * column * 2 ** level],
+    // the row and the column of the tile at a place, with the part of the tile as a fraction.
+    place: (level, x, z) => [(x - x0) / (span * step * 2 ** level), (z0 - z) / (span * column * 2 ** level)],
     // the physics cell at the north-west corner of a tile. it is a fraction below level nought.
     cell: (level, i, j) => [(i * 2 ** level - at[0]) * span, (j * 2 ** level - at[1]) * span],
   };
