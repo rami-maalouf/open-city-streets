@@ -349,7 +349,7 @@ Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/
 
 The web renderer uses the impact velocity and angle to throw each broken object into the air. The base, shaft and lamp head can strike building edges and fixed obstacles. If a falling pole comes to rest on your car, it drops when you pull away. Poles that land on the ground stay there until restart. They no longer block driving, and debris can pass through other vehicles. A wheel can briefly intersect a curb because the car follows the surface height at its centre. The native fallback is the earlier simplified environment.
 
-`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against a 3 m grid generated from the [packed city](scene/airspace.mjs), plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. The grid records the highest surface in each cell, so there is no flying under overhangs.
+`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against squares of 4 m that hold [the highest point of the city](scene/pack/roofs.mjs), plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. Each square records its highest surface, so there is no flying under overhangs.
 
 The simulation publishes speed and pose through `app.contract`. The web renderer in `deck/city.js` uses this pose to update the camera, vehicle, sound, moving minimap and street name. Street geometry, collision locations and the map use one coordinate system. Local X points south and Z points west, with the origin at 43.6407061, -79.3915229. Nearby trees use the full crown mesh. More distant blocks use fewer leaves or are culled. Static shadows refresh as the player crosses the district.
 
@@ -360,6 +360,8 @@ The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) sp
 [The life of a cell](deck/life.js) has its trees, parked cars, lamp posts, signals, streets, sidewalks and building outlines. Every system that needs them registers once with `life.use({ add, remove })` and hears about each cell that comes or goes. `add` may be a generator, so a frame only does as much of the work as it has time for. A system that asks what stands near a place calls `life.near` or `life.over` instead of keeping a list of its own. [The lamps](deck/lamps.js) draw their pools of light into four windows around the player, each wider and coarser than the one before.
 
 Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/town-map.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
+
+The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the whole map](logic/src/ground.rs) and gives the same drive, to the last digit.
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
@@ -387,7 +389,6 @@ bun scene/pack/scenery.mjs toronto target/city.glb deck/city
 uv run scene/streetcars.py /path/to/opendata_ttc_schedules.zip
 uv run scene/subway.py /path/to/opendata_ttc_schedules.zip /path/to/Toronto.osm.pbf
 bun scene/collisions.mjs
-bun scene/airspace.mjs
 uv run scene/airports.py /path/to/Toronto.osm.pbf
 uv run scene/region.py /path/to/Toronto.osm.pbf
 uv run scene/flight-lamps.py /path/to/Toronto.osm.pbf
@@ -407,7 +408,6 @@ A parked car is one mesh. Traffic reuses its indices for the two rolling axles a
 
 ```sh
 bun scene/collisions.mjs --check
-bun scene/airspace.mjs --check
 bun scene/airports.mjs --check
 bun test scene/
 bun exact.mjs test-rust
