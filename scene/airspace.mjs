@@ -59,8 +59,8 @@ const { materials, pieces } = await readCity(deck("city").pathname);
 for (const name of materials) for (const corners of pieces(name)) {
   for (let i = 0; i < corners.length; i += 15) triangle(corners, i, i + 5, i + 10);
 }
-for (const [x, z] of (await read("city/planted.json")).trees) {
-  mark(Math.floor((x - originX) / cell), Math.floor((z - originZ) / cell), 9);
+for (const [x, z, , height = 9] of (await read("city/planted.json")).trees) {
+  mark(Math.floor((x - originX) / cell), Math.floor((z - originZ) / cell), height);
 }
 const lookup = (x, z) =>
   grid.readUInt16LE(2 * (Math.floor((x - originX) / cell) * depth + Math.floor((z - originZ) / cell)));

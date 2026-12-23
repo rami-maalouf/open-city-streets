@@ -172,47 +172,6 @@ def shore(b, city, sea, rng):
             b.surface("ivory", foam, -0.78, 3)
 
 
-def palm(b, p, height):
-    base = b.point(p)
-    crown = base + b.up * height + b.radial(height) * 0.55
-    mid = base.lerp(crown, 0.42) + b.radial(height) * 0.25
-    b.tube("wood", base, mid, 0.245, 8, 0.17)
-    b.tube("wood", mid, crown, 0.17, 8, 0.215)
-    b.tube("wood", crown - b.up * 0.6, crown, 0.225, 8, 0.43)
-    # split pinnate leaves along a bowed midrib. denser leaflets by the rocks.
-    steps = 14 if 100 < base.x < 900 and base.y < -2200 else 5
-    for i in range(15):
-        angle = i * 2.4 + height
-        direction = b.radial(angle)
-        across = b.radial(angle + math.pi / 2)
-        reach = 2.65 + 0.45 * math.cos(4.5 * i) - 0.65 * (i / 14) ** 4
-        lift = -1.48 + 3.2 * i / 14 + 0.32 * math.sin(height + i)
-
-        def stem(t, direction=direction, reach=reach, lift=lift):
-            return (
-                crown + direction * (t * reach) + b.up * (lift * t + 4.5 * t * (1 - t))
-            )
-
-        for j in range(steps):
-            t = j / steps
-            a = stem(t)
-            c = stem((j + 1) / steps)
-            spread = 0.08 + 0.43 * math.sin(math.pi * t) ** 0.65
-            for side in (-1, 1):
-                slope = across * side - b.up * (0.64 + 0.18 * math.sin(j + angle))
-                edge = a + slope * spread + direction * 0.42
-                tip = c.lerp(a, 0.38) + slope * (spread * 0.88) + direction * 0.42
-                b.quad("hedge" if i > 11 else "frond", a, c, tip, edge, 2)
-            if steps > 5:
-                b.quad(
-                    "frond",
-                    a - across * 0.035,
-                    c - across * 0.035,
-                    c + across * 0.035,
-                    a + across * 0.035,
-                )
-
-
 def build(b, city):
     rng = random.Random(961)
     detail = random.Random(1952)
@@ -231,7 +190,7 @@ def build(b, city):
             p, _ = city.pose(line, s, width / 2 + 2.6)
             if not city.clear(p, 1) or city.near_crossing(Point(p), 9):
                 continue
-            palm(b, p, rng.uniform(5.7, 9.5))
+            city.tree(p, "fanPalm", rng.uniform(9, 14.5))
             city.add_obstacle(p, 0.27)
     # stone balconies, canvas shades and recessed storefronts along the coastal road.
     coast = union_all([line for name, _, _, line in city.roads if "Gaulle" in name])

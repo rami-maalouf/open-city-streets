@@ -114,14 +114,16 @@ function kindAt(x, z, random) {
   return Math.max(0, shares.findIndex((share) => (left -= share) < 0));
 }
 
-function rows({ count, x, z }, ground) {
+function rows({ names: words, trees: { count, x, z, kind, height } }, ground) {
   const list = new Float32Array(count * width), point = new T.Vector3();
   for (let i = 0; i < count; i++) {
     const random = dice(x[i], z[i]);
     random();
-    const kind = kindAt(x[i], z[i], random), tall = 0.8 + 0.36 * random();
+    // some trees have a kind and a height of their own. a high one is not as much wider.
+    const own = names.indexOf(words[kind[i]]), sort = own < 0 ? kindAt(x[i], z[i], random) : own;
+    const tall = height[i] / species[names[sort]].height || 0.8 + 0.36 * random();
     point.set(x[i], 0, z[i]).applyMatrix4(ground);
-    list.set([...point.toArray(), random() * 6.2832, tall * (0.9 + 0.2 * random()), tall, random(), kind], i * width);
+    list.set([...point.toArray(), random() * 6.2832, Math.min(tall, tall ** 0.6) * (0.9 + 0.2 * random()), tall, random(), sort], i * width);
   }
   return list;
 }
@@ -184,7 +186,7 @@ export function plantTrees(parent, life, { grown, materials }) {
     add(cell) {
       if (!cell.trees) return;
       parent.updateWorldMatrix(true, false);
-      cells.set(cell, rows(cell.trees, parent.matrixWorld));
+      cells.set(cell, rows(cell, parent.matrixWorld));
       dirty = true;
     },
     remove(cell) {
