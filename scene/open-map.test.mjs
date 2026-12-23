@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { createAtlas } from "../deck/atlas.js";
+import { createTownMap } from "../deck/town-map.js";
 import { townFile } from "../deck/cell-file.js";
 import { cellSize } from "../deck/cells.js";
 import { createDirections } from "../deck/directions.js";
@@ -79,19 +79,19 @@ test("the open map covers any view with few pictures, and with the streets thems
   const pen = new Proxy({ drawImage: (image, x, y, w, h) => drawn.push({ image, x, y, w, h }) }, { get: (own, key) => own[key] ?? nothing, set: () => true });
   globalThis.createImageBitmap = async (blob) => ({ bytes: blob.size, close: nothing });
   const asked = [], events = new AbortController();
-  const atlas = createAtlas({ index, directory: city, mobile: false, signal: events.signal, changed: nothing,
+  const town = createTownMap({ index, directory: city, mobile: false, signal: events.signal, changed: nothing,
     survey: { version: 0, over: (box) => (asked.push(box), []), clear: nothing } });
-  await atlas.prepare();
+  await town.prepare();
   const [north, east, south, west] = index.bounds, w = 1200, h = 800, seen = new Set();
   const fit = Math.min(w / (west - east), h / (south - north));
   for (const dpr of [1, 2]) for (let scale = fit; scale < 8; scale *= 1.7) {
     const middle = [(north + south) / 2, (east + west) / 2];
     const view = { X: (z) => w / 2 - (z - middle[1]) * scale, Y: (x) => h / 2 + (x - middle[0]) * scale, scale, w, h, dpr };
-    atlas.paint(pen, view);
+    town.paint(pen, view);
     await Bun.sleep(5);
     drawn = [];
     asked.length = 0;
-    atlas.paint(pen, view);
+    town.paint(pen, view);
     expect(drawn.length).toBeLessThan(40);
     seen.add(drawn.length);
     for (let i = 0; i < 40; i++) {

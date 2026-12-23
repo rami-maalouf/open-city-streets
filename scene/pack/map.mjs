@@ -1,6 +1,6 @@
 // draw the map of the whole city as square pictures. the open map takes the level that fits its
 // size, so a larger city never needs more of them at once. closer than the finest level it shows
-// the streets themselves, see deck/atlas.js. north is up, like on every map of the game.
+// the streets themselves, see deck/town-map.js. north is up, like on every map of the game.
 import { deflateSync } from "node:zlib";
 import { cellSize } from "../../deck/cells.js";
 import { ground, layers } from "../../deck/street-map.js";

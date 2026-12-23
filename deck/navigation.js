@@ -1,4 +1,4 @@
-import { paintCell } from "./atlas.js";
+import { paintCell } from "./town-map.js";
 import { approaches } from "./gardiner.js";
 import { place } from "./location.js";
 // local x is south, local z is west. every view of the map faces north.
@@ -31,8 +31,8 @@ function drivingSpan(speed) {
 // metres from the middle of a street that still count as on it.
 const beside = 32;
 
-// life has the streets around the player, see deck/life.js, and atlas those of the whole city.
-export function navigation(button, { bounds, life, atlas }, { signal, schedule } = {}) {
+// life has the streets around the player, see deck/life.js, and town those of the whole city.
+export function navigation(button, { bounds, life, town }, { signal, schedule } = {}) {
   const [north, east, south, west] = bounds;
   const width = west - east,
     height = south - north;
@@ -99,7 +99,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
     }
     if (!w || !h) return false;
     // what only the open map and a plane need leaves with them.
-    if (opened && !full) atlas.close();
+    if (opened && !full) town.close();
     opened = full;
 
     const explorer = full ? draw.explorer : null;
@@ -120,7 +120,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
       if (Math.abs(span - target) < 0.3) span = target;
     }
     const zooming = span !== target;
-    const streets = full ? atlas.version : life.version;
+    const streets = full ? town.version : life.version;
     if (
       last &&
       last.span === span &&
@@ -182,7 +182,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
     explorer?.base(ctx, { w, h, scale, X, Y }, detail);
     if (detail) {
       const viewport = { X, Y, scale, w, h, dpr };
-      if (full) atlas.paint(ctx, viewport);
+      if (full) town.paint(ctx, viewport);
       else around(viewport, pose);
       if (left >= -1 || top >= -1 || left + width * scale <= w + 1 || top + height * scale <= h + 1) {
         ctx.strokeStyle = "#eebd80";
@@ -247,7 +247,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
       const names = new Map((place.streets ?? []).map((name) => [name, []]));
       // close to the ground every street has its name.
       if (camera && scale > 0.5) {
-        for (const { streets, names: list } of atlas.over(X, Y, scale, w, h)) {
+        for (const { streets, names: list } of town.over(X, Y, scale, w, h)) {
           const { x, z, start, name, count = 0 } = streets ?? {};
           for (let i = 0; i < count; i++) {
             const label = abbreviate(list[name[i]]);
@@ -261,7 +261,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
         }
       }
       for (const [name, near] of names) {
-        const road = near.length ? near : (atlas.labels.get(name) ?? []).filter(visible);
+        const road = near.length ? near : (town.labels.get(name) ?? []).filter(visible);
         road.sort((a, b) => b.square - a.square);
         for (const { x, z, dz, dx } of road) {
           const px = X(z + dz * 0.5),
@@ -470,7 +470,7 @@ export function navigation(button, { bounds, life, atlas }, { signal, schedule }
     const fromGround = Boolean(last);
     last = null;
     opened = true;
-    chart ??= flightChart(button, atlas, region);
+    chart ??= flightChart(button, town, region);
     chart(p, fromGround, draw.explorer);
   };
   return draw;

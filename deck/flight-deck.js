@@ -209,9 +209,9 @@ export function createInstruments(view, signal) {
 
 export const flightBounds = [-14400, -8800, 8600, 25700];
 
-// the full chart shows the flight boundary. the inset follows the aircraft. atlas has the
-// streets, see deck/atlas.js.
-export function flightChart(button, atlas, region) {
+// the full chart shows the flight boundary. the inset follows the aircraft. town has the
+// streets, see deck/town-map.js.
+export function flightChart(button, town, region) {
   const canvas = button.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
@@ -280,7 +280,7 @@ export function flightChart(button, atlas, region) {
       !force &&
       revision === last?.revision &&
       last &&
-      last.streets === atlas.version &&
+      last.streets === town.version &&
       last.full === full &&
       last.w === w &&
       last.h === h &&
@@ -288,7 +288,7 @@ export function flightChart(button, atlas, region) {
       Math.abs(p.heading - last.heading) < 0.01
     )
       return;
-    last = { ...p, w, h, full, revision, streets: atlas.version };
+    last = { ...p, w, h, full, revision, streets: town.version };
     const dpr = Math.min(2, devicePixelRatio);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -315,7 +315,7 @@ export function flightChart(button, atlas, region) {
     ctx.fillStyle = "#0c1725";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(map, left, top, airWidth * scale, airHeight * scale);
-    atlas.paint(ctx, { X, Y, scale, w, h, dpr });
+    town.paint(ctx, { X, Y, scale, w, h, dpr });
     ctx.strokeStyle = "#eabb73";
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1;

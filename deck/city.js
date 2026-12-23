@@ -4,7 +4,6 @@ import { createGarage } from "./garage.js";
 import { approaches, highwaySigns } from "./gardiner.js";
 import { place } from "./location.js";
 import { hosted } from "./hosted.js";
-import { createAtlas } from "./atlas.js";
 import { readText, townFile } from "./cell-file.js";
 import { readCourses } from "./course-file.js";
 import { createDirections } from "./directions.js";
@@ -41,6 +40,7 @@ import { createRaccoons } from "./raccoons.js";
 import { raccoonLife } from "./wildlife.js";
 import { cityClock } from "./clock.js";
 import { createTime } from "./time.js";
+import { createTownMap } from "./town-map.js";
 import { createPicture } from "./picture.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
@@ -93,7 +93,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, atlas;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -906,7 +906,7 @@ function mount(world) {
           const { here, pending, errors, attempts } = city.count();
           Object.assign(view.dataset, { sceneryTiles: here, sceneryPending: pending, sceneryErrors: errors });
           // the map takes its turn when nothing else is on the way.
-          if (arrived && !pending) atlas.prepare();
+          if (arrived && !pending) town.prepare();
           // on a broken line the first picture would never come.
           if (!arrived && attempts > 2) failed(Error("the streets did not arrive"));
           schedule();
@@ -921,7 +921,7 @@ function mount(world) {
       // the streets around the start arrive together with everything else.
       const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
       city.seek({ x, z });
-      atlas = createAtlas({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
+      town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
       directions = createDirections(file("streets"), signal);
       // the shaders of the city take longest. they get ready while everything else arrives.
       surfaces = citySurfaces(maps, place.citySigns, sign?.map);
@@ -989,7 +989,7 @@ function mount(world) {
       },
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
-    drawMap = navigation(map, { bounds, life, atlas }, { signal, schedule });
+    drawMap = navigation(map, { bounds, life, town }, { signal, schedule });
     // a clear lane near a point, or null. the streets there may have to load first.
     async function localArrival(point) {
       const streets = await city.survey.load(arrivalBox(point));

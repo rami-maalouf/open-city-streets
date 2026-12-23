@@ -16,7 +16,7 @@ const stretch = 1.25;
 const spare = 12;
 const side = 512;
 
-export function createAtlas({ index, directory, survey, mobile, signal, changed }) {
+export function createTownMap({ index, directory, survey, mobile, signal, changed }) {
   const { bounds } = index, [north, east, south, west] = bounds;
   const drawn = pictureDensity[mobile ? "phone" : "desktop"];
   const pictures = new Map(), labels = new Map();
