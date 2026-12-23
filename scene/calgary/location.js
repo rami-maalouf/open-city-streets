@@ -25,7 +25,6 @@ export const place = {
   towerName: "Calgary Tower",
   taxis: false,
   flight: true,
-  mountainHeading: Math.PI,
   regional: true,
   utcOffset: -6,
   rail: false,
