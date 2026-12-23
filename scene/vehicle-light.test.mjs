@@ -87,7 +87,7 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
     lamps.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 9, 0));
     lamps.setColorAt(i, new T.Color(0xffcc77));
   }
-  const update = vehicleReflections(cityRooflines(), lamps);
+  const update = vehicleReflections(cityRooflines(), lamps, new T.Group());
   paint.onBeforeCompile = (shader) => (shader.uniforms.lampPool = { value: 1 });
   const position = new T.Vector3();
   update(body, position, false);

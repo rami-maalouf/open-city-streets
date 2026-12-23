@@ -1,5 +1,8 @@
+import { light } from "./air.js";
 import { finishCar } from "./car-finish.js";
+import { place } from "./location.js";
 import { spatialGrid } from "./spatial.js";
+import { cities } from "./street-surface.js";
 import * as T from "./three.js";
 
 // a 2 kib angular skyline shared by all finishes replaces a second render
@@ -52,6 +55,11 @@ export function skylineProfile(rooflines) {
   return { update, texture, centre };
 }
 
+// what the road throws at a car, and how much of it stays: grey dust, the sand of a desert, or
+// salt and slush.
+const dust = cities[place.key]?.sand ? [0.36, 0.27, 0.18, 0.4] : [0.13, 0.115, 0.1, 0.3];
+const slush = [0.42, 0.42, 0.43, 0.42];
+
 export function vehicleReflections(rooflines, lamps, car) {
   const profile = skylineProfile(rooflines);
   const points = Array.from({ length: 4 }, () => new T.Vector3());
@@ -65,8 +73,10 @@ export function vehicleReflections(rooflines, lamps, car) {
     carLights: lamps.material.uniforms.brightness,
     carIndoors: { value: false },
     frame: { value: car.matrixWorld },
-    dirt: { value: [0.13, 0.115, 0.1, 0.3] },
+    dirt: { value: [0, 0, 0, 0] },
+    driven: { value: 0 },
   };
+  const before = new T.Vector3();
   lamps.material.addEventListener("dispose", () => profile.texture.dispose());
   const seen = new WeakSet();
   const near = [];
@@ -78,6 +88,11 @@ export function vehicleReflections(rooflines, lamps, car) {
       seen.add(body);
     }
     uniforms.carIndoors.value = indoors;
+    // rain washes a car. drops take ten metres of road to run one hand wide.
+    const [r, g, b, much] = light.snowfall.value ? slush : dust;
+    uniforms.dirt.value = [r, g, b, much * (1 - 0.8 * light.wetness.value)];
+    uniforms.driven.value = (uniforms.driven.value + 0.01 * Math.min(2, before.distanceTo(position))) % 100;
+    before.copy(position);
     if (indoors) {
       centre.copy(position);
       centre.y += 1;
