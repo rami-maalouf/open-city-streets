@@ -254,7 +254,7 @@ walls = ["734a40", "654139", "805449", "896857", "957f67"]
 trims = ["b9ad97", "a59a86", "c4bba8"]
 accents = ["3c3f3e", "5b4a3c", "46524a"]
 roofs = ["6f6c67", "7f7c76"]
-rooftop = ["tanks", "stair", "plant"]
+rooftop = ["barrel", "stair", "plant"]
 dirt = 4
 
 [style.main]

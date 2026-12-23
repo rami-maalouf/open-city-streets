@@ -59,7 +59,7 @@ walls = ["c9b98f", "d2c7ab", "94625a", "c8a88c", "93a593", "b89a76", "8c665a", "
 trims = ["d8ceb0", "c2a14c", "cfc8b4", "8a2a22"]
 accents = ["7d2c26", "2a5444", "8a3428", "345f4c", "74302a"]
 roofs = ["6f6c67", "7f7c76"]
-rooftop = ["stair", "tanks"]
+rooftop = ["stair", "barrel"]
 dirt = 4
 
 [style.painted]
@@ -122,7 +122,7 @@ walls = ["cdc0a4", "b9a68a", "d4ccba", "a8a898", "c4a88c", "9aa3a0", "8a6a58"]
 trims = ["d8d3c5", "c9c0aa", "e0dccf"]
 accents = ["3a332c", "2f4038", "5a2f28", "33424d"]
 roofs = ["6f6c67", "7f7c76"]
-rooftop = ["stair", "tanks"]
+rooftop = ["stair", "barrel"]
 dirt = 4
 
 [style.brick]

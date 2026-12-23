@@ -37,7 +37,7 @@ tau = math.tau
 up = Vector((0, 0, 1))
 batches = defaultdict(list)
 # what the walls of the ordinary buildings look up. see architecture.py.
-tables = {"buildings": [(0, 0, 0, 0)], "walls": [], "rooftops": []}
+tables = {"buildings": [(0, 0, 0, 0)]}
 
 
 def point(xy, h=0):
@@ -1309,12 +1309,14 @@ def export():
                 polys.append(tuple(range(len(verts), len(verts) + len(vs))))
                 verts.extend(vs)
             coords.extend(uv)
-            numbers.extend(number * len(vs))
+            for row, code in number:
+                numbers.extend((row, code, 0) * len(vs))
         mesh.from_pydata(verts, [], polys)
         layer = mesh.uv_layers.new(name="uv")
         layer.data.foreach_set("uv", np.asarray(coords, dtype=np.float32).ravel())
         if numbers:
-            number = mesh.attributes.new("_BUILDING", "FLOAT2", "CORNER")
+            # two numbers alone would count as another uv map.
+            number = mesh.attributes.new("_BUILDING", "FLOAT_VECTOR", "CORNER")
             number.data.foreach_set("vector", np.asarray(numbers, dtype=np.float32).ravel())
         faces.clear()
         mesh.update()
@@ -1329,7 +1331,9 @@ def export():
                 obj[table] = json.dumps(list(itertools.chain.from_iterable(rows)))
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
-    path = ROOT / "deck" / "bremner.glb"
+    # scene/pack/scenery.mjs cuts this into the files that the game loads.
+    path = ROOT / "target" / "city.glb"
+    path.parent.mkdir(exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",

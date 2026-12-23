@@ -448,8 +448,8 @@ try {
   await phone.close();
 
   const failure = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  // the city is one file in a local build and has a separate core in a packed release.
-  const city = /\/deck\/(bremner\.glb|scenery\/core\.)/;
+  // the list of the city arrives, but none of its cells.
+  const city = /\/deck\/city\/.*\.bin/;
   await failure.route(city, (route) => route.abort());
   await failure.goto(url);
   await failure.getByRole("button", { name: "Reload" }).waitFor({ timeout: 15000 });

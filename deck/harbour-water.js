@@ -1,25 +1,26 @@
 import * as T from "./three.js";
 import { light } from "./air.js";
+import { cityView, rangeList, rangeMesh } from "./blocks.js";
 import { mobile } from "./mobile.js";
 
 // the distant skyline moves slowly across the water. capture only the tall
 // facades into a north-facing strip, reusing their geometry and night lights.
-function skyline(scene, renderer) {
-  const city = new T.Scene();
-  city.fog = scene.fog;
+function skyline(scene, renderer, city) {
+  const mirror = new T.Scene();
+  mirror.fog = scene.fog;
   const sun = new T.DirectionalLight(0xffffff, Math.PI);
-  city.add(sun, sun.target);
-  for (const name of ["facade", "tower", "cnTower", "firstCanadian", "scotiaPlaza", "tdCentre", "glass"]) {
-    const source = scene.getObjectByName(name);
-    if (!source?.isMesh) continue;
-    source.updateWorldMatrix(true, false);
-    const mirror = new T.Mesh(source.geometry, source.material);
-    mirror.applyMatrix4(source.matrixWorld);
-    city.add(mirror);
-  }
+  mirror.add(sun, sun.target);
   const size = mobile ? 80 : 144;
   const target = new T.WebGLRenderTarget(size * 4, size, { type: T.HalfFloatType });
   const eye = new T.PerspectiveCamera(53.13, 4, 1, 5000);
+  const lists = [], look = cityView(city.files, lists);
+  for (const name of ["wall", "facade", "tower", "cnTower", "firstCanadian", "scotiaPlaza", "tdCentre", "glass"]) {
+    if (!city.has(name)) continue;
+    const list = rangeList();
+    lists[city.ids.get(name)] = { near: list, far: list };
+    mirror.add(rangeMesh(city.geometry, city.surface(name).material, list,
+      (camera) => look(camera, camera.projectionMatrix.elements[5] * size / 2)));
+  }
   eye.rotation.y = Math.PI / 2;
   let lastHour;
   return {
@@ -39,7 +40,7 @@ function skyline(scene, renderer) {
       try {
         renderer.setRenderTarget(target);
         renderer.setClearAlpha(0);
-        renderer.render(city, eye);
+        renderer.render(mirror, eye);
       } finally {
         renderer.setRenderTarget(prior);
         renderer.setClearAlpha(alpha);
@@ -52,8 +53,8 @@ function skyline(scene, renderer) {
 
 // the airborne lake is drawn at sky depth. at the helm we need a true
 // waterline to occlude submerged hulls, with ripples measured in metres.
-export function harbourWater(scene, renderer) {
-  const reflection = skyline(scene, renderer);
+export function harbourWater(scene, renderer, city) {
+  const reflection = skyline(scene, renderer, city);
   const uniforms = {
     ...light,
     city: { value: reflection.texture },

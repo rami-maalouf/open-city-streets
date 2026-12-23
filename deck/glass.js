@@ -17,7 +17,7 @@ const coatings = {
   commerceWest: [...cell(offices.commerceWest), 0.3, [0.96, 1, 1.04]],
   firstCanadian: [...cell(offices.firstCanadian), 0.13, [1, 1, 1]],
   scotiaPlaza: [...cell(offices.scotiaPlaza), 0.13, [1, 0.8, 0.74]],
-  royalBank: [...cell(offices.royalBank), 0.5, [1, 0.64, 0.2]],
+  royalBank: [...cell(offices.royalBank), 0.42, [1, 0.72, 0.36]],
   brookfield: [...cell(offices.brookfield), 0.24, [0.9, 1, 1.04]],
 };
 

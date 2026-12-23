@@ -171,7 +171,6 @@ function forage(a, dt, curious, ground, clearance, eye, partner) {
     }
     a.x += sx * travel;
     a.z += sz * travel;
-    a.y = ground(a.x, a.z);
     a.gait = (a.gait + travel * tau / ((0.7 + a.speed * 0.15) * a.scale)) % tau;
     if (travel < step) {
       a.wait = 0.3;
@@ -179,6 +178,8 @@ function forage(a, dt, curious, ground, clearance, eye, partner) {
       a.flee = 0;
     }
   }
+  // the pavement may arrive after the animal.
+  a.y = ground(a.x, a.z);
   if (moving && distance < 0.22) a.wait = 0.9 + random() * 3.6;
   const blend = Math.min(1, 7 * dt);
   a.motion = Math.min(1, a.speed / 2.6);

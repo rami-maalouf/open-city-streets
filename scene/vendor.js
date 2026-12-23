@@ -1,5 +1,4 @@
 export {
-  CustomBlending,
   DynamicDrawUsage,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
@@ -16,6 +15,7 @@ export {
   BufferGeometry,
   CanvasTexture,
   Color,
+  CustomBlending,
   CylinderGeometry,
   Data3DTexture,
   DataArrayTexture,
@@ -29,6 +29,7 @@ export {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MaxEquation,
   Mesh,
   MeshStandardMaterial,
   MeshBasicMaterial,
@@ -52,8 +53,11 @@ export {
   WebGLRenderTarget,
   MeshPhysicalMaterial,
   TorusGeometry,
+  Sphere,
   SphereGeometry,
+  Frustum,
   FrontSide,
+  GLBufferAttribute,
   Group,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -76,7 +80,6 @@ export {
   UniformsUtils,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 export { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 export { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";

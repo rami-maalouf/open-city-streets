@@ -7,7 +7,7 @@ import { regions } from "./worlds.js";
 const root = dirname(import.meta.dir);
 const defaultRoot = existsSync("/Volumes/Exact/env.sh") ? "/Volumes/Exact" : join(root, "target");
 const runtime = new Set(["app.plan", "app.version.json", "exact.json", "assets.json"]);
-const required = ["app.wasm", "glue.js", "app.plan", "deck/bremner.glb", "deck/world.json.gz",
+const required = ["app.wasm", "glue.js", "app.plan", "deck/city/index.json", "deck/world.json.gz",
   "deck/world.bin", "deck/world.webp", "deck/map-sources.txt"];
 
 // the same app ids and city keys used by the local launchers keep each game's saves separate.

@@ -1,12 +1,13 @@
 // draw every ordinary building from a table, without a picture of a whole facade.
 //
-// a corner of a wall carries one number: its building, and the kind of wall. the shader
+// a corner of a wall carries whole numbers: its building, and the kind of wall. the shader
 // looks up the style, the colours and the heights of the floors, and puts a bay in every
 // cell of the wall. the bays were built and baked in blender, see scene/modules. behind
 // their openings the shader looks into the depth itself: jambs, rooms, curtains, goods.
 // what stands out of the wall is a real box near the player, and only its picture beyond.
 import { light } from "./air.js";
-import { facadeParts } from "./facade-parts.js";
+import { cellDistance } from "./cells.js";
+import { partStarts, wallParts } from "./facade-parts.js";
 import { mirror } from "./glass.js";
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
@@ -104,6 +105,8 @@ export async function loadFacades(renderer) {
 const reading = `
   uniform highp usampler2D buildings;
   uvec4 buildingRow(uint number) { return texelFetch(buildings, ivec2(number & 255u, number >> 8u & 255u), 0); }
+  // the place on the wall or the roof in steps of a 64th, see scene/pack/encode.mjs.
+  vec2 placeOf(uint steps) { return vec2(steps & 65535u, steps >> 16u) / 64.; }
   vec3 reflectance(uint code) {
     vec3 c = vec3(uvec3(code >> 11u, code >> 5u, code) & uvec3(31u, 63u, 31u)) / vec3(31., 63., 31.);
     return c * c;
@@ -160,9 +163,9 @@ const wallPassed = `
 `;
 
 const wallVertex = `
-  uvec4 row = buildingRow(building);
-  uint number = building >> 16u;
-  wallSpot = vec4(uv, float(number >> 6u & 63u), 1.2 * pow(1.11, float(number >> 12u)));
+  uvec4 row = buildingRow(house.y);
+  uint number = house.y >> 16u;
+  wallSpot = vec4(placeOf(house.x), float(number >> 6u & 63u), 1.2 * pow(1.11, float(number >> 12u)));
   wallTone = vec4(reflectance(row.x >> 16u), float((row.x >> 7u & 511u) ^ (number >> 6u)));
   wallTrim = vec4(reflectance(row.y & 65535u), float(row.x & 127u));
   wallAccent = vec4(reflectance(row.z & 65535u), float(number & 63u));
@@ -469,9 +472,9 @@ const wallPane = `
   #include <aomap_fragment>
 `;
 
-const uniformsOf = (maps, tables) => ({
+const uniformsOf = (maps, buildings) => ({
   ...light,
-  buildings: { value: tables.buildings },
+  buildings: { value: buildings },
   facadeFace: { value: maps.facades.face },
   facadeForm: { value: maps.facades.form },
   facadeBook: { value: maps.facades.book },
@@ -484,14 +487,14 @@ const uniformsOf = (maps, tables) => ({
   partReach: { value: reach },
 });
 
-export function wallMaterial(maps, tables) {
-  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, tables);
+export function wallMaterial(maps, buildings) {
+  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
   return {
     side: T.FrontSide,
     onBeforeCompile(shader) {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\nattribute uint building;\n${reading}${wallPassed}`)
+        .replace("#include <common>", `#include <common>\nattribute uvec2 house;\n${reading}${wallPassed}`)
         .replace("#include <uv_vertex>", `#include <uv_vertex>\n${wallVertex}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${lettering}${wallPassed}${wallShared}`)
@@ -515,25 +518,34 @@ const roofMain = `
     vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));
     v += dot(v, v.yzx + 33.33);
     paint *= mix((.74 + .5 * fract((v.x + v.y) * v.z)) * smoothstep(0., .22, in_.y) * (.66 + .34 * sin(in_.x * 3.14159)), .82, smoothstep(.08, .2, roofPixel));
+  } else if (roofSpot.z > 2.5 && roofSpot.z < 3.5) {
+    paint *= mix(smoothstep(0., .5, fract(roofSpot.y / .16)) * 1.1 + .25, .95, smoothstep(.05, .14, roofPixel));
+  } else if (roofSpot.z > 4.5 && roofSpot.z < 5.5) {
+    // staves, and the iron hoops around them.
+    float stave = smoothstep(0., .2, .5 - abs(fract(roofSpot.x / .15) - .5)) * .5 + .62;
+    float hoop = step(.05, abs(fract(roofSpot.y / .55) - .5) * .55);
+    paint *= mix(stave * mix(.35, 1., hoop), .95, smoothstep(.05, .14, roofPixel));
   }
   diffuseColor.rgb = paint;
 `;
 
-export function roofMaterial(maps, tables) {
-  const { buildings, coatPlain } = uniformsOf(maps, tables);
+export function roofMaterial(maps, buildings) {
   const passed = "varying vec4 roofSpot;\nvarying vec3 roofTone;";
   return {
     roughness: 0.94,
     onBeforeCompile(shader) {
-      Object.assign(shader.uniforms, { buildings, coatPlain });
+      Object.assign(shader.uniforms, { buildings: { value: buildings }, coatPlain: { value: maps.concrete } });
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\nattribute uint building;\n${reading}${passed}`)
+        .replace("#include <common>", `#include <common>\nattribute uvec2 house;\n${reading}${passed}`)
         .replace("#include <uv_vertex>", `#include <uv_vertex>
-          uvec4 row = buildingRow(building);
-          uint number = building >> 16u;
-          roofSpot = vec4(uv, float(number), float(row.x >> 7u & 511u) * .37);
-          // the inner side of a parapet wears the coat of the wall.
-          roofTone = reflectance(number == 2u ? row.x >> 16u : row.w & 65535u);`);
+          uvec4 row = buildingRow(house.y);
+          uint number = house.y >> 16u;
+          roofSpot = vec4(placeOf(house.x), float(number), float(row.x >> 7u & 511u) * .37);
+          // the inner side of a parapet wears the coat of the wall. louvres, iron, the wood
+          // of a water tank, pale and dark plastic look the same on every house.
+          roofTone = number < 2u ? reflectance(row.w & 65535u) : number == 2u ? reflectance(row.x >> 16u)
+            : number == 3u ? vec3(.30, .31, .31) : number == 4u ? vec3(.12, .11, .10) : number == 5u ? vec3(.15, .10, .07)
+            : number == 6u ? vec3(.58, .59, .58) : vec3(.035, .045, .06);`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${passed}\nuniform sampler2D coatPlain;`)
         .replace("#include <map_fragment>", roofMain);
@@ -601,9 +613,9 @@ const partMain = `
   }
 `;
 
-function partsMaterial(maps, tables) {
+function partsMaterial(maps, buildings) {
   const material = new T.MeshStandardMaterial({ name: "parts", roughness: 0.85 });
-  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, tables);
+  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
   const passed = "varying vec4 partWall, partTrim, partAccent, partAt, partSign;\nvarying float partCoat;";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -631,11 +643,11 @@ function partsMaterial(maps, tables) {
 }
 
 // iron bars or a sheet of glass, blended by the share of a pixel that they cover.
-function railsMaterial(maps, tables) {
+function railsMaterial(maps, buildings) {
   const material = new T.MeshStandardMaterial({
     name: "rails", roughness: 0.5, side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
   });
-  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, tables);
+  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -712,11 +724,14 @@ function crowd({ corners, normals, index }, most, material) {
   mesh.frustumCulled = mesh.matrixAutoUpdate = false;
   mesh.receiveShadow = true;
   return {
-    mesh, most, count: 0,
-    add(from, numbers, first, last) {
-      places.array.set(from.subarray(first * 5, last * 5), this.count * 5);
-      codes.array.set(numbers.subarray(first * 2, last * 2), this.count * 2);
-      this.count += last - first;
+    mesh, count: 0,
+    // false when there is no room left.
+    add(spots, numbers) {
+      if (this.count + numbers.length / 2 > most) return false;
+      places.array.set(spots, this.count * 5);
+      codes.array.set(numbers, this.count * 2);
+      this.count += numbers.length / 2;
+      return true;
     },
     show() {
       for (const [buffer, size] of [[places, 5], [codes, 2]]) {
@@ -730,100 +745,49 @@ function crowd({ corners, normals, index }, most, material) {
   };
 }
 
-// keep the parts of the walls around the player. a cell brings all of its parts along, so
-// this only copies the walls that are close enough and face the player.
-export function facadeDetail(scene, maps, tables) {
-  const cells = new Map();
-  const parts = crowd(box(), most.parts, partsMaterial(maps, tables));
-  const rails = crowd(fence(), most.rails, railsMaterial(maps, tables));
+// keep the parts of the walls around the player that show him their face. a wall gets its
+// parts when he comes near and loses them when he has left.
+export function facadeDetail(scene, city, maps) {
+  const { list } = maps.facades, starts = partStarts(list), rows = city.buildings.image.data;
+  const parts = crowd(box(), most.parts, partsMaterial(maps, city.buildings));
+  const rails = crowd(fence(), most.rails, railsMaterial(maps, city.buildings));
   parts.mesh.name = "facade-parts";
   rails.mesh.name = "facade-rails";
   scene.add(parts.mesh, rails.mesh);
-  const last = new T.Vector3(1e9, 0, 0);
-  const seen = [];
-  function gather(eye) {
-    let range = reach;
-    for (;; range *= 0.85) {
-      seen.length = 0;
-      let boxes = 0, fences = 0;
-      for (const { near } of cells.values()) {
-        for (let i = 0; i < near.length; i += 8) {
-          const dx = eye.x - near[i], dz = eye.z - near[i + 1], ox = near[i + 2], oz = near[i + 3];
-          const long = Math.hypot(ox, oz);
-          if (Math.hypot(dx, dz) > range + long / 2 || (dx * ox + dz * oz) / long < -8) continue;
-          seen.push(near, i);
-          boxes += near[i + 6] - near[i + 4];
-          fences += near[i + 7] - near[i + 5];
-        }
-      }
-      if (boxes <= parts.most && fences <= rails.most) break;
-    }
+  const files = new Map(), last = new T.Vector3(Infinity);
+  city.watch((file, here) => {
+    if (!file.walls?.length) return;
+    if (here) files.set(file, { numbers: new Uint32Array(file.walls.buffer), made: new Map() });
+    else files.delete(file);
+    last.x = Infinity;
+  });
+  function gather(eye, range) {
     parts.count = rails.count = 0;
-    for (const cell of cells.values()) {
-      for (let k = 0; k < seen.length; k += 2) {
-        if (seen[k] !== cell.near) continue;
-        const [box0, rail0, box1, rail1] = cell.near.subarray(seen[k + 1] + 4, seen[k + 1] + 8);
-        parts.add(cell.spots, cell.codes, box0, box1);
-        rails.add(cell.rails, cell.railCodes, rail0, rail1);
+    for (const [{ x, z, walls }, { numbers, made }] of files) {
+      const near = cellDistance(x, z, eye.x, eye.z) < range + 50;
+      for (let i = 0; near && i < walls.length; i += 7) {
+        const u = walls[i + 2], v = walls[i + 3], long = Math.hypot(u, v);
+        const dx = eye.x - walls[i] - u / 2, dz = eye.z - walls[i + 1] - v / 2;
+        if (Math.hypot(dx, dz) > range + long / 2 || (dz * u - dx * v) / long < -8) {
+          made.delete(i);
+          continue;
+        }
+        if (!made.has(i)) made.set(i, wallParts(walls.subarray(i, i + 6), numbers[i + 6], rows, list, starts));
+        const wall = made.get(i);
+        if (!parts.add(...wall.parts) || !rails.add(...wall.rails)) return false;
       }
+      if (!near) made.clear();
     }
-    parts.show();
-    rails.show();
+    return true;
   }
   return {
-    materials: [parts.mesh, rails.mesh],
-    add(cell, rows) {
-      cells.set(cell, rows);
-      last.x = 1e9;
-    },
-    remove: (cell) => cells.delete(cell),
     update(eye) {
-      tables.cells?.(eye, this);
       if (last.distanceToSquared(eye) < 36) return;
       last.copy(eye);
-      gather(eye);
-    },
-  };
-}
-
-// until the city arrives in cells, the model brings the tables of the whole city with it.
-export function facadeTables(model, maps) {
-  let wall;
-  model.traverse((node) => {
-    const pair = node.geometry?.getAttribute("_building");
-    if (!pair) return;
-    if (node.userData.buildings) wall = node;
-    const numbers = new Uint32Array(pair.count);
-    for (let i = 0; i < pair.count; i++) numbers[i] = pair.getX(i) | (pair.getY(i) << 16);
-    node.geometry.setAttribute("building", new T.BufferAttribute(numbers, 1));
-    node.geometry.deleteAttribute("_building");
-  });
-  if (!wall) return null;
-  const buildings = new Uint32Array(JSON.parse(wall.userData.buildings)), rows = JSON.parse(wall.userData.walls);
-  const span = 256, blocks = new Map(), made = new Set();
-  for (let i = 0; i < rows.length; i += 7) {
-    const key = Math.floor(rows[i] / span) + "," + Math.floor(rows[i + 1] / span);
-    if (!blocks.has(key)) blocks.set(key, []);
-    blocks.get(key).push(i);
-  }
-  const tidy = (list) => {
-    const walls = new Float32Array(list.length * 7), numbers = new Uint32Array(walls.buffer);
-    list.forEach((from, k) => {
-      for (let j = 0; j < 6; j++) walls[k * 7 + j] = rows[from + j];
-      numbers[k * 7 + 6] = rows[from + 6];
-    });
-    return facadeParts({ walls, buildings, rooftops: [] }, maps.facades.list);
-  };
-  return {
-    buildings: sheet(buildings, 256, T.RGBAIntegerFormat, T.UnsignedIntType, "RGBA32UI"),
-    cells(eye, detail) {
-      const [x, z] = [eye.x, eye.z].map((v) => Math.floor(v / span));
-      for (let i = x - 1; i <= x + 1; i++) for (let j = z - 1; j <= z + 1; j++) {
-        const key = i + "," + j;
-        if (made.has(key) || !blocks.has(key)) continue;
-        made.add(key);
-        detail.add(key, tidy(blocks.get(key)));
-      }
+      // a street with too many of them shows them from less far away.
+      for (let range = reach; !gather(eye, range); range *= 0.85);
+      parts.show();
+      rails.show();
     },
   };
 }
