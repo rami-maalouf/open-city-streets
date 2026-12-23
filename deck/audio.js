@@ -1,6 +1,7 @@
 import { audioSettings, createRadio } from "./radio.js";
 import { streetAudio } from "./street-audio.js";
 import { flightMix } from "./flight-audio.js";
+import { wheelAudio } from "./wheel-audio.js";
 
 export function createAudio(button, signal) {
   let audio,
@@ -29,6 +30,7 @@ export function createAudio(button, signal) {
     hum,
     electric,
     rolling,
+    tread,
     lastImpact = 0;
   const settings = audioSettings();
   const radio = createRadio(button.closest(".road-view"), signal, settings, enable, horn);
@@ -137,7 +139,12 @@ export function createAudio(button, signal) {
     electric.type = "triangle";
     electric.connect(hum);
     electric.start();
+    tread = wheelAudio(audio, output, noise);
     noise.start();
+  }
+  // the knocks of the wheels come from the same frame that moves the car.
+  function wheels(ride, pose, inside) {
+    if (settings.enabled && settings.effects && audio && !paused && !document.hidden) tread.roll(ride, pose, inside);
   }
   // one panned wash follows the closest moving traffic, even outside the camera frustum.
   let nextStreet = 0;
@@ -176,6 +183,7 @@ export function createAudio(button, signal) {
   function leaveStreet() {
     if (!audio) return;
     ambience.leave();
+    tread.rest();
     for (const level of [rain, rumble, passing, rolling, hum.gain]) {
       level.setTargetAtTime(0, audio.currentTime, 0.06);
     }
@@ -453,6 +461,7 @@ export function createAudio(button, signal) {
     bell,
     rail,
     street,
+    wheels,
     leaveStreet,
     setPaused,
     radio,

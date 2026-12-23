@@ -59,6 +59,7 @@ function fixture() {
       gear: 3,
       rpm: 4100,
       steering: 0,
+      lean: { y: 0, nod: 0, sway: 0 },
       ...extra,
     };
     camera.position.set(-212.86, 14.25, -566.8);

@@ -19,6 +19,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
+import { streetPictures, streets } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
@@ -89,7 +90,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, laying;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -353,11 +354,13 @@ function mount(world) {
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
+      if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }
     city.follow(flight ? { ...flight, open: true } : { x: eye.x, z: eye.z });
     const station = status.isConnected && arrival?.station;
     // a race waits for its streets too.
     if (!station && held()) return;
+    if (laying(eye.x, eye.z)) schedule();
     trees?.(flight || eye);
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
@@ -933,12 +936,14 @@ function mount(world) {
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
       ]);
     if (signal.aborted) return;
+    streetPictures(renderer, maps);
     surfaces = citySurfaces(maps, place.citySigns, sign?.map);
     if (place.flight && !place.regional) highwaySigns(scene);
     const { trees: seedlings, parking: positions } = planted;
     trees = plantTrees(scene, seedlings, maps);
     parking = parkCars(scene, cars, positions);
     bounds = district.bounds;
+    laying = streets(district);
     props = createProps(scene, district, parking);
     races = createRaces(view, scene, cars[0], district, {
       eye: camera.position,

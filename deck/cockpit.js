@@ -420,8 +420,10 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
       root.visible = false;
     },
     update(pose, hour) {
+      const { y, nod, sway } = pose.lean;
       root.position.copy(camera.position);
-      root.rotation.set(pose.roadPitch || 0, -pose.carHeading, 0, "YXZ");
+      root.position.y += y;
+      root.rotation.set((pose.roadPitch || 0) - nod, -pose.carHeading, -sway, "YXZ");
       root.visible = true;
       if (lastPaint !== pose.paint) {
         lastPaint = pose.paint;

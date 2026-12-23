@@ -1,26 +1,182 @@
-import { shareNormalUv } from "./lean.js";
+// the road and its pavement, worked out in every pixel from the map of the streets and
+// the list of what lies on them. there is no mesh for a seam, a repair or a line, so a
+// road costs the same with all of them.
+import * as T from "./three.js";
+import { light, worldPoint } from "./air.js";
+import { place } from "./location.js";
+import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
+import { lookCode, roadLook, scanCode, scans, walkLook } from "./street-look.js";
+import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
 
-// individual dashes and crosswalk bars restart their uvs. project the same
-// aggregate and its normal map across the road and the paint above it.
-function street(shader, finish) {
-  shader.vertexShader = shader.vertexShader.replace(
-    "#include <begin_vertex>",
-    `#include <begin_vertex>
-    vec2 roadMetres = (modelMatrix * vec4(position, 1.)).xz;
-    vMapUv = mat2(.957,.29,-.29,.957) * roadMetres;`,
-  );
-  shareNormalUv(shader, "(vMapUv / 4.7)");
-  shader.fragmentShader =
-    variation +
-    shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `vec3 stoneColour = texture2D(map, vNormalMapUv).rgb;
-    vec3 fineColour = texture2D(map, mat2(.31,-.21,.21,.31) * vMapUv).rgb;
-    float age = streetNoise(vMapUv * .34);
-    vec3 aggregate = mix(stoneColour, fineColour, .12 + .62 * smoothstep(.2, .8, age));
-    ${finish}`,
-    );
+const city = () => cities[place.key] ?? cities["midtown-drive"];
+
+const squareOf = ({ x, y }, side) => Array.from({ length: side * side }, (_, n) => [x + (n % side), y + Math.floor(n / side)]);
+
+// the two arrays of a table as pictures, and the cells of it that surround the player.
+function pictured(table, { texels, across, down, layers }) {
+  const picture = (data, width, height, format, type) => {
+    const texture = new T.DataArrayTexture(data, width, height, layers);
+    Object.assign(texture, { format, type, internalFormat: null });
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const index = picture(table.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
+  const rows = picture(table.rows, across, down, T.RGBAFormat, T.FloatType);
+  const corner = new T.Vector2(1e6, 1e6), { side } = table;
+  let queue = [], parts = null, urgent = 0;
+  const renew = () => corner.set(1e6, 1e6);
+  function send(layer) {
+    if (layer < 0) return;
+    index.addLayerUpdate(layer);
+    index.needsUpdate = true;
+  }
+  // fill the cells around a place, the nearest first, and say if more wait. two
+  // milliseconds in a frame are enough, except where nothing is known around the place.
+  function follow(rowsOf, touch, x, z) {
+    const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
+    if (i !== corner.x || j !== corner.y) {
+      for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
+      corner.set(i, j);
+      const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
+      queue = squareOf(corner, side).filter((cell) => !table.holds(...cell)).sort((a, b) => far(a) - far(b));
+      parts = null;
+      urgent = table.holds(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
+    }
+    const start = performance.now();
+    while (queue.length && (urgent > 0 || performance.now() - start < 2)) {
+      parts ??= table.fill(...queue[0], rowsOf(...queue[0]), touch);
+      const { done, value: layer } = parts.next();
+      if (!done) continue;
+      send(layer);
+      rows.addLayerUpdate(layer);
+      rows.needsUpdate = true;
+      parts = null;
+      queue.shift();
+      urgent--;
+    }
+    return queue.length > 0;
+  }
+  return { index, rows, corner, follow, renew };
 }
+const map = streetMap(), rails = trackMap();
+const streetTable = pictured(map, streetSize), trackTable = pictured(rails, trackSize);
+
+// shared by reference, like the light.
+const street = {
+  streetIndex: { value: streetTable.index },
+  streetRows: { value: streetTable.rows },
+  streetCorner: { value: streetTable.corner },
+  trackIndex: { value: trackTable.index },
+  trackRows: { value: trackTable.rows },
+  trackCorner: { value: trackTable.corner },
+  streetScans: { value: null },
+};
+
+// a material may read sixteen pictures, so four of them become one.
+export function streetPictures(renderer, maps) {
+  const [{ image }] = scans.map((name) => maps["street" + name]);
+  const stack = new T.DataArrayTexture(null, image.width, image.height, scans.length);
+  Object.assign(stack, {
+    wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter,
+    generateMipmaps: true, anisotropy: 4, needsUpdate: true,
+  });
+  stack.source.dataReady = false;
+  scans.forEach((name, layer) => renderer.copyTextureToTexture(maps["street" + name], stack, null, new T.Vector3(0, 0, layer)));
+  street.streetScans.value = stack;
+}
+
+// the roads around the core of a city arrive later, cell by cell.
+let region = null;
+export function regionStreets(rowsOf) {
+  region = rowsOf;
+  for (const [a, b] of squareOf(streetTable.corner, streetSize.side)) map.remove(a, b);
+  streetTable.renew();
+}
+export const kinds = () => kindOf(city());
+
+// keep the map around the player.
+export function streets({ roads, tracks = [] }) {
+  const roadCells = byCell(roadRows(roads, kinds())), works = touch(city());
+  const railCells = byCell(trackRows(tracks, city().tracks), 0);
+  const near = (cells) => (i, j) => cells.get(i + "," + j) ?? [];
+  const mark = (rows, set, i, j) => {
+    works(rows, set);
+    touchTracks(near(railCells)(i, j), set);
+  };
+  const around = (i, j) => [...near(roadCells)(i, j), ...(region?.(i, j) ?? [])];
+  return (x, z) => {
+    const waits = tracks.length > 0 && trackTable.follow(near(railCells), null, x, z);
+    return streetTable.follow(around, mark, x, z) || waits;
+  };
+}
+// what lies under a wheel or a foot, from the same map.
+export const underfoot = () => groundAt(city(), map, rails);
+
+function groundShader(shader, code, at) {
+  Object.assign(shader.uniforms, light, street);
+  const parts = [streetCode, city().tracks ? trackCode : "", workCode, lookCode, code];
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n#include <light>\n${parts.join("\n")}`)
+    .replace("#include <map_fragment>", `vec3 spot = ${worldPoint};\nLook look;\n${at}\ndiffuseColor.rgb = look.colour;`)
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = look.rough;")
+    .replace("#include <metalnessmap_fragment>", "float metalnessFactor = look.metal;")
+    .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+      normal = normalize(normal + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
+}
+// an expressway stands on its piers above the streets.
+export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+// a road on a mesh that knows its own measures.
+export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
+// around the core one mesh holds the roads, and in the colours of its vertices the walls,
+// the gravel and the rails beside them. without red a vertex belongs to a road, with its
+// deck as half steps of blue, and with green to the pavement, which ends where another
+// road crosses. snow hides them all.
+export const regionRoad = (shader) => {
+  const { tone } = city().flags;
+  groundShader(shader, roadLook(city()), `
+    #ifdef USE_COLOR
+      int deck = int(vColor.b * 2. + .5);
+      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.));
+      else if (vColor.g > .5 && streetAt(spot.xz, deck).kerb < .05)
+        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.));
+      else look = roadAt(spot, deck);
+    #else
+      look = Look(diffuse, .9, 0., vec2(0.));
+    #endif`);
+  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
+};
+// one mesh holds the pavements and, just under street level, what lies between them.
+export function paving(shader, yards) {
+  Object.assign(shader.uniforms, yards?.uniforms);
+  groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
+}
+
+// the lines that do not belong to a road: parking bays, paths, the expressway.
+export function roadPaint(shader) {
+  Object.assign(shader.uniforms, street);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\n" + scanCode)
+    .replace("#include <map_fragment>", `
+      vec2 ground = ${worldPoint}.xz;
+      float stones = scan(WORN, ground / 2.3).b * 2.;
+      vec3 wear = scan(WEAR, ground / 9.7);
+      float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * smoothstep(.45, .9, wear.g);
+      diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
+}
+
+// asphalt that belongs to no street, like a runway. its colour is the one of its mesh.
+function tarmac(shader) {
+  Object.assign(shader.uniforms, street);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\n" + scanCode)
+    .replace("#include <map_fragment>", `
+      vec2 ground = ${worldPoint}.xz;
+      float stones = scan(WORN, ground / 2.3).b * 2.;
+      vec3 wear = scan(WEAR, ground / 7.3), years = scan(WEAR, ground.yx / 61.);
+      diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * smoothstep(.45, .9, wear.g)) * (1. - .6 * wear.r * years.g);`);
+}
+// what an airport takes from the street.
+export const airside = { asphalt: tarmac, white: roadPaint, yellow: roadPaint };
 
 // continuous shifts in the age of the finish break up the repeating scans.
 export const variation = `
@@ -34,55 +190,3 @@ export const variation = `
     return mix(mix(h.x,h.y,f.x), mix(h.z,h.w,f.x), f.y);
   }
 `;
-
-export function asphalt(shader) {
-  street(
-    shader,
-    `
-    // occasional darker resurfacing with a narrow sealed edge. keep the cut
-    // inside its cell and filter it out as the footprint of a pixel grows.
-    vec2 cell = vMapUv / 12.;
-    vec3 seed = fract(floor(cell).xyx * vec3(.1031,.1030,.0973));
-    seed += dot(seed, seed.yzx + 33.33);
-    seed = fract((seed.xxy + seed.yzz) * seed.zyx);
-    vec2 offset = (fract(cell) - .5) * 12. - (seed.xy - .5) * 5.;
-    vec2 extent = vec2(.45, .9) + vec2(.9, 1.9) * seed.z;
-    vec2 edge = abs(offset) - (seed.x > .5 ? extent : extent.yx);
-    float dist = max(edge.x, edge.y) + clamp((fineColour.g - .11) * .36, -.03, .03);
-    float width = .015 + length(fwidth(vMapUv)) * .5;
-    float resurfaced = 1. - smoothstep(-width, width, dist);
-    float seal = 1. - smoothstep(.012, .022 + width, abs(dist));
-    float repair = (.26 * resurfaced + .32 * seal) * (1. - smoothstep(.07, .35, width));
-    vec3 grit = mix(vec3(.115,.113,.1), aggregate, .68);
-    diffuseColor.rgb *= grit * (.86 + age * .33 - repair);
-  `,
-  );
-  shader.fragmentShader = shader.fragmentShader.replace(
-    "#include <roughnessmap_fragment>",
-    `#include <roughnessmap_fragment>
-    roughnessFactor += (age - .5) * .19 - .26 * repair;`,
-  );
-}
-
-export function roadPaint(shader) {
-  street(
-    shader,
-    `
-    // let dark aggregate show through chipped paint, even across adjacent strips.
-    float grit = clamp((aggregate.g - .11) * 3., -.3, .3);
-    float wear = streetNoise(vMapUv * 2.7) * .6 + age * .4 + grit;
-    float coverage = .17 + .83 * smoothstep(.185, .51, wear);
-    diffuseColor.rgb *= mix(vec3(.011), mix(vec3(.09), aggregate, .34), coverage);
-  `,
-  );
-}
-
-export function paving(shader) {
-  shader.fragmentShader =
-    variation +
-    shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>
-    diffuseColor.rgb *= .82 + .36 * streetNoise(vMapUv * .65);`,
-    );
-}
