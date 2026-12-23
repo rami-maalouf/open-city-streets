@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
+import { light } from "../deck/air.js";
 import { snowTracks, wheelPaths } from "../deck/snow-tracks.js";
 import { place } from "../deck/location.js";
 import { createWeather } from "../deck/weather.js";
@@ -209,11 +210,7 @@ test("changing weather respects the clock's lighting, composes with streetlamps 
 test("a climb clears precipitation without drying the roads and descending restores the storm", async () => {
   const scene = new T.Scene();
   const sun = new T.DirectionalLight(0xffffff, 4);
-  const sky = new T.Mesh(new T.BoxGeometry(), new T.ShaderMaterial({
-    uniforms: { daylight: { value: 1 }, twilight: { value: 0 }, sunDirection: { value: new T.Vector3(0, 1, 0) } },
-  }));
-  sky.name = place.key + "-sky";
-  scene.add(sun, new T.HemisphereLight(), sky);
+  scene.add(sun, new T.HemisphereLight());
   scene.fog = new T.FogExp2(0xc5d7e8, 0.00018);
   const camera = new T.PerspectiveCamera();
   let target = null, draws = 0, weather;
@@ -256,6 +253,8 @@ test("a climb clears precipitation without drying the roads and descending resto
     expect(target).toBeNull();
     expect(rain.visible).toBe(false);
     expect(rain.material.uniforms.rain.value).toBe(1);
+    // above the storm the sky is clear, and the streets below stay wet.
+    expect([light.overcast.value, light.wetness.value]).toEqual([0, 1]);
     expect(sun.intensity).toBe(4);
     frame(285);
     expect(rain.count).toBeGreaterThan(0);
@@ -272,7 +271,6 @@ test("a climb clears precipitation without drying the roads and descending resto
   } finally {
     globalThis.fetch = originalFetch;
     weather.dispose();
-    sky.material.dispose();
-    sky.geometry.dispose();
+    expect([light.overcast.value, light.wetness.value]).toEqual([0, 0]);
   }
 });

@@ -1,7 +1,8 @@
 import * as T from "./three.js";
 import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
-import { skyName, smooth, sunlight } from "./time.js";
+import { light } from "./air.js";
+import { smooth, sunlight } from "./time.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
 
@@ -211,26 +212,6 @@ function coat(shader, kind) {
     );
 }
 
-function cloudCover(shader) {
-  shader.fragmentShader =
-    "uniform float cloudCover;\nuniform float snow;\n" +
-    shader.fragmentShader.replace(
-      "#include <tonemapping_fragment>",
-      `
-      if(cloudCover > 0.) {
-        vec3 slate = mix(vec3(.023,.036,.064),vec3(.2,.235,.28),daylight);
-        vec3 bank = mix(vec3(.068,.096,.162),vec3(.75,.82,.89),daylight);
-        float layer = smoothstep(.04,.86,source.r);
-        vec3 cloudsRGB = mix(slate,bank,.37*layer+.53*horizon+.1*facing);
-        cloudsRGB *= 1.+.49*snow;
-        cloudsRGB += twilight*vec3(.23,.095,.046)*horizon;
-        gl_FragColor.rgb = mix(min(gl_FragColor.rgb,vec3(1.)),cloudsRGB,cloudCover);
-      }
-      #include <tonemapping_fragment>
-    `,
-    );
-}
-
 export function createWeather(scene, renderer, district) {
   const compact = renderer.domElement.clientWidth < 700;
   const tracks = snowTracks(district.roads, compact ? 512 : 768);
@@ -241,7 +222,6 @@ export function createWeather(scene, renderer, district) {
     weatherTime: { value: 0 },
     snow: { value: 0 },
     rain: { value: 0 },
-    cloudCover: { value: 0 },
     skyLight: { value: 1 },
   };
   const particleCount = compact ? 9000 : 16500;
@@ -253,7 +233,7 @@ export function createWeather(scene, renderer, district) {
   // compose with the lamp and headlight shader installed by the clock.
   function prepare(node) {
     const m = node.material;
-    const kind = node.name === skyName ? "sky" : surfaceKind(node);
+    const kind = surfaceKind(node);
     if (!kind || saved.has(m)) return;
     const key = m.customProgramCacheKey() + "-" + kind;
     const { onBeforeCompile, customProgramCacheKey } = m;
@@ -262,8 +242,7 @@ export function createWeather(scene, renderer, district) {
     m.onBeforeCompile = (shader, context) => {
       onBeforeCompile.call(m, shader, context);
       Object.assign(shader.uniforms, uniforms);
-      if (kind === "sky") cloudCover(shader);
-      else coat(shader, kind);
+      coat(shader, kind);
     };
     m.needsUpdate = true;
   }
@@ -326,7 +305,9 @@ export function createWeather(scene, renderer, district) {
     particles.visible = (snow || rain) && particles.count > 0;
     uniforms.snow.value = +snow;
     uniforms.rain.value = +rain;
-    uniforms.cloudCover.value = cloudy ? (snow || rain ? 0.98 : 0.86) * (1 - above) : 0;
+    light.overcast.value = cloudy ? (snow || rain ? 0.98 : 0.86) * (1 - above) : 0;
+    light.wetness.value = +rain;
+    light.snowfall.value = +snow;
     uniforms.skyLight.value = clear.day;
     if (!cloudy) {
       restore();
@@ -350,6 +331,7 @@ export function createWeather(scene, renderer, district) {
   }
   function dispose() {
     stopClouds();
+    light.overcast.value = light.wetness.value = light.snowfall.value = 0;
     if (lastHour !== undefined) restore();
     for (const [material, hooks] of saved) {
       Object.assign(material, hooks);

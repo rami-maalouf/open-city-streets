@@ -1,5 +1,5 @@
 // glass towers mirror the sky they stand under, and the blocks across the street.
-import { skyLight } from "./air.js";
+import { light } from "./air.js";
 import { offices } from "./skyline.js";
 
 // window grid per texture tile, the glazed part of one cell as fractions of it,
@@ -21,21 +21,17 @@ const coatings = {
   brookfield: [...cell(offices.brookfield), 0.24, [0.9, 1, 1.04]],
 };
 
-export function mirrorSky(shader, name, air) {
+export function mirrorSky(shader, name) {
   const [grid, opening, strength, tint] = coatings[name];
   // the numbers of a coating are uniforms, so that every glass wall shares one shader.
-  Object.assign(shader.uniforms, air, {
+  Object.assign(shader.uniforms, light, {
     paneGrid: { value: grid },
     paneEdge: { value: opening },
     paneStrength: { value: strength },
     paneTint: { value: tint },
   });
   shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-    uniform sampler2D clouds;
-    uniform vec3 sunDirection;
-    uniform float daylight;
-    uniform float twilight;
-    uniform float overcast;
+    #include <light>
     uniform vec2 paneGrid;
     uniform vec4 paneEdge;
     uniform float paneStrength;
@@ -49,14 +45,6 @@ export function mirrorSky(shader, name, air) {
     float glazedShare(float p, float a, float b, float pixel) {
       float sharp = clamp((p-a)/pixel+.5,0.,1.) - clamp((p-b)/pixel+.5,0.,1.);
       return mix(sharp, b-a, smoothstep(.35,.9,pixel));
-    }
-    vec3 skyAlong(vec3 ray) {
-      ${skyLight}
-      if (overcast > 0.) {
-        vec3 bank = mix(vec3(.05,.07,.12),vec3(.58,.65,.72),daylight);
-        sky = mix(min(sky,vec3(1.)),bank*(.55+.45*horizon),.92*overcast);
-      }
-      return sky;
     }`)
     .replace("#include <map_fragment>", `
       vec2 paneAt = vMapUv * paneGrid;
@@ -79,18 +67,17 @@ export function mirrorSky(shader, name, air) {
         // paler with every kilometre. a low floor only sees its own street.
         float drop = max(.004,-ray.y);
         float blocked = smoothstep(.01,-.01,ray.y);
-        float sunlit = 1.;
         #ifdef CITY_DAYLIGHT
           // look up the roofs one street away in the direction of the reflection.
           vec2 across = daylightPoint.xz + ray.xz/level*44.;
-          float roofs = textureLod(daylightField,(across-daylightOrigin)/daylightSpan,0.).g;
-          roofs *= .45+1.15*paneSeed(floor(across/21.)).x;
+          float roofs = roofsAt(across) * (.45+1.15*paneSeed(floor(across/21.)).x);
           float height = daylightPoint.y+44.*ray.y/level;
           blocked *= exp(-daylightPoint.y/drop*.0011);
-          blocked = max(blocked,mapped*(1.-smoothstep(-2.,3.,height-roofs)));
-          sunlit = sunReach;
+          blocked = max(blocked,reachMapped(daylightPoint.xz)*(1.-smoothstep(-2.,3.,height-roofs)));
         #endif
-        vec3 open = skyAlong(normalize(vec3(ray.x,max(.02,ray.y),ray.z)));
+        vec3 upward = normalize(vec3(ray.x,max(.02,ray.y),ray.z));
+        vec4 above = skyAlong(upward);
+        vec3 open = above.rgb + discLight(upward,above.w);
         vec3 street = vec3(.115,.130,.150)*(.08+daylight)*(.8+.5*tilt.x) + twilight*vec3(.09,.045,.028);
         vec3 image = min(mix(open,street,blocked),vec3(14.));
         float graze = pow(1.-clamp(dot(face,view),0.,1.),5.);

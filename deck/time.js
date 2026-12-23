@@ -10,7 +10,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
-import { haze, skyLight } from "./air.js";
+import { haze, light, shareLight } from "./air.js";
 import { mirrorSky } from "./glass.js";
 import { worldPoint } from "./lean.js";
 
@@ -61,13 +61,13 @@ export function sunlight(hour) {
 
 // keep the original hdri cloud cover and reconstruct sunlight at the correct azimuth.
 // draw at the far clip plane after the opaque city so only open sky is shaded.
-function atmosphere(scene, air) {
+function atmosphere(scene) {
   const material = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     fog: true,
     uniforms: {
-      ...air,
+      ...light,
       fogColor: { value: new T.Color() },
       fogDensity: { value: 0 },
     },
@@ -81,11 +81,8 @@ function atmosphere(scene, air) {
     `,
     fragmentShader: `
       #include <common>
+      #include <light>
       varying vec3 vDirection;
-      uniform vec3 sunDirection;
-      uniform sampler2D clouds;
-      uniform float daylight;
-      uniform float twilight;
       uniform vec3 fogColor;
       ${haze}
 
@@ -97,12 +94,15 @@ function atmosphere(scene, air) {
           gl_FragColor = vec4(hazeColour(ray), 1.);
           return;
         }
-        ${skyLight}
-        gl_FragColor = vec4(sky,1.);
+        vec4 sky = skyAlong(ray);
+        gl_FragColor = vec4(sky.rgb + discLight(ray, sky.w), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         // meet the lake and distant city at the same fog colour, even as weather changes.
         float airborne = smoothstep(25., 160., cameraPosition.y);
+        float rise = max(0., dot(ray, sun));
+        rise *= rise;
+        rise *= rise;
         float depth = airborne * (1. - smoothstep(0., .075 - .043 * rise * twilight, ray.y));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(ray), depth);
       }
@@ -112,7 +112,7 @@ function atmosphere(scene, air) {
   dome.frustumCulled = false;
   dome.renderOrder = 10000;
   dome.name = skyName;
-  material.addEventListener("dispose", () => sky.dispose());
+  material.addEventListener("dispose", () => light.skyPicture.value.dispose());
   scene.background = null;
   scene.add(dome);
 }
@@ -179,7 +179,7 @@ function windows(name) {
 
 // facades share a mesh and restart their uvs at each wall. choose a different
 // offset in the atlas per wall plane, keeping the windows on the daylight grid.
-function varyWindows(material, air) {
+function varyWindows(material) {
   const tints = wallTints(material.name);
   const glazed = Boolean(tints);
   const tinted = glazed || material.name === "rowhouse";
@@ -221,7 +221,7 @@ function varyWindows(material, air) {
       "#include <emissivemap_fragment>",
       "#include <emissivemap_fragment>\n totalEmissiveRadiance *= occupancy;",
     );
-    if (glazed || office) mirrorSky(shader, material.name, air);
+    if (glazed || office) mirrorSky(shader, material.name);
   };
 }
 
@@ -465,13 +465,12 @@ function streetShader(material, uniforms) {
   };
 }
 
-function cityLights(scene, district, air) {
-  const { clouds: { value: sky }, daylight, twilight: dusk } = air;
+function cityLights(scene, district) {
   const lamps = streetLamps(scene, district);
   const player = scene.getObjectByName("player-car");
   const lenses = player && playerLenses(player);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(scene, sky, daylight, dusk, lamps.halo);
+  const reflections = player && vehicleReflections(scene, light.skyPicture.value, light.daylight, light.twilight, lamps.halo);
   let lastRig, body;
   const uniforms = {
     lightAtlas: { value: lamps.map },
@@ -520,7 +519,7 @@ function cityLights(scene, district, air) {
       if (!panes.has(name)) panes.set(name, windows(name));
       m.emissiveMap = panes.get(name);
       m.emissive.setHex(offices[name]?.light ?? 0xffffff);
-      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry", "rowhouse"].includes(name)) varyWindows(m, air);
+      if (offices[name] || ["facade", "slate", "sand", "balcony", "masonry", "rowhouse"].includes(name)) varyWindows(m);
       lit.set(m, name === "entryglass" || name === "door" || name === "rotunda" ? 1.24 : 2.35);
     } else if (m.emissiveMap && [
       "shopfront", "bitondos", "mallwindow", "union", "cityPlaques", "learningCentre", "campusWindows", "palmGlass", "officeSigns",
@@ -606,22 +605,13 @@ export function createTime(scene, renderer, sky, street, district) {
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.03;
-  const direction = { value: new T.Vector3() };
-  const daylight = { value: 1 },
-    dusk = { value: 0 };
-  const heavens = {
-    clouds: { value: sky },
-    sunDirection: direction,
-    daylight,
-    twilight: dusk,
-    overcast: { value: 0 },
-    hazeSun: direction,
-    hazeGlow: { value: new T.Color() },
-  };
-  atmosphere(scene, heavens);
-  const lights = cityLights(scene, district, heavens);
+  light.skyPicture.value = sky;
+  atmosphere(scene);
+  const lights = cityLights(scene, district);
   // the exported city shares one parent. read its roofs before anything moves.
-  const reach = createDaylight(renderer, scene.getObjectByName("grass")?.parent, district, heavens);
+  const reach = createDaylight(renderer, scene.getObjectByName("grass")?.parent, district);
+  // the weather and the other cities have their say after the clock.
+  scene.onBeforeRender = () => shareLight(scene, sun, ambient);
   const player = scene.getObjectByName("player-car");
   for (const node of scene.children) if (node !== player) reach.attach(node);
   let airborne = false, stale = true;
@@ -643,9 +633,10 @@ export function createTime(scene, renderer, sky, street, district) {
       lastMode = !!flight;
       const s = sunlight(hour);
       lit = s.lights;
-      direction.value.set(s.x, s.y, s.z);
-      daylight.value = s.day;
-      dusk.value = s.twilight;
+      light.sun.value.set(s.x, s.y, s.z);
+      light.daylight.value = s.day;
+      light.twilight.value = s.twilight;
+      light.lamplight.value = s.lights;
       // fill shadow detail under a cool sky without boosting emissive signs or daytime highlights.
       ambient.intensity = mix(0.44, 0.43, s.day);
       ambient.color.setHex(0x9bb9f5).lerp(air, s.day);
@@ -663,10 +654,9 @@ export function createTime(scene, renderer, sky, street, district) {
     // fade the small street shadow map before its moving edges are visible from above.
     const diffuse = pose.sky === "overcast" || pose.sky === "rain" || pose.sky === "snow";
     const strength = diffuse ? 0.2 : 1;
-    heavens.overcast.value = +diffuse;
     // the other cities draw their own horizon in the plain fog colour.
-    heavens.hazeGlow.value.setRGB(0.05, 0.05, 0.045).lerp(glow, dusk.value)
-      .multiplyScalar(place.regional || diffuse ? 0 : smooth(-0.08, 0.02, direction.value.y));
+    light.airGlow.value.setRGB(0.05, 0.05, 0.045).lerp(glow, light.twilight.value)
+      .multiplyScalar(place.regional || diffuse ? 0 : smooth(-0.08, 0.02, light.sun.value.y));
     const climb = flight ? smooth(70, 210, flight.y) : 0;
     sun.shadow.intensity = strength * (1 - climb);
     const turned = (sun.intensity > 0 || !shadowDirection.y) && shadowDirection.distanceToSquared(desired) > 0.00022;
@@ -684,7 +674,7 @@ export function createTime(scene, renderer, sky, street, district) {
       renderer.shadowMap.needsUpdate = true;
       stale = false;
     }
-    reach.update(sun.target.position, climb, strength, mix(0.3, 0.62, climb) * mix(0.5, 1, daylight.value));
+    reach.update(sun.target.position, climb, strength, mix(0.3, 0.62, climb) * mix(0.5, 1, light.daylight.value));
     lights(pose, lit, broken, flight, diffuse);
     if (flight && !airborne) {
       // the first take-off adds the outskirts and both airports.
