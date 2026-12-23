@@ -11,17 +11,22 @@ export const lot = `
   vec3 lotSeed = fract(sin(lot * vec3(12.9898, 78.233, 37.719)) * 4375.85);
 `;
 
-const glass = ["vec3(.76,.93,1.12)", "vec3(1.02,.92,.80)"];
-const precast = ["vec3(.93,.97,1.01)", "vec3(1.10,.94,.76)"];
-export function wallTint(name) {
-  if (name === "rowhouse")
-    // red and brown brick, a few yellow terraces and some painted fronts.
-    return `lot < .5 ? vec3(1.) : lotSeed.x < .62 ? mix(vec3(.62,.62,.64),vec3(.98,.98,.98),lotSeed.y)
-      : lotSeed.x < .84 ? mix(vec3(.92,1.20,1.12),vec3(1.12,1.55,1.50),lotSeed.y)
-      : mix(vec3(.42,.68,.84),vec3(1.05,1.72,2.10),lotSeed.y)`;
-  const [cool, warm] = name === "facade" || name === "slate" ? glass : precast;
-  return `lot < .5 ? vec3(1.) : mix(${cool},${warm},lotSeed.x*lotSeed.x) * mix(.66,1.22,lotSeed.y)`;
-}
+// the coolest and the warmest colour a wall takes. they are uniforms, so that every
+// kind of glazed wall runs the same shader: each one more adds to the loading time.
+const tints = {
+  facade: [[0.76, 0.93, 1.12], [1.02, 0.92, 0.8]],
+  sand: [[0.93, 0.97, 1.01], [1.1, 0.94, 0.76]],
+};
+tints.slate = tints.facade;
+tints.balcony = tints.sand;
+export const wallTints = (name) =>
+  tints[name] && { coolTint: { value: tints[name][0] }, warmTint: { value: tints[name][1] } };
+export const glazedTint =
+  "lot < .5 ? vec3(1.) : mix(coolTint,warmTint,lotSeed.x*lotSeed.x) * mix(.66,1.22,lotSeed.y)";
+// red and brown brick, a few yellow terraces and some painted fronts.
+export const brickTint = `lot < .5 ? vec3(1.) : lotSeed.x < .62 ? mix(vec3(.62,.62,.64),vec3(.98,.98,.98),lotSeed.y)
+  : lotSeed.x < .84 ? mix(vec3(.92,1.20,1.12),vec3(1.12,1.55,1.50),lotSeed.y)
+  : mix(vec3(.42,.68,.84),vec3(1.05,1.72,2.10),lotSeed.y)`;
 
 // eight bays by four floors of brick, with a sash window in each bay.
 export function brickFront(canvasMap, randomStream, mobile) {

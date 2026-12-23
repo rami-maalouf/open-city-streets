@@ -644,6 +644,9 @@ export function applyMaterials(model, maps, citySigns) {
       name,
       roughness: 0.81,
       side: T.DoubleSide,
+      // see-through sheets are thin and write no depth. drawing their two sides apart
+      // needs two shaders, and three looks both of them up again on every frame.
+      forceSinglePass: true,
       ...settings[name],
     });
     if (name === "sankofawater")

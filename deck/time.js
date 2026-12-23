@@ -8,7 +8,7 @@ import { offices } from "./skyline.js";
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
-import { lot, wallTint } from "./building-finish.js";
+import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
 import { haze, skyLight } from "./air.js";
 import { mirrorSky } from "./glass.js";
@@ -180,10 +180,12 @@ function windows(name) {
 // facades share a mesh and restart their uvs at each wall. choose a different
 // offset in the atlas per wall plane, keeping the windows on the daylight grid.
 function varyWindows(material, air) {
-  const glazed = ["facade", "slate", "sand", "balcony"].includes(material.name);
+  const tints = wallTints(material.name);
+  const glazed = Boolean(tints);
   const tinted = glazed || material.name === "rowhouse";
-  const tint = wallTint(material.name);
-  const program = "windows/" + material.name;
+  const office = offices[material.name];
+  // walls of one kind differ only in their uniforms.
+  const program = "windows/" + (glazed ? "glazed" : office ? "office" : tinted ? "brick" : "plain");
   material.customProgramCacheKey = () => program;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = "varying float occupancy;\n" + shader.vertexShader.replace(
@@ -197,13 +199,15 @@ function varyWindows(material, air) {
     );
     if (tinted) {
       // read the building's number, then drop it so the texture keeps its precision.
-      shader.vertexShader = "varying vec3 finishTint;\n" + shader.vertexShader.replace(
+      Object.assign(shader.uniforms, tints);
+      const uniforms = glazed ? "uniform vec3 coolTint;\nuniform vec3 warmTint;\n" : "";
+      shader.vertexShader = uniforms + "varying vec3 finishTint;\n" + shader.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
         ${lot}
         vMapUv.x -= lot * 64.;
         vEmissiveMapUv.x -= lot * 16.;
-        finishTint = ${tint};
+        finishTint = ${glazed ? glazedTint : brickTint};
         `,
       );
       shader.fragmentShader = "varying vec3 finishTint;\n" + shader.fragmentShader.replace(
@@ -217,7 +221,7 @@ function varyWindows(material, air) {
       "#include <emissivemap_fragment>",
       "#include <emissivemap_fragment>\n totalEmissiveRadiance *= occupancy;",
     );
-    if (glazed || offices[material.name]) mirrorSky(shader, material.name, air);
+    if (glazed || office) mirrorSky(shader, material.name, air);
   };
 }
 

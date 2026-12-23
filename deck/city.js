@@ -26,6 +26,7 @@ import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
 import { createProps } from "./props.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
+import { shaderWarmup } from "./warmup.js";
 import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
@@ -109,6 +110,7 @@ function mount(world) {
     lastPose,
     lastTime,
     ready = false,
+    warmup,
     driveMode = "chase";
 
   // only local time stops. peer interpolation and live feeds use wall time.
@@ -330,7 +332,10 @@ function mount(world) {
     if (status.isConnected && arrival?.station) {
       transit.openStation(arrival.station);
       transit.underground(dt);
-    } else renderer.render(scene, camera);
+    } else {
+      if (!warmup.ready(scene, camera, schedule, roadRig.prepareCabin)) return;
+      renderer.render(scene, camera);
+    }
     if (status.isConnected) {
       status.remove();
       focus();
@@ -812,6 +817,7 @@ function mount(world) {
 
   async function start() {
     renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    warmup = shaderWarmup(renderer, signal);
     view.prepend(renderer.domElement);
     const [regionalAssets, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([

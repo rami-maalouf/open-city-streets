@@ -101,6 +101,7 @@ test("a device that cannot draw float textures keeps the plain lighting", () => 
 
 test("glass reflects the same sky that the dome draws", () => {
   const sky = { clouds: { value: null }, daylight: { value: 1 } };
+  const written = new Set();
   for (const name of ["facade", "slate", "sand", "balcony", "royalBank", "tdCentre"]) {
     const shader = { ...ShaderLib.standard, uniforms: {} };
     mirrorSky(shader, name, sky);
@@ -109,7 +110,12 @@ test("glass reflects the same sky that the dome draws", () => {
       expect(shader.fragmentShader.split(part)).toHaveLength(2);
     }
     expect(shader.fragmentShader).not.toMatch(/undefined|NaN/);
+    expect([shader.uniforms.paneGrid, shader.uniforms.paneEdge, shader.uniforms.paneTint].map((u) => u.value.length))
+      .toEqual([2, 4, 3]);
+    written.add(shader.fragmentShader);
   }
+  // every kind of glass runs one shader. each one more is another wait while loading.
+  expect(written.size).toBe(1);
 });
 
 test("the ground survey covers the mapped district in five metre squares", async () => {

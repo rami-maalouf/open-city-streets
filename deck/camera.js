@@ -312,6 +312,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     cabin(pose, hour, weather, dt) {
       if (inSeat) cockpit.update(pose, hour, weather, dt);
     },
+    prepareCabin: cockpit.prepare,
     dispose: cockpit.dispose,
     park(pose) {
       cockpit.hide();

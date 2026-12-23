@@ -443,11 +443,13 @@ try {
   await phone.close();
 
   const failure = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await failure.route("**/deck/bremner.glb", (route) => route.abort());
+  // the city is one file in a local build and has a separate core in a packed release.
+  const city = /\/deck\/(bremner\.glb|scenery\/core\.)/;
+  await failure.route(city, (route) => route.abort());
   await failure.goto(url);
   await failure.getByRole("button", { name: "Reload" }).waitFor({ timeout: 15000 });
   await shot(failure, "failure");
-  await failure.unroute("**/deck/bremner.glb");
+  await failure.unroute(city);
   await failure.getByRole("button", { name: "Reload" }).click();
   await failure.waitForSelector(".road-view > canvas");
   await failure.waitForSelector(".loading", { state: "detached" });

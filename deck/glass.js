@@ -21,17 +21,25 @@ const coatings = {
   brookfield: [...cell(offices.brookfield), 0.24, [0.9, 1, 1.04]],
 };
 
-const vec = (values) => `vec${values.length}(${values.map((v) => v.toFixed(4)).join(",")})`;
-
 export function mirrorSky(shader, name, air) {
   const [grid, opening, strength, tint] = coatings[name];
-  Object.assign(shader.uniforms, air);
+  // the numbers of a coating are uniforms, so that every glass wall shares one shader.
+  Object.assign(shader.uniforms, air, {
+    paneGrid: { value: grid },
+    paneEdge: { value: opening },
+    paneStrength: { value: strength },
+    paneTint: { value: tint },
+  });
   shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
     uniform sampler2D clouds;
     uniform vec3 sunDirection;
     uniform float daylight;
     uniform float twilight;
     uniform float overcast;
+    uniform vec2 paneGrid;
+    uniform vec4 paneEdge;
+    uniform float paneStrength;
+    uniform vec3 paneTint;
     vec3 paneSeed(vec2 p) {
       vec3 v = fract(p.xyx * vec3(.1031,.1030,.0973));
       v += dot(v,v.yzx+33.33);
@@ -51,9 +59,8 @@ export function mirrorSky(shader, name, air) {
       return sky;
     }`)
     .replace("#include <map_fragment>", `
-      vec2 paneAt = vMapUv * ${vec(grid)};
+      vec2 paneAt = vMapUv * paneGrid;
       vec2 panePixel = max(fwidth(paneAt),vec2(.0001));
-      vec4 paneEdge = ${vec(opening)};
       float glazing = glazedShare(fract(paneAt.x),paneEdge.x,paneEdge.y,panePixel.x)
         * glazedShare(fract(paneAt.y),paneEdge.z,paneEdge.w,panePixel.y);
       #include <map_fragment>
@@ -87,6 +94,6 @@ export function mirrorSky(shader, name, air) {
         vec3 street = vec3(.115,.130,.150)*(.08+daylight)*(.8+.5*tilt.x) + twilight*vec3(.09,.045,.028);
         vec3 image = min(mix(open,street,blocked),vec3(14.));
         float graze = pow(1.-clamp(dot(face,view),0.,1.),5.);
-        reflectedLight.indirectSpecular += image * ${vec(tint)} * glazing * mix(${strength.toFixed(3)},1.,graze);
+        reflectedLight.indirectSpecular += image * paneTint * glazing * mix(paneStrength,1.,graze);
       }`);
 }
