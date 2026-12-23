@@ -74,7 +74,6 @@ export async function loadWorld(signal) {
           runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
         })
       : await createTerrain(scene, profile);
-    const scenery = await place.scenery?.({ scene, signal, data, roads, height, terrain });
     const highways = await place.highways?.({ scene, data, height, roads, signal });
     roads.highways = highways;
     const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, schedule });
@@ -141,7 +140,6 @@ export async function loadWorld(signal) {
         fields(pose, dt, hour, flight, liveCount);
         if (!pose.room) {
           landscape.update(p, flight, context.conditions.kind);
-          scenery?.update(p, flight, hour, context.conditions.kind);
           highways?.update?.(p, flight, context.conditions.kind, hour);
           neighborhoods?.update(p, flight, hour);
         }
@@ -165,7 +163,6 @@ export async function loadWorld(signal) {
         highways?.dispose?.();
         streetLights.dispose();
         aerial.dispose();
-        scenery?.dispose();
         terrain.dispose();
       },
     };

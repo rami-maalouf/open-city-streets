@@ -69,7 +69,7 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
-  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb"]) {
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
   }
   for (const name of await readdir(join(import.meta.dir, "world")))
@@ -102,10 +102,7 @@ export async function stageGame(repo, root, city) {
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];
-  if (city === "calgary") {
-    credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
-    await copy(source("region/foothills.webp"), "deck/foothills.webp");
-  }
+  if (city === "calgary") credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
   if (city === "beirut") {
     credits.push(join(import.meta.dir, "../lebanon/README-sources.md"));
     // remove obsolete flight artwork and the old two-scene mode from the build cache.

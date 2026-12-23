@@ -373,7 +373,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
       if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
-      // in the foothills the highway verge has spruce stands and open shoulders.
+      // in the foothills the highway has open shoulders.
       if (calgary && s.z > 11500 && /Trans-Canada Highway|Highway 1A/.test(s.name)) continue;
       const { dx, dz, width } = s;
       const yaw = Math.atan2(-dx, -dz);

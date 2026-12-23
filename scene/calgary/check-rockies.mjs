@@ -13,10 +13,10 @@ const page = await browser.newPage(
     : { viewport: { width: 1600, height: 900 } },
 );
 const failures = [];
-let relief = false;
+let land = false;
 page.on("response", (r) => {
   if (r.status() >= 400) failures.push(r.url());
-  if (r.url().endsWith("/rockies.bin") && r.ok()) relief = true;
+  if (r.url().endsWith("/land/far.bin") && r.ok()) land = true;
 });
 page.on("pageerror", (e) => failures.push(e.message));
 page.on("console", (m) => {
@@ -61,7 +61,7 @@ try {
   await page.goto("http://127.0.0.1:8815/");
   await page.locator(".journey-open").waitFor({ timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
-  assert.ok(relief, "the city must load the mountain mesh");
+  assert.ok(land, "the city must load the land with its mountains");
   await shot("centre");
   for (const name of ["Rockies", "Foothills"]) {
     await travel(name, false);

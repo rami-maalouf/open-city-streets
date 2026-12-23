@@ -1,22 +1,17 @@
 import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import sharp from "sharp";
-import { far, heights, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { open, reliefOf, row } from "./land-pack.mjs";
+import { far, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
 const scene = join(import.meta.dir, "..");
 const cities = {
   beirut: { imageBounds: [-184320, -230400, 184320, 138240], cells: 2048, raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
+  calgary: { imageBounds: [-22000, -24000, 27152, 25152], cells: 1024, raw: "calgary/region/world.bin", hills: [-4500, 19000] },
 };
-const row = 24;
-// the rows of numbers at the front of a pack: four lengths, a height and a unit.
-const open = (buffer, start, count) =>
-  Array.from({ length: count * count }, (_, k) => {
-    const view = new DataView(buffer, start + row * k, row);
-    return { parts: [0, 1, 2, 3].map((n) => view.getUint32(4 * n, true)), base: view.getFloat32(16, true), unit: view.getFloat32(20, true) };
-  });
+
 
 for (const [city, { raw, hills, ...profile }] of Object.entries(cities)) {
   const folder = join(scene, city, "land");
@@ -49,14 +44,7 @@ for (const [city, { raw, hills, ...profile }] of Object.entries(cities)) {
       known = new Int16Array(await Bun.file(join(scene, raw)).arrayBuffer());
     const [i, j] = grid.place(0, ...hills).map(Math.floor);
     expect(index.has(0, i, j)).toBe(true);
-    const buffer = await Bun.file(join(folder, `0-${i >> 2}-${j >> 2}.bin`)).arrayBuffer(),
-      tiles = open(buffer, 0, pack),
-      k = (i % pack) * pack + (j % pack);
-    let at = row * tiles.length;
-    for (let n = 0; n < k; n++) at += tiles[n].parts.reduce((a, b) => a + b);
-    const { data, info } = await sharp(Buffer.from(buffer, at, tiles[k].parts[0])).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    expect([info.width, info.height]).toEqual([samples, samples]);
-    const h = heights(data, tiles[k].base, tiles[k].unit),
+    const h = await reliefOf(folder, 0, i, j),
       [r, c] = grid.cell(0, i, j),
       each = relief / index.span;
     const misses = [];
