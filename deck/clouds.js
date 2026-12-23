@@ -105,35 +105,50 @@ export const cloudsAlong = `
     }
     float shown = 1. - smoothstep(38000., 60000., start);
     if (shown <= 0. || end <= start) return vec4(0.);
-    highp float stride = min(end - start, 5200.) / float(steps);
+    end = min(end, start + 5200.);
+    // long steps look for a cloud. where one begins, the last of them is walked again in short
+    // ones, so that its edge is sharp and calm.
+    highp float wide = (end - start) / 8., small = wide / 7., t = start + wide * jitter;
+    bool close = false;
+    int misses = 0;
     float level = max(log2(start / 16000.), 0.), facing = dot(ray, sun);
     // clouds gather in some parts of the sky and leave others open. this changes slowly.
-    float gathered = cloudGathered(cameraPosition.xz + ray.xz * (start + .5 * stride * float(steps)));
+    float gathered = cloudGathered(cameraPosition.xz + ray.xz * .5 * (start + end));
     // light goes on through a thin cloud, and a thick one sends it back.
     float ahead = .16 + 1.5 * pow(max(0., facing), 9.) + .3 * pow(max(0., facing), 2.);
     vec3 sum = vec3(0.);
     float left = 1.;
-    for (int i = 0; i < steps && left > .02; i++) {
-      highp float t = start + stride * (float(i) + jitter);
+    for (int i = 0; i < steps && left > .03 && t < end + small; i++) {
       highp vec2 p = cameraPosition.xz + ray.xz * t + cloudDrift;
       highp float high = eye + ray.y * t + t * t * 7.86e-8 - cloudHigh;
       float h = clamp(high / ${cloudDepth}., 0., 1.);
       // flat below, round above, and thin where it frays.
       float body = textureLod(cloudShape, p / 9600., level).r + gathered - .5 * h * h - .2 * (1. - smoothstep(0., .1, h));
-      if (body <= 0.) continue;
-      float thick = clamp((body - .16 * (1. - bumpsAt(p, high, 190., level)) - .1 * (1. - bumpsAt(p.yx, high, 62., level + 1.))) * 7., 0., 1.);
-      if (thick <= 0.) continue;
-      // how much cloud lies towards the sun.
-      float deep = 0.;
-      for (int k = 0; k < 2; k++) {
-        float away = k == 0 ? 110. : 330., up = h + sun.y * away / ${cloudDepth}.;
-        deep += clamp((textureLod(cloudShape, (p + sun.xz * away) / 9600., level + 1.).r + gathered - .5 * up * up) * 5., 0., 1.) * (k == 0 ? 160. : 300.) * step(up, 1.);
+      if (body <= 0.) {
+        if (close && ++misses > 3) close = false;
+        t += close ? small : wide;
+        continue;
       }
-      float reach = .72 * exp(-deep * .011) + .28 * exp(-deep * .0022), gone = 1. - exp(-thick * stride * .016);
-      sum += left * gone * (cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h));
-      left *= 1. - gone;
+      if (!close) {
+        close = true;
+        misses = 0;
+        t = max(t - wide, start) + small * jitter;
+        continue;
+      }
+      float thick = clamp((body - .16 * (1. - bumpsAt(p, high, 190., level)) - .1 * (1. - bumpsAt(p.yx, high, 62., level + 1.))) * 7., 0., 1.);
+      if (thick > 0.) {
+        // how much cloud lies towards the sun.
+        float up = h + sun.y * 200. / ${cloudDepth}.;
+        float deep = 420. * clamp((textureLod(cloudShape, (p + sun.xz * 200.) / 9600., level + 1.).r + gathered - .5 * up * up) * 5., 0., 1.) * step(up, 1.);
+        float reach = .72 * exp(-deep * .011) + .28 * exp(-deep * .0022), gone = 1. - exp(-thick * small * .03);
+        sum += left * gone * (cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h));
+        left *= 1. - gone;
+      }
+      t += small;
     }
-    float alpha = 1. - left;
+    float alpha = (1. - left) / .97;
+    sum /= .97;
+    alpha = min(alpha, 1.);
     // far clouds melt into the air in front of them.
     vec3 through = passes(start, eye, cloudHigh);
     vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
@@ -185,7 +200,7 @@ export function cloudLayer() {
       ${cloudsAlong}
       varying highp vec3 way;
       void main() {
-        gl_FragColor = cloudsAlong(normalize(way), max(cameraPosition.y, 2.), ${mobile ? 6 : 10}, grain(gl_FragCoord.xy)) * (1. - smoothstep(.4, .9, overcast));
+        gl_FragColor = cloudsAlong(normalize(way), max(cameraPosition.y, 2.), ${mobile ? 18 : 30}, grain(gl_FragCoord.xy)) * (1. - smoothstep(.4, .9, overcast));
       }`,
   });
   const layer = new T.Mesh(geometry, material);

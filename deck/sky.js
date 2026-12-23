@@ -274,7 +274,7 @@ export function createSky(renderer) {
       varying vec2 at;
       void main() {
         float turn = (at.x - .5) * 6.2831853, high = (at.y - .5) * 3.1415927;
-        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2., 6, .5), vec3(60.)), 1.);
+        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2., 20, .5), vec3(60.)), 1.);
       }`,
   }));
   paint.frustumCulled = false;
