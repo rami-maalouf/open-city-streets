@@ -28,8 +28,12 @@ export const light = {
   sunGlow: { value: new Color() },
   // the whole sky with its clouds, small and in many levels, for everything that mirrors it.
   skyPicture: { value: null },
-  // the shape of the clouds, the sun on them and the light in their shade.
-  cloudPicture: { value: null },
+  // the clouds of a fair day: their pattern, how far the wind has moved it, how high they
+  // stand and which share of the sky they cover, the sun on them and the light in their shade.
+  cloudShape: { value: null },
+  cloudDrift: { value: new Vector2() },
+  cloudHigh: { value: 1500 },
+  cloudAmount: { value: 0 },
   cloudSun: { value: new Color() },
   cloudShade: { value: new Color() },
   // the hour and the weather, as shares from nought to one.
@@ -68,19 +72,23 @@ export const light = {
 
 // the size of the table in sky.js, and the heights over which haze and mist thin out.
 export const columns = 48, rows = 40, hazeHeight = 1200, mistHeight = 130;
+// how high a tall cloud grows above its flat base.
+export const cloudDepth = 850;
 
 ShaderChunk.light = `
 #ifndef LIGHT
 #define LIGHT
   uniform highp vec3 sun, airThin;
-  uniform highp vec2 sunFlat;
+  uniform highp vec2 sunFlat, cloudDrift;
   uniform vec3 sunlight, skyAbove, skyBelow, skySide, skyTilt, streetLight, sunGlow, cloudSun, cloudShade;
   uniform float daylight, twilight, lamplight, overcast, wetness, snowfall, indoors, turn;
-  uniform highp float airThick, airLow, airEnd;
+  uniform highp float airThick, airLow, airEnd, cloudHigh;
+  uniform float cloudAmount;
   uniform float reachBeyond, reachStrength, skyShade;
   uniform highp vec2 reachOrigin, reachStart, reachSpan, reachCentre;
   uniform highp sampler2D skyTable, reachMap;
-  uniform sampler2D skyPicture, cloudPicture, lastPicture;
+  uniform sampler2D skyPicture, lastPicture;
+  uniform highp sampler2D cloudShape;
   uniform highp mat4 lastLens;
 
   // evenly spread noise that is different in every frame.
@@ -123,8 +131,22 @@ ShaderChunk.light = `
     return reachMapped(ground) * textureLod(reachMap, (ground - reachStart) / reachSpan, 0.).g;
   }
 
-  // the share of the sun that passes the roofs of the city and reaches a place.
-  float sunReach(vec3 world) {
+  // clouds gather in some parts of the sky and leave others open.
+  float cloudGathered(highp vec2 p) {
+    return .5 * textureLod(cloudShape, (p + cloudDrift).yx * 2.1875e-5 + .37, 0.).r - 1.25 + cloudAmount;
+  }
+  // the share of the sun that the clouds let through to a place.
+  float cloudReach(highp vec3 world) {
+    highp float up = cloudHigh + 200. - world.y;
+    if (cloudAmount <= 0. || up < 0.) return 1.;
+    highp vec2 p = world.xz + sun.xz / max(sun.y, .1) * up;
+    return 1. - .82 * smoothstep(0., .17, textureLod(cloudShape, (p + cloudDrift) / 9600., 1.).r + cloudGathered(p));
+  }
+
+  // the share of the sun that passes the roofs of the city and the clouds and reaches a place.
+  float roofReach(vec3 world);
+  float sunReach(vec3 world) { return roofReach(world) * cloudReach(world); }
+  float roofReach(vec3 world) {
     float mapped = reachMapped(world.xz) * reachStrength;
     if (mapped <= 0.) return 1.;
     // compare the four nearest columns before blending them. blending the heights
@@ -370,7 +392,7 @@ vec3 herePoint = ${worldPoint}, openPoint = herePoint;
 openPoint.xz += ( nonPerturbedNormal * mat3( viewMatrix ) ).xz * 5.;
 // near the player the shadow map is sharper than the map of the city.
 float beyond = max( reachBeyond, smoothstep( 145., 185., distance( herePoint.xz, reachCentre ) ) );
-float sunlit = beyond > 0. ? 1. - beyond * ( 1. - sunReach( openPoint ) ) : 1.;`],
+float sunlit = ( beyond > 0. ? 1. - beyond * ( 1. - roofReach( openPoint ) ) : 1. ) * cloudReach( herePoint );`],
   ["getDirectionalLightInfo( directionalLight, directLight );",
     "getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= sunlit;"],
 ]);

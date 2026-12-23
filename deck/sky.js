@@ -10,6 +10,7 @@
 // lengths are metres. up to createSky the sun above the air counts as one.
 import * as T from "./three.js";
 import { columns, hazeHeight, light, mistHeight, rows } from "./air.js";
+import { cloudsAlong, paintClouds } from "./clouds.js";
 import { place } from "./location.js";
 
 const ground = 6360000, top = 6460000;
@@ -171,11 +172,12 @@ export function gather(table, high, tint) {
   return sums;
 }
 
-// the whole sky along a ray, for the dome itself and for the small picture that everything
-// else mirrors. the last number says how much cloud stands there.
+// the sky along a ray, for the dome itself and for the small picture that everything else
+// mirrors.
 export const dome = `
   #include <common>
   #include <light>
+  ${cloudsAlong}
 
   // the table through a soft filter. straight lines between its points would show as rings.
   vec4 softTable(vec2 at) {
@@ -186,43 +188,57 @@ export const dome = `
       + high.y * (low.x * textureLod(skyTable, vec2(m.x, n.y), 0.) + high.x * textureLod(skyTable, n, 0.));
   }
 
-  // the clouds have their shape from a photograph and their light from the hour. its own
-  // sun is covered with clouds from beside it.
-  vec2 cloudAlong(vec3 ray) {
-    vec2 at = panorama(ray);
-    vec3 photo = min(textureLod(cloudPicture, at, 0.).rgb, vec3(2.));
-    float patched = 1. - smoothstep(.035, .12, length((at - vec2(.595, .767)) * vec2(1.4, 1.)));
-    if (patched > 0.) photo = mix(photo, min(textureLod(cloudPicture, at - vec2(.13, 0.), 0.).rgb, vec3(2.)), patched);
-    return vec2(smoothstep(.09, .8, photo.r), photo.g);
+  // one star in a few cells of a cube around the eye, most of them faint.
+  vec3 starsAlong(vec3 ray) {
+    vec3 a = abs(ray);
+    float most = max(a.x, max(a.y, a.z));
+    int side = a.x == most ? 0 : a.y == most ? 1 : 2;
+    vec2 q = (side == 0 ? ray.yz : side == 1 ? ray.xz : ray.xy) * 40. / most, cell = floor(q);
+    float face = float(side) + (ray[side] < 0. ? 3. : 0.);
+    vec3 dice = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))) + 7.7 * face) * 43758.547);
+    if (dice.x > .11) return vec3(0.);
+    // measure across the sky and not across the cube, so that every star is round.
+    vec3 p = vec3((cell + .2 + .6 * dice.yz) / 40., sign(ray[side])), star = side == 0 ? p.zxy : side == 1 ? p.xzy : p;
+    float size = max(.0009, 1.1 * length(fwidth(ray)));
+    return (.02 + .9 * pow(dice.x * 9., 9.)) * smoothstep(size, 0., distance(ray, normalize(star))) * mix(vec3(1., .82, .66), vec3(.75, .87, 1.), dice.y);
   }
 
-  // height is how far the eye stands above the ground.
-  vec4 wholeSky(vec3 ray, float height) {
+  // everything in the sky but the heaped clouds. height is how far the eye stands above the
+  // ground.
+  vec3 openSky(vec3 ray, highp float height) {
     vec4 s = softTable(skySpot(ray));
     float facing = dot(ray, sun);
     vec3 sky = s.rgb + s.a * glowAround(facing) * sunGlow;
-    // from a street the foot of the sky lies behind the mist.
-    float mist = exp(-airLow * ${mistHeight}. * exp(-height / ${mistHeight}.) / max(ray.y, .001));
-    if (mist < .98) {
-      vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
-      sky = mix(edge.rgb + edge.a * glowAround(facing) * sunGlow, sky, mist);
-    }
-    float cloud = 0.;
     if (ray.y > 0.) {
-      vec2 found = cloudAlong(ray);
-      cloud = found.x * smoothstep(0., .05, ray.y) * mist;
-      // thin edges glow when the sun stands behind them.
-      float forward = pow(max(0., facing), 8.);
-      vec3 lit = cloudShade * (.7 + .5 * found.y) + cloudSun * (.16 + .5 * smoothstep(.1, 1.3, found.y) + .9 * forward * (1. - .7 * cloud));
-      sky = mix(sky, mix(sky, lit, exp(-.06 / max(ray.y, .02))), cloud * .9 * (1. - overcast));
+      highp vec2 above = cameraPosition.xz + ray.xz * heightAlong(ray.y, 9000.) + cloudDrift * 1.6;
+      vec4 wide = textureLod(cloudShape, above / 90000., 0.);
+      // thin streaks of ice in a part of the sky, far above the other clouds and bent by the wind.
+      float ice = smoothstep(.45, 1., textureLod(cloudShape, above / 33000. + .035 * wide.rg, 0.).a);
+      ice *= smoothstep(.4, .7, wide.g) * smoothstep(.02, .2, ray.y) * (1. - overcast);
+      sky += ice * (cloudSun * (.035 + .3 * pow(max(0., facing), 8.)) + .06 * cloudShade);
       // a closed sky still shows its layers.
-      sky *= 1. + overcast * (found.x - .5) * .22;
+      if (overcast > 0.) {
+        highp vec2 near = cameraPosition.xz + ray.xz * heightAlong(ray.y, 2400.) + cloudDrift * .6;
+        sky *= 1. + overcast * ((textureLod(cloudShape, near / 14000., 1.).r + .6 * textureLod(cloudShape, near / 31000., 0.).r) * .62 - .36);
+      }
+      // the stars that the lamps of the city leave over.
+      if (lamplight > .5) sky += starsAlong(ray) * (lamplight * 2. - 1.) * (1. - overcast) * smoothstep(.05, .5, ray.y);
+      // from a street the foot of the sky lies behind the mist.
+      float mist = exp(-airLow * ${mistHeight}. * exp(-height / ${mistHeight}.) / max(ray.y, .001));
+      if (mist < .98) {
+        vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
+        sky = mix(edge.rgb + edge.a * glowAround(facing) * sunGlow, sky, mist);
+      }
     } else {
       // whatever lies beyond the last piece of land.
       highp float far = height / max(-ray.y, 1e-4);
       sky = mix(sky, skyBelow * vec3(.8, .95, .9), passes(far, height, 0.));
     }
-    return vec4(sky, cloud);
+    return sky;
+  }
+  vec3 wholeSky(vec3 ray, highp float height, int steps, float jitter) {
+    vec4 cloud = cloudsAlong(ray, height, steps, jitter) * (1. - smoothstep(.4, .9, overcast));
+    return openSky(ray, height) * (1. - cloud.a) + cloud.rgb;
   }
 `;
 
@@ -234,6 +250,10 @@ const weight = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const mix = (a, b, t) => a + (b - a) * t;
 
 export function createSky(renderer) {
+  const shape = paintClouds(renderer);
+  light.cloudHigh.value = place.cloudHigh ?? 1750;
+  // each city starts with a pattern that leaves its first minutes in the sun.
+  light.cloudDrift.value.set(...(place.cloudStart ?? [6600, 900]));
   const values = new Float32Array(columns * rows * 4), halves = new Uint16Array(values.length);
   const table = new T.DataTexture(halves, columns, rows, undefined, T.HalfFloatType);
   table.magFilter = table.minFilter = T.LinearFilter;
@@ -254,7 +274,7 @@ export function createSky(renderer) {
       varying vec2 at;
       void main() {
         float turn = (at.x - .5) * 6.2831853, high = (at.y - .5) * 3.1415927;
-        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2.).rgb, vec3(60.)), 1.);
+        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2., 20, .5), vec3(60.)), 1.);
       }`,
   }));
   paint.frustumCulled = false;
@@ -284,7 +304,7 @@ export function createSky(renderer) {
 
   // work everything out from where the sun stands and from what the weather holds back. the
   // eye cannot see a smaller change than these, and each one costs a part of a frame.
-  const last = [9, 9, 9, 9, 9, 9], least = [8e-4, 5e-4, 8e-4, 0.004, 0.01, 0.01];
+  const last = [9, 9, 9, 9, 9, 9], least = [8e-4, 5e-4, 8e-4, 0.004, 0.01, 0.01], drawn = new T.Vector2();
   function update() {
     const { x, y: high, z } = light.sun.value;
     const cover = light.overcast.value, rain = light.wetness.value, snow = light.snowfall.value;
@@ -292,6 +312,7 @@ export function createSky(renderer) {
     if (!next.some((v, i) => abs(v - last[i]) > least[i] || (v !== last[i] && v % 1 === 0))) {
       const at = Math.asin(max(-0.35, high)) / step;
       if (at !== was) grow(Math.floor(at) + (at > was ? 2 : -1), 2);
+      if (drawn.distanceToSquared(light.cloudDrift.value) > 3600) draw();
       return;
     }
     next.forEach((v, i) => (last[i] = v));
@@ -299,8 +320,8 @@ export function createSky(renderer) {
     // after sunset an eye sees less red in the weak light.
     const dusk = min(1, max(0, (0.05 - high) / 0.09));
     for (let k = 0; k < values.length; k += 4) {
-      values[k] *= 1 - 0.36 * dusk;
-      values[k + 1] *= 1 - 0.02 * dusk;
+      values[k] *= 1 - 0.6 * dusk;
+      values[k + 1] *= 1 - 0.18 * dusk;
     }
     const sun = [...clean.sunAt(2, high)], aloft = [...clean.sunAt(1800, high)];
     // the haze around the sun has the colour of the sun behind it.
@@ -327,7 +348,7 @@ export function createSky(renderer) {
     // the eye follows the light of the hour, but not all the way.
     const flatSun = sqrt(max(0, 1 - high * high)), level = PI * (weight(up) + 0.5 * weight(beam) * (max(0, high) + (high > 0 ? flatSun : 0)));
     // a dull day looks duller than the numbers of a camera.
-    const key = min(brightest, (0.65 / level) ** 0.85 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key;
+    const key = min(brightest, (0.65 / level) ** 0.85 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key * (1 - 0.5 * dusk);
     // lamps gain on the day as fast as the eye opens.
     const night = sqrt(key / brightest);
 
@@ -342,7 +363,7 @@ export function createSky(renderer) {
 
     const set = (name, value) => light[name].value.setRGB(...[0, 1, 2].map(value));
     set("sunlight", (c) => beam[c] * scale);
-    set("sunGlow", (c) => tint[c]);
+    set("sunGlow", (c) => 0.62 * tint[c]);
     const above = up.map((c, i) => c * scale + [0.125, 0.145, 0.205][i] * night * night);
     // at night the pavement under the lamps lights the walls and the trees from below.
     const lamps = [0.16, 0.125, 0.085].map((c) => c * night * min(1, max(0, (0.12 - high) / 0.1)));
@@ -353,8 +374,9 @@ export function createSky(renderer) {
     set("skySide", (c) => ((near[c] + far[c] - up[c]) / 2) * scale);
     set("skyTilt", (c) => ((near[c] - far[c]) / 2) * scale);
     // walls send back about a third of what they get. only their tops stand in the sun, so
-    // the light down in a street is nearly neutral.
-    const reached = 0.18 * min(1, max(0, high) * 4);
+    // the light down in a street is nearly neutral. a low sun meets them squarely, and for an
+    // hour the golden walls light the street.
+    const reached = (0.18 + 0.14 * exp(-(((high - 0.16) / 0.1) ** 2))) * min(1, max(0, high) * 4);
     set("streetLight", (c) => 0.36 * [1.01, 1, 0.98][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale) + 0.6 * lamps[c]);
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
@@ -362,8 +384,13 @@ export function createSky(renderer) {
     // mornings and evenings are misty.
     const damp = 1 + 0.7 * exp(-(((high - 0.04) / 0.15) ** 2));
     light.airLow.value = mix((place.mist ?? 2.5e-4) * damp, mix(mix(3e-4, 5e-4, rain), 7e-4, snow), cover);
+    light.cloudAmount.value = (place.clouds ?? 0.56) * clear + 0.9 * (cover > 0.4 ? cover : 0);
     light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
 
+    draw();
+  }
+  function draw() {
+    drawn.copy(light.cloudDrift.value);
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(picture);
     renderer.render(paint, flat);
@@ -374,6 +401,7 @@ export function createSky(renderer) {
     dispose() {
       table.dispose();
       picture.dispose();
+      shape.dispose();
       triangle.dispose();
       paint.material.dispose();
     },

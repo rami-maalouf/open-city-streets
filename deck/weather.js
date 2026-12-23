@@ -311,6 +311,8 @@ export function createWeather(scene, renderer, district) {
     uniforms.rain.value = light.wetness.value = wet;
     uniforms.falling.value = +rain;
     light.overcast.value = cover * (1 - above);
+    // the clouds sail to the east. faster than in life, as the sun does.
+    light.cloudDrift.value.y += dt * 14;
     light.snowfall.value = +snow;
     if (!cloudy) return false;
     if (particles.visible) uniforms.weatherTime.value += dt;

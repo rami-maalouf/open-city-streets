@@ -265,7 +265,7 @@ const measure = `
     gl_Position = vec4(position.xy, 0., 1.);
     float sum = 0., total = 0.;
     for (int i = 0; i < 70; i++) {
-      vec2 p = (vec2(i % 10, i / 10) + .5) / vec2(10., 7.), d = (p - vec2(.5, .4)) / vec2(.42, .3);
+      vec2 p = (vec2(i % 10, i / 10) + .5) / vec2(10., 7.), d = (p - vec2(.5, .34)) / vec2(.42, .24);
       float w = exp(-dot(d, d));
       sum += w * log2(max(dot(textureLod(picture, p, 4.).rgb, vec3(.2126, .7152, .0722)), .002));
       total += w;
