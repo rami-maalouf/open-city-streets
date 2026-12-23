@@ -14,6 +14,7 @@ export const place = {
   longitude: -73.9855,
   timeZone: "America/New_York",
   startHour: 17.5,
+  haze: .7e-4,
   routeLabel: "Empire State",
   intro: [-0.065, 0.19],
   portraitYaw: -0.135,

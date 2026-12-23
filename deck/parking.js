@@ -4,6 +4,7 @@ import { trafficFiles } from "./vehicle-options.js";
 import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { carLoader } from "./vector.js";
 import { canvasMap } from "./surfaces.js";
 
@@ -44,7 +45,7 @@ function parkedShadow() {
   map.flipY = true;
   return new T.Mesh(
     new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })),
   );
 }
 

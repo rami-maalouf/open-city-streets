@@ -15,6 +15,7 @@ export const place = {
   timeZone: "Asia/Beirut",
   utcOffset: 3,
   startHour: 17.5,
+  haze: .6e-4,
   routeLabel: "Martyrs’ Square",
   intro: [-0.09, 0.035],
   portraitYaw: -0.1,

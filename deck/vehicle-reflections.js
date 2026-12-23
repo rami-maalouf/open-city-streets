@@ -63,23 +63,19 @@ const reflection = `
   float height = max(.001,normalize(hit).y);
   float glassEdge = smoothstep(wall.r-.036,wall.r+.036,height);
   float openSky = mix(glassEdge,1.,smoothstep(.68,1.,wall.g));
-  vec3 clouds = min(vec3(2.),texture2D(carSky,equirectUv(ray)).rgb);
-  vec3 overhead = mix(clouds * 1.72,vec3(.57,.64,.74),carOvercast);
-  overhead = mix(overhead,vec3(.87,.39,.21) * (.55+clouds.r),carDusk);
-  overhead = mix(vec3(.018,.032,.065),overhead,carDaylight);
+  vec3 overhead = skyLight(ray,.04);
   float storey = height * wall.g * 48. / max(.1,length(ray.xz));
   float floorBand = 1. - smoothstep(.23,.5,abs(fract(storey) - .5));
   floorBand = mix(floorBand,.74,smoothstep(.18,.75,fwidth(storey)));
   float pane = (.3 + wall.b * .7) * floorBand;
-  vec3 tower = mix(vec3(.062,.09,.13),vec3(.4,.46,.51),pane * (.4+.6*wall.a));
-  tower = mix(vec3(.01,.015,.026) + vec3(.34,.23,.12)*pow(pane,5.),tower,carDaylight);
+  vec3 tower = streetLight * mix(.45,1.7,pane*(.4+.6*wall.a)) + vec3(.34,.23,.12)*pow(pane,5.)*lamplight;
   vec3 street = mix(tower,overhead,openSky);
   float above = smoothstep(-.05,.12,ray.y);
   // low panels see the pavement. intersect the reflection with the local
   // road plane so passing pools of street light slide over the rear apron.
   float roadDistance = clamp((point.y - profileCentre.y + 1.) / max(.035,-ray.y),0.,24.);
   vec3 pavement = point + ray * roadDistance;
-  vec3 asphalt = mix(vec3(.009,.013,.021),vec3(.145,.148,.153),carDaylight);
+  vec3 asphalt = .1 * (ambient(vec3(0.,1.,0.),hidden) + sunlight*max(sun.y,0.)*sunlit);
   asphalt *= .48 + .52 * smoothstep(.36,2.8,roadDistance);
   vec3 lamps = vec3(0.);
   if (carIndoors) {
@@ -102,11 +98,11 @@ const reflection = `
   }
   // retain the broad street irradiance under the coloured base coat. the
   // clear layer catches much sharper roof edges and passing light fixtures.
-  radiance *= carIndoors ? .08 : .65 + .32 * carDaylight;
+  radiance *= carIndoors ? .08 : .97;
   vec3 surroundings = mix(asphalt,street,above);
   radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings * 1.55,.86) + lamps;
+    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings,.86) + lamps;
   #endif
 `;
 
@@ -119,18 +115,12 @@ function polish(material, uniforms) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader =
       `
-      uniform sampler2D roofline, carSky;
-      uniform float carDaylight, carDusk, carLights, carOvercast;
+      uniform sampler2D roofline;
+      uniform float carLights;
       uniform vec3 profileCentre, carLamps[4], carLampTints[4];
       uniform bool carIndoors;
     ` +
       shader.fragmentShader
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-        diffuseColor.rgb *= .54 + .25 * carDaylight;
-      `,
-        )
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + reflection);
   };
   material.clearcoat = 1;
@@ -138,28 +128,24 @@ function polish(material, uniforms) {
   material.needsUpdate = true;
 }
 
-export function vehicleReflections(rooflines, sky, daylight, dusk, lamps) {
+export function vehicleReflections(rooflines, lamps) {
   const profile = skylineProfile(rooflines);
   const points = Array.from({ length: 4 }, () => new T.Vector3());
   const tints = points.map(() => new T.Color());
   const centre = new T.Vector3();
   const uniforms = {
-    carSky: { value: sky },
     roofline: { value: profile.texture },
-    carDaylight: daylight,
-    carDusk: dusk,
     profileCentre: { value: centre },
     carLamps: { value: points },
     carLampTints: { value: tints },
     carLights: lamps.material.uniforms.brightness,
-    carOvercast: { value: 0 },
     carIndoors: { value: false },
   };
   lamps.material.addEventListener("dispose", () => profile.texture.dispose());
   const seen = new WeakSet();
   const near = [];
   let lastVersion, lastProfile, grid;
-  return (body, position, diffuse, indoors) => {
+  return (body, position, indoors) => {
     if (!body) return;
     if (!seen.has(body)) {
       const glass = body.getObjectByName("Glass");
@@ -170,7 +156,6 @@ export function vehicleReflections(rooflines, sky, daylight, dusk, lamps) {
       polish(body.getObjectByName("Paint").material, uniforms);
       seen.add(body);
     }
-    uniforms.carOvercast.value = diffuse ? 1 : 0;
     uniforms.carIndoors.value = indoors;
     if (indoors) {
       centre.copy(position);

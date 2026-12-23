@@ -37,11 +37,13 @@ import { createRaccoons } from "./raccoons.js";
 import { raccoonLife } from "./wildlife.js";
 import { cityClock } from "./clock.js";
 import { createTime } from "./time.js";
+import { createPicture } from "./picture.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 
-async function environment(name) {
-  const file = new URL("materials/" + name + "_hdri.hdr", import.meta.url);
+// the shape of the clouds comes from a photograph of a whole sky.
+async function cloudPicture() {
+  const file = new URL("materials/kloofendal_48d_partly_cloudy_puresky_hdri.hdr", import.meta.url);
   const image = await new T.HDRLoader().loadAsync(file.href);
   image.mapping = T.EquirectangularReflectionMapping;
   return image;
@@ -95,10 +97,12 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city;
   let broken = "",
     lastBroken,
-    wasMoving = false;
+    wasMoving = false,
+    // whether the scene is another one since the last picture.
+    fresh = true;
   const instruments = createInstruments(view, signal);
   let flight = null,
     lastFlight = "",
@@ -214,6 +218,11 @@ function mount(world) {
     world.focus({ preventScroll: true });
   }
   function schedule() {
+    fresh = true;
+    again();
+  }
+  // one more picture of the same scene. they add up to a calm one.
+  function again() {
     clearTimeout(timer);
     if (ready && pausedAt === null && !frame) frame = requestAnimationFrame(draw);
   }
@@ -270,20 +279,19 @@ function mount(world) {
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
     const ratio = resolution(dt, moving);
-    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+    picture.scale(ratio / renderer.getPixelRatio());
     const sky = replay?.weather ?? conditions.kind;
     driver.sky = sky;
     driver.cold = replay ? sky === "snow" : conditions.cold;
     driver.windX = replay ? undefined : conditions.wind?.x;
     driver.windZ = replay ? undefined : conditions.wind?.z;
-    driver.ambient = Math.min(1, scene.environmentIntensity * 2);
     const damage = replay?.broken ?? broken;
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
     if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace);
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
-    if (places?.update(driver, dt, hour, flight || transit.active || replay, renderer, foot)) {
+    if (places?.update(driver, dt, hour, flight || transit.active || replay, picture, foot)) {
       schedule();
       return;
     }
@@ -349,7 +357,7 @@ function mount(world) {
       if (view.dataset.raccoons !== String(animals.length)) view.dataset.raccoons = String(animals.length);
     }
     regional?.light(camera, hour, flight);
-    const precipitation = weather.update(camera, dt, sky, hour, flight, eye, conditions.wind);
+    const precipitation = weather.update(camera, dt, sky, flight, eye, conditions.wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
@@ -371,16 +379,7 @@ function mount(world) {
     const zooming =
       !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
-    if (station) {
-      transit.openStation(station);
-      transit.underground(dt);
-    } else {
-      if (!warmup.ready(scene, camera, schedule, roadRig.prepareCabin)) return;
-      renderer.render(scene, camera);
-    }
-    shown();
-    if (flight && !regional) drawMap.flight(flight, flightRegion);
-    if (
+    const busy = Boolean(
       online ||
       regional ||
       zooming ||
@@ -392,10 +391,21 @@ function mount(world) {
       flying ||
       subject.speed ||
       subject.impact ||
-      (flight && flight.state !== 5)
-    )
-      schedule();
-    else if (clock.active) timer = setTimeout(schedule, 500);
+      (flight && flight.state !== 5),
+    );
+    if (station) {
+      transit.openStation(station);
+      transit.underground(dt);
+    } else {
+      if (!warmup.ready(scene, camera, schedule, roadRig.prepareCabin)) return;
+      picture.draw(scene, camera, busy || fresh);
+      fresh = false;
+    }
+    shown();
+    if (flight && !regional) drawMap.flight(flight, flightRegion);
+    if (busy) schedule();
+    else if (picture.settling) again();
+    else if (clock.active) timer = setTimeout(again, 500);
   }
   function resize() {
     if (!renderer || pausedAt !== null) return;
@@ -857,7 +867,8 @@ function mount(world) {
     city?.dispose();
     // include cached, detached flight objects in the final disposal pass.
     if (airspace && !airspace.parent) scene.add(airspace);
-    const maps = new Set([scene.environment, scene.background]);
+    picture?.dispose();
+    const maps = new Set();
     scene.traverse((obj) => {
       if (obj.isMesh) {
         obj.geometry.dispose();
@@ -874,7 +885,11 @@ function mount(world) {
   }
 
   async function start() {
-    renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    // the scene writes plain light. picture.js makes the colours of the screen from it.
+    renderer.toneMapping = T.NoToneMapping;
+    renderer.outputColorSpace = T.LinearSRGBColorSpace;
+    picture = createPicture(renderer);
     warmup = shaderWarmup(renderer, signal);
     view.prepend(renderer.domElement);
     let surfaces, arrived = false;
@@ -904,15 +919,14 @@ function mount(world) {
       city.seek({ x, z });
       return scenery.planted;
     });
-    const [regionalAssets, planted, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
+    const [regionalAssets, planted, maps, clouds, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
         settled,
         textures(),
-        environment("kloofendal_48d_partly_cloudy_puresky"),
-        environment("urban_street_01"),
+        cloudPicture(),
         loadCars(),
         fetch(new URL("district.json", import.meta.url), { signal }).then((response) => response.json()),
         place.surveys
@@ -928,8 +942,6 @@ function mount(world) {
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
       ]);
     if (signal.aborted) return;
-    scene.background = sky;
-    scene.environment = street;
     surfaces = citySurfaces(maps, place.citySigns, sign?.map);
     if (place.flight && !place.regional) highwaySigns(scene);
     const { trees: seedlings, parking: positions } = planted;
@@ -1028,7 +1040,7 @@ function mount(world) {
           notice.remove();
           if (!canLaunch()) return unload();
           boat = embark(kind, {
-            world, view, scene, camera, renderer, district, airfield, lighting, weather, conditions,
+            world, view, scene, camera, renderer, picture, district, airfield, lighting, weather, conditions,
             city, held, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
@@ -1197,6 +1209,7 @@ function mount(world) {
       schedule,
       clock,
       sound,
+      picture,
       rig: roadRig,
       home() {
         if (map.ariaExpanded === "true") toggleMap();
@@ -1211,7 +1224,7 @@ function mount(world) {
         streetClearance(district, { parking, radius: 0.24 }));
       raccoons = createRaccoons(scene);
     }
-    lighting = createTime(scene, renderer, sky, street, district, city, schedule);
+    lighting = createTime(scene, renderer, clouds, district, city, schedule);
     weather = createWeather(scene, renderer, district, city);
     places = createPlaces(view, scene, camera, cars, {
       signal,

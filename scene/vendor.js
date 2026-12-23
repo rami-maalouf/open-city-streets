@@ -1,4 +1,11 @@
 export {
+  DynamicDrawUsage,
+  InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
+  OneFactor,
+  SrcColorFactor,
+  ZeroFactor,
   AdditiveBlending,
   BackSide,
   Box3,
@@ -55,6 +62,14 @@ export {
   OrthographicCamera,
   RedFormat,
   ShaderChunk,
+  Camera,
+  DepthTexture,
+  LinearSRGBColorSpace,
+  NearestFilter,
+  NoToneMapping,
+  UnsignedIntType,
+  DataUtils,
+  UniformsUtils,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";

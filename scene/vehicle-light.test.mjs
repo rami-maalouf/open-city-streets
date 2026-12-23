@@ -87,10 +87,10 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
     lamps.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 9, 0));
     lamps.setColorAt(i, new T.Color(0xffcc77));
   }
-  const update = vehicleReflections(cityRooflines(), new T.DataTexture(), { value: 0 }, { value: 0 }, lamps);
+  const update = vehicleReflections(cityRooflines(), lamps);
   paint.onBeforeCompile = (shader) => (shader.uniforms.lampPool = { value: 1 });
   const position = new T.Vector3();
-  update(body, position, false, false);
+  update(body, position, false);
   const glass = body.getObjectByName("Glass").material;
   expect(glass).not.toBe(shared);
   expect(scene.getObjectByName("Glass").material).toBe(shared);
@@ -102,11 +102,10 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
   expect(u.carLampTints.value[1].r).toBe(1);
   lamps.count = 1;
   lamps.instanceMatrix.needsUpdate = true;
-  update(body, position, true, false);
+  update(body, position, false);
   expect(u.carLamps.value[0].x).toBe(16);
   expect(u.carLampTints.value[1].r).toBe(0);
-  expect(u.carOvercast.value).toBe(1);
   expect(body.getObjectByName("Glass").material).toBe(glass);
-  update(body, position, false, true);
+  update(body, position, true);
   expect(u.carIndoors.value).toBe(true);
 });
