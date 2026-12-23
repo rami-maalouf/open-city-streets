@@ -14,13 +14,14 @@ try {
   await page.goto(process.argv[2] || "http://127.0.0.1:8765/");
   await page.locator(".events").waitFor();
   await page.locator(".loading").waitFor({ state: "detached" });
-  // sample the view actually rendered to the road canvas, excluding mirrors.
+  // sample the camera of the road picture. mirrors and flat passes have another shape.
   const chase = await page.evaluateHandle(async () => {
     const { Scene } = await import("/deck/three.js");
     const previous = Scene.prototype.onAfterRender;
     const view = {};
     Scene.prototype.onAfterRender = function (renderer, scene, camera, ...args) {
-      if (renderer.domElement.matches(".road-view > canvas") && !renderer.getRenderTarget()) {
+      const canvas = renderer.domElement, shape = canvas.width / canvas.height;
+      if (canvas.matches(".road-view > canvas") && camera.isPerspectiveCamera && Math.abs(camera.aspect - shape) < 0.01) {
         const m = camera.matrixWorld.elements;
         view.pan = Math.atan2(-m[8], m[10]);
         view.roll = camera.rotation.z;
