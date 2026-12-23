@@ -28,10 +28,10 @@ const cover = (every, share, high, radius = 0.36) => ({ ground: "iron", every, s
 const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.6], wide: [0.36, 0.36], kerb: 0.3, high: [-14, -6] });
 export const cities = {
   "toronto-drive": {
-    old: [0.118, 0.118, 0.117], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
+    old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
     dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
-    kerb: { wide: 0.17, tone: [0.33, 0.325, 0.31] },
-    flags: { size: [1.52, 1.6], tone: [0.325, 0.32, 0.305], swing: 0.16 },
+    kerb: { wide: 0.17, tone: [0.285, 0.272, 0.248] },
+    flags: { size: [1.52, 1.6], tone: [0.274, 0.261, 0.237], swing: 0.16 },
     tactile: [0.2, 0.19, 0.18],
     tracks: { tram: { gauge: 1.495, bed: 1.78 }, slab: 3 },
     works: [
@@ -44,10 +44,10 @@ export const cities = {
     ],
   },
   "midtown-drive": {
-    old: [0.111, 0.112, 0.113], grit: 0.85, polish: 0.1, cracks: 0.6, slab: 6.1,
+    old: [0.118, 0.112, 0.104], grit: 0.85, polish: 0.1, cracks: 0.6, slab: 6.1,
     dash: [3.05, 12.2], quiet: 9.5, bars: [0.5, 1.1], yellow: [0.62, 0.36, 0.045],
-    kerb: { wide: 0.16, tone: [0.22, 0.215, 0.205] },
-    flags: { size: [1.52, 1.52], tone: [0.31, 0.305, 0.292], swing: 0.24 },
+    kerb: { wide: 0.16, tone: [0.222, 0.213, 0.197] },
+    flags: { size: [1.52, 1.52], tone: [0.262, 0.25, 0.229], swing: 0.24 },
     tactile: [0.5, 0.34, 0.07],
     works: [
       { ground: "concrete", every: 173, share: 0.4, long: [14, 24], wide: [3, 3.3], high: [-4, 5] },
@@ -63,11 +63,11 @@ export const cities = {
     ],
   },
   "beirut-drive": {
-    old: [0.152, 0.145, 0.133], grit: 0.45, polish: 0.22, cracks: 0.75, slab: 4,
+    old: [0.15, 0.141, 0.126], grit: 0.45, polish: 0.22, cracks: 0.75, slab: 4,
     kinds: { Monot: "setts" },
     dash: [3, 9], quiet: 9.5, bars: [0.5, 1], yellow: [0.6, 0.4, 0.09],
-    kerb: { wide: 0.2, tone: [0.37, 0.34, 0.285] },
-    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.385, 0.352, 0.292], swing: 0.24 },
+    kerb: { wide: 0.2, tone: [0.325, 0.298, 0.25] },
+    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.32, 0.292, 0.242], swing: 0.24 },
     works: [
       { ground: "patch", every: 47, share: 0.5, long: [14, 30], wide: [0.5, 0.7], high: [-12, 4] },
       { ground: "patch", every: 19, share: 0.5, long: [1.2, 7], wide: [0.8, 2.6], high: [-13, 11] },
@@ -77,10 +77,10 @@ export const cities = {
     ],
   },
   "dubai-drive": {
-    old: [0.092, 0.089, 0.083], grit: 0.5, polish: 0.24, cracks: 0.1, slab: 5, sand: 2.6,
+    old: [0.095, 0.089, 0.08], grit: 0.5, polish: 0.24, cracks: 0.1, slab: 5, sand: 2.6,
     dash: [3, 9], quiet: 0, bars: [0.6, 1.2], yellow: [0.66, 0.42, 0.05], yellowEdge: true,
     kerb: { wide: 0.16, tone: [0.6, 0.585, 0.55], turns: [0.05, 0.05, 0.05], block: 1 },
-    flags: { herringbone: 0.1, tone: [0.44, 0.36, 0.265], other: [0.38, 0.235, 0.18], swing: 0.3 },
+    flags: { herringbone: 0.1, tone: [0.395, 0.323, 0.238], other: [0.35, 0.217, 0.166], swing: 0.3 },
     tactile: [0.6, 0.43, 0.08],
     works: [
       { ground: "patch", every: 71, share: 0.4, long: [2.4, 6], wide: [2, 3.6], high: [-3, 3] },
@@ -89,12 +89,12 @@ export const cities = {
     ],
   },
   "sf-drive": {
-    old: [0.111, 0.111, 0.111], grit: 0.8, polish: 0.14, cracks: 0.5, slab: 4.6,
+    old: [0.117, 0.111, 0.102], grit: 0.8, polish: 0.14, cracks: 0.5, slab: 4.6,
     kinds: { "California Street": "concrete", "Powell Street": "concrete", "Hyde Street": "concrete", "Lombard Street": "concrete" },
     dash: [2, 9], quiet: 8, bars: [0.6, 1.5], rails: true, yellow: [0.64, 0.4, 0.05],
     gutter: 0.6,
-    kerb: { wide: 0.15, tone: [0.32, 0.31, 0.285] },
-    flags: { size: [0.91, 0.91], tone: [0.31, 0.302, 0.28], swing: 0.16 },
+    kerb: { wide: 0.15, tone: [0.275, 0.262, 0.235] },
+    flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.16 },
     tactile: [0.6, 0.42, 0.07],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.1 }, slab: 2.4 },
     works: [
@@ -106,11 +106,11 @@ export const cities = {
     ],
   },
   "calgary-drive": {
-    old: [0.105, 0.106, 0.107], grit: 1.15, polish: 0.12, cracks: 1, slab: 5,
+    old: [0.111, 0.106, 0.098], grit: 1.15, polish: 0.12, cracks: 1, slab: 5,
     dash: [3, 9], quiet: 9.5, bars: [0.6, 1.2], yellow: [0.63, 0.34, 0.035],
     gutter: 0.5,
-    kerb: { wide: 0.16, tone: [0.34, 0.335, 0.32] },
-    flags: { size: [1.5, 1.5], tone: [0.31, 0.306, 0.294], swing: 0.14 },
+    kerb: { wide: 0.16, tone: [0.29, 0.277, 0.254] },
+    flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.14 },
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, slab: 4 },
     works: [
       { ground: "seal", every: 9, share: 0.7, long: [0.03, 0.07], wander: 0.22, high: [-5, 3] },

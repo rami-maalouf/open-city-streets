@@ -99,7 +99,7 @@ const roadWorks = {
   concrete: () => `${square}
       if (whole > 0.) {
         float gap = max(joints(at.x + at.z, 4.5, .03, px.x), stripe(min(inner.x, inner.y), .05, max(px.x, px.y)));
-        colour = mix(colour, vec3(.262, .254, .236) * (.82 + .3 * rolled(8)) * (.82 + .36 * years.b) * (1. - .6 * gap), whole);
+        colour = mix(colour, vec3(.243, .231, .208) * (.82 + .3 * rolled(8)) * (.82 + .36 * years.b) * (1. - .6 * gap), whole);
         fresh *= 1. - whole;
         crack *= 1. - whole;
         pale = max(pale, whole);
@@ -139,7 +139,7 @@ const walkWorks = {
 const concreteRoad = ({ slab }) => `
     if (street.kind == 1) {
       uint poured = dice(street.number, int(floor(street.along / ${num(slab)})) * 16 + lane);
-      colour = vec3(.27, .262, .242) * (.84 + .3 * float(poured & 255u) / 255.);
+      colour = vec3(.25, .238, .215) * (.84 + .3 * float(poured & 255u) / 255.);
       fresh = 0.;
       pale = 1.;
       joint = max(joints(street.along, ${num(slab)}, .022, px.x), stripe(abs(off) - laneWide * .5, .022, px.y));
@@ -167,7 +167,7 @@ const trackLook = ({ slab, cable }, here) => `
       float whole = cover(track.bed, 3.5, max(px.x, px.y)) * track.near;
       uint block = dice(track.number, int(floor(track.along / ${num(slab)})));
       float gap = max(joints(track.along, ${num(slab)}, .022, fine.x), stripe(track.bed, .05, fine.y));
-      vec3 slabs = vec3(.27, .258, .232) * (.84 + .3 * float(block & 255u) / 255.) * (.8 + .4 * years.b) * (1. - .3 * smoothstep(.4, .9, wear.g));
+      vec3 slabs = vec3(.25, .237, .211) * (.84 + .3 * float(block & 255u) / 255.) * (.8 + .4 * years.b) * (1. - .3 * smoothstep(.4, .9, wear.g));
       // steel dust and oil darken the middle of the way.
       slabs *= 1. - .22 * exp(-pow(track.off / .45, 2.));
       colour = mix(colour, slabs * (1. - .6 * gap), whole);
@@ -249,7 +249,7 @@ export function roadLook(city) {
     float pan = highway ? 0. : cover(${num(gutter)} - street.kerb, ${num(gutter)}, px.y) * step(-1., street.kerb);
     if (pan > 0.) {
       float gap = max(joints(street.along, 3., .015, px.x), stripe(street.kerb - ${num(gutter)}, .03, px.y));
-      colour = mix(colour, vec3(.3, .294, .275) * (.78 + .4 * years.b) * (1. - .55 * gap), pan * (1. - plain));
+      colour = mix(colour, vec3(.268, .255, .232) * (.78 + .4 * years.b) * (1. - .55 * gap), pan * (1. - plain));
       fresh *= 1. - pan;
       pale = max(pale, pan);
     }` : ""}
