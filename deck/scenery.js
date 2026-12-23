@@ -11,6 +11,7 @@ import { cityView, drawRanges, firstRange, rangeList, sight } from "./blocks.js"
 import { cityFiles } from "./cell-file.js";
 import { cellDistance, cellKey, cellSize, farTile } from "./cells.js";
 import { farCity } from "./far-city.js";
+import { groundCover, leavesOf } from "./ground-cover.js";
 import { heldCells } from "./held-cells.js";
 import { lampField } from "./lamps.js";
 import { createLife } from "./life.js";
@@ -140,6 +141,8 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   root.name = "city";
   scene.add(root);
   const pavement = cityPavement(), rooflines = cityRooflines(), lamps = lampField(), held = heldCells(index), far = farCity(held);
+  // toronto knows where its trees hide the ground.
+  const cover = index.cover ? groundCover(renderer, held.uniforms) : null;
   root.userData.pavement = pavement;
   const life = createLife();
   const ids = new Map(index.materials.map((name, i) => [name, i]));
@@ -253,8 +256,10 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     for (const list of shown) list?.box?.getBoundingSphere(list.bounds);
   }
 
-  function lie(file, here) {
-    held.mark(file.x, file.z, here);
+  function lie(file, ground) {
+    held.mark(file.x, file.z, !!ground, ground?.cover && leavesOf(ground.cover));
+    if (ground?.cover) cover.add(file, ground.cover);
+    else cover?.remove(file);
     far.follow(file);
   }
   const all = cityFiles(index), ways = cityWays(all.filter(({ kind }) => kind === "base"));
@@ -279,7 +284,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       if (data.rooflines) rooflines.add(file.x, file.z, data.rooflines);
       if (data.lamps?.length) lamps.add(file.x, file.z, data.lamps);
       if (data.ways) ways.add(file.x, file.z, data.ways);
-      if (file.kind === "base") lie(file, true);
+      if (file.kind === "base") lie(file, data);
       for (const { name, corners } of data.copies) copies[name](corners);
       files.list.push(file);
       settle();
@@ -298,7 +303,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
         rooflines.remove(file.x, file.z);
         lamps.remove(file.x, file.z);
         ways.remove(file.x, file.z);
-        lie(file, false);
+        lie(file);
       }
       settle();
       for (const heard of watchers) heard(file, false);
@@ -316,6 +321,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       setTimeout(changed, patience);
     }
     last = { x, y, z, open };
+    cover?.aim(x, z);
     stream.aim(reach(last, size));
     settle();
   }
@@ -335,7 +341,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   }
 
   return {
-    root, geometry, files, rooflines, lamps, ways, ids, life, survey, held: held.uniforms, far,
+    root, geometry, files, rooflines, lamps, ways, ids, life, survey, held: held.uniforms, ground: cover?.uniforms, far,
     bounds: index.bounds, furniture: index.furniture, buildings: arena.buildings,
     // the mesh of one material. it exists from now on, even while no cell in memory uses it.
     surface,
@@ -364,7 +370,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       if (place) seek(place);
       if (live) foresee(1);
       const landing = stream.land(until ? Infinity : share[size]);
-      if (life.work(until ? Infinity : patch) || landing) changed();
+      if ([life.work(until ? Infinity : patch), landing, cover?.work()].some(Boolean)) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this
     // gives the milliseconds so far, and nothing once a frame has everything from its start. a
@@ -383,6 +389,9 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       return now - since || 1;
     },
     count: stream.count,
-    dispose: arena.dispose,
+    dispose() {
+      arena.dispose();
+      cover?.dispose();
+    },
   };
 }

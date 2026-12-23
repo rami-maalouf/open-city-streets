@@ -455,11 +455,6 @@ export function textures(renderer, signal) {
   }
   pending.push(streetPictures(renderer, (name) => read(material(name))));
   add("bark", "tree_small_02_branch_diff", true);
-  if (place.key === "toronto-drive") {
-    entries.ground = new T.Texture();
-    entries.ground.flipY = false;
-    pending.push(load(entries.ground, "ground.webp"));
-  }
   const known = loadFacades(renderer, signal).then((facades) => void (entries.facades = facades));
   pending.push(known.then(() => entries.facades.loaded));
   return { maps: entries, known, loaded: Promise.all(pending) };

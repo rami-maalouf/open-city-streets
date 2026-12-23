@@ -192,7 +192,7 @@ export const regionRoad = (shader) => {
 };
 // one mesh holds the pavements and, just under street level, what lies between them.
 export function paving(shader, yards) {
-  Object.assign(shader.uniforms, yards?.uniforms);
+  yards?.prepare(shader);
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 

@@ -24,9 +24,10 @@ they agree the drawn edges win. where lidar found a taller structure than the ci
 drew, the shape comes from lidar. where the city draws something taller than lidar
 saw, it was built after the flight, so the city wins.
 
-the same lidar also shows where the trees stand. deck/ground.webp keeps their
-share of each five metre square in green, and the railway's gravel in red, for the
-ground between the mapped buildings.
+the same lidar also shows where the trees stand. scene/cover.webp keeps their
+share of each square of five metres in green, and the railway's gravel in red, for
+the ground between the mapped buildings. scene/pack/cover.mjs cuts it into cells.
+add --cover to draw only that picture again.
 """
 
 import itertools
@@ -653,15 +654,15 @@ def survey(shape, tagged, guess, index, outlines, heights, lidar, owned):
     return "lidar", assemble(shape, measured(shape, cells), owned, guess, 1.7)
 
 
-def ground_cover(lidar, outlines, margin=180, cell=5):
-    """trees and rail gravel in every square, as the drive's x across and z down."""
+def ground_cover(lidar, outlines, margin=180, cell=512, side=96):
+    """trees and rail gravel in the squares of every cell, as the drive's x across and z down."""
     north, west, south, east = BOUNDS
     x = np.arange(north - margin + 0.5, south + margin)
     # z runs west, against the survey's metres east.
     y = np.arange(east + margin - 0.5, west - margin, -1)
     index = STRtree([s.buffer(2) for s in outlines])
     rows = []
-    for top in range(0, len(y) // cell * cell, 200):
+    for top in range(0, len(y), 200):
         band = y[top - 1 if top else 0 : top + 201]
         height = lidar.at(*np.meshgrid(x, band))
         height[~np.isfinite(height)] = 0
@@ -677,12 +678,20 @@ def ground_cover(lidar, outlines, margin=180, cell=5):
     points = shapely.points(x[grid[1]], y[grid[0]])
     hidden = index.query(points, "within")[0]
     leaf[grid[0][hidden], grid[1][hidden]] = False
-    high, wide = (n // cell for n in leaf.shape)
-    share = leaf[: high * cell, : wide * cell].reshape(high, cell, wide, cell)
-    trees = np.rint(share.mean((1, 3)) * 255).astype(np.uint8)
+    # fill whole cells. past the edge of the survey its last metre goes on.
+    first = math.floor((north - margin) / cell), math.floor((-east - margin) / cell)
+    last = math.ceil((south + margin) / cell), math.ceil((margin - west) / cell)
+    before = north - margin - first[0] * cell, -east - margin - first[1] * cell
+    after = last[0] * cell - south - margin, last[1] * cell + west - margin
+    leaf = np.pad(leaf, ((before[1], after[1]), (before[0], after[0])), "edge")
+    wide, high = ((b - a) * side for a, b in zip(first, last))
+    share = Image.fromarray(leaf.astype(np.uint8) * 255).resize((wide, high), Image.BOX)
+    # sixteen steps are finer than the grain of the ground.
+    trees = np.rint(np.asarray(share) / 17).astype(np.uint8) * 17
     # gravel fills the yard between neighbouring tracks and stops just past the last.
     tracks = shapely.MultiLineString([p for kind, p in data["rails"] if kind == "rail"])
-    across = Affine(cell, 0, north - margin, 0, -cell, east + margin)
+    square = cell / side
+    across = Affine(square, 0, first[0] * cell, 0, -square, -first[1] * cell)
     gravel = rasterize(
         parts(tracks.buffer(14, quad_segs=2).buffer(-8, quad_segs=2)),
         (high, wide),
@@ -693,9 +702,9 @@ def ground_cover(lidar, outlines, margin=180, cell=5):
     )
     # signal bridges and overpasses cross the tracks. no tree stands between them.
     trees[gravel > 0] = 0
-    image = Image.fromarray(np.dstack([gravel, trees, trees]))
-    image.save(ROOT / "deck/ground.webp", quality=72, method=6)
-    print(f"trees over {share.mean():.0%} of {wide} x {high} squares")
+    image = Image.fromarray(np.dstack([gravel, trees, np.zeros_like(trees)]))
+    image.save(ROOT / "scene/cover.webp", lossless=True, method=6)
+    print(f"trees over {leaf.mean():.0%} of {wide} x {high} squares")
 
 
 def main():
@@ -711,6 +720,8 @@ def main():
     index = STRtree(outlines)
     tags = {b["id"]: b["height"] for b in data["buildings"]}
     everything = [s for s, _, _ in buildings] + special
+    if "--cover" in sys.argv:
+        return ground_cover(lidar, everything)
     others = STRtree(everything)
     result, tally, slopes = [], Counter(), 0
     for i, (shape, guess, key) in enumerate(buildings):

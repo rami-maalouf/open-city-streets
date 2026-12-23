@@ -5,6 +5,8 @@
 export const cellSize = 512;
 // the boxes for the houses far away come in larger squares, see deck/far-city.js.
 export const farTile = 4 * cellSize;
+// points along a side of a cell that say what covers its ground, see deck/ground-cover.js.
+export const coverSide = 96;
 
 export const cellOf = (metres) => Math.floor(metres / cellSize);
 export const cellKey = (i, j) => i + "_" + j;

@@ -19,9 +19,17 @@ export const cellHere = `
     return texelFetch(heldCells, ivec2(cell), 0).r > .5;
   }
 `;
+// the share of a cell that lies below trees.
+export const cellLeaves = `
+  uniform sampler2D heldCells;
+  uniform vec4 heldFrame;
+  float cellLeaves(vec2 place) {
+    return texelFetch(heldCells, ivec2(clamp(floor(place / ${cellSize}.) - heldFrame.xy, vec2(0.), heldFrame.zw - 1.)), 0).g;
+  }
+`;
 
 function sheet(width, height) {
-  const picture = new T.DataTexture(new Uint8Array(width * height), width, height, T.RedFormat);
+  const picture = new T.DataTexture(new Uint8Array(width * height * 2), width, height, T.RGFormat);
   picture.needsUpdate = true;
   return picture;
 }
@@ -42,10 +50,10 @@ export function heldCells({ cells, bounds }) {
     uniforms: {
       heldCells: { value: picture }, heldFrame: { value: [x, z, width, height] }, heldBounds: { value: bounds },
     },
-    mark(i, j, here) {
-      picture.image.data[(j - z) * width + i - x] = here ? 255 : 0;
+    mark(i, j, here, leaves = 0) {
+      picture.image.data.set([here ? 255 : 0, leaves], ((j - z) * width + i - x) * 2);
       picture.needsUpdate = true;
     },
-    has: (i, j) => i >= x && i < x + width && j >= z && j < z + height && picture.image.data[(j - z) * width + i - x] > 0,
+    has: (i, j) => i >= x && i < x + width && j >= z && j < z + height && picture.image.data[((j - z) * width + i - x) * 2] > 0,
   };
 }

@@ -934,6 +934,7 @@ function mount(world) {
       });
       // the land and the boxes far away leave a place open for the cells that are here.
       maps.held = city.held;
+      maps.ground = city.ground;
       // the streets around the start arrive together with everything else.
       const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
       city.seek({ x, z });

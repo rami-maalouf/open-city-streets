@@ -376,7 +376,7 @@ On a first visit the graphics card has to build every shader, one after the othe
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
-`scene/massing.py` measures the roofs in `scene/massing.json` and the ground cover in `deck/ground.webp`. Run it again only when the building outlines or the surveys change. `scene/build.py` stops if the outlines no longer match. Download and unpack the [multipatch geodatabase](https://open.toronto.ca/dataset/3d-massing/) first. The script fetches the part of the lidar mosaic that it needs and keeps it in the cache folder.
+`scene/massing.py` measures the roofs in `scene/massing.json` and the ground cover in `scene/cover.webp`, which the packer cuts into the cells. Run it again only when the building outlines or the surveys change, or with `--cover` for the ground cover alone. `scene/build.py` stops if the outlines no longer match. Download and unpack the [multipatch geodatabase](https://open.toronto.ca/dataset/3d-massing/) first. The script fetches the part of the lidar mosaic that it needs and keeps it in the cache folder.
 
 ```sh
 bun install --cwd scene --frozen-lockfile

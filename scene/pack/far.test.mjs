@@ -93,7 +93,8 @@ test("a tile shows until all of its cells are here", () => {
   expect([held.has(4, 1), held.has(5, 1), held.has(-2, 0)]).toEqual([true, false, false]);
   const { heldFrame, heldCells: { value } } = held.uniforms;
   expect(heldFrame.value).toEqual([-1, 0, 6, 2]);
-  expect([...value.image.data]).toEqual([0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255]);
+  // the first number of a cell says that it is here, the second how much lies below trees.
+  expect([...value.image.data].filter((_, i) => i % 2 === 0)).toEqual([0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255]);
   far.remove({ x: 0, z: 0 });
   expect(far.count).toBe(0);
 });

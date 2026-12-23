@@ -49,7 +49,8 @@ export function readCell(plain, decoder) {
   // a building has whole numbers in the place of a texture, see scene/pack/encode.mjs.
   const uv = Float32Array.from(textures, n => n / 4096), codes = new Uint32Array(uv.buffer);
   for (const { houses: [first, end] = [0, 0] } of head.parts) codes.set(textures.subarray(first * 2, end * 2), first * 2);
-  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv, codes, rows };
+  const cover = head.cover && bytes.slice(at, at + head.cover);
+  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv, codes, rows, cover };
 }
 
 // the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.
