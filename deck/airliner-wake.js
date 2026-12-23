@@ -134,9 +134,9 @@ export function createThreads() {
       varying vec3 world;
       void main() {
         float body = 1. - at.x * at.x;
-        body *= body * (.72 + .28 * sin(at.y + 2. * sin(at.y * .37)));
+        body *= body * (.6 + .4 * sin(at.y + 2. * sin(at.y * .37)));
         vec3 lit = vec3(.85) * (ambient(vec3(0., 1., 0.)) * .8 + sunlight * .42);
-        gl_FragColor = vec4(air(lit, world), .8 * body * strength);
+        gl_FragColor = vec4(air(lit, world), .5 * body * strength);
       }`,
   });
   const mesh = new T.Mesh(geometry, material);
