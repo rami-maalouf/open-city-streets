@@ -34,6 +34,7 @@ import { cutLife, sheet, write, writeLife } from "./life.mjs";
 import { drawMap } from "./map.mjs";
 import { faceOutward, roofHeights, walls } from "./sides.mjs";
 import { signalHeads } from "./signals.mjs";
+import { cutWays } from "./ways.mjs";
 
 const shapes = ["base", "detail"];
 
@@ -88,7 +89,7 @@ export async function packScenery(sources, directory, map = {}) {
     kept.add(file);
     return Bun.write(join(directory, file), bytes);
   };
-  const list = [], lamps = cityLamps(map.district, map.viaducts);
+  const list = [], lamps = cityLamps(map.district, map.viaducts), ways = map.key ? cutWays(map.district, map.key) : new Map();
   for (const { x, z, life, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
     const row = [x, z];
     const store = async (kind, { vertices, corners, bytes, hash }, top, ...surfaces) => {
@@ -102,12 +103,13 @@ export async function packScenery(sources, directory, map = {}) {
         row.push(0);
         continue;
       }
-      const file = encodeCell(ready, x, z, kind === "base" ? lamps.get(cellKey(x, z)) : []);
+      const key = cellKey(x, z);
+      const file = encodeCell(ready, x, z, kind === "base" ? { lamps: lamps.get(key), ways: ways.get(key) } : {});
       // a cell with towers shows from further away. the game prepares the materials while the
       // file is on its way.
       await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),
         ready.map(({ name }) => materials.indexOf(name)));
-      if (kind === "base") lamps.delete(cellKey(x, z));
+      if (kind === "base") lamps.delete(key);
       if (kind === "base" && map.courses) {
         await MeshoptDecoder.ready;
         const cell = readCell(Bun.gunzipSync(file.bytes).buffer, MeshoptDecoder);
@@ -172,7 +174,9 @@ if (import.meta.main) {
     [map("district").json(), map("footways").json(), survey("activity"), survey("traffic"), townOf(city)]);
   if (footways.bounds.join() !== district.bounds.join()) throw Error("run scene/footways.py again, the district has changed");
   const started = performance.now();
-  const { kinds, cells, materials } = await packScenery(files, directory, { district, footways, crowd: crowdActivity(people), counts, ...town });
+  // new york has kept the name of its first edition.
+  const key = (city === "nyc" ? "midtown" : city) + "-drive";
+  const { kinds, cells, materials } = await packScenery(files, directory, { key, district, footways, crowd: crowdActivity(people), counts, ...town });
   const total = k => kinds.map((_, i) => cells.reduce((sum, row) => sum + (row[i + 2] ? row[i + 2][k] : 0), 0));
   console.log(cells.length, "cells,", materials.length, "materials,", Math.round(performance.now() - started), "ms");
   kinds.forEach((kind, i) => {

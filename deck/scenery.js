@@ -18,6 +18,7 @@ import { createStream } from "./stream.js";
 import { pictureDensity } from "./map-streets.js";
 import { createSurvey } from "./survey.js";
 import { castsShadow } from "./surfaces.js";
+import { cityWays } from "./ways.js";
 
 // metres. the far side of the view, and where the fine work gets smaller than a pixel. what
 // has arrived stays for a little longer, so circling a block does not load it twice.
@@ -231,7 +232,8 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     for (const list of shown) list?.box?.getBoundingSphere(list.bounds);
   }
 
-  const all = cityFiles(index), unpack = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
+  const all = cityFiles(index), ways = cityWays(all.filter(({ kind }) => kind === "base"));
+  const unpack = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
   function open(file, ...where) {
     for (const id of file.surfaces) if (!meshes.has(index.materials[id])) expected.add(id);
     return unpack(file, ...where);
@@ -249,6 +251,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       if (data.pavement) pavement.add(file.x, file.z, data.pavement);
       if (data.rooflines) rooflines.add(file.x, file.z, data.rooflines);
       if (data.lamps?.length) lamps.add(file.x, file.z, data.lamps);
+      if (data.ways) ways.add(file.x, file.z, data.ways);
       for (const { name, corners } of data.copies) copies[name](corners);
       files.list.push(file);
       settle();
@@ -265,6 +268,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
         pavement.remove(file.x, file.z);
         rooflines.remove(file.x, file.z);
         lamps.remove(file.x, file.z);
+        ways.remove(file.x, file.z);
       }
       settle();
       for (const heard of watchers) heard(file, false);
@@ -301,7 +305,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   }
 
   return {
-    root, geometry, files, rooflines, lamps, ids, life, survey,
+    root, geometry, files, rooflines, lamps, ways, ids, life, survey,
     bounds: index.bounds, furniture: index.furniture,
     // the mesh of one material. it exists from now on, even while no cell in memory uses it.
     surface,

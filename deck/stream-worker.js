@@ -3,7 +3,7 @@
 import {
   bounds, copyParts, drawable, lampsOf, pavementOf, positions, readCell, repage, rooflinesOf,
 } from "./cell-file.js";
-import { readLife } from "./life-file.js";
+import { openTables, readLife } from "./life-file.js";
 import { MeshoptDecoder } from "./meshopt.js";
 import { drawCell } from "./map-streets.js";
 
@@ -44,6 +44,7 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied, den
       copies: copied.length ? copyParts(cell, metres, new Set(copied)) : [],
       ...(kind === "base" && {
         pavement: pavementOf(cell, metres, x, z), rooflines: rooflinesOf(cell, metres, x, z), lamps: lampsOf(cell, x, z),
+        ways: openTables(cell.ways, x, z),
       }),
     };
     repage(cell.corners, vertexPages);

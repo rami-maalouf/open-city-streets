@@ -40,7 +40,7 @@ export function readCell(plain, decoder) {
     decoder.decodeGltfBuffer(new Uint8Array(array.buffer), count, width * 4, source, mode);
     return array;
   });
-  return { parts: head.parts, lamps: head.lamps ?? [], places, normals, corners, uv: Float32Array.from(textures, n => n / 4096) };
+  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv: Float32Array.from(textures, n => n / 4096) };
 }
 
 // the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.

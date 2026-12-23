@@ -22,6 +22,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
+import { streets } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
@@ -93,7 +94,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town, laying;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -357,11 +358,13 @@ function mount(world) {
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
+      if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }
     city.follow(flight ? { ...flight, open: true } : { x: eye.x, z: eye.z });
     const station = status.isConnected && arrival?.station;
     // a race waits for its streets too.
     if (!station && held()) return;
+    if (laying(eye.x, eye.z)) schedule();
     trees.follow(flight || eye);
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
@@ -951,6 +954,7 @@ function mount(world) {
     if (place.flight && !place.regional) highwaySigns(scene);
     const { life } = city;
     bounds = city.bounds;
+    laying = streets(city.ways);
     trees = plantTrees(scene, life, maps);
     parking = parkCars(scene, life, cars);
     props = createProps(scene, life, renderer);

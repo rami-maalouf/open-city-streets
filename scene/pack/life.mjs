@@ -198,15 +198,16 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
   return [...cells.values()];
 }
 
-// one cell as text. the numbers become steps from one to the next.
-export function writeLife({ names, tables }) {
+// the tables of one cell for a file. the numbers become steps from one to the next.
+export function packTables({ names, tables }) {
   const steps = list => list.map((n, i) => n - (list[i - 1] ?? 0));
-  return JSON.stringify({
+  return {
     ...(names.length && { names }),
     ...Object.fromEntries(Object.entries(tables).map(([name, columns]) =>
       [name, Object.fromEntries(Object.entries(columns).map(([key, list]) => [key, steps(list)]))])),
-  });
+  };
 }
+export const writeLife = (life) => JSON.stringify(packTables(life));
 
 // the life of a whole map at once, for tools and tests. the game never does this.
 export function openLife(map) {

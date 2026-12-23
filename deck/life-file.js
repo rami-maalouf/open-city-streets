@@ -9,7 +9,7 @@ import { cellSize } from "./cells.js";
 // how many units make a metre, a radian or one. a column that is not here counts things.
 export const units = {
   x: 100, y: 100, z: 100, r: 1000, width: 100, from: 100, to: 100, angle: 1e6, dx: 1e4, dz: 1e4, density: 1000,
-  left: 100, right: 100, rise: 100,
+  left: 100, right: 100, rise: 100, u: 100, v: 100, along: 100, half: 1000,
 };
 // a table with this column has rows of several points. it says how many each row has.
 export const points = "points";
@@ -77,8 +77,9 @@ function plans(table, x, z) {
 }
 
 // the bare tables. the lists of a whole city are written the same way, from the middle of the map.
-export function readTables(text, x = 0, z = 0) {
-  const { names = [], ...sheets } = JSON.parse(text), tables = { names };
+export const readTables = (text, x, z) => openTables(JSON.parse(text), x, z);
+export function openTables({ names = [], ...sheets }, x = 0, z = 0) {
+  const tables = { names };
   for (const [name, columns] of Object.entries(sheets)) {
     const table = Object.fromEntries(Object.entries(columns).map(([key, steps]) => [key, column(key, steps, x, z)]));
     tables[name] = Object.assign(table, { count: (table[points] ?? Object.values(table)[0]).length });
