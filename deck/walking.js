@@ -43,10 +43,10 @@ function acrossCar(pose, dx, dz, range) {
   return false;
 }
 
-export function createWalking({ scene, camera, world, view, district, parking, walkers, focus }) {
+export function createWalking({ scene, camera, world, view, life, parking, walkers, focus }) {
   const player = createPlayerModel();
   const ground = surfaceHeight(scene);
-  const clear = streetClearance(district, { parking, radius: 0.06 });
+  const clear = streetClearance(life, { parking, radius: 0.06 });
   const anchor = new T.Vector3();
   const bubble = document.createElement("div");
   bubble.className = "greeting";

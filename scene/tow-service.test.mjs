@@ -5,19 +5,23 @@ import { railService, separation } from "../deck/rail-service.js";
 import { footTraffic } from "../deck/foot-traffic.js";
 import district from "../deck/district.json";
 import streetcars from "../deck/streetcars.json";
+import { openLife } from "./pack/life.mjs";
 
 const { services } = streetcars;
+const toronto = { district: { roads: district.roads } };
 const away = { x: -900, z: 60, heading: 0, carX: -900, carZ: 60, carHeading: 0, speed: 0, walking: false };
 
 // queen street with its streetcars and its traffic, and a player who can be moved.
-function city(player = away) {
-  const rail = railService(services),
-    flow = trafficFlow(district.roads, [], [], 32, services),
-    crowd = footTraffic({ walks: [], crossings: [] }),
+function city(player = away, map = toronto) {
+  const life = openLife(map),
+    rail = railService(services),
+    flow = trafficFlow(life, { services }),
+    crowd = footTraffic(life),
     tow = towService(rail, flow, crowd.guests),
     pose = { ...player },
     dt = 1 / 20,
     rings = [];
+  life.work();
   let time = 0;
   function step() {
     const trams = [];
@@ -59,32 +63,43 @@ function city(player = away) {
 
 test("each place of a call has straight rails, no street under the streetcar and a lane for the truck", () => {
   const { lines } = railService(services),
-    { junctions } = roadNetwork(district.roads, services),
-    flow = trafficFlow(district.roads, [], [], 32, services),
+    life = openLife(toronto),
+    network = roadNetwork(life, services),
     found = [];
+  life.work();
+  const starts = [...network.starts()];
   for (const line of lines.filter(({ route }) => route === "501"))
-    for (const [at, stop] of line.stops) {
+    for (const [at, stop, kerb] of line.stops) {
       const name = stop.split(" at ")[1],
         s = at - 14,
         spot = line.sample(s);
       if (!places.includes(name) || !stop.startsWith("Queen")) continue;
-      const lane = flow.lane(line.sample(s - 260), spot);
-      if (!lane) continue;
       found.push(name);
-      expect(lane.s).toBeGreaterThan(220);
-      expect(lane.path.length).toBeGreaterThan(lane.s + 150);
+      const beside = (x, z) => [(x - spot.x) * spot.dx + (z - spot.z) * spot.dz, (x - spot.x) * spot.dz - (z - spot.z) * spot.dx];
       for (let d = -45; d <= 45; d += 5) {
         const p = line.sample(s + d);
         expect(p.dx * spot.dx + p.dz * spot.dz).toBeGreaterThan(0.998);
-        if (d > 15) continue;
-        for (const { x, z } of junctions.at(p.x, p.z)) {
-          const along = (x - spot.x) * spot.dx + (z - spot.z) * spot.dz,
-            aside = Math.abs((x - spot.x) * spot.dz - (z - spot.z) * spot.dx);
-          expect(aside < 8 && along > -28 && along < 20).toBe(false);
-        }
       }
+      // the lanes of other streets start and end beside the place, and the lane of the truck runs through it.
+      let lane = Infinity;
+      for (const { x, z, edge } of starts) {
+        const [along, left] = beside(x, z),
+          same = edge.dx * spot.dx + edge.dz * spot.dz;
+        if (Math.abs(same) < 0.7) expect(Math.abs(left) < 8 && along > -28 && along < 20).toBe(false);
+        if (same > 0.95 && Math.abs(along) < 40) lane = Math.min(lane, Math.abs(left + kerb - 2));
+      }
+      expect(lane).toBeLessThan(0.7);
     }
   expect(new Set(found)).toEqual(new Set(places));
+});
+
+test("the truck finds the car in a street that is not loaded", () => {
+  const { until, tow, flow } = city({ ...away, x: 400, carX: 400 }, { district: { roads: [] } });
+  const call = until((call) => call);
+  expect(call.away).toBeGreaterThan(600);
+  tow.decline();
+  until((call) => !call, 200);
+  expect([call.state, call.tram.jam, flow.guests.length]).toEqual(["clear", 0, 0]);
 });
 
 test("the 501 waits behind the car and rings when the tow has cleared the rails", () => {

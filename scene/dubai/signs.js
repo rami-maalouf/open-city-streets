@@ -4,16 +4,16 @@ export function citySigns(settings) {
   const glass = canvasMap(512, 512, (ctx) => {
     for (let x = 0; x < 512; x += 64) {
       const strip = ctx.createLinearGradient(x, 0, x + 64, 0);
-      strip.addColorStop(0, "#81acbb");
-      strip.addColorStop(0.68, "#4a7485");
-      strip.addColorStop(0.95, "#668fa0");
-      strip.addColorStop(1, "#cadcdb");
+      strip.addColorStop(0, "#a7b6be");
+      strip.addColorStop(0.68, "#6f818b");
+      strip.addColorStop(0.95, "#8799a3");
+      strip.addColorStop(1, "#dce2e1");
       ctx.fillStyle = strip;
       ctx.fillRect(x, 0, 64, 512);
       for (let y = 0; y < 512; y += 128) {
-        ctx.fillStyle = "#193447";
+        ctx.fillStyle = "#2b3841";
         ctx.fillRect(x, y, 64, 12);
-        ctx.fillStyle = "#d2dfd9";
+        ctx.fillStyle = "#dadfdc";
         ctx.fillRect(x, y + 12, 64, 4);
         ctx.fillRect(x + 1, y, 4, 128);
       }
@@ -24,9 +24,6 @@ export function citySigns(settings) {
     metalness: 0.6,
     roughness: 0.19,
     envMapIntensity: 1.65,
-    emissive: 0x3d7399,
-    emissiveIntensity: 0.24,
-    emissiveMap: glass,
   };
   settings.datepalm = { color: 0x598545, roughness: 0.82 };
   settings.goldlight = { color: 0xffedc7, emissive: 0xffdba0, emissiveIntensity: 1.12 };

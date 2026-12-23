@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { cityFiles, copyParts, positions, readCell } from "../../deck/cell-file.js";
 import { MeshoptDecoder } from "../../deck/meshopt.js";
 
+// the files with a shape. deck/life-file.js and deck/far-city.js read the others.
+export const shapeFiles = (index) => cityFiles(index).filter(({ kind }) => kind === "base" || kind === "detail");
+
 export async function openCell(directory, { name, x, z }) {
   await MeshoptDecoder.ready;
   const cell = readCell(Bun.gunzipSync(await Bun.file(join(directory, name)).bytes()).buffer, MeshoptDecoder);
@@ -11,7 +14,7 @@ export async function openCell(directory, { name, x, z }) {
 
 export async function readCity(directory) {
   const index = await Bun.file(join(directory, "index.json")).json();
-  const cells = await Promise.all(cityFiles(index).map((file) => openCell(directory, file)));
+  const cells = await Promise.all(shapeFiles(index).map((file) => openCell(directory, file)));
   // the original triangles of one material, a list for each file. every corner has five
   // numbers: its place and its texture.
   const pieces = (name) => cells.flatMap(({ cell, metres }) => copyParts(cell, metres, new Set([name])))

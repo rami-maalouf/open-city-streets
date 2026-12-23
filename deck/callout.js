@@ -68,7 +68,7 @@ function words(call, player) {
   const { state, name, away } = call;
   if (state === "clear")
     return [
-      "The 501 is moving again",
+      call.tram ? `The ${call.tram.line.route} is moving again` : "The tracks are clear again",
       !call.called ? "A city crew towed the car" : call.blocked ? "Your tow cleared the tracks" : "You kept the tracks clear for the tow",
     ];
   if (call.inTheWay && call.sent) return ["Your car is on the tracks", "Move it so the tow can get through"];

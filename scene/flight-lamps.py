@@ -19,7 +19,6 @@ from zlib import crc32
 
 import osmium
 import shapely
-from area import BOUNDS
 from shapely.geometry import Polygon
 from shapely.ops import linemerge
 
@@ -107,8 +106,6 @@ def lights(groups):
         for line in shapely.get_parts(paths):
             for x, z in samples(line, pitch):
                 if not (X_MIN <= x <= X_MAX and Z_MIN <= z <= Z_MAX):
-                    continue
-                if BOUNDS[0] <= x <= BOUNDS[2] and -BOUNDS[3] <= z <= -BOUNDS[1]:
                     continue
                 if shapely.intersects_xy(airports, x, z):
                     continue

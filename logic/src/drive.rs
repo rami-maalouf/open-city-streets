@@ -94,7 +94,10 @@ impl Driver {
         let mut turf = [false; 4];
         if self.highway == 0
             && self.visit.room.is_empty()
-            && !nearby(self.position).parks.is_empty()
+            && self
+                .ground
+                .around(self.position)
+                .is_some_and(|near| near.parks().next().is_some())
         {
             // use the four tyre positions, so one wheel cutting the grass
             // can tug on the chassis without reducing grip on the other side.
@@ -105,7 +108,7 @@ impl Driver {
                 let hub = self.position
                     + forward * (spec.wheelbase * axle)
                     + right(forward) * (side * spec.half_track);
-                *patch = grass(hub);
+                *patch = grass(&self.ground, hub);
             }
         }
         let steer = axis.x * (0.84 + 0.16 * axis.x.abs());

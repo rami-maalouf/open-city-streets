@@ -1,6 +1,7 @@
 import { mobile } from "./mobile.js";
+import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
-import { asphalt, paving, roadPaint } from "./street-finish.js";
+import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
 import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
@@ -19,11 +20,13 @@ export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 }
 
+// these pictures are drawn once and handed over. a canvas in the graphics card would have to come
+// back first, and the page would wait for everything the card has to do until then.
 export function canvasMap(width, height, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext("2d"), width, height);
+  draw(canvas.getContext("2d", { willReadFrequently: true }), width, height);
   const map = new T.CanvasTexture(canvas);
   map.flipY = false;
   map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -85,76 +88,77 @@ for (const [name, label] of Object.entries({
   streetNames[name] = [label, "#fff", "#13558b", 4.6];
 for (let i = 5; i <= 9; i++) signs["gate" + i] = ["GATE   " + i, "#fff", "#0d326c", 4.6];
 
-function lettering([text, ink, background, ratio], height = 256) {
+function lettering(sign, height = 256) {
   if (mobile) height = Math.round(height / 2);
-  return canvasMap(Math.round(height * ratio), height, (ctx, w, h) => {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, h);
-    if (text === "TORONTO") {
-      ctx.fillStyle = "#006fb2";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, h);
-      ctx.lineTo(w, h * 0.65);
-      ctx.fill();
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = "#da2837";
-      ctx.font = "bold 42px Georgia";
-      ctx.fillText("T", w * 0.35, h * 0.28);
-      ctx.translate(w * 0.5, h * 0.65);
-      ctx.rotate(-Math.PI / 2);
-      ctx.font = "bold 30px Arial";
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.fillText(text, 0, 10, h * 0.59);
-      return;
-    }
-    ctx.fillStyle = ink;
-    ctx.textAlign = "center";
-    ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
-    if (text.startsWith("CF  ")) {
-      ctx.textAlign = "left";
-      ctx.font = "bold 169px Georgia";
-      ctx.fillText("CF", 91, 185, 226);
-      ctx.font = "162px Arial";
-      ctx.fillText(text.slice(4), 363, 183, w - 458);
-      return;
-    }
-    if (text === "H&M") {
-      ctx.font = "italic bold 219px Georgia";
-      ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
-      return;
-    }
-    if (text === "CF" || text === "ENTRANCE") {
-      ctx.textBaseline = "middle";
-      ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
-      ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
-      ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
-      return;
-    }
-    if (text === "ROGERS CENTRE") {
-      ctx.shadowColor = "#372621";
-      ctx.shadowOffsetY = 9;
-      ctx.shadowOffsetX = -5;
-      ctx.shadowBlur = 7;
-      ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
-    } else {
-      ctx.strokeStyle = ink;
-      const border = h * 0.035;
-      ctx.lineWidth = h * 0.02;
-      ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
-      ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
-    }
-  });
+  return canvasMap(Math.round(height * sign[3]), height, (ctx, w, h) => write(ctx, sign, w, h));
 }
 
-export function streetNameMap(name) {
-  const map = lettering(streetNames[name]);
-  map.flipY = true;
-  return map;
+function write(ctx, [text, ink, background], w, h) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  if (text === "TORONTO") {
+    ctx.fillStyle = "#006fb2";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(w, h * 0.65);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#da2837";
+    ctx.font = "bold 42px Georgia";
+    ctx.fillText("T", w * 0.35, h * 0.28);
+    ctx.translate(w * 0.5, h * 0.65);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "bold 30px Arial";
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.fillText(text, 0, 10, h * 0.59);
+    return;
+  }
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
+  if (text.startsWith("CF  ")) {
+    ctx.textAlign = "left";
+    ctx.font = "bold 169px Georgia";
+    ctx.fillText("CF", 91, 185, 226);
+    ctx.font = "162px Arial";
+    ctx.fillText(text.slice(4), 363, 183, w - 458);
+    return;
+  }
+  if (text === "H&M") {
+    ctx.font = "italic bold 219px Georgia";
+    ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
+    return;
+  }
+  if (text === "CF" || text === "ENTRANCE") {
+    ctx.textBaseline = "middle";
+    ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
+    ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
+    ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
+    return;
+  }
+  if (text === "ROGERS CENTRE") {
+    ctx.shadowColor = "#372621";
+    ctx.shadowOffsetY = 9;
+    ctx.shadowOffsetX = -5;
+    ctx.shadowBlur = 7;
+    ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
+  } else {
+    ctx.strokeStyle = ink;
+    const border = h * 0.035;
+    ctx.lineWidth = h * 0.02;
+    ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
+    ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
+  }
+}
+
+// the name of a street as white letters on black, for the signs in deck/props.js.
+export function streetName(ctx, name, w, h) {
+  write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
 }
 
 // a warm, lit display behind the mall's dark curtain wall.
@@ -412,20 +416,33 @@ function windows(name) {
   });
 }
 
-export async function textures() {
-  const loader = new T.TextureLoader();
+// the pictures of the materials. they are there at once, so the shaders that read them do not have
+// to wait, and show something when loaded comes true. the shaders of the walls have the list of a
+// city in them, so they wait for known.
+export function textures(renderer, signal) {
   const entries = {};
   const pending = [];
-  function add(name, file, colour, anisotropy = 8) {
-    pending.push(
-      loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
-        map.wrapS = map.wrapT = T.RepeatWrapping;
-        map.flipY = false;
-        map.anisotropy = anisotropy;
-        if (colour) map.colorSpace = T.SRGBColorSpace;
-        entries[name] = map;
-      }),
-    );
+  const material = (name) => `materials/${mobile ? "mobile/" : ""}${name}.jpg`;
+  // the browser takes a picture apart beside the page.
+  async function read(file) {
+    const response = await fetch(new URL(file, import.meta.url), { signal });
+    if (!response.ok) throw Error(`${file}: ${response.status}`);
+    return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  }
+  // its pixels are not needed twice.
+  async function load(map, file) {
+    map.image = await read(file);
+    map.needsUpdate = true;
+    if (!signal.aborted) renderer.initTexture(map);
+    map.image.close();
+  }
+  function add(name, file, colour) {
+    const map = (entries[name] = new T.Texture());
+    map.flipY = false;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    if (colour) map.colorSpace = T.SRGBColorSpace;
+    pending.push(load(map, material(file)));
   }
   for (const [key, name] of Object.entries({
     paving: "concrete_pavement_02",
@@ -436,20 +453,11 @@ export async function textures() {
     add(key, name + "_Diffuse", true);
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
-  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false, kind === "Wear" ? 2 : 4);
-  add("leaves", "tree_small_02_leaves_diff", true);
-  add("opacity", "tree_small_02_leaves_alpha", false);
+  pending.push(streetPictures(renderer, (name) => read(material(name))));
   add("bark", "tree_small_02_branch_diff", true);
-  if (place.key === "toronto-drive") {
-    pending.push(
-      loader.loadAsync(new URL("ground.webp", import.meta.url).href).then((map) => {
-        map.flipY = false;
-        entries.ground = map;
-      }),
-    );
-  }
-  await Promise.all(pending);
-  return entries;
+  const known = loadFacades(renderer, signal).then((facades) => void (entries.facades = facades));
+  pending.push(known.then(() => entries.facades.loaded));
+  return { maps: entries, known, loaded: Promise.all(pending) };
 }
 
 // flat on the ground, so nothing falls into their shade.
@@ -458,8 +466,9 @@ export const castsShadow = (name) => !flat.has(name);
 
 // the look of every surface in the city. a material is made when the first part that
 // wears it comes near, so a landmark across town costs nothing. sign is the picture of
-// the lit letters on the square, see deck/nathan-phillips.js.
-export function citySurfaces(maps, citySigns, sign) {
+// the lit letters on the square, see deck/nathan-phillips.js. buildings holds a row for each
+// ordinary building around the player, see deck/facades.js.
+export function citySurfaces(maps, citySigns, sign, buildings) {
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
@@ -468,6 +477,9 @@ export function citySurfaces(maps, citySigns, sign) {
       normalScale: new T.Vector2(amount, amount),
     };
   }
+  // the picture of the concrete is darker and yellower than most stones. these are the
+  // shares of the light that a stone sends back.
+  const rock = (r, g, b, amount) => surface("concrete", new T.Color(r / 0.181, g / 0.171, b / 0.126), amount);
   const settings = {
     bronze: { color: 0xbd7258, metalness: 0.76, roughness: 0.26, envMapIntensity: 1.7 },
     skylight: {
@@ -482,11 +494,11 @@ export function citySurfaces(maps, citySigns, sign) {
     asphalt: { onBeforeCompile: asphalt },
     white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
     yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
-    gutter: surface("concrete", 0x999694),
-    stone: surface("concrete", 0xc3c0bb),
-    concrete: surface("concrete", 0xe7dfd1),
+    gutter: rock(0.2, 0.2, 0.19),
+    stone: rock(0.24, 0.23, 0.21),
+    concrete: rock(0.33, 0.32, 0.29),
     cnTower: { color: 0xffffff },
-    tower: surface("concrete", 0xe9e4da, 0.16),
+    tower: rock(0.36, 0.35, 0.32, 0.16),
     path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
@@ -587,8 +599,8 @@ export function citySurfaces(maps, citySigns, sign) {
     each(["squarescreens"], () => lit(squareScreens(canvasMap), 1.06, { roughness: 0.48 }));
     each(["mallled"], () => lit(mallScreen(), 1.06, { roughness: 0.48 }));
     settings.patina = { color: 0x527f76, metalness: 0.34, roughness: 0.56 };
-    settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
-    settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
+    settings.buffstone = rock(0.4, 0.32, 0.21);
+    settings.limestone = rock(0.46, 0.43, 0.37, 0.32);
     each(["masonry"], () => ({ map: masonry(), roughness: 0.74 }));
     settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
     settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
@@ -615,6 +627,8 @@ export function citySurfaces(maps, citySigns, sign) {
     each(["mallwindow"], () => lit(displayWindow(), 0.52, { emissive: 0xffeee0, roughness: 0.24, metalness: 0.18 }));
     each(["led", "ledportrait"], (key) => lit(billboard(key === "ledportrait"), 1.35));
   }
+  each(["wall"], () => wallMaterial(maps, "survey", buildings));
+  each(["roofing"], () => roofMaterial(maps, buildings));
   function find(name) {
     packs.get(name)?.();
     if (settings[name]) return settings[name];

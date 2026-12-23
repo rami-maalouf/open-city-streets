@@ -3,13 +3,11 @@
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { makeCourses } from "../deck/routes.js";
 import { planRacingLine } from "../deck/racing-line.js";
-import district from "../deck/district.json";
-import { parking } from "../deck/city/planted.json";
+import { packedCourses } from "./packed.mjs";
 
-const { route } = makeCourses(district.roads).courses.find(c => c.id === "quay");
-const line = planRacingLine(route, district, { parking });
+const { route } = (await packedCourses()).courses.find(c => c.id === "quay");
+const line = planRacingLine(route);
 const browser = await chromium.launch({
   headless: process.env.HEADED !== "1",
   channel: "chromium",

@@ -281,6 +281,10 @@ function shift(i, base) {
   return r - 0.5;
 }
 
+// every picture of the scene has this format, also the one in the mirrors. a graphics driver
+// builds all the shaders again for any other.
+export const plain = { type: T.HalfFloatType };
+
 export function createPicture(renderer) {
   const triangle = new T.BufferGeometry();
   triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -362,7 +366,7 @@ export function createPicture(renderer) {
     still = 0;
   }
 
-  return {
+  const view = {
     // a slow device draws fewer pixels while it moves. the size of the screen stays.
     scale(value) {
       scale = value;
@@ -372,6 +376,11 @@ export function createPicture(renderer) {
     get settling() {
       return still < 6 * rounds;
     },
+    // a first picture of nothing gets all passes ready.
+    prepare: (pass) => pass(passes, () => {
+      moving.count = 1;
+      view.draw(new T.Scene(), new T.PerspectiveCamera());
+    }),
     draw(scene, camera, busy = true) {
       if (share * scale !== size || renderer.domElement.width !== width || renderer.domElement.height !== height) resize();
       // a jump to another place has nothing to do with the last picture.
@@ -441,4 +450,5 @@ export function createPicture(renderer) {
       boxes.dispose();
     },
   };
+  return view;
 }

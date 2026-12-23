@@ -1,19 +1,23 @@
 import { expect, test } from "bun:test";
 import district from "../deck/district.json";
 import walks from "../deck/footways.json";
-import { districtClearance } from "../deck/road-arrival.js";
-import { streetClearance } from "../deck/spatial.js";
+import { openGround, streetClearance } from "../deck/spatial.js";
 import { raccoonLife } from "../deck/wildlife.js";
+import { openLife } from "./pack/life.mjs";
 
 const bremner = { x: 21.745, z: -268.604, walking: true };
 const ground = () => 0.145;
-const clearance = streetClearance(district, { radius: 0.24 });
-const wildlife = () => raccoonLife(district, walks, ground, clearance);
+const life = openLife({ district, footways: walks, raccoons: true });
+const clearance = streetClearance(life, { radius: 0.24 }), clear = openGround(life, district.bounds);
+function wildlife() {
+  const animals = raccoonLife(life, ground, clearance, clear);
+  life.work();
+  return animals;
+}
 const pair = (animals) => animals.filter((a) => a.home.opening);
 
 test("raccoons live throughout toronto, with more foraging sites active after dark", () => {
   const city = wildlife();
-  const clear = districtClearance(district);
   const [north, east, south, west] = district.bounds;
   function population(darkness) {
     city.reset();

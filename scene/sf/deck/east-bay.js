@@ -31,7 +31,7 @@ function lettering() {
 }
 
 function district(model, height, material, vegetation) {
-  const walls = surfaces(),
+  const walls = surfaces(true),
     trees = surfaces(),
     signs = surfaces();
   const sheet = lettering();
