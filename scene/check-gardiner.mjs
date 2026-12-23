@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { approaches } from "../deck/gardiner.js";
 
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: process.env.HEADED !== "1", channel: "chromium" });
 try {
   const page = await browser.newPage({ viewport: { width: 1360, height: 790 } });
   const errors = [];

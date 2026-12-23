@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",

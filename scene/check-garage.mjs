@@ -6,7 +6,7 @@ import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const browser = await chromium.launch({
-  headless: process.env.HEADLESS === "1",
+  headless: process.env.HEADED !== "1",
   channel: "chromium",
   args: ["--disable-backgrounding-occluded-windows", "--mute-audio"],
 });

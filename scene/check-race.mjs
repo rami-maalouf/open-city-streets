@@ -7,7 +7,8 @@ const district = await Bun.file(new URL("../deck/district.json", import.meta.url
 const { courses } = makeCourses(district.roads);
 const course = courses.find((c) => c.id === (process.argv[2] ?? "eaton"));
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rivalField } from "../deck/rival-drivers.js";
+import { rivalField, tiers } from "../deck/rival-drivers.js";
 import { streetGraph } from "../deck/routes.js";
 import { cityEvents } from "../deck/events.js";
 import district from "../deck/district.json";
@@ -47,7 +47,8 @@ test("a finish freezes the player's place, even when rivals overtake before the 
     .update(atStart, 2400, 0, "racing", "clear")
     .rivals.map((r) => r.finishTicks)
     .sort((a, b) => a - b);
-  for (const [i, ticks] of [1100, ...times.map((t) => t + 1)].entries()) {
+  // the player's ranks run from ahead of the fastest rival to behind all three.
+  for (const [i, ticks] of [times[0] - 1, ...times.map((t) => t + 1)].entries()) {
     const rank = i + 1;
     const field = rivalField({ route }, straight);
     field.update(atStart, ticks, 0, "racing", "clear");
@@ -77,7 +78,7 @@ test("drivers pull around a stopped player in either lane without clipping or de
     }
 });
 
-test("queen rewards top speed, the two garden laps reward braking, and snow slows both", () => {
+test("queen and the two garden laps are won by a rival in every weather, and snow slows the winner", () => {
   for (const id of ["queen", "garden"]) {
     const course = courses.find((c) => c.id === id);
     expect(course.laps).toBe(id === "queen" ? 1 : 2);
@@ -86,7 +87,7 @@ test("queen rewards top speed, the two garden laps reward braking, and snow slow
       const field = rivalField(course, district);
       const { rivals } = field.update(course.grid, 60 * 240, 0, "racing", weather);
       const winner = rivals.find((r) => r.place === 1);
-      expect(winner.name).toBe(id === "queen" ? "Noah" : "Maya");
+      expect(winner.finishTicks).not.toBeNull();
       expect(winner.finishTicks).toBeGreaterThan(best);
       best = winner.finishTicks;
     }
@@ -98,11 +99,23 @@ function hull(car) {
   return [-1.26, 0, 1.26].map((d) => [car.x + Math.sin(car.heading) * d, car.z - Math.cos(car.heading) * d]);
 }
 
-test("all city grids reach the last gate with space between cars, even through narrow turns", () => {
+test("each harder tier finishes the fastest rival sooner on every city race", () => {
+  const order = Object.keys(tiers);
+  for (const course of courses) {
+    const fastest = order.map((key) => {
+      const { rivals } = rivalField(course, district, [], tiers[key]).update(course.grid, 60 * 1200, 0, "racing", "clear");
+      return Math.min(...rivals.map((r) => r.finishTicks));
+    });
+    for (let i = 1; i < fastest.length; i++) expect(fastest[i]).toBeLessThan(fastest[i - 1]);
+  }
+});
+
+test("all city grids reach the last gate with space between cars, even through narrow turns, in every tier", () => {
   expect(courses.length).toBeGreaterThanOrEqual(6);
+  for (const tier of Object.values(tiers))
   for (const course of courses)
     for (const weather of ["clear", "snow"]) {
-      const field = rivalField(course, district);
+      const field = rivalField(course, district, [], tier);
       let clearance = Infinity,
         braked = false;
       for (let t = 0; t <= 60 * 420; t += 6) {
@@ -128,7 +141,7 @@ test("all city grids reach the last gate with space between cars, even through n
 
 test("a rear hit moves the other driver, holds both bumpers apart and only reports once", () => {
   const hits = [];
-  const game = rivalField({ route }, straight, [], (hit) => hits.push(hit));
+  const game = rivalField({ route }, straight, [], undefined, undefined, (hit) => hits.push(hit));
   const target = game.state.rivals[2];
   const pose = {
     ...atStart,
@@ -173,7 +186,7 @@ test("spectators, grid redraws, replays and finished races cannot deliver impuls
     ["racing", { spectating: true }],
   ]) {
     const hits = [];
-    const game = rivalField({ route }, straight, [], (hit) => hits.push(hit));
+    const game = rivalField({ route }, straight, [], undefined, undefined, (hit) => hits.push(hit));
     const other = game.state.rivals[2];
     const pose = {
       ...atStart,

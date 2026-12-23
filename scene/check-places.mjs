@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",

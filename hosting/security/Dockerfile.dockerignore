@@ -12,6 +12,7 @@
 !hosting/ocs/wrangler.jsonc
 !hosting/race/drivers.js
 !hosting/race/join.js
+!hosting/race/room.js
 !hosting/race/saves.js
 !hosting/race/wheel.js
 !hosting/race/services.test.mjs

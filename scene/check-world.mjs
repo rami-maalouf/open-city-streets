@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { torontoHour, timeText } from "../deck/clock.js";
 import { place } from "../deck/location.js";
 const url = process.argv[2] || "http://127.0.0.1:8765/";
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: process.env.HEADED !== "1", channel: "chromium" });
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

@@ -127,7 +127,10 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Space | Hold the handbrake. Steer while braking to slide. |
 | E | Get out below about 5 km/h. Get back in within 3.5 m of your car. |
 | F or Fly | Switch from driving or walking to Billy Bishop. F or Street brings you back. |
+| U / Shift+U | Launch a jet ski / take the helm of the Island ferry. Press U on the water to return to the street. |
 | W / S and A / D on foot | Walk forward or backward and turn. The gold dot marks the parked car. |
+| Shift or Space on foot | Hold while moving forward to run. Release to walk. |
+| Q on foot | Say hello to the pedestrian marked by the prompt. |
 | V or Garage | When stopped in free drive, choose a car, change its paint or repair damage. |
 | I | Switch between the driver's seat and chase view. |
 | O or the radio dial | Open the tuner, skip the song, switch the radio off or adjust music and effects separately. |
@@ -135,7 +138,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Z or Horn in the tuner | Sound the car horn. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
 | J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
-| C | Cycle through chase, driver and cinematic cameras. |
+| C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
 | T | Look at the CN Tower or return to your driving camera. |
 | Drag | Look horizontally and vertically. Escape or double-click to recenter. |
@@ -147,6 +150,14 @@ On small screens, open Menu for actions such as getting out, changing the camera
 
 On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
 
+### Exploring on foot
+
+Stop the car and press **E**, or tap **Menu** and **Get out**. The camera follows your character. Drag to look around or press **C** for a first-person view. On touchscreens, drag the **Walk** stick forward and hold **Run** with your other thumb.
+
+Walk up to someone on the sidewalk and face them. Tap **Say hello** above their head or press **Q**. They'll turn, wave and reply before continuing on their way. You can move away at any time. On a gamepad, hold **A** to run and use **X** when the greeting appears.
+
+To get back in, follow the gold dot on the map to your car and press **E** or choose **Get in**. Taking a flight or watercraft trip while on foot also preserves your parked car.
+
 ### The 6ix FM
 
 Start driving or tap the speaker to enable sound. The speaker mutes everything. The power button inside the tuner turns off just the music. The browser remembers your mix, station and song. Music pauses when you leave your car, fly or ride transit, then resumes when you return. Pausing the game or leaving the tab silences both music and effects.
@@ -156,8 +167,13 @@ Start driving or tap the speaker to enable sound. The speaker mutes everything. 
 | 88.6 Afterhours | House and synthwave | Gardiner Glow, Last Ferry |
 | 94.9 Junction | Hip-hop and R&B | Westbound Glass, Warm Signal |
 | 103.5 Islands | Funk and soul | Hanlan’s Point, Lanterns on the Lake |
+| 96.7 Mixtape | Alt R&B and cloud rap | Sunroof Tape, Rearview Lullaby |
+| 90.3 Boom Bap | Boom bap and jazz rap | Dufferin Cypher, Rewind Mile |
+| 98.1 Dub Harbour | Reggae and dub | Ferry Dub, Bathurst Riddim |
+| 92.5 Lakeshore Lounge | Bossa and lounge | Sunday Ferry Bossa, Canoe Slow |
+| 107.1 Club Lines | Techno and electro | Union Line Drive, Blue Night Platform |
 
-Each station cycles through two original instrumentals. The game streams one track at a time. The in-game artist names are fictional. The [scores and synthesizers](scene/music/) need only uv and FFmpeg to render again. For example, run `uv run scene/music/islands.py` from the checkout to rebuild the Islands tracks.
+Each station cycles through two original instrumentals. The game streams one track at a time. The in-game artist names are fictional, and the music is synthesized from scratch rather than sampled from existing recordings. The [scores and synthesizers](scene/music/) need only uv and FFmpeg to render again. For example, run `uv run scene/music/islands.py` from the checkout to rebuild the Islands tracks, or `uv run scene/music/mixtapes.py` for the five newer stations.
 
 For a quieter ride, switch off the radio and leave **Effects** on. You'll hear Toronto street recordings underneath the simulated traffic. Step outside for the full sound of the sidewalk, then press **N** to hear the city settle down at night. Nearby pedestrians influence where you hear voices and footsteps. The driver's seat muffles the street through the windows.
 
@@ -190,6 +206,16 @@ Visit [Front Campus](https://playthe6ix.com/play/?start=uoft), [TMU’s Student 
 From the Bremner start, press **J** to drive into P1. Stop near the lifts, use **E** to get out, then press **J** for the lobby and **J** again for the sky terrace. You can also enter the lobby on foot from Bremner. Go back down and choose **P1** to find your car where you parked it. These are original interiors with separate entrances and level transitions.
 
 At Bay and Queens Quay, get out by the ferry terminal and press **J** for Centre Island. Walk to skip the crossing, or stay aboard for the skyline view. The walkable section covers the landing and a 130 by 76 metre stretch of promenade. **Return ferry** takes you back to the quay.
+
+### Steering across Toronto Harbour
+
+Open **Menu** in free drive or on foot. **Jet ski** starts off Centre Island facing the skyline. **Island ferry** puts you in command of the William Inglis at Jack Layton Ferry Terminal. Follow the green arrow to the orange dot on the chart, or explore the Inner Harbour between the yellow buoys.
+
+Use **W/S** for power and reverse, **A/D** to steer and **Space** to stop. On touchscreens, drag **Steer** up or down for power and sideways to turn. Turn on **Cruise** with **R** to hold power while you steer. Reverse or stop to cancel it. The ferry takes more room to turn and slows on approach. **C** cycles through chase, helm and side views. **X** resets at the departure dock.
+
+At the dock, choose **Sail back** for the return leg. At Centre Island you can also **Step ashore** to walk the promenade if you launched from street level. **Street** or **U** brings you back to your original car or walking position anytime on the water. On a gamepad, use Menu for cruise, X to sail back, Y to disembark and B to return to the street.
+
+### Driving the Gardiner
 
 Press **M** and choose **Gardiner E** or **Gardiner W** to start near an on-ramp. Hold **W** to climb from Lake Shore. The playable section runs about 2.1 km eastbound toward Jarvis and 2 km westbound toward Spadina. Each direction has one on-ramp and one off-ramp. The elevated roadway is for driving only. Traffic travels in both directions on the elevated Gardiner. Drivers make room when you overtake them, but contact with these cars does not push either vehicle.
 
@@ -377,6 +403,7 @@ bun exact.mjs test web
 bun scene/check.mjs
 bun scene/check-radio.mjs
 bun scene/check-dashboard.mjs
+bun scene/check-walking.mjs
 bun scene/check-pause.mjs
 bun scene/check-world.mjs
 bun scene/check-transit.mjs
@@ -389,6 +416,9 @@ bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs
+bun scene/check-watercraft.mjs
+# include a real-time ferry crossing, a walk ashore and the return to driving
+CROSSING=1 bun scene/check-watercraft.mjs
 bun controller/check.mjs
 # requires the toronto game and phone relay running through ./play
 bun scene/check-controllers.mjs

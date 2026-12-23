@@ -1,36 +1,35 @@
 import { transfer } from "./traffic-contact.js";
 import { spatialGrid } from "./spatial.js";
+import { vehicleTune, forwardAccel, topSpeed, brakeDecel, lateralLimit } from "./car-envelope.js";
 
-// speeds are metres per second, acceleration and braking are metres per second squared.
+// every rival drives the player's car. each driver only scales its drive force, braking and
+// grip by a percent or two from that car, so the field differs by style and not by machinery.
 export const drivers = [
   {
     name: "Maya",
     color: "#ff723b",
     style: "Late braking",
-    power: 6.12,
-    brake: 11.9,
-    grip: 12.6,
-    top: 30,
+    power: 0.995,
+    brake: 1,
+    grip: 1,
     delay: 0.34,
   },
   {
     name: "Jules",
     color: "#b186ff",
     style: "Fast launch",
-    power: 6.86,
-    brake: 9.7,
-    grip: 10.9,
-    top: 28.4,
+    power: 1,
+    brake: 0.985,
+    grip: 0.99,
     delay: 0.21,
   },
   {
     name: "Noah",
     color: "#35d4ff",
     style: "Top speed",
-    power: 5.56,
-    brake: 9.1,
-    grip: 10.1,
-    top: 34.6,
+    power: 0.985,
+    brake: 0.995,
+    grip: 1,
     delay: 0.43,
   },
 ];
@@ -180,11 +179,39 @@ function position(car, point, steer = 0) {
 }
 const lanePosition = (line, side) => (side < 0 ? Math.max(line.left, -2.21) : Math.min(line.right, 2.21));
 
-export function rivalField(course, district, parking = [], reportImpact) {
+// how far each tier is from the player's own car. nightmare is that car exactly: the same
+// drive force, braking and grip, driven on the same racing line. the easier tiers give up a
+// little drive, grip and braking, so a rookie is a few percent slower on every straight and
+// corner. pace scales the target speed the rival aims for, a small allowance for missed lines.
+export const tiers = {
+  rookie: { name: "Rookie", pace: 0.95, power: 0.93, grip: 0.94, brake: 0.93 },
+  club: { name: "Club", pace: 0.98, power: 0.96, grip: 0.97, brake: 0.96 },
+  pro: { name: "Pro", pace: 0.99, power: 0.98, grip: 0.99, brake: 0.98 },
+  nightmare: { name: "Nightmare", pace: 1, power: 1, grip: 1, brake: 1 },
+};
+export const tierNames = Object.keys(tiers);
+
+// a course's own label sets its default tier, and the player may pick any tier.
+export function tierFor(course) {
+  return tiers[course.difficulty] ?? tiers.club;
+}
+
+// `selection` is the player's car: the garage model id and whether it is the track edition.
+export function rivalField(course, district, parking = [], tier = tierFor(course), selection = {}, reportImpact) {
   const { route } = course;
   const track = racingLine(route, courseEdges(district, parking));
-  const difficulty = { rookie: 0.81, club: 0.91, pro: 1.03 }[course.difficulty] ?? 0.91;
-  const rivals = drivers.map((driver, i) => {
+  const difficulty = tier.pace;
+  const tune = vehicleTune(selection.vehicle, selection.track);
+  const rivals = drivers.map((base, i) => {
+    const torque = base.power * tier.power;
+    const driver = {
+      ...base,
+      tune,
+      torque,
+      top: topSpeed(tune, torque),
+      grip: lateralLimit(tune, base.grip * tier.grip),
+      brake: brakeDecel(tune, base.brake * tier.brake),
+    };
     const along = (drivers.length - i) * Math.min(7, route.length / 8),
       edge = track.sample(along);
     const lane = i === 1 ? 1 : -1;
@@ -216,9 +243,13 @@ export function rivalField(course, district, parking = [], reportImpact) {
     const feeler = 4.7 + car.speed * 0.66;
     const upcoming = track.sample(car.along + feeler);
     // form a single file before a pinch point, while there is still room to brake.
-    const beyond = track.sample(car.along + 1.8 * feeler);
-    const distant = track.sample(car.along + 3.0 * feeler);
-    const merge = [road, upcoming, beyond, distant].some((p) => p.right - p.left < 2.65);
+    // cars that brake side by side cannot separate, so look past the braking distance.
+    const ahead = Math.max(3 * feeler, feeler * 1.5 + car.speed ** 2 / (1.4 * car.brake * grip));
+    let merge = road.right - road.left < 2.65;
+    for (let d = feeler; !merge && d <= ahead; d += 8) {
+      const p = track.sample(car.along + d);
+      merge = p.right - p.left < 2.65;
+    }
     let lane = car.lane;
     let steerTo = lanePosition(upcoming, lane);
     let leader = null,
@@ -270,7 +301,7 @@ export function rivalField(course, district, parking = [], reportImpact) {
       }
     }
     const speed = car.speed;
-    const power = (car.power * grip * difficulty) / (1 + 0.00075 * speed ** 2);
+    const power = forwardAccel(car.tune, car.torque, speed, grip);
     car.speed = clamp(target, Math.max(0, speed - car.brake * grip * dt), speed + power * dt);
     car.brakeLight = car.speed < speed - 0.5 * dt;
     const step = (speed + car.speed) * 0.5 * dt;

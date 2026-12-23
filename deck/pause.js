@@ -37,7 +37,16 @@ const skyline = `<svg class="pause-skyline" aria-hidden="true" viewBox="0 0 216 
 </svg>`;
 
 function guide(world, flight) {
-  const { transit, walking, room } = world.dataset;
+  const { transit, walking, room, watercraft } = world.dataset;
+  if (watercraft) return [watercraft === "ski" ? "Jet ski" : "Island ferry", [
+    ["Power / reverse", "W S", "Stick up / down"],
+    ["Steer", "A D", "Stick left / right"],
+    ["Stop", "Space", "Stop"],
+    ["Hold power", "R", "Cruise"],
+    ["Switch camera", "C", "Camera"],
+    ["Reset at dock", "X", "Reset"],
+    ["Return to street", "U", "Street"],
+  ]];
   if (transit) {
     const metro = transit === "metro";
     return [metro ? "Subway" : "Streetcar", [
@@ -74,6 +83,10 @@ function guide(world, flight) {
     ["Handbrake", "Space", "Slide"],
     ["Switch camera", "C", viaMenu + "Camera"],
   );
+  else {
+    rows.push(["Run forward", "Shift + W", "Hold Run + walk"], ["Switch camera", "C", "Camera"]);
+    if (!room) rows.push(["Greet someone nearby", "Q", "Say hello"]);
+  }
   if (foot || !menu) rows.push(["Look around", "Drag", "Drag"]);
   if (!room || room === "garage") {
     rows.push([foot ? "Enter nearby car" : "Exit when stopped", "E", viaMenu + (foot ? "Get in" : "Get out")]);

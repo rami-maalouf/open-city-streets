@@ -14,7 +14,8 @@ const { nodes } = await file.slice(20, 20 + size).json();
 const parking = JSON.parse(nodes.find(n => n.name === "grass").extras.parking);
 const line = planRacingLine(route, district, { parking });
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"],
 });
 

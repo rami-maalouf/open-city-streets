@@ -167,6 +167,7 @@ impl Game for TorontoDrive {
             )
             .button("brake", &["Space"])
             .button("footbrake", &[])
+            .button("run", &["ShiftLeft", "ShiftRight"])
             .button("interact", &["KeyE"])
             .button("plane", &["KeyF"])
             .button("bishop", &["KeyY"])
@@ -256,9 +257,11 @@ impl Game for TorontoDrive {
             };
             driver.set_weather(weather);
             let axis = controls.pedals(input, driver.walking);
+            // either brake doubles as run on foot. shift is never a car control.
             let brake = if input.held("footbrake") {
                 Brake::Service
-            } else if controls.brake || input.held("brake") {
+            } else if controls.brake || input.held("brake") || (driver.walking && input.held("run"))
+            {
                 Brake::Hand
             } else {
                 Brake::Released

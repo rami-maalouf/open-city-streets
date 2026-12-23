@@ -35,6 +35,9 @@ impl Driver {
         let target = match (origin, room) {
             ("", "garage") if here.distance(START) < 31. => GARAGE + Vec2::Y * 15.,
             ("", "lobby") if self.walking && here.distance(START) < 31. => LOBBY + Vec2::Y * 5.,
+            // a player at the helm has already made the crossing. save the
+            // street pose before stepping onto the promenade without the car.
+            ("", "landing") if !REGIONAL => ISLAND - Vec2::Y * 32.,
             ("", "island")
                 if !REGIONAL
                     && self.walking
@@ -69,7 +72,12 @@ impl Driver {
             self.heading = self.visit.heading;
             self.walking = self.visit.walking;
         } else {
-            self.visit.room = room.to_owned();
+            self.visit.room = if room == "landing" {
+                self.walking = true;
+                "island".to_owned()
+            } else {
+                room.to_owned()
+            };
             self.heading = 0.;
             if !self.walking {
                 self.car = target;
@@ -171,7 +179,7 @@ mod tests {
         assert!(d.enter("lobby,3"));
         assert!(d.enter("roof,4"));
         assert!(!d.change_mode());
-        for _ in 0..480 {
+        for _ in 0..600 {
             d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
         }
         assert!((-9.66..-9.6).contains(&d.position.y));
@@ -227,6 +235,29 @@ mod tests {
     }
 
     #[test]
+    fn stepping_ashore_restores_the_original_driver_or_walker_after_the_visit() {
+        for walking in [false, true] {
+            let mut d = Driver::default();
+            if walking {
+                assert!(d.change_mode());
+            }
+            let start = (d.position, d.heading, d.car, d.car_heading);
+            assert_eq!(d.enter("landing,1"), !REGIONAL);
+            if REGIONAL {
+                continue;
+            }
+            assert!(d.walking);
+            assert_eq!(d.visit.room, "island");
+            assert_eq!(d.position, ISLAND - Vec2::Y * 32.);
+            assert!(d.room_contact(d.position, WALK_RADIUS).is_none());
+            assert!(!d.change_mode());
+            assert!(d.enter("street,2"));
+            assert_eq!((d.position, d.heading, d.car, d.car_heading), start);
+            assert_eq!(d.walking, walking);
+        }
+    }
+
+    #[test]
     fn ferry_needs_a_walker_at_the_terminal_and_returns_to_their_car() {
         let mut d = Driver::default();
         assert!(!d.enter("island,1"));
@@ -246,8 +277,8 @@ mod tests {
         assert!(d.enter("island,3"));
         assert!(!d.enter("lobby,4"));
         assert!(!d.change_mode());
-        for _ in 0..1300 {
-            d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
+        for _ in 0..780 {
+            d.step(Vec2::Y, Brake::Hand, false, 1. / 60.);
         }
         assert!((-37.66..-37.6).contains(&d.position.y));
         assert!(d.enter("street,5"));

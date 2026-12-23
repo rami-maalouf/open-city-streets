@@ -4,13 +4,15 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { cityEvents } from "../deck/events.js";
 import { streetGraph } from "../deck/routes.js";
+import { tierFor } from "../deck/rival-drivers.js";
 
 const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
 const events = cityEvents(streetGraph(district.roads));
 const queen = events.find((c) => c.id === "queen");
 const job = events.find((c) => c.id === "gallery");
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
@@ -48,7 +50,9 @@ async function start(course) {
   await shot(course.id);
   await panel.locator(".play-event").click();
   await page.locator('.timing[data-phase="ready"]').waitFor({ timeout: 6500 });
-  assert.equal(await timer.locator(".course-title").textContent(), course.name);
+  // a race names the rival tier beside the course. a job has no rivals.
+  const title = course.type === "race" ? course.name + " · " + tierFor(course).name : course.name;
+  assert.equal(await timer.locator(".course-title").textContent(), title);
   assert.equal(await panel.isVisible(), false);
 }
 

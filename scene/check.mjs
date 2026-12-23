@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const out = process.env.SHOTS;
-const browser = await chromium.launch({ headless: process.env.HEADLESS === "1", channel: "chromium" });
+const browser = await chromium.launch({ headless: process.env.HEADED !== "1", channel: "chromium" });
 const errors = [];
 async function load(page) {
   page.on("pageerror", (e) => errors.push(e.message));
@@ -334,12 +334,16 @@ try {
   await reset();
   await page.keyboard.press("e");
   await waitPose(page, 6, 1);
-  await camera(page, "driver");
+  await camera(page, "follow");
   await shot(page, "walk");
   await page.keyboard.down("w");
-  await page.waitForTimeout(1600);
-  await page.keyboard.up("w");
+  await waitPose(page, 7, 1.8);
+  await page.keyboard.down("Shift");
+  await waitPose(page, 7, 5.6);
   await page.waitForFunction(() => document.querySelector("[data-testid=world]").dataset.near === "false");
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("w");
+  await waitPose(page, 7, 0);
   assert.equal(await page.getByTestId("interact").isVisible(), false);
   await shot(page, "parked");
   await page.keyboard.down("s");
@@ -383,19 +387,19 @@ try {
     );
   }
   const garage = phone.locator(".vehicle-choice");
+  async function phoneAction(item) {
+    await phone.locator(".quick-menu").tap();
+    await phone.locator('.city-menu [data-item="' + item + '"]').tap();
+  }
   const parking = phone.locator(".place-go");
   const event = phone.locator(".at-grid");
   await separated(parking, event);
   await separated(garage, phone.locator(".tach"));
   assert.ok(await phone.getByTestId("drive").isVisible());
   await camera(phone, "chase");
-  const menu = async (item) => {
-    await phone.locator(".quick-menu").tap();
-    await phone.locator('.city-menu [data-item="' + item + '"]').tap();
-  };
-  await menu("view");
+  await phoneAction("view");
   await camera(phone, "tower");
-  await menu("view");
+  await phoneAction("view");
   await camera(phone, "chase");
   await shot(phone, "touchdrive");
   const stick = await phone.getByTestId("drive").boundingBox();
@@ -423,10 +427,11 @@ try {
   await touch("touchMove", 110, 280);
   await touch("touchEnd");
   await camera(phone, "free");
-  await menu("car");
+  await phoneAction("car");
   await waitPose(phone, 6, 1);
+  await camera(phone, "follow");
   await shot(phone, "touchwalk");
-  await menu("car");
+  await phoneAction("car");
   await waitPose(phone, 6, 0);
   await phone.setViewportSize({ width: 844, height: 390 });
   await camera(phone, "chase");

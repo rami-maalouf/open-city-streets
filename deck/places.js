@@ -66,7 +66,8 @@ const levels = {
   garage: [-8000, -8000, 0, 0, 0],
   lobby: [-8200, -8200, 0, 0, 0],
   roof: [-8400, 105, 122.32, -91, 0.87],
-  island: [-8600, 2060, 1, -1190, Math.PI / 2],
+  // the promenade starts 39 metres in front of its origin, at the playable quay.
+  island: [-8600, 1939, 1, -1190, Math.PI / 2],
 };
 
 if (site) {
@@ -110,7 +111,8 @@ export function createPlaces(view, scene, camera, cars, controls) {
     next,
     outdoor = false,
     cached,
-    crossing = 0;
+    crossing = 0,
+    landed = false;
   function prompt(action, note) {
     const key = current + "/" + action + "/" + note;
     if (cached === key) return;
@@ -130,6 +132,10 @@ export function createPlaces(view, scene, camera, cars, controls) {
     if (!room || dock.hidden || view.classList.contains("event-map") || races.open) return;
     clock.close();
     if (!current) races.suspend();
+    request(room);
+  }
+  function request(room) {
+    landed = room === "landing";
     visitRoom(room);
     focus();
     schedule();
@@ -145,6 +151,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
         e.metaKey ||
         e.ctrlKey ||
         !world.contains(e.target) ||
+        world.dataset.watercraft ||
         dock.hidden ||
         view.querySelector(".garage:not([hidden])") ||
         (site && document.querySelector("dialog[open]"))
@@ -186,8 +193,8 @@ export function createPlaces(view, scene, camera, cars, controls) {
     world.dataset.room = room;
     outdoor = room === "roof" || room === "island";
     if (!layers.has(room)) {
-      const model = buildPlace(room, cars, maps, site && { ...site, city: place.city });
-      const [, x, y, z, turn] = levels[room];
+      const [origin, x, y, z, turn] = levels[room];
+      const model = buildPlace(room, cars, maps, site && { ...site, city: place.city }, origin);
       model.group.position.set(x, y, z);
       model.group.rotation.y = turn;
       model.group.updateMatrix();
@@ -196,14 +203,14 @@ export function createPlaces(view, scene, camera, cars, controls) {
     }
     const model = layers.get(room);
     model.group.visible = true;
-    if (room === "island") crossing = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 5.5;
+    if (room === "island") crossing = landed || matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 5.5;
   }
 
   const broken = world.querySelector('[data-testid="broken"]');
   const cameraName = view.querySelector(".camera span");
   const timing = view.querySelector(".timing");
   const result = view.querySelector(".event-result");
-  function update(driver, dt, hour, disabled, renderer) {
+  function update(driver, dt, hour, disabled, renderer, foot) {
     const room = driver.room;
     if (disabled || !room) {
       switchRoom("");
@@ -216,7 +223,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
       const roadY = outdoor ? 0 : levels[room][2];
       driver = { ...driver, roadY, carY: roadY };
     }
-    const { group, trees, ferry } = layers.get(room);
+    const { group, trees, ferry, cameraClearance } = layers.get(room);
     const { x, z } = driver;
     if (room === "garage") {
       if (driver.walking) prompt("lobby", "Lobby & roof");
@@ -228,13 +235,14 @@ export function createPlaces(view, scene, camera, cars, controls) {
     } else if (room === "lobby") prompt("roof", "Lift to terrace");
     else if (room === "roof") prompt("lobby", "Lift to lobby");
     else prompt(null);
+    const [origin] = levels[room];
+    if (driver.walking) driver = { ...driver, cameraClearance };
     rig.update(driver, dt);
     if (view.dataset.camera !== rig.mode) {
       view.dataset.camera = rig.mode;
       cameraName.textContent =
-        { chase: "Chase", driver: "Cockpit", cinematic: "Cinema", free: "Free look" }[rig.mode] || "Camera";
+        { chase: "Chase", driver: "Cockpit", follow: "Follow", eyes: "First person", cinematic: "Cinema", free: "Free look" }[rig.mode] || "Camera";
     }
-    const [origin] = levels[room];
     if (room === "garage" && rig.mode !== "driver" && !view.dataset.cabin) garageCamera(camera, driver);
     if (outdoor) {
       camera.position.x -= origin;
@@ -242,7 +250,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
       camera.quaternion.premultiply(group.quaternion);
       if (room === "roof") {
         camera.position.y += site?.roofLift ?? 0;
-        if (rig.mode !== "free") camera.rotateX(site ? site.pitch : 0.26);
+        if (!rig.showPlayer && rig.mode !== "free") camera.rotateX(site ? site.pitch : 0.26);
       }
       if (room === "island") {
         if (crossing > 0 && (driver.speed || rig.mode === "free")) crossing = 0;
@@ -254,6 +262,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
       camera.far = site?.roofRange ?? 8500;
       camera.updateProjectionMatrix();
     }
+    foot?.update(driver, dt, hour, rig.showPlayer && !crossing, false, group, origin);
     const eye = { ...driver, x: camera.position.x, y: camera.position.y, z: camera.position.z };
     lighting.update(eye, hour, null, broken.textContent);
     weather.update(camera, dt, outdoor ? conditions.kind : "clear", hour, null, eye);
@@ -266,6 +275,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
   }
   return {
     update,
+    land: () => request("landing"),
     dispose() {
       dock.remove();
       css.remove();

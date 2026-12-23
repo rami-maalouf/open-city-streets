@@ -1,6 +1,6 @@
 // torque, gearing, dimensions and limits come from the car being driven.
 import { courseEdges } from "./rival-drivers.js";
-import { chassis } from "./vehicle-data.js";
+import { driveGrip, pull, rolling as resistance, usableGrip, vehicleTune } from "./car-envelope.js";
 
 const mix = (a, b, f) => a + (b - a) * f;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
@@ -45,26 +45,16 @@ function pathFor(route, edges) {
   return { path, step, n };
 }
 
-// sample the full-pedal wheel force from the very same gearbox as the
-// simulation. the table includes rotating inertia and upshift torque cuts.
-function pull(car, speed) {
-  const x = clamp(2 * speed, 0, car.pull.length - 1);
-  const i = Math.min(car.pull.length - 2, Math.floor(x));
-  return mix(car.pull[i], car.pull[i + 1], x - i) / 1000;
-}
-
 export function planRacingLine(route, district, {
   vehicle = "gt", weather = "clear", parking = [], damage = 0, height = () => 0,
 } = {}) {
-  const car = chassis[vehicle] ?? chassis.gt;
+  const car = vehicleTune(vehicle);
   const { path, step, n } = pathFor(route, courseEdges(district, parking, car));
   const traction = weather === "snow" ? .52 : weather === "rain" ? .82 : 1;
   const top = car.top / 3.6;
-  const rolling = speed => .19 + car.drag * speed ** 2;
+  const rolling = speed => resistance(car, speed);
   const grip = speed => (car.grip + car.aero * speed ** 2) * traction;
-  // reserve a small margin for corrections and transverse weight transfer.
-  const roll = car.height * car.grip * traction / (2 * car.halfWidth * 9.81);
-  const usable = .945 * (1 - .32 * roll ** 2);
+  const usable = usableGrip(car, traction);
   const brake = .925 * Math.min(car.brake, .98 * grip(0));
   function braking(speed, bend = 0, grade = 0) {
     const force = grip(speed);
@@ -76,13 +66,8 @@ export function planRacingLine(route, district, {
     const force = grip(speed);
     const share = Math.min(1, speed ** 2 * bend / force);
     const available = force * Math.sqrt(1 - share ** 2);
-    // weight moves rearward under power. bound each driven axle by its
-    // own share of the remaining grip, including the g 63 front drive.
-    const transfer = available * car.height / (9.81 * car.axle);
-    const rear = available * (1 - car.front) / Math.max(.1, 1 - car.frontDrive - transfer);
-    const front = car.frontDrive ? available * car.front / (car.frontDrive + transfer) : Infinity;
     const engine = pull(car, speed) * (1 - .28 * damage);
-    return Math.max(0, Math.min(engine, rear, front, available) - rolling(speed) - grade);
+    return Math.max(0, Math.min(engine, driveGrip(car, available)) - rolling(speed) - grade);
   }
   for (const p of path) p.altitude = height(p.x,p.z);
   // solve v^2 * curvature = usable lateral force, including aero. walk

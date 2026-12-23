@@ -2,7 +2,10 @@ import { expect, mock, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { account, history, link } from "./drivers.js";
 
-mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
+class Host {
+  constructor(ctx, env) { Object.assign(this, { ctx, env }); }
+}
+mock.module("cloudflare:workers", () => ({ DurableObject: Host, WorkerEntrypoint: class {} }));
 const { DriverSaves } = await import("./saves.js");
 const { connect, RaceQueue } = await import("./join.js");
 const { controller, validInput, RaceWheel } = await import("./wheel.js");
@@ -143,6 +146,37 @@ test("road models get separate queues and carry their identity into a private gr
       expect(visited).toBe(quick);
     }
   }
+});
+
+test("a race saved by an earlier car model closes its room instead of failing on every wake", async () => {
+  const restored = [];
+  mock.module("./.build/assets/deck/grid.wasm", () => ({ default: {} }));
+  mock.module("./.build/assets/deck/grid.js", () => ({
+    hz: 60, ranking: () => [], acknowledged: () => 0,
+    grid: () => ({ restore(frame) {
+      if (frame.length !== 8) throw Error("Wrong grid size");
+      restored.push(frame);
+    } }),
+  }));
+  const { RaceRoom } = await import("./room.js");
+  const wake = length => {
+    const room = { id: "ABCD567", circuit: "spa", formula: false, model: "gt3", quick: true, phase: "results", players: [] };
+    const kv = new Map([["race", { room, frame: new Float32Array(length) }]]);
+    const closed = [], released = [];
+    const ws = { readyState: WebSocket.OPEN, close: code => closed.push(code), deserializeAttachment: () => ({ id: "guest" }) };
+    const ctx = { storage: { kv, deleteAlarm: async () => {} }, getWebSockets: () => [ws], waitUntil() {} };
+    const env = { QUEUES: { getByName: id => ({ release: async () => released.push(id) }) } };
+    return { room: new RaceRoom(ctx, env), kv, closed, released };
+  };
+  const same = wake(8);
+  expect(restored).toHaveLength(1);
+  expect(same.room.room.id).toBe("ABCD567");
+  expect(same.closed).toEqual([]);
+  const older = wake(4);
+  expect(older.closed).toEqual([4000]);
+  expect(older.released).toEqual(["spa/gt3"]);
+  expect(older.kv.size).toBe(0);
+  expect(older.room.fetch(new Request(base, { headers: { "X-Grid": JSON.stringify({ driver: { id: "guest" } }) } })).status).toBe(404);
 });
 
 test("a controller has its own origin, connection budget and temporary room without driver credentials", async () => {
