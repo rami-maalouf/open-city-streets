@@ -114,16 +114,10 @@ export function parkCars(scene, cars, positions) {
       [0, 0, 0.99],
     ];
     circles.push(...spine);
-    let groundX = x,
-      groundZ = z;
     function move(u, v, heading) {
-      if (Math.hypot(u - groundX, v - groundZ) > 0.25) {
-        groundX = u;
-        groundZ = v;
-        group.position.y = groundAt(u, v, 0.25);
-      }
-      group.position.x = u;
-      group.position.z = v;
+      // a car in its own bay stands on the road.
+      const y = Math.hypot(u - x, v - z) > 0.25 ? groundAt(u, v, 0.25) : 0;
+      group.position.set(u, y, v);
       group.rotation.y = Math.PI - heading;
       for (let i = 0; i < 3; i++) {
         const d = (i - 1) * 1.27;
@@ -131,12 +125,7 @@ export function parkCars(scene, cars, positions) {
         spine[i][1] = v - Math.cos(heading) * d;
       }
     }
-    function restore() {
-      groundX = x;
-      groundZ = z;
-      group.position.y = 0;
-      move(x, z, -angle);
-    }
+    const restore = () => move(x, z, -angle);
     restore();
     return { group, move, restore };
   });
@@ -156,10 +145,12 @@ export function parkCars(scene, cars, positions) {
 
   // the exported snapshot contains all displaced cars, including those at rest.
   let previous = "",
+    version,
     displaced = new Set();
   function sync(parked) {
-    if (parked === previous) return;
+    if (parked === previous && version === groundAt.version) return;
     previous = parked;
+    version = groundAt.version;
     const next = new Set();
     if (parked) {
       for (const row of parked.split(";")) {

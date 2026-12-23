@@ -10,6 +10,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
+import { sight } from "./blocks.js";
 import { haze, light, shareLight } from "./air.js";
 import { mirrorSky } from "./glass.js";
 import { worldPoint } from "./lean.js";
@@ -465,12 +466,12 @@ function streetShader(material, uniforms) {
   };
 }
 
-function cityLights(scene, district) {
+function cityLights(scene, district, city) {
   const lamps = streetLamps(scene, district);
   const player = scene.getObjectByName("player-car");
   const lenses = player && playerLenses(player);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(scene, light.skyPicture.value, light.daylight, light.twilight, lamps.halo);
+  const reflections = player && vehicleReflections(city.rooflines, light.skyPicture.value, light.daylight, light.twilight, lamps.halo);
   let lastRig, body;
   const uniforms = {
     lightAtlas: { value: lamps.map },
@@ -507,7 +508,13 @@ function cityLights(scene, district) {
     "entryglass",
     "door",
   ];
-  scene.traverse((node) => {
+  // signs, shops and windows follow the hour.
+  function shine(lights) {
+    for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
+    for (const night of landmarkWindows) night.value = lights;
+    for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+  }
+  function add(node) {
     if (!node.isMesh || !node.material.isMeshStandardMaterial) return;
     const m = node.material;
     if (fixed.has(m)) return;
@@ -540,7 +547,10 @@ function cityLights(scene, district) {
     ) {
       streetShader(m, uniforms);
     }
-  });
+    if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
+  }
+  scene.traverse(add);
+  city.dress(add);
   let outskirts = false;
   return (pose, lights, broken, flight, diffuse) => {
     // flight creates the outlying buildings on demand with a clone of the facade.
@@ -554,9 +564,7 @@ function cityLights(scene, district) {
     }
     if (lights !== uniforms.dark.value) {
       uniforms.dark.value = lights;
-      for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
-      for (const night of landmarkWindows) night.value = lights;
-      for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+      shine(lights);
     }
     lamps.update(lights, broken);
     if (player) {
@@ -586,7 +594,8 @@ function cityLights(scene, district) {
   };
 }
 
-export function createTime(scene, renderer, sky, street, district) {
+// changed asks for another frame.
+export function createTime(scene, renderer, sky, street, district, city, changed) {
   const sun = new T.DirectionalLight(0xffe8c7, 4.2);
   sun.castShadow = true;
   const resolution = mobile ? 1536 : innerWidth < 700 ? 2048 : 4096;
@@ -607,14 +616,24 @@ export function createTime(scene, renderer, sky, street, district) {
   renderer.toneMappingExposure = 1.03;
   light.skyPicture.value = sky;
   atmosphere(scene);
-  const lights = cityLights(scene, district);
-  // the exported city shares one parent. read its roofs before anything moves.
-  const reach = createDaylight(renderer, scene.getObjectByName("grass")?.parent, district);
+  const lights = cityLights(scene, district, city);
+  const reach = createDaylight(renderer, city, changed);
   // the weather and the other cities have their say after the clock.
-  scene.onBeforeRender = () => shareLight(scene, sun, ambient);
+  const { onBeforeRender } = scene;
+  scene.onBeforeRender = (...view) => {
+    onBeforeRender.apply(scene, view);
+    shareLight(scene, sun, ambient);
+  };
   const player = scene.getObjectByName("player-car");
   for (const node of scene.children) if (node !== player) reach.attach(node);
+  city.dress(reach.attach);
   let airborne = false, stale = true;
+  // draw the street shadow map again when a part of the city inside it comes or goes.
+  const seen = new T.Matrix4();
+  city.watch(({ box }) => {
+    const { projectionMatrix, matrixWorldInverse } = sun.shadow.camera;
+    stale ||= sight(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements, box, 0) > 0;
+  });
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();
   const amber = new T.Color(0xff8237),
@@ -674,6 +693,7 @@ export function createTime(scene, renderer, sky, street, district) {
       renderer.shadowMap.needsUpdate = true;
       stale = false;
     }
+    reach.follow(flight || pose);
     reach.update(sun.target.position, climb, strength, mix(0.3, 0.62, climb) * mix(0.5, 1, light.daylight.value));
     lights(pose, lit, broken, flight, diffuse);
     if (flight && !airborne) {
@@ -683,5 +703,5 @@ export function createTime(scene, renderer, sky, street, district) {
     }
     return lit;
   }
-  return { update };
+  return { update, settle: reach.settle, dispose: reach.dispose };
 }

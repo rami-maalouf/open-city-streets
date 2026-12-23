@@ -8,16 +8,40 @@ import { parkland, suburbs, survey, yards } from "../deck/ground.js";
 
 const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
 
+// a city of one material that casts shade, one of glass and one of moving people. its files
+// come and go like those of deck/scenery.js.
 function city() {
-  const root = new T.Group();
-  const shell = new T.Mesh(new T.BoxGeometry(40, 90, 40), new T.MeshStandardMaterial({ name: "facade" }));
-  const glass = new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial({ transparent: true }));
+  const root = new T.Group(), geometry = new T.BufferGeometry(), watchers = [], here = new Set();
+  const shell = new T.Mesh(geometry, new T.MeshStandardMaterial({ name: "facade" }));
+  const glass = new T.Mesh(geometry, new T.MeshStandardMaterial({ name: "skylight", transparent: true }));
   const crowd = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 3);
   root.add(shell, glass, crowd);
-  return { root, shell, crowd };
+  for (const mesh of [shell, glass]) mesh.name = mesh.material.name;
+  const ids = new Map([["facade", 0], ["skylight", 1]]);
+  // a file has a house and a pane in the middle of its cell. first says where their corners lie.
+  const file = (kind, x, z, first) => {
+    const box = [x * 512 + 200, 0, z * 512 + 200, x * 512 + 240, 90, z * 512 + 240];
+    const part = (id) => ({
+      id, outward: 0, blocks: 1, box, total: Int32Array.of(30), first: Int32Array.of(0, 1),
+      ranges: Int32Array.of(first + id * 300, 30),
+    });
+    return { kind, x, z, box, parts: [part(0), part(1)] };
+  };
+  const tell = (file, now) => {
+    here[now ? "add" : "delete"](file);
+    for (const heard of watchers) heard(file, now);
+  };
+  return {
+    root, shell, crowd, file, come: (file) => tell(file, true), go: (file) => tell(file, false),
+    geometry, ids, has: (name) => ids.has(name), dress: (add) => [shell, glass].forEach(add),
+    watch(heard) {
+      watchers.push(heard);
+      for (const file of here) heard(file, true);
+    },
+  };
 }
 
-// records every pass, without a graphics context.
+// records every pass, without a graphics context. a pass knows which corners it drew.
 function recorder(extensions = ["EXT_color_buffer_float"]) {
   const passes = [];
   let target = null;
@@ -27,7 +51,12 @@ function recorder(extensions = ["EXT_color_buffer_float"]) {
     extensions: { has: (name) => extensions.includes(name) },
     getRenderTarget: () => target,
     setRenderTarget: (next) => (target = next),
-    render: (scene) => passes.push({ target, meshes: scene.children.length }),
+    render(scene, camera) {
+      const [{ geometry, material, onBeforeRender }] = scene.children;
+      onBeforeRender(this, scene, camera);
+      const { start, count } = geometry.drawRange, source = material.uniforms.source?.value;
+      passes.push({ target, source, area: target.viewport.toArray().join(), drawn: source ? null : count && start });
+    },
   };
 }
 const compile = (material, extra) => {
@@ -36,34 +65,81 @@ const compile = (material, extra) => {
   return shader;
 };
 
-test("the city is drawn from above once and a turning sun only sweeps the result", () => {
-  const { root } = city();
-  const renderer = recorder();
-  const field = createDaylight(renderer, root, district);
-  // only the solid shell casts. glass and moving crowds stay out of the map.
-  expect(renderer.passes[0].meshes).toBe(1);
-  expect(renderer.passes.slice(1).every((pass) => pass.meshes === 1 && pass.target)).toBe(true);
-  expect(renderer.getRenderTarget()).toBeNull();
-
-  const sweep = (height) => {
-    renderer.passes.length = 0;
-    field.turn(new T.Vector3(1, height, 0.4));
-    return renderer.passes.length;
+test("the city is drawn from above cell by cell, once, and a turning sun only sweeps the result", () => {
+  const streets = city(), renderer = recorder();
+  streets.come(streets.file("base", 0, 0, 900));
+  const field = createDaylight(renderer, streets, () => {});
+  // the plan of a cell, or a pass over the whole map.
+  const work = () => {
+    const all = renderer.passes.splice(0), plans = all.filter(({ source }) => !source);
+    // no pass may read the target it draws into.
+    for (const { target, source } of all) expect(target.texture).not.toBe(source);
+    expect(renderer.getRenderTarget()).toBeNull();
+    return { plans, houses: plans.map(({ drawn }) => drawn).filter((first) => first), sweeps: all.length - plans.length };
   };
-  const noon = sweep(2.4), evening = sweep(0.1);
-  // a low sun throws longer shadows, so they need more doublings to land.
-  expect(evening).toBeGreaterThan(noon);
-  expect(evening).toBeLessThanOrEqual(11);
-  // no pass may read the target it draws into.
-  for (let i = 1; i < renderer.passes.length; i++) {
-    expect(renderer.passes[i].target).not.toBe(renderer.passes[i - 1].target);
+  const sun = (height) => {
+    field.turn(new T.Vector3(1, height, 0.4));
+    field.settle();
+    return work();
+  };
+  field.follow({ x: 100, z: 100 });
+  const first = sun(2.4);
+  // every cell of the window has its own place in the map. the glass casts nothing.
+  expect(new Set(first.plans.map(({ area }) => area)).size).toBe(100);
+  expect(first.plans).toHaveLength(100);
+  expect(first.houses).toEqual([900]);
+  // a low sun throws longer shadows, so they need more passes to land.
+  const noon = sun(2.4), evening = sun(0.1);
+  expect([noon.plans, evening.plans]).toEqual([[], []]);
+  expect(evening.sweeps).toBeGreaterThan(noon.sweeps);
+  expect(evening.sweeps).toBeLessThanOrEqual(11);
+
+  // a new cell, and the small things in it.
+  streets.come(streets.file("detail", 1, 0, 3000));
+  field.settle();
+  expect(work().plans).toHaveLength(0);
+  const next = streets.file("base", 1, 0, 1800);
+  streets.come(next);
+  field.settle();
+  expect(work().houses).toEqual([1800]);
+  // a step over an edge only draws the row that comes into the window.
+  field.follow({ x: 100 + 512, z: 100 });
+  field.settle();
+  const row = work();
+  expect([row.plans.length, row.houses.length]).toEqual([10, 0]);
+  expect(light.reachOrigin.value.toArray()).toEqual([-4 * 512, -5 * 512]);
+  field.follow({ x: 100 + 700, z: 100 });
+  field.settle();
+  expect(work().plans).toHaveLength(0);
+  // a cell that leaves the memory takes its shade with it.
+  streets.go(next);
+  field.settle();
+  const gone = work();
+  expect([gone.plans.length, gone.houses.length]).toEqual([1, 0]);
+});
+
+test("while the game runs, a frame draws only a few passes of the new light", () => {
+  let changes = 0;
+  const streets = city(), renderer = recorder();
+  for (let i = 0; i < 9; i++) streets.come(streets.file("base", i % 3, Math.floor(i / 3), 900 + i * 600));
+  const field = createDaylight(renderer, streets, () => changes++);
+  const { x, z } = { x: 700, z: 700 };
+  field.follow({ x, z });
+  field.turn(new T.Vector3(1, 0.4, 0.2));
+  let frames = 0;
+  for (let last = -1; renderer.passes.length !== last; frames++) {
+    last = renderer.passes.length;
+    field.update({ x, z }, 0, 1, 1);
+    expect(renderer.passes.length - last).toBeLessThanOrEqual(4);
   }
+  // it asks for another frame until the last pass is done, and not after that.
+  expect(changes).toBe(frames - 1);
 });
 
 test("sun reach and open sky join every lit surface once, after its own changes", () => {
-  const { root, shell, crowd } = city();
+  const streets = city(), { root, shell, crowd } = streets;
   shell.material.onBeforeCompile = (shader) => (shader.fragmentShader = "// own change\n" + shader.fragmentShader);
-  const field = createDaylight(recorder(), root, district);
+  const field = createDaylight(recorder(), streets, () => {});
   field.attach(root);
   field.attach(root);
   const { fragmentShader, uniforms } = compile(shell.material);
@@ -90,12 +166,14 @@ test("sun reach and open sky join every lit surface once, after its own changes"
 });
 
 test("a device that cannot draw float textures keeps the plain lighting", () => {
-  const { root, shell } = city();
+  const streets = city(), { root, shell } = streets;
   const renderer = recorder([]);
-  const field = createDaylight(renderer, root, district);
+  const field = createDaylight(renderer, streets, () => {});
   const { onBeforeCompile } = shell.material;
   field.attach(root);
+  field.follow({ x: 0, z: 0 });
   field.turn(new T.Vector3(0, 1, 0));
+  field.settle();
   field.update(new T.Vector3(), 1, 1, 1);
   expect(renderer.passes).toHaveLength(0);
   expect(shell.material.onBeforeCompile).toBe(onBeforeCompile);

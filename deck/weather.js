@@ -212,7 +212,7 @@ function coat(shader, kind) {
     );
 }
 
-export function createWeather(scene, renderer, district) {
+export function createWeather(scene, renderer, district, city) {
   const compact = renderer.domElement.clientWidth < 700;
   const tracks = snowTracks(district.roads, compact ? 512 : 768);
   const uniforms = {
@@ -247,6 +247,7 @@ export function createWeather(scene, renderer, district) {
     m.needsUpdate = true;
   }
   scene.traverse(prepare);
+  city.dress(prepare);
   let airports = false,
     lastHour,
     lastFlight,

@@ -85,23 +85,6 @@ function contactShadow() {
   return patch;
 }
 
-// the path mesh contains the raised sidewalks as well as the low park trails.
-// only probe it after a quarter metre of travel, even when the camera is orbiting.
-function curbHeight(scene) {
-  const groundAt = surfaceHeight(scene);
-  let lastX = Infinity,
-    lastZ = Infinity,
-    height = 0;
-  return (x, z) => {
-    if (Math.hypot(x - lastX, z - lastZ) > 0.25) {
-      lastX = x;
-      lastZ = z;
-      height = groundAt(x, z);
-    }
-    return height;
-  };
-}
-
 // the folded surface and its fittings move together. work in metres, in the
 // chassis' local frame, so even a repaired car returns to the original vertices.
 function bend(out, x, y, z, level) {
@@ -146,7 +129,7 @@ function crumple(body, tag) {
 
 export function createVehicle(scene, cars, camera, gt, { remote = false, renderer } = {}) {
   const models = {};
-  const ground = curbHeight(scene);
+  const ground = surfaceHeight(scene);
   const car = new T.Object3D();
   car.name = "player-car";
   if (!fleet.has(scene)) fleet.set(scene, {});

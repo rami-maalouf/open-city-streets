@@ -1,42 +1,9 @@
 import { spatialGrid } from "./spatial.js";
 import * as T from "./three.js";
 
-// keep just the horizontal top edges of the city's vertical facades. the
-// street meshes are in district coordinates and stay loaded between tiles.
-const walls = new Set(["facade", "balcony", "sand", "slate", "masonry", "brick", "glass"]);
-function rooflines(scene) {
-  const grid = spatialGrid(64);
-  scene.traverse((mesh) => {
-    if (!mesh.isMesh || mesh.isInstancedMesh || !walls.has(mesh.material.name)) return;
-    const {
-      index,
-      attributes: { position: p },
-    } = mesh.geometry;
-    const ids = index?.array;
-    const count = index?.count ?? p.count;
-    for (let i = 0; i < count; i += 3) {
-      let a = ids ? ids[i] : i,
-        b = ids ? ids[i + 1] : i + 1,
-        c = ids ? ids[i + 2] : i + 2;
-      if (p.getY(a) < p.getY(b)) [a, c] = [c, a];
-      if (p.getY(b) < p.getY(a)) [b, c] = [c, b];
-      const y = p.getY(a);
-      if (y < 3 || y !== p.getY(b) || y - p.getY(c) < 1) continue;
-      const x = p.getX(a),
-        z = p.getZ(a),
-        u = p.getX(b),
-        v = p.getZ(b);
-      const length = Math.hypot(x - u, z - v);
-      if (length < 1) continue;
-      grid.add(Math.min(x, u), Math.min(z, v), Math.max(x, u), Math.max(z, v), { x, z, u, v, y, length });
-    }
-  });
-  return grid;
-}
-
 // a 2 kib angular skyline shared by all finishes replaces a second render
 // of the city. store elevation, range and window phase at each bearing.
-export function skylineProfile(scene) {
+export function skylineProfile(rooflines) {
   const bins = 512,
     scale = bins / (Math.PI * 2),
     range = 160;
@@ -44,43 +11,41 @@ export function skylineProfile(scene) {
   const texture = new T.DataTexture(data, bins, 1);
   texture.wrapS = T.RepeatWrapping;
   texture.minFilter = texture.magFilter = T.LinearFilter;
-  const grid = rooflines(scene);
   const sin = Float32Array.from({ length: bins }, (_, i) => Math.sin((i + 0.5) / scale));
   const cos = Float32Array.from({ length: bins }, (_, i) => Math.cos((i + 0.5) / scale));
-  const nearby = new Set();
   const centre = new T.Vector3(Infinity, 0, 0);
+  let version;
   function update(position) {
-    if (centre.distanceToSquared(position) < 0.25) return;
+    if (centre.distanceToSquared(position) < 0.25 && version === rooflines.version) return;
     centre.copy(position);
+    version = rooflines.version;
     const { x, y, z } = position;
     data.fill(0);
-    nearby.clear();
-    for (const wall of grid.overlap(x - range, z - range, x + range, z + range)) {
-      if (nearby.has(wall) || wall.y <= y + 1) continue;
-      nearby.add(wall);
-      const ax = wall.x - x,
-        az = wall.z - z,
-        dx = wall.u - wall.x,
-        dz = wall.v - wall.z;
+    rooflines.near(x, z, range, (edges, at) => {
+      const rise = edges[at + 4] - y - 1, length = edges[at + 5];
+      if (rise <= 0) return;
+      const ax = edges[at] - x,
+        az = edges[at + 1] - z,
+        dx = edges[at + 2] - edges[at],
+        dz = edges[at + 3] - edges[at + 1];
       const area = ax * dz - az * dx;
-      if (Math.abs(area) > wall.length * range || Math.abs(area) < 0.001) continue;
+      if (Math.abs(area) > length * range || Math.abs(area) < 0.001) return;
       const start = Math.atan2(az, ax) * scale;
       const end = start + Math.atan2(area, ax * (ax + dx) + az * (az + dz)) * scale;
       for (let j = Math.ceil(Math.min(start, end) - 0.5); j < Math.max(start, end) - 0.5; j++) {
         const k = (j + bins) % bins;
         const d = area / (cos[k] * dz - sin[k] * dx);
         if (d < 0.5 || d > range) continue;
-        const height = wall.y - y - 1;
-        const elevation = Math.round((255 * height) / Math.sqrt(d * d + height * height));
+        const elevation = Math.round((255 * rise) / Math.sqrt(d * d + rise * rise));
         const offset = 4 * k;
         if (elevation <= data[offset]) continue;
-        const along = ((d * cos[k] - ax) * dx + (d * sin[k] - az) * dz) / wall.length;
+        const along = ((d * cos[k] - ax) * dx + (d * sin[k] - az) * dz) / length;
         data[offset] = elevation;
         data[offset + 1] = Math.round((d / range) * 255);
         data[offset + 2] = Math.round(127 + 127 * Math.cos(along * 2.6));
-        data[offset + 3] = Math.round((255 * Math.abs(dx)) / wall.length);
+        data[offset + 3] = Math.round((255 * Math.abs(dx)) / length);
       }
-    }
+    });
     texture.needsUpdate = true;
   }
   return { update, texture, centre };
@@ -173,8 +138,8 @@ function polish(material, uniforms) {
   material.needsUpdate = true;
 }
 
-export function vehicleReflections(scene, sky, daylight, dusk, lamps) {
-  const profile = skylineProfile(scene);
+export function vehicleReflections(rooflines, sky, daylight, dusk, lamps) {
+  const profile = skylineProfile(rooflines);
   const points = Array.from({ length: 4 }, () => new T.Vector3());
   const tints = points.map(() => new T.Color());
   const centre = new T.Vector3();
