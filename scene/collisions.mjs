@@ -1,31 +1,25 @@
-// give the simulation its map. the cells of the packed city already hold it, in the bytes of
-// scene/pack/ground.mjs and scene/pack/roofs.mjs.
+// give the simulation its map, from the files that scene/pack/scenery.mjs has packed for it.
 //
 // a program without a page carries the whole city: ground.bin and skyline.bin. on the web the
-// page sends the map while the player moves, so that program only has start.bin, the streets
-// around the first metre. run this after scene/pack/scenery.mjs.
+// page brings the map while the player moves, see deck/map-supply.js. so that program only has
+// start.bin, the streets around the first metre.
 import { join } from "node:path";
-import { cityFiles, readHead } from "../deck/cell-file.js";
+import { pieceFile } from "../deck/cell-file.js";
 import { cellKey, cellOf } from "../deck/cells.js";
 import { shelf, within } from "./pack/ground.mjs";
 import { readRoofs } from "./pack/roofs.mjs";
 
-// metres around the start that the page need not send. the recorded drives in proof.mjs stay
+// metres around the start that the page need not bring. the recorded drives in proof.mjs stay
 // inside, so they never ask for more, on the web as on a phone.
 const near = 460;
 
 const root = join(import.meta.dir, ".."), city = join(root, "deck/city"), logic = join(root, "logic/src");
-const index = await Bun.file(join(city, "index.json")).json(), { bounds } = index;
-const pieces = { life: [], base: [] };
-for (const { kind, x, z, name } of cityFiles(index)) {
-  if (!pieces[kind]) continue;
-  const plain = Bun.gunzipSync(await Bun.file(join(city, name)).bytes());
-  const { ground, roofs } = kind === "life" ? JSON.parse(new TextDecoder().decode(plain)) : readHead(plain.buffer).head;
-  const bytes = Buffer.from(ground ?? roofs ?? "", "base64");
-  if (bytes.length) pieces[kind].push({ x, z, bytes });
-}
-// the simulation searches the cells by their order.
-const [ground, roofs] = [pieces.life, pieces.base].map(list => list.sort((a, b) => a.x - b.x || a.z - b.z));
+const { bounds, pieces } = await Bun.file(join(city, "index.json")).json();
+// the simulation searches the cells by their order, and the packer has sorted them.
+const [ground, roofs] = await Promise.all(["ground", "roofs"].map(kind => Promise.all(pieces[kind].map(async ([x, z, hash]) => {
+  const text = Bun.gunzipSync(await Bun.file(join(city, pieceFile(kind, x, z, hash))).bytes());
+  return { x, z, bytes: Buffer.from(new TextDecoder().decode(text), "base64") };
+}))));
 
 const start = (await Bun.file(join(logic, "location.rs")).text()).match(/START: Vec2 = Vec2::new\(([-.\d]+), ([-.\d]+)\)/)?.slice(1).map(Number);
 if (!start) throw Error("location.rs does not say where a drive starts");

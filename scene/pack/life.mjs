@@ -198,13 +198,11 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
   return [...cells.values()];
 }
 
-// the tables of one cell for a file. the numbers become steps from one to the next. ground is
-// what the simulation knows of the cell, see scene/pack/ground.mjs.
-export function packTables({ names, tables, ground }) {
+// the tables of one cell for a file. the numbers become steps from one to the next.
+export function packTables({ names, tables }) {
   const steps = list => list.map((n, i) => n - (list[i - 1] ?? 0));
   return {
     ...(names.length && { names }),
-    ...(ground && { ground: Buffer.from(ground).toString("base64") }),
     ...Object.fromEntries(Object.entries(tables).map(([name, columns]) =>
       [name, Object.fromEntries(Object.entries(columns).map(([key, list]) => [key, steps(list)]))])),
   };

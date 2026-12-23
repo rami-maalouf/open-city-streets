@@ -78,9 +78,8 @@ function plans(table, x, z) {
 
 // the bare tables. the lists of a whole city are written the same way, from the middle of the map.
 export const readTables = (text, x, z) => openTables(JSON.parse(text), x, z);
-export function openTables({ names = [], ground = "", ...sheets }, x = 0, z = 0) {
-  // what the simulation knows of the cell stays as it is, see deck/map-supply.js.
-  const tables = { names, ground };
+export function openTables({ names = [], ...sheets }, x = 0, z = 0) {
+  const tables = { names };
   for (const [name, columns] of Object.entries(sheets)) {
     const table = Object.fromEntries(Object.entries(columns).map(([key, steps]) => [key, column(key, steps, x, z)]));
     tables[name] = Object.assign(table, { count: (table[points] ?? Object.values(table)[0]).length });

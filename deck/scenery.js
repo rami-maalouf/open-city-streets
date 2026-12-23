@@ -9,7 +9,7 @@ import * as T from "./three.js";
 import { createArena, pageBytes, pagesFor } from "./arena.js";
 import { cityView, drawRanges, firstRange, rangeList, sight } from "./blocks.js";
 import { cityFiles } from "./cell-file.js";
-import { cellDistance, cellNumber, cellSize } from "./cells.js";
+import { cellDistance, cellSize } from "./cells.js";
 import { lampField } from "./lamps.js";
 import { createLife } from "./life.js";
 import { cityPavement } from "./pavement.js";
@@ -120,7 +120,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   scene.add(root);
   const pavement = cityPavement(), rooflines = cityRooflines(), lamps = lampField();
   root.userData.pavement = pavement;
-  const life = createLife(), roofs = new Map();
+  const life = createLife();
   const ids = new Map(index.materials.map((name, i) => [name, i]));
   const meshes = new Map(), dressers = [], watchers = [];
   // what the camera and the sun draw of each material. every solid one casts the same kind of
@@ -253,7 +253,6 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       if (data.rooflines) rooflines.add(file.x, file.z, data.rooflines);
       if (data.lamps?.length) lamps.add(file.x, file.z, data.lamps);
       if (data.ways) ways.add(file.x, file.z, data.ways);
-      if (file.kind === "base") roofs.set(cellNumber(file.x, file.z), data.roofs);
       for (const { name, corners } of data.copies) copies[name](corners);
       files.list.push(file);
       settle();
@@ -271,20 +270,11 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
         rooflines.remove(file.x, file.z);
         lamps.remove(file.x, file.z);
         ways.remove(file.x, file.z);
-        roofs.delete(cellNumber(file.x, file.z));
       }
       settle();
       for (const heard of watchers) heard(file, false);
     },
   });
-
-  // what the simulation knows of a cell: a text, or nothing while its file is on the way.
-  const exists = (kind) => new Set(all.filter((file) => file.kind === kind).map(({ x, z }) => cellNumber(x, z)));
-  const lives = exists("life"), stands = exists("base");
-  const pieces = {
-    ground: (x, z) => (lives.has(cellNumber(x, z)) ? life.cell(x, z)?.ground : ""),
-    roofs: (x, z) => (stands.has(cellNumber(x, z)) ? roofs.get(cellNumber(x, z)) : ""),
-  };
 
   // ask for the files around a place. open says that nothing hides the skyline.
   function seek({ x, y = 0, z, open = false }) {
@@ -316,7 +306,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   }
 
   return {
-    root, geometry, files, rooflines, lamps, ways, ids, life, survey, pieces,
+    root, geometry, files, rooflines, lamps, ways, ids, life, survey,
     bounds: index.bounds, furniture: index.furniture, buildings: arena.buildings,
     // the mesh of one material. it exists from now on, even while no cell in memory uses it.
     surface,

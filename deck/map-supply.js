@@ -1,25 +1,47 @@
-// give the simulation the parts of the map that it asks for, see logic/src/ground.rs.
+// bring the simulation the map around the player.
 //
-// the files of the city bring them: a life file has the walls, poles and streets of its cell,
-// a base file its roofs. so the simulation never holds more of the city than the page does.
+// the simulation decides what the player can touch, so it needs the walls, the streets and the
+// roofs near the player. it keeps them in cells and says which ones it needs next. each is a small file,
+// and its text goes to the simulation as it is. so nothing here waits for what a street looks
+// like, and a larger city costs neither a longer start nor more memory.
+import { pieceFile, readText } from "./cell-file.js";
 import { givePiece } from "./drive-controls.js";
 
-// milliseconds after which a piece counts as lost, for example with a race that starts again.
-const lost = 1000;
+// milliseconds until a cell that is still asked for comes again, and twice as long each time.
+const patience = 1000;
 
-// asked is the hidden text of the simulation. find(x, z) gives the piece of a cell: a text that
-// can be empty, or nothing while its file is on the way.
-export function supply(kind, asked, find, give = givePiece) {
-  const given = new Map();
-  return (now = performance.now()) => {
-    const cells = asked.textContent ? asked.textContent.split(" ") : [];
-    for (const key of given.keys()) if (!cells.includes(key)) given.delete(key);
-    for (const key of cells) {
-      if (now - (given.get(key) ?? -Infinity) < lost) continue;
-      const [x, z] = key.split("_").map(Number), piece = find(x, z);
-      if (piece === undefined) continue;
-      given.set(key, now);
-      give([kind, x, z, piece].join(" "));
+// asked(kind) gives the cells that the simulation waits for, "-7_2 -7_1", the nearest first.
+// call what comes back when they may have changed.
+export function supplyMap({ pieces, directory, asked, signal, give = givePiece }) {
+  const kinds = Object.keys(pieces), last = {}, jobs = new Map();
+  const files = new Map(kinds.flatMap((kind) => pieces[kind].map(([x, z, hash]) => [`${kind} ${x} ${z}`, pieceFile(kind, x, z, hash)])));
+
+  async function bring(id) {
+    const job = {}, file = files.get(id);
+    jobs.set(id, job);
+    for (let wait = patience; ; wait *= 2) {
+      try {
+        // the lake has neither walls nor roofs, and the simulation must hear that too.
+        const text = file ? await readText(new URL(file, directory), signal) : "";
+        if (jobs.get(id) === job) give(`${id} ${text}`);
+      } catch (error) {
+        if (!signal.aborted) console.warn("the simulation still waits for", file, error);
+      }
+      await new Promise((done) => setTimeout(done, wait));
+      if (signal.aborted || jobs.get(id) !== job) return;
     }
+  }
+
+  return () => {
+    let news = false;
+    for (const kind of kinds) {
+      const cells = asked(kind);
+      news ||= cells !== last[kind];
+      last[kind] = cells;
+    }
+    if (!news) return;
+    const wanted = new Set(kinds.flatMap((kind) => last[kind].split(" ").filter(Boolean).map((cell) => `${kind} ${cell.replace("_", " ")}`)));
+    for (const id of jobs.keys()) if (!wanted.has(id)) jobs.delete(id);
+    for (const id of wanted) if (!jobs.has(id)) bring(id);
   };
 }

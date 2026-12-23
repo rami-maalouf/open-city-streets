@@ -340,32 +340,37 @@ impl Piece {
 }
 
 // the pieces of a program one after the other: cell, size and bytes of each.
-fn shelf<T>(mut bytes: &'static [u8], open: fn(Cell, &[u8]) -> Option<T>) -> Vec<T> {
-    let mut pieces = Vec::new();
-    while let Some((head, rest)) = bytes.split_first_chunk::<8>() {
-        let [a, b, c, d, size @ ..] = *head;
+fn shelf(mut bytes: &[u8]) -> impl Iterator<Item = (Cell, &[u8])> {
+    std::iter::from_fn(move || {
+        let ([a, b, c, d, size @ ..], rest) = bytes.split_first_chunk::<8>()?;
         let cell = (
-            i16::from_le_bytes([a, b]).into(),
-            i16::from_le_bytes([c, d]).into(),
+            i16::from_le_bytes([*a, *b]).into(),
+            i16::from_le_bytes([*c, *d]).into(),
         );
-        let (piece, rest) = rest.split_at(u32::from_le_bytes(size) as usize);
-        pieces.push(open(cell, piece).expect("broken piece of the map"));
+        let (piece, rest) = rest.split_at(u32::from_le_bytes(*size) as usize);
         bytes = rest;
-    }
-    pieces
+        Some((cell, piece))
+    })
+}
+fn open<T>(bytes: &[u8], read: fn(Cell, &[u8]) -> Option<T>) -> Vec<T> {
+    shelf(bytes)
+        .map(|(cell, piece)| read(cell, piece).expect("broken piece of the map"))
+        .collect()
 }
 
-// the page sends what lies further away. without a page the program carries the whole city.
+// the page brings what lies further away. without a page the program carries the whole city.
 // the pieces are in the order of their cells.
 #[cfg(any(target_arch = "wasm32", test))]
 static START: LazyLock<Vec<Block>> =
-    LazyLock::new(|| shelf(include_bytes!("start.bin"), Block::new));
+    LazyLock::new(|| open(include_bytes!("start.bin"), Block::new));
 #[cfg(not(target_arch = "wasm32"))]
-static CITY: LazyLock<Vec<Block>> =
-    LazyLock::new(|| shelf(include_bytes!("ground.bin"), Block::new));
+static GROUND: &[u8] = include_bytes!("ground.bin");
 #[cfg(not(target_arch = "wasm32"))]
-static SKYLINE: LazyLock<Vec<Roofs>> =
-    LazyLock::new(|| shelf(include_bytes!("skyline.bin"), Roofs::new));
+static ROOFTOPS: &[u8] = include_bytes!("skyline.bin");
+#[cfg(not(target_arch = "wasm32"))]
+static CITY: LazyLock<Vec<Block>> = LazyLock::new(|| open(GROUND, Block::new));
+#[cfg(not(target_arch = "wasm32"))]
+static SKYLINE: LazyLock<Vec<Roofs>> = LazyLock::new(|| open(ROOFTOPS, Roofs::new));
 
 #[cfg(test)]
 thread_local! {
@@ -570,5 +575,188 @@ impl Block {
     }
     pub fn walls(&self) -> &[Vec<[f32; 2]>] {
         &self.walls
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Options, TorontoDrive};
+
+    type Game = Sim<TorontoDrive>;
+
+    // yonge street, a kilometre without a bend and far from the start of the game.
+    const YONGE: &str = "1,drive,-2346.35,-666.15,-1.862";
+
+    fn play(page: bool, journey: &str) -> Game {
+        PAGE.set(page);
+        Game::new(Options {
+            journey: journey.into(),
+            ..Options::default()
+        })
+        .unwrap()
+    }
+    fn step(game: &mut Game) {
+        let tick = game.world().tick();
+        while game.world().tick() == tick {
+            game.run(2.);
+        }
+    }
+    fn read(game: &Game, name: &str) -> String {
+        let value = game.world().published(name);
+        value
+            .and_then(|v| v.as_str().map(String::from))
+            .unwrap_or_default()
+    }
+
+    fn base64(bytes: &[u8]) -> String {
+        let sign = |n: u32| match n as u8 {
+            n @ 0..26 => (b'A' + n) as char,
+            n @ 26..52 => (b'a' + n - 26) as char,
+            n @ 52..62 => (b'0' + n - 52) as char,
+            62 => '+',
+            _ => '/',
+        };
+        let mut out = String::new();
+        for part in bytes.chunks(3) {
+            let n = (0..3).fold(0, |n, i| n << 8 | u32::from(*part.get(i).unwrap_or(&0)));
+            for i in 0..4 {
+                out.push(if i <= part.len() {
+                    sign(n >> (18 - 6 * i) & 63)
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+    fn piece(kind: &str, cell: Cell) -> String {
+        let bytes = if kind == "ground" { GROUND } else { ROOFTOPS };
+        let found = shelf(bytes).find(|(at, _)| *at == cell);
+        let text = base64(found.map_or(&[], |(_, bytes)| bytes));
+        format!("{kind} {} {} {text}", cell.0, cell.1)
+    }
+    // answer like deck/map-supply.js. true when there was a question.
+    fn answer(game: &mut Game) -> bool {
+        let mut asked = false;
+        for kind in ["ground", "roofs"] {
+            for cell in read(game, kind).split_whitespace() {
+                let (x, z) = cell.split_once('_').unwrap();
+                game.post(piece(kind, (x.parse().unwrap(), z.parse().unwrap())));
+                asked = true;
+            }
+        }
+        asked
+    }
+    // the state of every tick, from the moment that a journey has begun.
+    fn record(page: bool, journey: &str, name: &str, keys: &[&str], ticks: usize) -> Vec<String> {
+        let mut game = play(page, journey);
+        let before = read(&game, name);
+        for _ in 0..60 {
+            if read(&game, name) != before {
+                break;
+            }
+            answer(&mut game);
+            step(&mut game);
+        }
+        assert_ne!(read(&game, name), before, "the journey never began");
+        for key in keys {
+            game.key_down(key);
+        }
+        (0..ticks)
+            .map(|_| {
+                answer(&mut game);
+                step(&mut game);
+                read(&game, name)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_drive_on_the_pieces_of_the_page_is_the_drive_through_the_whole_city() {
+        let whole = record(false, YONGE, "pose", &["KeyW"], 900);
+        assert_eq!(record(true, YONGE, "pose", &["KeyW"], 900), whole);
+        // it went through more than one cell.
+        let north = |pose: &String| pose.split(',').next().unwrap().parse::<f32>().unwrap();
+        assert!(north(&whole[0]) - north(whole.last().unwrap()) > CELL);
+    }
+
+    #[test]
+    fn the_world_stands_still_at_the_edge_of_what_it_knows_and_then_goes_on() {
+        let mut game = play(true, YONGE);
+        for _ in 0..4 {
+            answer(&mut game);
+            step(&mut game);
+        }
+        game.key_down("KeyW");
+        let mut last = String::new();
+        for _ in 0..1200 {
+            step(&mut game);
+            if read(&game, "pose") == last {
+                break;
+            }
+            last = read(&game, "pose");
+        }
+        let speed = |pose: &str| pose.split(',').nth(7).unwrap().parse::<f32>().unwrap();
+        assert!(speed(&last) > 20., "it stopped at {last}");
+        for _ in 0..60 {
+            step(&mut game);
+            assert_eq!(read(&game, "pose"), last);
+        }
+        assert!(answer(&mut game));
+        step(&mut game);
+        step(&mut game);
+        assert_ne!(read(&game, "pose"), last);
+        assert!(speed(&read(&game, "pose")) > 20.);
+    }
+
+    #[test]
+    fn a_save_keeps_the_pieces_around_the_player() {
+        let mut game = play(true, YONGE);
+        for _ in 0..4 {
+            answer(&mut game);
+            step(&mut game);
+        }
+        assert_eq!(read(&game, "ground"), "");
+        let mut other = play(true, "");
+        other.restore(&game.save().unwrap()).unwrap();
+        for game in [&mut game, &mut other] {
+            game.key_down("KeyW");
+            for _ in 0..120 {
+                step(game);
+            }
+        }
+        assert_eq!(read(&other, "pose"), read(&game, "pose"));
+    }
+
+    #[test]
+    fn a_broken_or_strange_piece_changes_nothing() {
+        PAGE.set(true);
+        let mut ground = Ground::default();
+        let good = piece("ground", (-5, -2));
+        for text in [
+            "",
+            "ground",
+            "ground 0",
+            "ground 0 x AAAA",
+            "ground 9999 0 ",
+            "lakes 0 0 ",
+            "ground -5 -2 A?AA",
+            &good[..good.len() / 2],
+            "roofs -5 -2 ////////",
+        ] {
+            assert!(Piece::read(text).is_none(), "{text}");
+            ground.receive(&[text.into()]);
+        }
+        assert!(ground.given.is_empty());
+        ground.receive(&[good.clone(), good]);
+        assert_eq!(ground.given.len(), 1);
+    }
+
+    #[test]
+    fn a_plane_meets_the_same_roofs_from_the_page() {
+        let keys = ["KeyW", "ShiftLeft"];
+        let whole = record(false, "1,bishop", "flight", &keys, 2400);
+        assert_eq!(record(true, "1,bishop", "flight", &keys, 2400), whole);
     }
 }

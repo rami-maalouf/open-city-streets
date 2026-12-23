@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { cityFiles, pavementOf, pictureFile, positions, readCell, townFile } from "../../deck/cell-file.js";
+import { cityFiles, pavementOf, pictureFile, pieceFile, positions, readCell, townFile } from "../../deck/cell-file.js";
 import { cellKey } from "../../deck/cells.js";
 import { strides } from "../../deck/course-file.js";
 import { MeshoptDecoder } from "../../deck/meshopt.js";
@@ -83,17 +83,10 @@ export async function packScenery(sources, directory, map = {}) {
       shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : turned), cells);
     }
   }
-  const at = ({ x, z }) => {
-    const key = cellKey(x, z);
+  for (const life of cutLife({ ...map, planted })) {
+    const { x, z } = life, key = cellKey(x, z);
     if (!cells.has(key)) cells.set(key, { x, z, base: new Map(), detail: new Map() });
-    return cells.get(key);
-  };
-  for (const life of cutLife({ ...map, planted })) at(life).life = life;
-  // what the simulation knows of a cell travels with the rest, see deck/map-supply.js.
-  if (map.district) {
-    city.plant(planted.trees ?? []);
-    for (const cell of city.cells().filter(within(map.district.bounds))) at(cell).roofs = packRoofs(cell.heights);
-    for (const cell of cutBlocks(map.district, planted.parking)) (at(cell).life ??= sheet(cell.x, cell.z)).ground = cell.bytes;
+    cells.get(key).life = life;
   }
   await mkdir(directory, { recursive: true });
   const kept = new Set(["index.json", "planted.json"]), pavement = cityPavement();
@@ -102,8 +95,8 @@ export async function packScenery(sources, directory, map = {}) {
     return Bun.write(join(directory, file), bytes);
   };
   const list = [], lamps = cityLamps(map.district, map.viaducts), ways = map.key ? cutWays(map.district, map.key) : new Map();
-  for (const { x, z, life, roofs, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
-    const row = [x, z], key = cellKey(x, z);
+  for (const { x, z, life, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
+    const row = [x, z];
     const store = async (kind, { vertices, corners, bytes, hash }, top, ...surfaces) => {
       await keep(`${x}_${z}.${kind}.${hash}.bin`, bytes);
       row.push([hash, vertices, corners, bytes.length, top, ...surfaces]);
@@ -112,12 +105,11 @@ export async function packScenery(sources, directory, map = {}) {
       // the order of the materials is the order they are drawn in.
       const ready = materials.filter(name => parts[kind].has(name)).map(name => finish(name, parts[kind].get(name)));
       if (!ready.length) {
-        if (kind === "base" && roofs) throw Error("nothing stands under the roofs of " + key);
         row.push(0);
         continue;
       }
       const key = cellKey(x, z), { buildings } = tables;
-      const file = encodeCell(ready, x, z, { buildings, ...(kind === "base" && { lamps: lamps.get(key), ways: ways.get(key), roofs }) });
+      const file = encodeCell(ready, x, z, { buildings, ...(kind === "base" && { lamps: lamps.get(key), ways: ways.get(key) }) });
       // a cell with towers shows from further away. the game prepares the materials while the
       // file is on its way.
       await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),
@@ -134,7 +126,7 @@ export async function packScenery(sources, directory, map = {}) {
     list.push(row);
   }
   if (lamps.size) throw Error("there is no ground below the lamps of " + [...lamps.keys()].join(", "));
-  const { bounds, props = [] } = map.district ?? {}, town = {};
+  const { bounds, props = [] } = map.district ?? {}, town = {}, pieces = {};
   if (map.courses) {
     const pictures = (await drawMap(map.district, map.viaducts)).map(picture => ({ ...picture, hash: nameOf(picture.bytes) }));
     for (const { level, x, z, hash, bytes } of pictures) await keep(pictureFile(level, x, z, hash), bytes);
@@ -148,10 +140,23 @@ export async function packScenery(sources, directory, map = {}) {
       await keep(townFile({ town }, name), bytes);
     }
   }
+  // the simulation asks for its own map by the cell, see deck/map-supply.js.
+  if (map.district) {
+    city.plant(planted.trees ?? []);
+    pieces.ground = cutBlocks(map.district, planted.parking);
+    pieces.roofs = city.cells().filter(within(bounds)).map(({ x, z, heights }) => ({ x, z, bytes: packRoofs(heights) }));
+  }
+  for (const [kind, all] of Object.entries(pieces)) {
+    pieces[kind] = await Promise.all(all.sort((a, b) => a.x - b.x || a.z - b.z).map(async ({ x, z, bytes }) => {
+      const file = zip(Buffer.from(bytes).toString("base64"));
+      await keep(pieceFile(kind, x, z, file.hash), file.bytes);
+      return [x, z, file.hash];
+    }));
+  }
   for (const file of await readdir(directory)) if (!kept.has(file)) await unlink(join(directory, file));
   // the game prepares the shaders of these before a street brings the first one.
   const furniture = [...new Set(props.flatMap(({ kind, detailed, sign }) => [designOf(kind, detailed), ...(sign ? ["names"] : [])]))].sort();
-  const index = { version: 2, kinds: [...shapes, "life"], town, bounds, furniture, materials, cells: list }, files = cityFiles(index);
+  const index = { version: 2, kinds: [...shapes, "life"], town, bounds, furniture, materials, cells: list, pieces }, files = cityFiles(index);
   index.room = Object.fromEntries(Object.keys(budget).map(size => [size, roomFor(files, size)]));
   await Bun.write(join(directory, "planted.json"), JSON.stringify(planted));
   await Bun.write(join(directory, "index.json"), JSON.stringify(index));

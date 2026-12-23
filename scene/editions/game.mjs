@@ -5,7 +5,6 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { characterAssets, fleet } from "./runtime.mjs";
 import { geography } from "./region.mjs";
-import { $ } from "bun";
 
 export async function stageGame(repo, root, city) {
   const source = (file) => join(repo, "scene", city, file);
@@ -40,7 +39,7 @@ export async function stageGame(repo, root, city) {
 `,
   );
   await mkdir(join(root, "scene/pack"), { recursive: true });
-  for (const file of ["exact.mjs", "scene/collisions.mjs", "scene/airspace.mjs", "scene/pack/read.mjs"])
+  for (const file of ["exact.mjs", "scene/collisions.mjs", "scene/pack/ground.mjs", "scene/pack/roofs.mjs"])
     await copy(join(repo, file), file);
   const contract = (await readFile(join(repo, "app.contract"), "utf8"))
     .replace("Fly Porter from Billy Bishop", "Select turboprop")
@@ -49,7 +48,7 @@ export async function stageGame(repo, root, city) {
     .replace('text "YYZ"', 'text "Jet"');
   await put("app.contract", contract);
   for (const name of await readdir(join(repo, "logic/src"))) {
-    if (!name.endsWith(".rs") || ["location.rs", "airspace.rs", "airports.rs", "district.rs"].includes(name))
+    if (!name.endsWith(".rs") || ["location.rs", "airports.rs", "district.rs"].includes(name))
       continue;
     await copy(join(repo, "logic/src", name), "logic/src/" + name);
   }
@@ -122,5 +121,4 @@ export async function stageGame(repo, root, city) {
     (await Promise.all(credits.map((file) => readFile(file, "utf8")))).join("\n\n"),
   );
   await geography(city, root, source, place);
-  await $`bun scene/airspace.mjs --regional`.cwd(root);
 }

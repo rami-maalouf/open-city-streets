@@ -22,6 +22,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
+import { supplyMap } from "./map-supply.js";
 import { facadeDetail } from "./facades.js";
 import { streets, underShoe } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
@@ -96,6 +97,7 @@ function mount(world) {
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying;
+  let supply;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -487,6 +489,7 @@ function mount(world) {
     // exact reconciles the canvas children when the flight controls mount or unmount.
     // keep the same renderer and its loaded scene through that transition.
     if (view.parentNode !== world) world.append(view);
+    supply?.();
     const rawFlight = world.querySelector("[data-testid=flight]")?.textContent || "";
     const room = world.querySelector("[data-testid=room]")?.textContent || "";
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
@@ -903,6 +906,10 @@ function mount(world) {
     const settled = Promise.all([loadScenery(signal), pictures.known]).then(([scenery]) => {
       if (signal.aborted) return;
       const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
+      // a journey may start before anything shows, and it waits for the streets of its place.
+      const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
+      supply = supplyMap({ pieces: index.pieces, directory, asked, signal });
+      supply();
       city = createScenery(scenery, {
         renderer, scene, mobile, signal, prepare: warmup.add,
         surfaces: (name) => surfaces(name),

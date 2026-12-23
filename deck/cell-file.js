@@ -5,6 +5,8 @@ const text = new TextDecoder();
 
 // the files that belong to the whole city: "courses", "streets" and "atlas".
 export const townFile = ({ town }, name) => `${name}.${town[name]}.bin`;
+// what the simulation knows of a cell, its "ground" or its "roofs", see deck/map-supply.js.
+export const pieceFile = (kind, x, z, hash) => `${x}_${z}.${kind}.${hash}.bin`;
 // a picture of the map, see scene/pack/map.mjs.
 export const pictureFile = (level, x, z, hash) => `${level}_${x}_${z}.map.${hash}.webp`;
 
@@ -25,18 +27,13 @@ export function cityFiles({ kinds, cells }) {
   }));
 }
 
-// what a file says before its shapes, and where they start.
-export function readHead(plain) {
-  const bytes = new Uint8Array(plain);
-  if (text.decode(bytes.subarray(0, 4)) !== "CTY1") throw Error("not a city cell");
-  const end = 8 + new DataView(plain).getUint32(4, true);
-  return { bytes, head: JSON.parse(text.decode(bytes.subarray(8, end))), end };
-}
-
 // unpack the streams of one cell. the decoder is the one from meshoptimizer.
 export function readCell(plain, decoder) {
-  const { bytes, head, end } = readHead(plain);
-  let at = end;
+  const bytes = new Uint8Array(plain);
+  if (text.decode(bytes.subarray(0, 4)) !== "CTY1") throw Error("not a city cell");
+  const size = new DataView(plain).getUint32(4, true);
+  const head = JSON.parse(text.decode(bytes.subarray(8, 8 + size)));
+  let at = 8 + size;
   const [places, normals, textures, corners, rows] = [
     [Int32Array, 3, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.vertices, "ATTRIBUTES"],
     [Int32Array, 2, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.corners, "TRIANGLES"],
@@ -49,10 +46,7 @@ export function readCell(plain, decoder) {
   // a building has whole numbers in the place of a texture, see scene/pack/encode.mjs.
   const uv = Float32Array.from(textures, n => n / 4096), codes = new Uint32Array(uv.buffer);
   for (const { houses: [first, end] = [0, 0] } of head.parts) codes.set(textures.subarray(first * 2, end * 2), first * 2);
-  return {
-    parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, roofs: head.roofs ?? "",
-    places, normals, corners, uv, codes, rows,
-  };
+  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv, codes, rows };
 }
 
 // the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.

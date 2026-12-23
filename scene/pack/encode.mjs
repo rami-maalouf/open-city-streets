@@ -26,9 +26,9 @@ function attributes(array, count) {
 
 const cm = n => Math.round(n * 100) / 100;
 
-// lamps are { x, y, z, kind, id }, see scene/pack/lamps.mjs. ways are the tables of scene/pack/ways.mjs,
-// buildings the rows of scene/architecture.py and roofs the bytes of scene/pack/roofs.mjs.
-export function encodeCell(parts, x, z, { lamps = [], ways, buildings, roofs } = {}) {
+// lamps are { x, y, z, kind, id }, see scene/pack/lamps.mjs. ways are the tables of scene/pack/ways.mjs.
+// buildings are the rows of scene/architecture.py.
+export function encodeCell(parts, x, z, { lamps = [], ways, buildings } = {}) {
   const vertices = parts.reduce((sum, part) => sum + part.positions.length / 3, 0);
   const corners = parts.reduce((sum, part) => sum + part.indices.length, 0);
   const places = new Int32Array(vertices * 3), directions = new Uint32Array(vertices);
@@ -65,7 +65,6 @@ export function encodeCell(parts, x, z, { lamps = [], ways, buildings, roofs } =
     vertices, corners, rows: rows.size || undefined, streams: streams.map(stream => stream.length), parts: table,
     ...(lamps.length && { lamps: lamps.map(({ x, y, z, kind, id }) => [cm(x - corner[0]), cm(y), cm(z - corner[2]), kind, id]) }),
     ...(ways && { ways: packTables(ways) }),
-    ...(roofs && { roofs: Buffer.from(roofs).toString("base64") }),
   });
   const header = Buffer.alloc(8);
   header.write(magic);
