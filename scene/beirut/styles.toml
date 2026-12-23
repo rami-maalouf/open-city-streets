@@ -3,7 +3,8 @@
 # a district lists its styles with a weight, and the share of its street fronts that hold shops.
 # a style takes buildings inside its floors and years only. sizes are metres, and front, side
 # and top name the modules in scene/modules. a front may have a second module for a share of
-# its bays, and another one for the middle bay. what hangs on a share of the bays comes last.
+# its bays, and another one for the middle bay. the bays above each other are the same, but not
+# in a loose style. what hangs on a share of the bays comes last.
 # a colour is what the surface sends back in even light, so white paint is not #ffffff.
 
 # the colours of the boards over the shops.
@@ -54,6 +55,7 @@ floor = 3.1
 ground = 4.2
 top = ["parapet", 1.0]
 front = ["loggia", "drawn", 0.3]
+loose = true
 side = "service"
 hang = ["cooler", 0.3]
 coat = "render"
@@ -162,7 +164,7 @@ dirt = 0
 [style.shell]
 about = "towers that wait since the war or for money: bare floors, bare columns, nothing behind them."
 floors = [2, 60]
-state = ["rising", "empty"]
+only = ["rising", "empty"]
 bay = 4.2
 floor = 3.2
 ground = 4.0

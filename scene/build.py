@@ -674,10 +674,35 @@ def plots(custom):
             yield key, roofs
 
 
+def bases():
+    """the shells at the foot of the landmarks that have a builder of their own."""
+    for shape, _, key in city.buildings:
+        if key not in landmark_bases:
+            continue
+        name, h = landmark_bases[key]
+        if name in ("royal_york", "commerce_north", "st_james"):
+            landmark_frontage(name, shape, h)
+            continue
+        pts = [point(p) for p in shape.exterior.coords[:-1]]
+        if name not in ("legislature", "gooderham", "market"):
+            extrude(pts, "sand", h, 30)
+            continue
+        extrude(pts, "brick", h, 5)
+        for a, axis, out, length in masonry_faces(shape):
+            count = int(length / 3.4)
+            for level in range(1, int(h) - 2, 4):
+                for j in range(count):
+                    mid = a + axis * (length * (j + 0.5) / count) + out * 0.12
+                    wall("entryglass", mid - axis * 0.93, mid + axis * 0.93, level, level + 2.34, fit=True)
+            b = a + axis * length
+            wall("stone", a + out * 0.1, b + out * 0.1, h - 0.45, h)
+
+
 def district(custom=()):
     architecture.build(sys.modules[__name__], city, plots(custom), city.tables)
     if city.midtown:
         return
+    bases()
     # roundhouse brickwork and the sand and coaling tower
     pts = footprint(24008403)
     extrude(pts, "brick", 8, 5, roof="dark")
@@ -1742,7 +1767,6 @@ else:
     import nathan_phillips
     import sankofa
     import skyline
-    import storefronts
     import union_station
     import waterfront as harbour
 
@@ -1768,19 +1792,6 @@ else:
     destinations.build(builder, city)
     union_station.build(builder, city)
     skyline.build(builder, city)
-    storefronts.build(
-        builder,
-        city,
-        exclude=set(landmark_bases)
-        | {
-            4321312,
-            14744491,
-            bitondos.SHOP,
-            *destinations.CUSTOM,
-            *distillery.CUSTOM,
-            *skyline.CUSTOM,
-        },
-    )
     landmark_roofs()
     nathan_phillips.build(builder, city)
     eaton_centre()

@@ -69,7 +69,7 @@ const rooms = ["", "home", "office", "shop", "lobby"];
 function book({ styles, streets, modules, boards }) {
   const rows = [];
   const row = (...numbers) => rows.push(...numbers, ...Array(32 - numbers.length).fill(0));
-  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang);
+  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge);
   for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
@@ -156,7 +156,7 @@ const lettering = `
 
 const wallPassed = `
   varying vec4 wallSpot, wallTone, wallTrim, wallAccent, wallFloor;
-  varying vec2 wallAge;
+  varying vec3 wallAge;
 `;
 
 const wallVertex = `
@@ -167,7 +167,7 @@ const wallVertex = `
   wallTrim = vec4(reflectance(row.y & 65535u), float(row.x & 127u));
   wallAccent = vec4(reflectance(row.z & 65535u), float(number & 63u));
   wallFloor = vec4(float(row.z >> 26u) * .1, 2. + .02 * float(row.w >> 20u & 255u), float(row.z >> 16u & 255u), float(row.y >> 16u & 8191u) * .1);
-  wallAge = vec2(float(row.y >> 29u) / 7., float(row.w >> 28u & 7u) / 7.);
+  wallAge = vec3(float(row.y >> 29u) / 7., float(row.w >> 28u & 7u) / 7., float(row.z >> 24u & 1u));
 `;
 
 const wallShared = `
@@ -187,7 +187,7 @@ const wallShared = `
 
   // the coat of a wall around one: paint on render or concrete, or bricks and their joints.
   vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks) {
-    if (bricks) return textureGrad(coatBrick, metres / 2.1, gradX / 2.1, gradY / 2.1).rgb / vec3(.155, .0997, .0832);
+    if (bricks) return textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
     return vec3(textureGrad(coatPlain, metres / 3.4, gradX / 3.4, gradY / 3.4).g / .171);
   }
   float stains(vec2 at) { return texture2D(coatPlain, at).g / .0171 - 10.; }
@@ -235,6 +235,7 @@ const wallMain = `
   // which bay stands here. at counts from its lower left corner, size is in metres.
   int style = int(wallTrim.w + .5), which = -1;
   vec4 front = booked(style, 0), finish = booked(style, 1), hangs = booked(style, 2);
+  if (wallAge.z > .5) finish.y = hangs.w;
   int bay = int(floor(wallSpot.x)), storey = int(floor((high - foot) / tall)), crown = int(finish.y);
   vec2 at = vec2(wallSpot.x, (high - foot) / tall), size = vec2(wide, tall);
   float crownHigh = booked(BAYS + crown, 1).w;
@@ -246,7 +247,9 @@ const wallMain = `
     size.y = crownHigh;
     hangs.x = -1.;
   } else if (bays > 0 && high < head) {
-    which = sort == 1 || storey < 0 ? int(finish.x) : luck.x < front.z ? int(front.y) : int(front.x);
+    // the bays above each other are the same in most houses.
+    float die = hangs.z > .5 ? luck.x : dice(bay, 0, seed).x;
+    which = sort == 1 || storey < 0 ? int(finish.x) : die < front.z ? int(front.y) : int(front.x);
     if (storey < 0) {
       storey = -1;
       at.y = high / foot;
@@ -359,14 +362,14 @@ const wallMain = `
 
   // paint, and what the years did to it. rain leaves dark tongues below every edge.
   bool bricks = finish.z == 3.;
-  vec2 plane = vec2(wallSpot.x * wide + float(seed) * 1.7, high);
+  vec2 plane = vec2(dot(wallPoint, wallAlong), wallPoint.y);
   vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks), vec3(1.), smoothstep(.2, .6, pixel));
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
   vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb;
   float bare = max(0., 1. - mask.r - mask.g - mask.b - shape.w);
-  vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * shape.w;
+  vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * shape.w;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
   vec3 behind = vec3(0.);
   if (shop && mask.g > .5 && which >= 0) {
@@ -425,7 +428,7 @@ const wallNormal = `
   {
     vec2 relief = vec2(0.);
     float bumps = (1. - smoothstep(.012, .04, pixel)) * (1. - pane);
-    if (bumps > 0.) relief = bumps * (bricks ? .8 * (textureGrad(coatBrickNormal, plane / 2.1, stepX / 2.1, stepY / 2.1).xy * 2. - 1.)
+    if (bumps > 0.) relief = bumps * (bricks ? .8 * (textureGrad(coatBrickNormal, plane / 1.25, stepX / 1.25, stepY / 1.25).xy * 2. - 1.)
       : .45 * (textureGrad(coatPlainNormal, plane / 3.4, stepX / 3.4, stepY / 3.4).xy * 2. - 1.));
     vec3 turned = wallAlong * (wallTurn.x + relief.x) + vec3(0., wallTurn.y + relief.y, 0.) + wallOut * wallTurn.z;
     normal = normalize((viewMatrix * vec4(turned, 0.)).xyz);
@@ -528,6 +531,7 @@ const partVertex = `
   attribute uvec2 code;
   uniform float partReach;
   varying vec4 partWall, partTrim, partAccent, partAt, partSign;
+  varying float partCoat;
 `;
 const partPlace = `
   int piece = PARTS + int(code.y & 1023u);
@@ -548,6 +552,7 @@ const partColours = `
   partTrim = vec4(reflectance(row.y & 65535u), finish);
   partAccent = vec4(shop ? shopBoard(die) : reflectance(row.z & 65535u), normal.z);
   partAt = vec4(on, position.xy * vec2(edge.y - edge.x, edge.w - edge.z) * vec2(wide, cellHigh));
+  partCoat = booked(int(row.x & 127u), 1).z == 3. ? -1. : 1.;
   // the board over a shop: its size, its name, and the die for the colour of the letters.
   partSign = vec4(0.);
   if (finish == 2. && more.w == 0. && booked(BAYS + int(partWall.w), 6).y > 0.)
@@ -563,7 +568,11 @@ const partMain = `
   mask = mix(vec4(finish == 1., finish == 2., 0., 1.), mask, isFront);
   float metal = mix(float(finish == 3.), shape.w, isFront), bare = max(0., 1. - mask.r - mask.g - mask.b - metal);
   float grime = 1. - .18 * smoothstep(0., 1.6, texture2D(coatPlain, partAt.zw * .31 + partWall.r * 9.).g / .0171 - 10.);
-  diffuseColor.rgb = (partWall.rgb * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (metal + mask.b)) * grime;
+  // the wall behind goes on over a pier or a parapet, with the same bricks.
+  vec3 partPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
+  vec2 plane = abs(partOut.y) > .5 ? partPoint.xz : vec2(dot(partPoint, vec3(partOut.z, 0., -partOut.x)), partPoint.y);
+  vec3 grain = partCoat < 0. ? texture2D(coatBrick, plane / 1.25).rgb / vec3(.155, .0997, .0832) : vec3(texture2D(coatPlain, plane / 3.4).g / .171);
+  diffuseColor.rgb = (partWall.rgb * mix(grain, vec3(1.), smoothstep(.2, .6, fwidth(plane.y))) * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (metal + mask.b)) * grime;
   vec3 partGlow = vec3(0.);
   if (partSign.x > 0. && isFront > .5) {
     vec2 stepX = dFdx(partAt.zw), stepY = dFdy(partAt.zw);
@@ -577,7 +586,7 @@ const partMain = `
 function partsMaterial(maps, tables) {
   const material = new T.MeshStandardMaterial({ name: "parts", roughness: 0.85 });
   const known = reads(maps.facades.list), uniforms = uniformsOf(maps, tables);
-  const passed = "varying vec4 partWall, partTrim, partAccent, partAt, partSign;";
+  const passed = "varying vec4 partWall, partTrim, partAccent, partAt, partSign;\nvarying float partCoat;";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -589,7 +598,7 @@ function partsMaterial(maps, tables) {
       .replace("#include <common>", `#include <common>\n#include <light>\n${passed}
         precision highp sampler2DArray;
         uniform sampler2DArray facadeFace, facadeForm;
-        uniform sampler2D coatPlain;
+        uniform sampler2D coatPlain, coatBrick;
         ${known}${lettering}`)
       .replace("#include <map_fragment>", partMain)
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += partGlow;")

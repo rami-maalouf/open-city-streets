@@ -40,8 +40,11 @@ class Roof:
         self.part, self.high, self.ridge, self.low = orient(part), high, ridge, low
         # a flat roof sits below its own wall top. a house has no upstand.
         self.eaves = high - (0.9 if high > 12 else 0)
+        # the floors end here: at the top of a wall, or where the slopes begin.
+        self.top = high
         if ridge:
             self.eaves, self.high, start, end = ridge
+            self.top = self.eaves
             self.start = Vector(start)
             along = (Vector(end) - self.start).normalized()
             self.across = Vector((-along.y, along.x))
@@ -98,6 +101,8 @@ class Look:
         self.roof = "flat" if high > 22 else style.get("roof", "flat")
         colours = (reflect(pick.choice(style[k])) for k in ("walls", "trims", "accents", "roofs"))
         self.wall, self.trim, self.accent, self.cover = colours
+        if (known := styles.fact(key)[7]) and "glass" not in style.get("made", ()):
+            self.wall = reflect(known)
         self.words = styles.names.index(name) | pick.randrange(512) << 7
         self.dirt = min(7, max(0, style["dirt"] + pick.choice((-1, 0, 0, 1))))
         self.lit = pick.randrange(8)
@@ -112,18 +117,22 @@ class Look:
         rest = room - self.ground / 10
         self.step = min(255, max(20, int((rest / count - 2) / 0.02))) if count > 0 else 55
         self.crown = crown
+        self.high = high
         self.rows = {}
 
-    def row(self, table, top):
+    def row(self, table, roof):
         """the row of the table for the part of the building with this height."""
+        top = roof.top
         if top not in self.rows:
-            floors = int((top - self.crown - self.ground / 10) / (2 + self.step * 0.02) + 0.02)
+            # the lower parts of a tower end in a plain edge.
+            low = top < self.high - 4
+            floors = int((top - (min(1, self.crown) if low else self.crown) - self.ground / 10) / (2 + self.step * 0.02) + 0.02)
             self.rows[top] = len(table)
             table.append(
                 (
                     self.words | self.wall << 16,
                     self.trim | min(8191, round(top * 10)) << 16 | self.dirt << 29,
-                    self.accent | min(255, max(0, floors)) << 16 | self.ground << 26,
+                    self.accent | min(255, max(0, floors)) << 16 | low << 24 | self.ground << 26,
                     self.cover | crowns.index(self.roof) << 16 | self.step << 20 | self.lit << 28,
                 )
             )
@@ -153,8 +162,8 @@ def beside(walls, tree, eaves):
     return covered, a + way / 2, out, length[:, 0]
 
 
-def facing(middle, out, tree, roadway):
-    """look out of the middle of each wall for the street, until another house is in the way."""
+def facing(middle, out, level, tree, eaves, roadway):
+    """look out of the middle of each wall for the street, until a house as high as the spot is in the way."""
     kind = np.full(len(middle), rear)
     open_ = np.ones(len(middle), bool)
     for reach in (0.6, 1.4, 3, 5, 7.5, 10, 13, 16, 19, 22, 25, 28):
@@ -162,8 +171,9 @@ def facing(middle, out, tree, roadway):
         street = open_ & shapely.contains_xy(roadway, *spots.T)
         kind[street] = front
         open_ &= ~street
-        which = tree.query(shapely.points(spots[open_]), predicate="within")[0]
-        hit = np.flatnonzero(open_)[np.unique(which)]
+        left = np.flatnonzero(open_)
+        which, roof = tree.query(shapely.points(spots[left]), predicate="within")
+        hit = np.unique(left[which[eaves[roof] > level[left[which]]]])
         kind[hit] = plain if reach < 1 else side if reach < 8 else rear
         open_[hit] = False
     return kind
@@ -184,7 +194,7 @@ def build(g, city, plots, folder):
             # past the core a parapet is smaller than a pixel. the roof closes the walls there.
             if not roof.ridge and not city.core.intersects(roof.part):
                 roof.eaves = roof.high
-    looks = {key: Look(styles, key, max(r.high for r in roofs), shops and key in shops) for key, roofs in plots if roofs}
+    looks = {key: Look(styles, key, max(r.top for r in roofs), shops and key in shops) for key, roofs in plots if roofs}
     walls, owners = [], []
     for key, roofs in plots:
         for wall in party_walls(roofs):
@@ -192,14 +202,16 @@ def build(g, city, plots, folder):
             owners.append(key)
     everything = [r for _, roofs in plots for r in roofs if not r.low]
     tree = STRtree([r.part for r in everything])
-    covered, middle, out, lengths = beside(walls, tree, np.array([r.eaves for r in everything]))
-    kinds = facing(middle, out, tree, city.roadway)
+    eaves = np.array([r.eaves for r in everything])
+    covered, middle, out, lengths = beside(walls, tree, eaves)
+    level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
+    kinds = facing(middle, out, level, tree, eaves, city.roadway)
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
         if max(tops) < low + 0.05 or length < 0.05:
             continue
-        raise_wall(g, look, look.row(tables["buildings"], roof.high), roof, a, b, low, tops, int(kind), length)
+        raise_wall(g, look, look.row(tables["buildings"], roof), roof, a, b, low, tops, int(kind), length)
     for key, roofs in plots:
         for roof in roofs:
             cover_roof(g, city, looks[key], roof, key)
@@ -250,7 +262,7 @@ def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
 
 
 def cover_roof(g, city, look, roof, key):
-    row = look.row(g.tables["buildings"], roof.high)
+    row = look.row(g.tables["buildings"], roof)
     ring = roof.part.exterior.coords
     a, b = map(point, max(itertools.pairwise(ring), key=lambda e: math.dist(*e)))
     axis = (b - a).normalized()
@@ -275,12 +287,14 @@ def cover_roof(g, city, look, roof, key):
 def hipped(shape, high):
     """a tiled roof with a slope from every wall, as far as the outline allows it."""
     ring = list(shape.simplify(0.5).exterior.coords)[:-1]
+    outline = Polygon(ring)
     if shape.interiors or len(ring) > 12:
         return None
 
     def whole(by):
+        # past the middle of a house the slopes would open upwards again.
         inner = Polygon(inset(ring, by))
-        return inner.is_valid and inner.exterior.is_ccw and inner.area > 0.05
+        return inner.is_valid and inner.exterior.is_ccw and inner.area > 0.05 and outline.contains(inner)
 
     low, far = 0.0, 12.0
     for _ in range(12):

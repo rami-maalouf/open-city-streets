@@ -34,6 +34,7 @@ def used(table):
         yield from style["front"][:2]
         yield from (style[k] for k in ("middle", "side") if k in style)
         yield style["top"][0]
+        yield from (style[k] for k in ("edge",) if k in style)
         yield from style.get("hang", ())[:1]
     for street in table["streets"].values():
         yield from (*street["wide"], *street["narrow"], street["door"], *street.get("hang", ())[:1])
@@ -112,6 +113,8 @@ def book(table, names):
             "top": find(style["top"][0]),
             "coat": coats.index(style["coat"]),
             "glass": style.get("glass", 0.1),
+            "edge": find(style.get("edge", style["top"][0])),
+            "loose": int(style.get("loose", False)),
             "hang": hung(style, names),
         }
 
@@ -121,7 +124,7 @@ def main(city, keep):
     table = Styles(folder).table
     names = list(dict.fromkeys(used(table)))
     made = {}
-    for source in ("common", city):
+    for source in ("common", "america", city):
         if (SCENE / "modules" / f"{source}.py").exists():
             for make in importlib.import_module("modules." + source).modules:
                 module = make()

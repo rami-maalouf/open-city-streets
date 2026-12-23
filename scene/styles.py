@@ -35,9 +35,9 @@ class Styles:
         return self.table["style"][name]
 
     def fact(self, key):
-        """the district, the floors, the year, the use of the ground floor and the state of a building."""
+        """the district, floors, year, ground floor, state, use, material and colour of a building."""
         row = [*self.facts["buildings"].get(str(key), [])]
-        row += ["", 0, 0, "", ""][len(row) :]
+        row += ["", 0, 0, "", "", "", "", ""][len(row) :]
         if row[0] != "":
             row[0] = self.facts["districts"][row[0]]
         return row
@@ -47,20 +47,22 @@ class Styles:
 
         shops says whether the map knows a shop here. without such a map the district decides.
         """
-        place, floors, year, ground, state = self.fact(key)
+        place, floors, year, ground, state, use, made, _ = self.fact(key)
         pick = random.Random(key)
         mix = dict(self.table["mix"][self.areas.get(place, self.other)])
-        share = mix.pop("shops")
+        share, market = mix.pop("shops"), mix.pop("street", "shops")
         floors = floors or max(1, round(high / 3.2))
-        if state:
-            ready = [n for n in self.names if state in self[n].get("state", ())]
-            mix = dict.fromkeys(ready, 1)
+        # a church or a building site has a style of its own, wherever it stands.
+        if special := [n for n in self.names if {state, use} & set(self[n].get("only", ()))]:
+            mix = dict.fromkeys(special, 1)
 
         def stray(name):
-            low, top = self[name]["floors"]
-            first, last = self[name].get("years", (0, 9999))
+            style = self[name]
+            low, top = style["floors"]
+            first, last = style.get("years", (0, 9999))
             aged = max(first - year, year - last, 0) / 8 if year else 0
-            return max(low - floors, floors - top, 0) + aged
+            wrong = 2.5 * (use not in style.get("use", (use,)) and use != "") + 2 * (made not in style.get("made", (made,)) and made != "")
+            return max(low - floors, floors - top, 0) + aged + wrong
 
         # the nearest styles stay when nothing in the district fits the building.
         near = min(map(stray, mix))
@@ -70,4 +72,4 @@ class Styles:
         chance = pick.random()
         if shops is None:
             shops = ground == "shops" or not ground and chance < share
-        return name, "shops" if shops else style.get("street", "home"), pick
+        return name, style.get("shops", market) if shops else style.get("street", "home"), pick

@@ -18,7 +18,7 @@ export const kinds = { front: 0, side: 1, rear: 2, plain: 3 };
 // the bays of one floor of a wall: calls see(module, first bay, how many bays, dice, hung).
 export function bays(list, wall, storey, see) {
   const { style, count, kind, seed } = wall;
-  const { front, middle, side, hang } = list.styles[style];
+  const { front, middle, side, hang, loose } = list.styles[style];
   if (storey < 0 && kind === kinds.front) {
     const street = list.streets[wall.street];
     const door = count % 2 ? (count - 1) / 2 : count;
@@ -35,7 +35,8 @@ export function bays(list, wall, storey, see) {
   }
   for (let bay = 0; bay < count; bay++) {
     const h = dice(bay, storey, seed);
-    let module = share(h, 0) < front[2] ? front[1] : front[0];
+    // the bays above each other are the same in most houses.
+    let module = share(loose ? h : dice(bay, 0, seed), 0) < front[2] ? front[1] : front[0];
     if (kind === kinds.side || storey < 0) module = side;
     else if (middle >= 0 && count % 2 && bay === (count - 1) / 2 && kind === kinds.front) module = middle;
     see(module, bay, 1, h, hang);
@@ -47,7 +48,7 @@ export function readBuilding(rows, row) {
   const [a, b, c, d] = rows.subarray(row * 4, row * 4 + 4);
   return {
     style: a & 127, seed: (a >>> 7) & 511, top: ((b >>> 16) & 8191) / 10,
-    floors: (c >>> 16) & 255, foot: (c >>> 26) / 10, tall: 2 + ((d >>> 20) & 255) * 0.02,
+    floors: (c >>> 16) & 255, low: (c >>> 24) & 1, foot: (c >>> 26) / 10, tall: 2 + ((d >>> 20) & 255) * 0.02,
   };
 }
 
@@ -85,11 +86,11 @@ export function facadeParts({ walls, buildings, rooftops }, list) {
         codes.push(number, starts[hung[0]] | (h & 0xff00) << 2 | Math.round((high_ * high || height) * 100) << 18);
       }
     };
-    const { foot, tall, floors, style } = building;
+    const { foot, tall, floors, style, low } = building;
     bays(list, wall, -1, (m, bay, wide, h, hung) => place(m, bay, wide, 0, foot, h, hung));
     for (let storey = 0; storey < floors; storey++)
       bays(list, wall, storey, (m, bay, wide, h, hung) => place(m, bay, wide, foot + storey * tall, tall, h, hung));
-    const crown = list.styles[style].top, high = list.modules[crown].height;
+    const crown = list.styles[style][low ? "edge" : "top"], high = list.modules[crown].height;
     if (count) for (let bay = 0; bay < count; bay++) place(crown, bay, 1, building.top - high, high, 0, [-1, 0]);
     const after = [codes.length / 2, railCodes.length / 2];
     if (after[0] > before[0] || after[1] > before[1]) near.push(x + u / 2, z + v / 2, -v, u, ...before, ...after);
