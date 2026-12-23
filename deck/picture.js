@@ -93,6 +93,7 @@ const gather = `
   #ifdef ALOFT
   #include <common>
   #include <light>
+  uniform bool whole;
   uniform highp mat4 unlens;
   ${beneath}
   ${mistTo}
@@ -125,12 +126,15 @@ const gather = `
     ivec2 mid = ivec2(here), edge = ivec2(frame.xy) - 1;
     // alpha holds the share of the light that a dark corner cannot take away.
     vec2 spot = here / frame.xy, texel = 1. / vec2(textureSize(contact, 0));
+    #ifdef ALOFT
+    // the shadow of the own aircraft, whose skin knows its shade already and says so with an
+    // alpha of two. the plain pass has done every other pixel.
+    bool shaded = flyerThere > 0. && beneathReaches(vec3(spot, texelFetch(depth, mid, 0).r)), misty = false;
+    if (!shaded && !whole) discard;
+    #endif
     float open = .25 * (textureLod(contact, spot + texel * vec2(-.5, -1.), 0.).r + textureLod(contact, spot + texel * vec2(1., -.5), 0.).r
       + textureLod(contact, spot + texel * vec2(.5, 1.), 0.).r + textureLod(contact, spot + texel * vec2(-1., .5), 0.).r);
     #ifdef ALOFT
-    // the shadow of the own aircraft, whose skin knows its shade already and says so with an
-    // alpha of two.
-    bool shaded = flyerThere > 0. && beneathReaches(vec3(spot, texelFetch(depth, mid, 0).r)), misty = false;
     float noise = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
     highp vec3 places[5];
     vec4 veil[5];
