@@ -207,6 +207,5 @@ export function cloudLayer() {
   layer.name = "clouds";
   layer.frustumCulled = false;
   layer.renderOrder = -1000;
-  layer.onBeforeRender = () => {};
   return layer;
 }
