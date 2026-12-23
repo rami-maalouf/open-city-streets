@@ -120,7 +120,7 @@ class Survey:
         saved = folder / "osm.json"
         if not saved.exists():
             x0, y0, x1, y1 = total_bounds(self.tree.geometries)
-            source = next((*folder.glob("*.osm.pbf"), *folder.glob("*.osm")))
+            source = [*folder.glob("*.osm.pbf"), *folder.glob("*.osm")][0]
             saved.write_text(json.dumps(extract(source, self.metres, (x0 - 60, y0 - 60, x1 + 60, y1 + 60)), separators=(",", ":"), ensure_ascii=False))
         self.areas, self.nodes = json.loads(saved.read_text())
 
