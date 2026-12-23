@@ -89,15 +89,15 @@ test("the DXB double-decker places four intakes ahead of the swept wing and runs
   expect(airlineFor("DWC", true)).toMatchObject({ type: "777-300ER", cargo: true });
 });
 
-test("player and traffic A380s share the full span, with animated surfaces only on the player", () => {
-  const spec = aircraftShape("A380-800");
-  for (const low of [false, true]) {
-    const { geometry, joints } = buildAircraft(spec, true, low);
-    geometry.computeBoundingBox();
-    expect(geometry.boundingBox.min.x).toBeCloseTo(-spec.span / 2);
-    expect(geometry.boundingBox.max.x).toBeCloseTo(spec.span / 2);
-    for (const name of ["flap", "aileron"])
-      expect(joints.filter(({ kind }) => kind === name)).toHaveLength(low ? 0 : 6);
+test("one A380 has the full span and every flap, near and far", () => {
+  const spec = aircraftShape("A380-800"), { geometry, ranges, joints } = buildAircraft(spec, true);
+  for (const name of ["flap", "aileron"]) expect(joints.filter(({ kind }) => kind === name)).toHaveLength(6);
+  // the far list draws fewer triangles of the same points.
+  expect(ranges.far[1]).toBeLessThan(ranges.near[1] / 3);
+  for (const [start, count] of [ranges.near, ranges.far]) {
+    const { position } = geometry.attributes, across = Array.from({ length: count }, (_, i) => position.getX(geometry.index.getX(start + i)));
+    expect(across.reduce((a, b) => Math.min(a, b))).toBeCloseTo(-spec.span / 2);
+    expect(across.reduce((a, b) => Math.max(a, b))).toBeCloseTo(spec.span / 2);
   }
 });
 

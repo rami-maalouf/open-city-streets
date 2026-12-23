@@ -1,7 +1,7 @@
 // six blades that turn faster than the eye follows. each point of the disc shows the share of
-// the time that a blade stands there, so the blades leave soft bands. their width follows from
-// the pitch of the blade and from the side you look from, and the bands flash where the turning
-// faces throw the sun towards you.
+// the time that a blade stands there. a camera with a short shutter sees soft blades, and the
+// eye keeps a thin veil between them. their width follows from the pitch of the blade and from
+// the side you look from, and they flash where the turning faces throw the sun towards you.
 import * as T from "./three.js";
 import { light } from "./air.js";
 
@@ -21,7 +21,7 @@ export function createPropellerDisc(hubs) {
   geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
   geometry.setAttribute("offset", new T.Float32BufferAttribute(offset, 2));
   geometry.setIndex(index);
-  const uniforms = { ...light, pitch: { value: 0.6 }, phase: { value: 0 }, sweep: { value: 0.8 }, lamp: { value: new T.Vector3() } };
+  const uniforms = { ...light, pitch: { value: 0.6 }, phase: { value: 0 }, lamp: { value: new T.Vector3() } };
   const material = new T.ShaderMaterial({
     uniforms,
     side: T.DoubleSide,
@@ -43,13 +43,13 @@ export function createPropellerDisc(hubs) {
     fragmentShader: `
       #include <common>
       #include <light>
-      uniform float pitch, phase, sweep;
+      uniform float pitch, phase;
       uniform vec3 lamp;
       varying vec2 at;
       varying vec3 world, toEye, toSun;
 
       // how long a blade of this width covers a point this far from the middle of its sweep.
-      float stay(float away, float width) {
+      float stay(float away, float width, float sweep) {
         return max(0., min(away + width, sweep) - max(away - width, -sweep)) / (2. * sweep);
       }
       void main() {
@@ -66,12 +66,13 @@ export function createPropellerDisc(hubs) {
         float width = .5 * chord * min(6., abs(cos(angle) + sin(angle) * dot(eye, ahead) / axial)) / r;
         const float gap = ${((2 * Math.PI) / blades.count).toFixed(6)};
         float away = mod(atan(at.x, at.y) - phase + .5 * gap, gap) - .5 * gap;
-        float there = stay(away, width) + stay(away - gap, width) + stay(away + gap, width);
+        float there = 0.;
+        for (float k = -1.; k < 2.; k++) there += .76 * stay(away + k * gap, width, .15) + .24 * stay(away + k * gap, width, .9);
 
         vec3 face = cos(angle) * nose - sin(angle) * ahead;
         face *= sign(dot(face, eye));
         float yellow = smoothstep(.8, .9, share) * (1. - smoothstep(.965, .985, share));
-        vec3 paint = mix(vec3(.026, .029, .034), vec3(.82, .43, .012), yellow * .85) + vec3(.03) * smoothstep(.55, .6, share);
+        vec3 paint = mix(vec3(.026, .029, .034), vec3(.7, .36, .01), yellow * .8) + vec3(.03) * smoothstep(.55, .6, share);
         float facing = max(0., dot(face, toSun));
         vec3 colour = paint * (ambient(vec3(0., face.y * .5, 0.)) + sunlight * facing + lamp);
         // the faces are curved, so the flash is a broad one.
@@ -79,8 +80,6 @@ export function createPropellerDisc(hubs) {
         float peak = max(0., dot(face, middle)), slope = peak * peak * (.05 - 1.) + 1.;
         colour += sunlight * facing * .05 / (slope * slope) * .07;
         gl_FragColor = vec4(air(colour, world), min(1., there) * (1. - smoothstep(1. - rim, 1. + rim, share)));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
   });
   const mesh = new T.Mesh(geometry, material);

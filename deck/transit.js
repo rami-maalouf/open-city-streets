@@ -37,7 +37,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     };
   }
   const [routes, metro, volumes] = assets;
-  const { signal, focus, schedule, clock, sound, home, rig } = controls;
+  const { signal, focus, schedule, clock, sound, home, rig, picture } = controls;
   const rail = createTrams(scene, renderer, routes, sound);
   const subway = createSubway(scene, metro);
   const traffic = createTraffic(scene, district, cars, volumes, routes.services, controls.signals);
@@ -217,7 +217,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
   );
   function underground(dt) {
     if (!subway.active) return false;
-    subway.render(renderer, dt, sound.effectsLevel);
+    subway.render(renderer, picture, dt, sound.effectsLevel);
     redraw();
     return true;
   }

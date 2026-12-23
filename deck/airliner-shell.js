@@ -37,20 +37,25 @@ export function smoothRows(rows) {
 // the whole outside of an aircraft is one mesh. each vertex names the joint that moves it
 // and the finish that covers it. it knows its place on the sheet metal in metres and its
 // place on the livery, where each finish has its own region.
+const half = (n) => Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === 0 || i === n - 1);
+
 export function createShell(finishes, regions) {
-  const position = [], normal = [], sheet = [], trait = [], coat = [], index = [];
-  const code = Object.keys(finishes);
+  const position = [], normal = [], sheet = [], trait = [], coat = [];
+  const code = Object.keys(finishes), sections = {};
+  let into;
+  // the triangles of each section lie together, so that a section can be left out.
+  const section = (name) => (into = sections[name] ??= { near: [], far: [] });
+  section("body");
 
   // loft a grid. point(u, v) returns x, y, z, the place on the sheet and the shares of the
   // region. the skin faces the direction out, or away from the middle of each row, or
-  // inwards for the wall of a duct.
-  function grid(us, vs, point, finish, { joint = 0, blade = 0, lamp = 0, closed = false, inside = false, out } = {}) {
+  // inwards for the wall of a duct. far leaves small things out of the aircraft in the distance.
+  function grid(us, vs, point, finish, { joint = 0, blade = 0, lamp = 0, closed = false, inside = false, far = true, out } = {}) {
     const [left, top, width, height] = regions[finish] ?? regions.plain;
     const base = position.length / 3, wide = vs.length;
     const p = us.map((u) => vs.map((v) => point(u, v)));
     const n = p.map((row) => row.map(() => [0, 0, 0]));
     const middles = p.map((row) => [0, 1, 2].map((k) => row.reduce((sum, at) => sum + at[k], 0) / wide));
-    const faces = [];
     let outward = 0;
     for (let i = 0; i + 1 < us.length; i++) {
       for (let j = 0; j + 1 < wide; j++) {
@@ -60,7 +65,6 @@ export function createShell(finishes, regions) {
           const face = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
           for (const [r, s] of corners) for (let k = 0; k < 3; k++) n[r][s][k] += face[k];
           for (let k = 0; k < 3; k++) outward += face[k] * (out ? out[k] : a[k] - middles[i][k]);
-          faces.push(corners.map(([r, s]) => base + r * wide + s));
         }
       }
     }
@@ -77,7 +81,15 @@ export function createShell(finishes, regions) {
         coat.push(left + clamp(a, 0, 1) * width, top + clamp(b, 0, 1) * height);
       }
     }
-    for (const [a, b, c] of faces) index.push(...(turn > 0 ? [a, b, c] : [a, c, b]));
+    weave(into.near, [...us.keys()], [...vs.keys()]);
+    // from far away every second row and column is enough.
+    if (far) weave(into.far, half(us.length), half(wide));
+    function weave(list, rows, columns) {
+      for (let i = 1; i < rows.length; i++) for (let j = 1; j < columns.length; j++) {
+        const [a, b] = [rows[i - 1], rows[i]].map((r) => base + r * wide), [c, d] = [columns[j - 1], columns[j]];
+        list.push(...(turn > 0 ? [a + c, b + c, a + d, b + c, b + d, a + d] : [a + c, a + d, b + c, b + c, a + d, b + d]));
+      }
+    }
   }
 
   // rows run nose to tail: z, half width, height of the middle, of the top and of the
@@ -89,7 +101,7 @@ export function createShell(finishes, regions) {
     const us = [from];
     for (let i = Math.floor(from); i < to; i++) {
       const way = Math.abs((rows[i + 1]?.[0] ?? 0) - rows[i][0]);
-      us.push(...steps(clamp(Math.round(way / 0.9), dense, 14), Math.max(from, i), Math.min(to, i + 1)).slice(1));
+      us.push(...steps(clamp(Math.round(way / 1.2), dense, 14), Math.max(from, i), Math.min(to, i + 1)).slice(1));
     }
     const power = 2 / square;
     grid(us, steps(around, ...arc), (u, v) => {
@@ -110,8 +122,8 @@ export function createShell(finishes, regions) {
 
   // turned on a lathe around the line from one point to another. the profile lists how
   // far along the line each ring lies, in metres, and its radius. a repeated ring makes a
-  // hard edge.
-  function turned(from, to, profile, finish, { around = 12, flat = 1, ...options } = {}) {
+  // hard edge. a wheel counts its sheet by the share of its radius and of its turn.
+  function turned(from, to, profile, finish, { around = 12, wheel, ...options } = {}) {
     const a = new T.Vector3(...from), along = new T.Vector3(...to).sub(a).normalize();
     const side = new T.Vector3(...(Math.abs(along.x) > 0.8 ? [0, 0, 1] : [1, 0, 0])).cross(along).normalize();
     const up = along.clone().cross(side), ring = steps(around);
@@ -124,10 +136,10 @@ export function createShell(finishes, regions) {
       const face = part.every(([w]) => w === part[0][0]);
       const out = face ? along.toArray().map((k) => k * Math.sign(part[0][0] - (profile.at(-1)[0] + profile[0][0]) / 2 || 1)) : undefined;
       grid(steps(part.length - 1, 0, part.length - 1), ring, (u, v) => {
-        const [w, r] = part[Math.round(u)], c = Math.cos(v * tau) * r, s = Math.sin(v * tau) * r * flat;
+        const [w, r] = part[Math.round(u)], c = Math.cos(v * tau) * r, s = Math.sin(v * tau) * r;
         return [0, 1, 2].map((k) => a.getComponent(k) + along.getComponent(k) * w + side.getComponent(k) * c + up.getComponent(k) * s)
-          .concat(w, v * tau * r);
-      }, finish, { closed: true, ...options, out });
+          .concat(wheel ? [r / wheel, v] : [w, v * tau * r]);
+      }, finish, { closed: true, out, ...options });
     }
   }
 
@@ -142,10 +154,20 @@ export function createShell(finishes, regions) {
     hull,
     turned,
     strut,
-    get count() {
-      return index.length;
-    },
-    geometry() {
+    section,
+    // the sections stand in the order of the names, once for near and once for far, so that
+    // the first ones or the last one can be drawn alone.
+    geometry(names) {
+      const index = [], ranges = {};
+      for (const level of ["near", "far"]) {
+        const start = index.length;
+        for (const name of names) {
+          const from = index.length;
+          for (const at of sections[name][level]) index.push(at);
+          ranges[level + " " + name] = [from, index.length - from];
+        }
+        ranges[level] = [start, index.length - start];
+      }
       const mesh = new T.BufferGeometry();
       mesh.setAttribute("position", new T.BufferAttribute(new Float32Array(position), 3));
       mesh.setAttribute("normal", new T.BufferAttribute(new Int8Array(normal), 4, true));
@@ -153,7 +175,7 @@ export function createShell(finishes, regions) {
       mesh.setAttribute("trait", new T.BufferAttribute(new Uint8Array(trait), 4));
       mesh.setAttribute("coat", new T.BufferAttribute(new Uint16Array(coat.map((share) => Math.round(share * 65535))), 2, true));
       mesh.setIndex(index);
-      return mesh;
+      return { geometry: mesh, ranges };
     },
   };
 }

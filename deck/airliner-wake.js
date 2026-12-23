@@ -61,8 +61,6 @@ export function createWake() {
         float body = (1. - r) * mix(.35, 1., cloudy(at * 2.4 + seed * 40.)) * mix(.6, 1., cloudy(at * 6.1 + seed * 90.));
         vec3 lit = vec3(.8) * (ambient(vec3(0., 1., 0.)) * .8 + sunlight * (.35 + .25 * at.y));
         gl_FragColor = vec4(air(lit, world), body * strength);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
   });
   const mesh = new T.Mesh(geometry, material);

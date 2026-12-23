@@ -5,12 +5,13 @@ import * as T from "./three.js";
 import { light } from "./air.js";
 import { airlineFor } from "./airlines.js";
 import { aircraftShape } from "./airliner-shapes.js";
-import { createGroundShadow } from "./airliner-ground.js";
+import { flyer, flyerFrom } from "./airliner-ground.js";
 import { createLamps, lampsOf, switches } from "./airliner-lamps.js";
 import { liveryPaint } from "./airliner-paint.js";
+import { follow } from "./motion.js";
 import { buildAircraft } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
-import { jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
+import { depthMaterial, jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
 import { createWake } from "./airliner-wake.js";
 import { createPropellerDisc } from "./propeller-disc.js";
 
@@ -18,6 +19,22 @@ const tau = 2 * Math.PI;
 const clamp = (t, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, t));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+
+const reachOf = (spec) => Math.hypot(spec.length, spec.span, spec.height) / 2 + 2;
+
+// all aircraft of a type share their points and what each point sees of the sky.
+const types = new Map();
+function typeOf({ type, jet }) {
+  if (!types.has(type)) {
+    const spec = aircraftShape(type), built = buildAircraft(spec, jet);
+    built.geometry.computeBoundingBox();
+    built.geometry.computeBoundingSphere();
+    // the wings bend and the wheels move, so leave them some room.
+    built.geometry.boundingSphere.radius += 3;
+    types.set(type, { spec, ...built });
+  }
+  return types.get(type);
+}
 
 // the parked aircraft of an airline wears the same picture as the one that you fly.
 const liveries = new Map();
@@ -33,26 +50,53 @@ function dress(profile, spec) {
   return material;
 }
 
-const reachOf = (spec) => Math.hypot(spec.length, spec.span, spec.height) / 2 + 2;
+// one part of the type, from one section to another. from far away, where the difference stays
+// below half a pixel, a quarter of the triangles is enough.
+const eye = new T.Vector3(), here = new T.Vector3();
+function part(type, material, sections) {
+  const { geometry, ranges } = type, own = new T.BufferGeometry();
+  for (const [name, list] of Object.entries(geometry.attributes)) own.setAttribute(name, list);
+  own.setIndex(geometry.index);
+  own.boundingSphere = geometry.boundingSphere;
+  const mesh = new T.Mesh(own, material);
+  const choose = (level) => {
+    const [start] = ranges[level + sections[0]], [last, count] = ranges[level + sections.at(-1)];
+    own.setDrawRange(start, last + count - start);
+  };
+  mesh.show = (...names) => (sections = names);
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    material.uniforms.openness.value = type.openness ??= shadeOf(renderer).open(geometry, ranges.far, material.uniforms, reachOf(type.spec));
+    const { height } = renderer.getRenderTarget() ?? renderer.domElement;
+    const far = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(mesh.matrixWorld));
+    choose((camera.projectionMatrix.elements[5] * height) / 2 / far > 28 ? "near " : "far ");
+  };
+  mesh.onBeforeShadow = () => choose("far ");
+  return mesh;
+}
+const shades = new WeakMap();
+function shadeOf(renderer) {
+  if (!shades.has(renderer)) shades.set(renderer, createShade(renderer));
+  return shades.get(renderer);
+}
 
-function build(profile, shade) {
-  const spec = aircraftShape(profile.type), { jet } = profile;
-  const { geometry, joints, backFrom } = buildAircraft(spec, jet);
-  const mesh = new T.Mesh(geometry, dress(profile, spec)), uniforms = mesh.material.uniforms;
+function build(profile) {
+  const type = typeOf(profile), { spec, joints, ranges, geometry } = type, { jet } = profile;
+  const mesh = part(type, dress(profile, spec), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;
   mesh.name = profile.name + " " + profile.model;
-  geometry.computeBoundingSphere();
-  // the wings bend and the wheels move, so leave them some room.
-  geometry.boundingSphere.radius += 3;
-  shade.open(mesh, reachOf(spec));
-  const wheels = joints.filter(({ kind }) => kind === "wheel").map(({ at: [x, , z], r }) => [x, z, r * 0.95]);
   const lamps = createLamps(uniforms, lampsOf(spec, jet));
   mesh.add(lamps.mesh);
   const model = {
-    spec, jet, profile, mesh, joints, backFrom, uniforms,
+    spec, jet, profile, mesh, joints, ranges, uniforms,
+    // what moves along: the aircraft to the back of the wing, and its tail.
+    boxes: [[min.z - 0.3, spec.length * 0.22], [spec.length * 0.22, max.z + 0.3]].map(([from, to]) => ({
+      low: Math.min(...spec.body.filter(([z]) => z >= from && z <= to).map((row) => row[4])) + 0.12, high: max.y + 0.4, from, to, wide: max.x + 0.3,
+    })),
     lamps: lamps.level,
-    shadow: createGroundShadow(uniforms, spec, wheels),
     state: { aileron: 0, elevator: 0, rudder: 0, flap: 0, spoiler: 0, bend: 0, bendSpeed: 0, dip: 0, dipSpeed: 0, spin: 0, wheel: 0, turn: 0, power: 0 },
   };
+  const roof = Math.max(...spec.body.map((row) => row[3])), [reach, front, , high] = spec.tail[0].map((value, i) => value + (spec.tail[1][i] - value) * 0.3);
+  uniforms.lamps.value.set([0, roof + 0.25, -3.3 * spec.length / 38.7, 0, -reach, high - 0.15, front + 0.5, 0, reach, high - 0.15, front + 0.5, 0]);
+  uniforms.lampColour.value.set([1, 0.06, 0.03, 1, 0.93, 0.8, 1, 0.93, 0.8]);
   if (!jet) {
     model.disc = createPropellerDisc(joints.filter(({ kind }) => kind === "propeller").map(({ at }) => at));
     mesh.add(model.disc);
@@ -71,6 +115,7 @@ function turned(target, at, axis, angle) {
   e[14] = z - (e[2] * x + e[6] * y + e[10] * z);
   return target;
 }
+const plain = new T.Color(1, 1, 1);
 const [axisX, axisZ] = [new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)];
 
 function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
@@ -100,13 +145,14 @@ function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
 }
 
 export function makeAirframe(scene, parent = scene, renderer) {
-  const models = new Map(), plane = new T.Object3D(), shade = createShade(renderer), wake = createWake();
+  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake();
   parent.add(plane, wake.mesh);
-  const offset = new T.Vector3(), back = new T.Matrix4(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3();
+  const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3();
   let active, time = 0, extension = 1, wasAirborne = false, moved = "";
   function hide() {
-    if (active) active.mesh.visible = active.shadow.visible = false;
+    if (active) active.mesh.visible = false;
     wake.mesh.visible = false;
+    flyer.flyerThere.value = 0;
     active = null;
     plane.visible = false;
   }
@@ -116,22 +162,26 @@ export function makeAirframe(scene, parent = scene, renderer) {
     if (active?.profile !== profile) {
       hide();
       if (!models.has(profile)) {
-        const model = build(profile, shade);
-        plane.add(model.mesh);
-        parent.add(model.shadow);
-        models.set(profile, model);
+        models.set(profile, build(profile));
+        plane.add(models.get(profile).mesh);
       }
       active = models.get(profile);
       extension = target;
       wasAirborne = state === 2 || state === 3;
       moved = "";
+      const { spec, uniforms } = active, middle = spec.wing[Math.floor(spec.wing.length / 2)];
+      flyer.flyerThere.value = 1;
+      flyer.flyerFrame.value = uniforms.shadeFrame.value;
+      flyer.flyerCentre.value = uniforms.shadeCentre.value;
+      flyer.flyerBody.value.set(spec.center, spec.fuselageRadius, spec.length / 2);
+      flyer.flyerWing.value.set(spec.span / 2, (middle[1] + middle[2]) / 2, (middle[2] - middle[1]) / 2, middle[3]);
     }
-    const { spec, mesh, uniforms, shadow, state: now, lamps, disc } = active;
+    const { spec, mesh, uniforms, ranges, state: now, lamps, disc } = active;
     time += dt;
     plane.visible = mesh.visible = true;
-    // only the radome lies ahead of the captain's windshield.
-    mesh.geometry.setDrawRange(0, inside ? active.backFrom : Infinity);
     extension += clamp(target - extension, -dt * 0.44, dt * 0.52);
+    // only the radome lies ahead of the captain's windshield.
+    mesh.show("body", inside ? "body" : extension > 0.02 ? "gear" : "back");
 
     const airborne = state === 2 || state === 3, sink = pose.verticalSpeed ?? 0, load = pose.gLoad ?? 1;
     // the legs hang down in the air. the ground pushes them in, and the body sinks and rises again.
@@ -144,6 +194,12 @@ export function makeAirframe(scene, parent = scene, renderer) {
     plane.rotation.set(pitch, -heading, -bank, "YXZ");
     offset.set(0, spec.center, 0).applyQuaternion(plane.quaternion);
     plane.position.set(x, y + spec.center + now.dip, z).sub(offset);
+    plane.updateMatrix();
+    for (const box of active.boxes) {
+      // the ground does not move along, so near the ground a box ends at the belly.
+      const { from, to, wide, high } = box, low = y > 3 ? -0.3 : box.low;
+      follow(box, plane.matrix, [0, (low + high) / 2, (from + to) / 2], [wide, (high - low) / 2, (to - from) / 2]);
+    }
 
     now.aileron = damp(now.aileron, pose.aileron ?? 0, 14, dt);
     now.elevator = damp(now.elevator, pose.elevator ?? 0, 14, dt);
@@ -183,22 +239,29 @@ export function makeAirframe(scene, parent = scene, renderer) {
     lamps[switches.strobe] = airborne || speed > 20 ? Number(flash < 0.05 || (flash > 0.12 && flash < 0.16)) : 0;
     lamps[switches.landing] = lamps[switches.taxi] = landing;
 
+    // the red flash runs over the roof, and two lamps under the tailplane light the fin.
+    const table = uniforms.lamps.value;
+    table[3] = 5 * lamps[switches.beacon];
+    table[7] = table[11] = 2.2 * light.lamplight.value;
+    uniforms.glow.value[9] = 24 * lamps[switches.beacon];
+
     towards.copy(light.sun.value).applyQuaternion(plane.quaternion.clone().invert());
     if (towards.y < -0.05 && light.sun.value.y < -0.05) towards.negate();
     // the shadow on its own skin needs a new picture only when something has moved.
     const key = [now.aileron, now.elevator, now.rudder, now.flap, now.spoiler, now.bend * 4, extension, drop.main].map((v) => Math.round(v * 24)).join();
     if (key !== moved || lastSun.distanceToSquared(towards) > 1.2e-5) {
-      shade.cast(mesh, towards, reachOf(spec));
+      shade.cast(mesh, towards, reachOf(spec), ranges["far body"][0], ranges["far"][1] - (extension > 0.02 ? 0 : ranges["far gear"][1]));
+      flyer.flyerShade.value = uniforms.shade.value;
       lastSun.copy(towards);
       moved = key;
     }
-    shadow.visible = y < 900;
-    if (shadow.visible) {
-      const own = shadow.material.uniforms;
-      own.origin.value.copy(plane.position);
-      const e = back.makeRotationFromQuaternion(plane.quaternion).transpose().elements;
-      own.back.value.set([e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]]);
+    // the shadow that runs over the land.
+    flyerFrom.copy(plane.matrix).invert();
+    for (const c of ["r", "g", "b"]) {
+      const direct = light.sunlight.value[c] * Math.max(0, light.sun.value.y);
+      flyer.flyerSun.value[c] = direct / (direct + light.skyAbove.value[c] + 1e-4);
     }
+    uniforms.below.value.setRGB(1.75, 1.66, 1.52).lerp(plain, smooth(4, 90, y));
 
     // smoke when the wheels touch, and spray behind them on a wet runway.
     speedOf.set(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed);
@@ -224,22 +287,18 @@ export function makeAirframe(scene, parent = scene, renderer) {
 // the speed of a blade at seven tenths of its length, for one turn a second.
 const blades07 = 0.7 * 4.11 * Math.PI;
 
-// the other aircraft: fewer corners, nothing moves, and the gear is a mesh of its own.
-const traffic = new Map();
+// the other aircraft: nothing moves on them but the gear, which can go.
+const clothes = new Map();
 export function createTrafficAircraft(jet, airport) {
-  const profile = airlineFor(airport, jet);
-  if (!traffic.has(profile)) {
-    const spec = aircraftShape(profile.type), { geometry, gearFrom } = buildAircraft(spec, jet, true);
-    const material = dress(profile, spec), plane = new T.Mesh(geometry, material), legs = new T.BufferGeometry();
-    for (const [name, list] of Object.entries(geometry.attributes)) legs.setAttribute(name, list);
-    legs.setIndex(geometry.index);
-    legs.setDrawRange(gearFrom, Infinity);
-    geometry.setDrawRange(0, gearFrom);
-    const gear = new T.Mesh(legs, material);
-    plane.name = profile.name + " " + profile.model;
-    gear.name = "gear";
-    plane.add(gear);
-    traffic.set(profile, plane);
+  const profile = airlineFor(airport, jet), type = typeOf(profile);
+  if (!clothes.has(profile)) clothes.set(profile, dress(profile, type.spec));
+  const plane = part(type, clothes.get(profile), ["body", "back"]), gear = part(type, clothes.get(profile), ["gear"]);
+  plane.name = profile.name + " " + profile.model;
+  gear.name = "gear";
+  plane.add(gear);
+  for (const mesh of [plane, gear]) {
+    mesh.castShadow = true;
+    mesh.customDepthMaterial = depthMaterial(mesh.material.uniforms);
   }
-  return traffic.get(profile).clone();
+  return plane;
 }

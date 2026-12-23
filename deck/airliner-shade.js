@@ -29,7 +29,7 @@ export function createShade(renderer) {
   const able = renderer.isWebGLRenderer &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
   if (!able) return { cast() {}, open() {} };
-  const picture = target(size, size, T.RGFormat, true);
+  const picture = target(size, size, T.RGFormat, true), rough = 512;
   const stage = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   function draw(object, into, clear = true) {
     const before = renderer.getRenderTarget(), autoClear = renderer.autoClear;
@@ -58,33 +58,35 @@ export function createShade(renderer) {
       }`,
     fragmentShader: "varying float near;\nvoid main() { gl_FragColor = vec4(near, 1., 0., 1.); }",
   });
-  const known = new WeakMap();
-  function castable(mesh) {
-    if (!known.has(mesh)) {
-      const copy = new T.Mesh(mesh.geometry, outline(mesh.material.uniforms));
-      copy.frustumCulled = false;
-      known.set(mesh, copy);
-    }
-    return known.get(mesh);
+  // the same points for a picture of this kind.
+  function copy(geometry, kind, material, [start, count] = [0, Infinity]) {
+    const own = new T.BufferGeometry();
+    for (const name of ["position", "normal", "sheet", "trait"]) own.setAttribute(name, geometry.attributes[name]);
+    if (kind === T.Mesh) own.setIndex(geometry.index);
+    own.setDrawRange(start, count);
+    const object = new kind(own, material);
+    object.frustumCulled = false;
+    return object;
   }
+  const known = new WeakMap();
 
   // the picture from the sun, whose direction is given in the frame of the aircraft.
-  function cast(mesh, towards, reach) {
+  function cast(mesh, towards, reach, ...range) {
     const { uniforms } = mesh.material;
+    if (!known.has(mesh)) known.set(mesh, copy(mesh.geometry, T.Mesh, outline(uniforms)));
     aim(uniforms, towards, reach);
-    draw(castable(mesh), picture);
+    known.get(mesh).geometry.setDrawRange(...range);
+    draw(known.get(mesh), picture);
     uniforms.shade.value = picture.texture;
   }
 
   // every vertex owns one texel. add up the sky and the ground that it sees from all sides.
-  function open(mesh, reach) {
-    const { uniforms } = mesh.material, { geometry } = mesh;
+  function open(geometry, range, uniforms, reach) {
     const count = geometry.attributes.position.count, wide = 256;
     const sum = target(wide, Math.ceil(count / wide), T.RGBAFormat, false);
-    const cloud = new T.BufferGeometry();
-    for (const name of ["position", "normal", "sheet", "trait"]) cloud.setAttribute(name, geometry.attributes[name]);
-    const points = new T.Points(cloud, new T.ShaderMaterial({
-      uniforms: { ...uniforms, shade: { value: picture.texture }, from: { value: new T.Vector3() } },
+    const near = target(rough, rough, T.RGFormat, false), solid = copy(geometry, T.Mesh, outline(uniforms), range);
+    const points = copy(geometry, T.Points, new T.ShaderMaterial({
+      uniforms: { ...uniforms, shade: { value: near.texture }, from: { value: new T.Vector3() } },
       depthTest: false,
       depthWrite: false,
       transparent: true,
@@ -107,17 +109,17 @@ export function createShade(renderer) {
         }`,
       fragmentShader: "varying vec4 seen;\nvoid main() { gl_FragColor = seen; }",
     }));
-    points.frustumCulled = false;
-    const sides = mobile ? 40 : 72, from = points.material.uniforms.from.value;
+    const sides = mobile ? 40 : 72, from = points.material.uniforms.from.value, kept = uniforms.shadeFrame.value.slice();
     for (let i = 0; i < sides; i++) {
       const y = 1 - (2 * i + 1) / sides, flat = Math.sqrt(1 - y * y), turn = i * 2.3999632;
       from.set(flat * Math.cos(turn), y, flat * Math.sin(turn));
       aim(uniforms, from, reach);
-      draw(castable(mesh), picture);
+      draw(solid, near);
       draw(points, sum, !i);
     }
-    points.material.dispose();
-    uniforms.openness.value = sum.texture;
+    uniforms.shadeFrame.value.set(kept);
+    for (const thing of [near, solid.material, points.material]) thing.dispose();
+    return sum.texture;
   }
-  return { cast, open, picture: picture.texture };
+  return { cast, open };
 }

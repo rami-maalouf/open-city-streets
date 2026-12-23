@@ -11,19 +11,21 @@ export const jointCount = 60;
 // the colour under the livery, how metallic, how rough, and the size of one sheet of metal
 // in metres. the livery has a region for some of them.
 export const finishes = {
-  body: { rough: 0.2, plate: [1.52, 0.94] },
+  body: { rough: 0.15, plate: [1.52, 0.94] },
   wing: { rough: 0.27, plate: [0.72, 0.61] },
   tail: { rough: 0.24, plate: [0.72, 0.53] },
-  fin: { rough: 0.19, plate: [0.84, 1.1] },
-  pod: { rough: 0.2, plate: [1.24, 0.9] },
+  fin: { rough: 0.13, plate: [0.84, 1.1] },
+  pod: { rough: 0.15, plate: [1.24, 0.9] },
   tip: { rough: 0.2 },
   fence: { rough: 0.2 },
   blade: { rough: 0.44 },
-  white: { colour: 0xf4f5f3, rough: 0.22, plate: [1.4, 0.8] },
+  white: { colour: 0xf4f5f3, rough: 0.18, plate: [1.4, 0.8] },
   trim: { colour: 0x0b1d45, rough: 0.2 },
   metal: { colour: 0xcdd3d8, metal: 1, rough: 0.22 },
   steel: { colour: 0x8f989c, metal: 0.55, rough: 0.42 },
   strut: { colour: 0xb4bcbf, rough: 0.34 },
+  // a wheel has holes in its rim instead of sheets.
+  rim: { colour: 0xd6d9da, metal: 0.3, rough: 0.42, plate: [-10, 0] },
   gloss: { colour: 0x16181b, rough: 0.2 },
   rubber: { colour: 0x17191b, rough: 0.62 },
   soot: { colour: 0x14110f, rough: 0.85 },
@@ -99,11 +101,25 @@ export function skinUniforms(livery, spec, jet) {
     shade: { value: blank },
     shadeFrame: { value: new Float32Array(9) },
     shadeCentre: { value: new T.Vector3() },
+    below: { value: new T.Color(1, 1, 1) },
     lamps: { value: new Float32Array(16) },
     lampColour: { value: new Float32Array(12) },
     glow: { value: new Float32Array(12) },
   };
 }
+
+// the same skin for the shadow map of the streets.
+export const depthMaterial = (uniforms) => new T.ShaderMaterial({
+  uniforms,
+  side: T.DoubleSide,
+  vertexShader: `${vertexPose}
+    void main() {
+      vec3 place, face;
+      posed(place, face);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(place, 1.);
+    }`,
+  fragmentShader: "void main() { gl_FragColor = vec4(1.); }",
+});
 
 export function skinMaterial(uniforms) {
   return new T.ShaderMaterial({
@@ -140,6 +156,7 @@ export function skinMaterial(uniforms) {
       ${shadeRead}
       uniform sampler2D livery;
       uniform float edge[5];
+      uniform vec3 below;
       uniform vec4 lamps[4];
       uniform vec3 lampColour[4];
       varying vec3 world, place, face, turned;
@@ -159,7 +176,7 @@ export function skinMaterial(uniforms) {
       void main() {
         vec3 up = normalize(turned) * (gl_FrontFacing ? 1. : -1.), eye = normalize(cameraPosition - world);
         vec4 paint = texture2D(livery, spot.xy);
-        vec3 skin = paint.rgb * colour.rgb * .84;
+        vec3 skin = paint.rgb * colour.rgb * .68;
         float metal = colour.a, rough = make.x, glass = 1. - smoothstep(.6, .95, paint.a);
 
         // every sheet lies a hair out of true between its rivets and shines a little
@@ -167,8 +184,17 @@ export function skinMaterial(uniforms) {
         vec2 at = spot.zw;
         vec3 dx = dFdx(world), dy = dFdy(world);
         float pixel = max(length(dx), length(dy));
-        if (make.y > 0. && glass < .5) {
-          vec2 plate = at / make.yz, id = floor(plate), part = plate - id;
+        if (make.y < 0.) {
+          // holes in the rim show whether the wheel turns.
+          vec2 way = vec2((fract(at.y * -make.y) - .5) / -make.y * 6.2831853 * at.x, at.x - .64);
+          float hole = 1. - smoothstep(.1, .12 + pixel * 3., length(way));
+          skin *= 1. - .93 * hole;
+          metal *= 1. - hole;
+        } else if (make.y > 0. && glass < .5) {
+          vec2 plate = at / make.yz;
+          // the sheets of a tube stand like bricks.
+          if (make.y > 1.) plate.x += .5 * mod(floor(plate.y), 2.);
+          vec2 id = floor(plate), part = plate - id;
           float near = 1. - smoothstep(.02, .22, pixel);
           vec2 tilt = (sin(part * 6.2831853) * .5 + vec2(speck(id), speck(id + 7.3)) - .5) * .011 * near;
           vec2 sx = dFdx(at), sy = dFdy(at);
@@ -178,6 +204,9 @@ export function skinMaterial(uniforms) {
           vec2 gap = min(part, 1. - part) * make.yz;
           float width = max(.0022, pixel * .7);
           float seam = (1. - smoothstep(0., width, min(gap.x, gap.y))) * .0022 / width;
+          // dirt sits in the sealant along a seam, and no two sheets have aged the same.
+          float broad = .03 + pixel * .5, age = (1. - smoothstep(0., broad, min(gap.x, gap.y))) * .03 / broad;
+          age = .24 * age * (.4 + speck(id + 5.9)) + .05 * speck(id + 1.7);
           // two rows of rivets run beside every seam.
           float rivet = 0.;
           if (pixel < .006) {
@@ -189,7 +218,7 @@ export function skinMaterial(uniforms) {
           float streak = cloudy(vec2(at.x * .55, at.y * 7.)) * cloudy(vec2(at.x * 2.1, at.y * 23.) + 5.);
           float under = smoothstep(.35, -.9, face.y);
           float dirt = streak * (.1 + .5 * under);
-          skin *= (1. - .5 * seam - .12 * rivet) * mix(vec3(1.), vec3(.68, .63, .56), dirt);
+          skin *= (1. - .5 * seam - .12 * rivet - age) * mix(vec3(1.), vec3(.68, .63, .56), dirt);
           rough = clamp(rough + (speck(id + 3.1) - .5) * .09 * near + dirt * .3 + seam * .3, .08, 1.);
         }
         if (make.w > 0.) {
@@ -205,7 +234,8 @@ export function skinMaterial(uniforms) {
         rough *= 1. - .35 * wetness;
 
         float sky = open.x, ground = open.y;
-        vec3 around = ambient(up, world) * mix(ground, sky, .5 + .5 * up.y);
+        // what lies below lights the belly: a pale runway close by, dark land from high up.
+        vec3 around = ambient(up, world) * mix(ground, sky, .5 + .5 * up.y) * mix(below, vec3(1.), smoothstep(-.6, .5, up.y));
         float facing = dot(up, sun);
         float lit = facing > 0. && sunlight.r > 0. ? sunReach(world) * ownShade(place, face) : 0.;
         vec3 matte = skin * (1. - metal) * (around + sunlight * max(0., facing) * lit);
@@ -215,10 +245,8 @@ export function skinMaterial(uniforms) {
         vec3 base = mix(vec3(.045), skin, metal);
         vec3 fresnel = base + (max(vec3(1. - rough), base) - base) * pow(1. - level, 5.);
         vec3 ray = reflect(-eye, up);
-        vec3 above = mix(skyLight(vec3(ray.x, max(ray.y, .002), ray.z)), ambient(vec3(0., 1., 0.)), smoothstep(.1, .75, rough));
-        vec3 seen = mix(ambient(vec3(0., -1., 0.)), above, smoothstep(-.02 - rough * .7, .02 + rough * .7, ray.y));
         float clear = mix(ground, sky, smoothstep(-.4, .4, ray.y));
-        vec3 shine = seen * fresnel * clear * clear * (1. - enclosed(world) * .7);
+        vec3 shine = mirrored(world, ray, rough) * fresnel * clear * clear;
         if (lit > 0.) {
           // widen the glint where the skin curves inside one pixel, so it does not sparkle.
           vec3 bent = fwidth(up);
@@ -241,9 +269,8 @@ export function skinMaterial(uniforms) {
         // the cabin behind its windows.
         if (glass > 0.) matte += glass * lamplight * vec3(1., .72, .42) * (.5 + .4 * speck(floor(at.xx / .54)));
 
-        gl_FragColor = vec4(air(matte + shine, world), 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        // picture.js knows by an alpha of two that this skin has its own shade already.
+        gl_FragColor = vec4(air(matte + shine, world), 2.);
       }`,
   });
 }

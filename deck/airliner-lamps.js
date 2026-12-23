@@ -83,7 +83,7 @@ export function createLamps(uniforms, lamps) {
         at = corner;
         beam = trait.z;
         // thick air, rain and the dark make a lamp look larger.
-        float murk = clamp(airDensity * 900. + wetness * .5 + overcast * .25, 0., 1.);
+        float murk = clamp((airThick + airLow) * 400. + wetness * .5 + overcast * .25, 0., 1.);
         if (beam > 0.) {
           vec3 across = normalize(cross(towards, eye));
           float along = corner.y * .5 + .5;
@@ -113,8 +113,6 @@ export function createLamps(uniforms, lamps) {
           shine = edge * edge * (.22 + 5. * exp(-r * r * 90.) + .8 * exp(-r * r * 14.));
         }
         gl_FragColor = vec4(colour * shine, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }`,
   });
   const mesh = new T.Mesh(geometry, material);
