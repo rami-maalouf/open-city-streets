@@ -18,6 +18,7 @@ export const place = {
   mist: 5e-4,
   clouds: .44,
   cloudHigh: 1800,
+  cloudStart: [30900, 32700],
   routeLabel: "Burj Khalifa",
   intro: [0.018, 0.413],
   tower: [-2.27, 24.65, 828],

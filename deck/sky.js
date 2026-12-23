@@ -252,6 +252,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 export function createSky(renderer) {
   const shape = paintClouds(renderer);
   light.cloudHigh.value = place.cloudHigh ?? 1750;
+  // each city starts with a pattern that leaves its first minutes in the sun.
+  light.cloudDrift.value.set(...(place.cloudStart ?? [6600, 900]));
   const values = new Float32Array(columns * rows * 4), halves = new Uint16Array(values.length);
   const table = new T.DataTexture(halves, columns, rows, undefined, T.HalfFloatType);
   table.magFilter = table.minFilter = T.LinearFilter;

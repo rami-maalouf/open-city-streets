@@ -18,6 +18,7 @@ export const place = {
   mist: 1.2e-4,
   clouds: .57,
   cloudHigh: 2600,
+  cloudStart: [6300, 900],
   routeLabel: "Calgary Tower",
   intro: [0.33, 0.11],
   tower: [300.2, -60.5, 190.8],

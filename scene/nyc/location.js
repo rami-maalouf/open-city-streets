@@ -18,6 +18,7 @@ export const place = {
   mist: 3e-4,
   clouds: .55,
   cloudHigh: 1500,
+  cloudStart: [5700, 3300],
   routeLabel: "Empire State",
   intro: [-0.065, 0.19],
   portraitYaw: -0.135,
