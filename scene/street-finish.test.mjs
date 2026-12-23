@@ -29,7 +29,7 @@ test("one shader draws the road and one the pavement, and both keep their coat o
     expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
     expect(compile(white).fragmentShader).toContain("#define PAINT_SNOW");
     const [asphalt, pavement] = [road, path].map(compile);
-    expect(asphalt.fragmentShader).toContain("look = roadAt(spot);");
+    expect(asphalt.fragmentShader).toContain("look = roadAt(spot, ");
     expect(asphalt.fragmentShader).toContain("#define WHEEL_SNOW");
     expect(pavement.fragmentShader).toContain("look = walkAt(spot);");
     expect(pavement.fragmentShader).toContain("#define PATH_SNOW");
