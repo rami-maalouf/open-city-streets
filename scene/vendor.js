@@ -49,6 +49,14 @@ export {
   OrthographicCamera,
   RedFormat,
   ShaderChunk,
+  Camera,
+  DepthTexture,
+  LinearSRGBColorSpace,
+  NearestFilter,
+  NoToneMapping,
+  UnsignedIntType,
+  DataUtils,
+  UniformsUtils,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
