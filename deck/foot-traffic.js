@@ -1,120 +1,14 @@
 // each walker has a stable route seed. simulate the blocks around the player,
 // rebuilding the distant walkers from their own movement clocks on re-entry.
-import { line } from "./life-file.js";
+import { after, clamp, clockOf, crowd, mix, ramp, sample, section } from "./errands.js";
 import { place } from "./location.js";
+import { held, turn } from "./traffic-flow.js";
 import { carSweep, rejoin, strike, tumble } from "./walker-impacts.js";
 
-const tau = 2 * Math.PI;
-const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-const ramp = (x) => clamp(x, 0, 1);
-const mix = (a, b, t) => a + (b - a) * t;
-function random(seed) {
-  return () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) | 0;
-    return (seed >>> 0) / 4294967296;
-  };
-}
-
-function route(points, crossing) {
-  const spans = [0];
-  let length = 0;
-  for (let i = 1; i < points.length; i++) {
-    const [x, z] = points[i],
-      [a, b] = points[i - 1];
-    length += Math.hypot(x - a, z - b);
-    spans.push(length);
-  }
-  return { points, spans, length, crossing };
-}
-
-function point(path, s) {
-  let left = 0,
-    right = path.spans.length - 1;
-  while (right - left > 1) {
-    const m = (left + right) >> 1;
-    if (path.spans[m] < s) left = m;
-    else right = m;
-  }
-  const t = ramp((s - path.spans[left]) / Math.max(0.001, path.spans[right] - path.spans[left]));
-  const [x, z] = path.points[left],
-    [a, b] = path.points[right];
-  return [mix(x, a, t), mix(z, b, t)];
-}
-
-// nearby walkers travel in lanes. crossings have long waits on the curb,
-// and the gait and look direction change while pivoting to turn around.
-function sample(person) {
-  const { path, from, to, phase, duration, wait } = person;
-  const forward = phase < duration + wait;
-  const time = forward ? phase : phase - duration - wait;
-  const fraction = ramp(time / duration);
-  const s = mix(forward ? from : to, forward ? to : from, fraction);
-  const [x, z] = point(path, s),
-    [x0, z0] = point(path, s - 0.55),
-    [x1, z1] = point(path, s + 0.55);
-  const pivot = ramp((time - duration - 0.12) / 0.62);
-  const yaw = Math.atan2(x1 - x0, z1 - z0) + (forward ? 0 : Math.PI) + Math.PI * pivot;
-  const lateral = path.crossing ? 0 : (forward ? 1 : -1) * person.lane * Math.cos(pivot * Math.PI);
-  const bearing = Math.atan2(x1 - x0, z1 - z0);
-  const offset = lateral + person.dodge;
-  person.x = x + Math.cos(bearing) * offset;
-  person.z = z - Math.sin(bearing) * offset;
-  person.yaw = yaw;
-  person.moving = time < duration;
-  person.s = s;
-  person.y = 0.147;
-  if (path.crossing) {
-    const [a, b] = path.crossing;
-    person.y = 0.022 + 0.125 * ramp((Math.max(a - s, s - b) + 0.09) / 0.18);
-  }
-}
-
-function seedWalkers(section, clock) {
-  const { path, density, seed } = section;
-  const from = 0,
-    to = path.length;
-  const r = random(seed);
-  const crossing = Boolean(path.crossing);
-  const n = crossing ? 1 : Math.max(1, Math.round(((to - from) * density) / 14));
-  const speed = 1.15 + r() * 0.45,
-    duration = (to - from) / speed;
-  const wait = crossing ? 9 + 8 * r() : 1.5 + 3 * r();
-  const cycle = 2 * (duration + wait);
-  const phase0 = clock + r() * cycle;
-  const people = [];
-  for (let i = 0; i < n; i++) {
-    const phase = (phase0 + (cycle * (i + 0.22 * r())) / n) % cycle;
-    const pair = !crossing && r() < 0.22;
-    const threshold = r() / (crossing ? Math.min(1, density) : 1);
-    for (let j = 0; j <= (pair ? 1 : 0); j++) {
-      const person = {
-        path,
-        from,
-        to,
-        duration,
-        wait,
-        phase,
-        cycle,
-        threshold,
-        lane: pair ? (j === 0 ? 0.49 : -0.21) : 0.32 + 0.16 * r(),
-        dodge: 0,
-        walking: 1,
-        pace: 1,
-        style: Math.floor(r() * 0xffffffff),
-        speed,
-        gait: r() * tau,
-        scale: 0.925 + r() * 0.14,
-      };
-      sample(person);
-      people.push(person);
-    }
-  }
-  return people;
-}
-
-// only react to a moving car headed towards the walker. people wait on
-// the near curb, hurry out of the crossing or lean away on the sidewalk.
-function move(p, driver, dt, player) {
+// react to a moving car that comes closer: wait on the near kerb, hurry out of the crossing or
+// lean away on the pavement. a traffic light holds people too, and hurries whoever it leaves in
+// the street.
+function move(p, driver, dt, player, times) {
   const { carX, carZ, carHeading } = driver;
   const dx = p.x - carX,
     dz = p.z - carZ;
@@ -124,16 +18,23 @@ function move(p, driver, dt, player) {
   const alert =
     Math.abs(speed) > 1 && approach > 0 && approach < 4 + Math.abs(speed) * 1.65 && Math.abs(across) < 3.8;
   const gap = dx * dx + dz * dz;
-  const cross = p.path.crossing;
-  const headingOut = p.phase < p.duration + p.wait;
-  const onCurb = cross && (headingOut ? p.s < cross[0] - 0.48 : p.s > cross[1] + 0.48);
-  let yieldToCar = alert && onCurb;
+  const leg = p.legs[p.leg], way = leg.next, { crossing } = p.path;
+  // metres to the street that they are about to cross, and to its other side.
+  const near = leg.street ? (way > 0 ? crossing[0] - p.s : p.s - crossing[1]) : Infinity;
+  const far = leg.street ? near + crossing[1] - crossing[0] : Infinity;
+  const street = near < 0.2 && far > -0.2, onCurb = !street && near > 0 && near < 2.4;
+  const cross = street || onCurb;
+  let hold = alert && onCurb, pace = alert ? 1.6 : 1;
   // also wait when a stopped car is blocking the next step.
-  if (gap < 10 && dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw) < 0) yieldToCar = true;
-  let target = yieldToCar ? 0 : alert ? 1.6 : 1;
+  if (gap < 10 && dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw) < 0) hold = true;
+  if (cross && p.light !== null) {
+    const left = turn - held - after(times.seconds + p.light - held, turn), needs = far / p.speed;
+    if (onCurb) hold ||= needs > 1.25 * left;
+    else if (needs > left) pace = Math.max(pace, clamp(needs / Math.max(0.1, left), 1, 1.9));
+  }
+  const target = hold ? 0 : pace;
   const side = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
-  const turn = headingOut ? 1 : -1;
-  let sidestep = alert && !cross ? (0.53 * Math.sign(side) - p.lane) * turn : 0;
+  let sidestep = alert && !cross ? (0.53 * Math.sign(side) - p.lane) * way : 0, stop = false;
   if (player && p.moving) {
     const x = player.x - p.x, z = player.z - p.z;
     if (x * x + z * z < 6.25) {
@@ -141,24 +42,38 @@ function move(p, driver, dt, player) {
       // measure from the original lane, so taking a step doesn't flip the
       // choice of passing side. favour the centre of the path when head-on.
       const across = x * Math.cos(p.yaw) - z * Math.sin(p.yaw);
-      const lane = across + p.dodge * turn;
+      const lane = across + p.dodge * way;
       if (ahead > -1.65 && Math.abs(lane) < 0.87) {
-        const offset = cross ? 0 : p.lane;
+        const offset = p.aside * way, room = cross ? 2.2 : 0.7;
         const pass = Math.sign(lane + offset) || Math.sign(p.lane);
-        const aim = clamp(lane + offset - pass * 0.87, -0.7, 0.7);
+        const aim = clamp(lane + offset - pass * 0.87, -room, room);
         const blend = ramp(Math.min((2.4 - ahead) / 1.4, (ahead + 1.65) / 1.15));
-        sidestep = (aim - offset) * turn * blend;
-        if (ahead > 0 && ahead < 1 && Math.abs(across) < 0.65) target = 0;
+        sidestep = (aim - offset) * way * blend;
+        stop = ahead > 0 && ahead < 1 && Math.abs(across) < 0.65;
       }
     }
   }
-  p.pace = mix(p.pace, target, Math.min(1, dt * 12));
-  p.phase = (p.phase + dt * p.pace) % p.cycle;
+  p.pace = mix(p.pace, stop ? 0 : target, Math.min(1, dt * 12));
+  if (leg.way || !crossing) p.phase = (p.phase + dt * p.pace) % p.cycle;
+  else {
+    // the clock of the light counts, not their own. whoever was held up makes up for it
+    // while they would stand, and whoever comes a whole light late takes the next one.
+    let late = after(clockOf(p, times) - p.phase + turn / 2, p.cycle) - turn / 2;
+    if (late > turn) {
+      p.due += turn;
+      late -= turn;
+    }
+    const step = p.phase - leg.since < 0.8 ? Math.min(late, dt) : late;
+    p.phase = clamp(p.phase + step, p.phase, leg.until + (hold ? -0.01 : 0.001)) % p.cycle;
+  }
   p.dodge = mix(p.dodge, sidestep, Math.min(1, dt * 6));
   sample(p);
   const moving = p.moving ? p.pace : 0;
   p.walking = mix(p.walking, moving, Math.min(1, dt * 12));
-  p.look = mix(p.look || 0, alert ? -0.68 * Math.sign(side) : 0, Math.min(1, dt * 5));
+  // a look to both sides right before they step into the street.
+  const soon = onCurb && !leg.way ? leg.until - p.phase : 0;
+  const glance = alert ? -0.68 * Math.sign(side) : soon > 0.02 && soon < 1.8 ? Math.sign(soon - 0.9) * 0.7 : 0;
+  p.look = mix(p.look || 0, glance, Math.min(1, dt * 5));
 }
 
 // hold the route clock while talking and turn back before stepping off.
@@ -179,17 +94,6 @@ function respond(p, player, dt) {
   if (!player && !reply.weight && Math.abs(delta) < 0.035) p.reply = null;
 }
 
-// a section of a pavement or a crossing. its place says who walks there, so the same people
-// are back when its street is.
-function section(paths, i) {
-  const points = line(paths, i);
-  const path = route(points, paths.to[i] ? [paths.from[i], paths.to[i]] : null);
-  const [x, z] = point(path, path.length / 2);
-  const seed = [points[0], points.at(-1)].flat()
-    .reduce((sum, metres, k) => sum ^ Math.imul(Math.round(metres * 100), [73856093, 19349663, 83492791, 50331653][k]), 7);
-  return { path, x, z, seed, density: paths.density[i] };
-}
-
 export function footTraffic(life, ground = () => 0, clearance) {
   const cells = new Map();
   let clock = 0,
@@ -202,13 +106,15 @@ export function footTraffic(life, ground = () => 0, clearance) {
     add(cell) {
       const { paths } = cell;
       if (!paths) return;
-      cells.set(cell, Array.from({ length: paths.count }, (_, i) => section(paths, i)));
+      cells.set(cell, Array.from({ length: paths.count }, (_, i) => section(cell, i)));
       originX = Infinity;
     },
     remove: (cell) => { cells.delete(cell); },
   });
-  function update(pose, dt, flight, hour = 14) {
+  // seconds is the clock of the traffic lights.
+  function update(pose, dt, flight, hour = 14, seconds = clock + dt) {
     clock += dt;
+    const times = { clock, seconds };
     visible.length = 0;
     const street = !flight && !pose.replay && !pose.spectating && !pose.room &&
       !pose.carriageway && !(pose.roadY > 0.3);
@@ -226,7 +132,7 @@ export function footTraffic(life, ground = () => 0, clearance) {
       for (const sections of cells.values())
         for (const s of sections) {
           if (Math.hypot(x - s.x, z - s.z) > 175) continue;
-          near.set(s, active.get(s) ?? seedWalkers(s, clock));
+          near.set(s, active.get(s) ?? crowd(s, times));
         }
       active = near;
     }
@@ -241,7 +147,7 @@ export function footTraffic(life, ground = () => 0, clearance) {
           else if (p.reply && player) respond(p, p === update.greeting ? player : null, dt);
           else {
             if (p.reply) p.reply = null;
-            move(p, pose, dt, player);
+            move(p, pose, dt, player, times);
           }
           if (!p.returnTo && p.threshold > density) continue;
           if (sweep) strike(p, startX, startZ, sweep);

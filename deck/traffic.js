@@ -330,6 +330,9 @@ export function createTraffic(scene, life, cars, services, broken) {
     update,
     dispose,
     signal: flow.signal,
+    get seconds() {
+      return flow.seconds;
+    },
     obstacles: flow.obstacles,
     get fleet() {
       return fleet;

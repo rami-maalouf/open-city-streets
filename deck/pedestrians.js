@@ -68,10 +68,11 @@ export function pose(p) {
 export function createPeople(scene, renderer, simulate) {
   const crowd = crowdIn(scene, renderer), list = crowd.join(pose);
   let people = [], count = 0, seconds = 0;
-  function update(pose, dt, flight, hour, closedRoad) {
+  // lights is the clock of the traffic lights.
+  function update(pose, dt, flight, hour, closedRoad, lights) {
     seconds += dt;
     if (closedRoad && count) simulate.reset?.();
-    people = closedRoad ? [] : simulate(pose, dt, flight, hour);
+    people = closedRoad ? [] : simulate(pose, dt, flight, hour, lights);
     count = people.length;
     for (const p of people) {
       p.clothes ??= dress(p.style);
