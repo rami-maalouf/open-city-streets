@@ -141,6 +141,9 @@ const reflection = `
   radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
     clearcoatRadiance = carIndoors ? mix(street, seen.rgb, seen.a) : mix(clearcoatRadiance,surroundings,mix(.86,1.,seen.a)) + lamps * (1. - seen.a);
+    // the lacquer of a car sends back more than the four hundredths of plain glass, and a
+    // window has two faces.
+    clearcoatRadiance *= mirrors;
   #endif
 `;
 
@@ -150,11 +153,12 @@ function polish(material, uniforms) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { mirrors: { value: material.name === "Glass" ? 2 : 1.6 } });
     shader.fragmentShader =
       `
       uniform sampler2D roofline;
       uniform float carLights;
+      uniform float mirrors;
       uniform vec3 profileCentre, carLamps[4], carLampTints[4];
       uniform bool carIndoors;
     ` +

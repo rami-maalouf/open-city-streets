@@ -159,7 +159,8 @@ ShaderChunk.light = `
   vec3 ambient(vec3 normal) {
     return mix(skyBelow, skyAbove, .5 + .5 * normal.y) + (1. - normal.y * normal.y) * skySide + dot(normal.xz, sunFlat) * skyTilt;
   }
-  vec3 ambient(vec3 normal, float hidden) { return mix(ambient(normal), streetLight, hidden); }
+  // the walls stand beside a street, not above it: the ground still faces a strip of sky.
+  vec3 ambient(vec3 normal, float hidden) { return mix(ambient(normal), streetLight, hidden * (1. - .4 * max(normal.y, 0.))); }
   vec3 ambient(vec3 normal, vec3 world) { return ambient(normal, enclosed(world)); }
 
   // the share of light that passes the air between two heights. haze thins out slowly, and
@@ -387,7 +388,18 @@ change("lights_fragment_maps", [
 	// a rough surface leans its mirror image towards its own direction.
 	vec3 facing = normalize( mix( reflect( - geometryViewDir, geometryNormal ), geometryNormal, pow4( material.roughness ) ) );
 	// its own hollows hide a part of it.
-	radiance += ( 1. - .6 * pow4( material.roughness ) ) * ( material.roughness < .6
+	#ifdef WET
+
+		// a road lies open along its street, so at a low angle it always shows the sky there.
+		const bool open = true;
+
+	#else
+
+		bool open = material.roughness < .6;
+
+	#endif
+
+	radiance += ( 1. - .6 * pow4( material.roughness ) ) * ( open
 		? mirrored( openPoint, inverseTransformDirection( facing, viewMatrix ), material.roughness )
 		: mix( skyLight( inverseTransformDirection( facing, viewMatrix ), material.roughness ), streetLight, hidden ) );
 	#ifdef WET

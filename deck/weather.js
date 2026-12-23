@@ -155,11 +155,16 @@ const finish = `
     } else {
       // a film of water comes first and goes first. the puddles fill and dry slowly.
       float damp = smoothstep(.35,.9,up) * min(1.,rain*1.8);
-      #ifdef WHEEL_SNOW
-        float puddle = smoothstep(-.18,.19,lumps-.6*(1.-rain));
+      #if defined(WHEEL_SNOW) || defined(PATH_SNOW)
+        // the crown of a road is only damp, and a pavement drains better than a road.
+        #ifdef PATH_SNOW
+          float puddle = smoothstep(.02,.3,lumps-.6*(1.-rain));
+        #else
+          float puddle = smoothstep(-.18,.19,lumps-.6*(1.-rain));
+        #endif
         vec2 ring = falling * puddle * exp(-.05*length(vViewPosition)) * .16 * rings(surface*3.1,weatherTime);
         normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.86) + viewMatrix[0].xyz*ring.x + viewMatrix[2].xyz*ring.y);
-        roughnessFactor = mix(roughnessFactor,mix(.46,.08,puddle),damp);
+        roughnessFactor = mix(roughnessFactor,mix(.3,.07,puddle),damp);
         #ifdef PAINT_SNOW
           diffuseColor.rgb *= 1.-.19*damp;
         #else

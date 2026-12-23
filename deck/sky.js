@@ -352,9 +352,10 @@ export function createSky(renderer) {
     set("skyBelow", (c) => below[c]);
     set("skySide", (c) => ((near[c] + far[c] - up[c]) / 2) * scale);
     set("skyTilt", (c) => ((near[c] - far[c]) / 2) * scale);
-    // walls send back about a third of what they get. only a part of them stands in the sun.
-    const reached = 0.3 * min(1, max(0, high) * 4);
-    set("streetLight", (c) => 0.3 * [1.04, 1, 0.94][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale) + 0.6 * lamps[c]);
+    // walls send back about a third of what they get. only their tops stand in the sun, so
+    // the light down in a street is nearly neutral.
+    const reached = 0.18 * min(1, max(0, high) * 4);
+    set("streetLight", (c) => 0.36 * [1.01, 1, 0.98][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale) + 0.6 * lamps[c]);
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
     light.lamplight.value = night * min(1, max(0, (0.12 - high) / 0.1));
