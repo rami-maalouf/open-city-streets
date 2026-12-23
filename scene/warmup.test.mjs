@@ -91,6 +91,20 @@ test("the card gets the next shaders once it is done with the last ones", async 
   expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
 });
 
+test("pictures travel between the shaders, and never more than the card has room for", async () => {
+  const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
+  warmup.ready();
+  const done = Promise.all(["first", "second", "third"].map((name) => warmup.send(4e6, () => sent.push(name))));
+  while (!seen.drawn.length) await Bun.sleep(1);
+  seen.busy = true;
+  await Bun.sleep(30);
+  expect(seen.drawn.map((list) => list.length)).toEqual([6]);
+  expect(sent).toEqual(["first", "second"]);
+  seen.busy = false;
+  await done;
+  expect(sent).toEqual(["first", "second", "third"]);
+});
+
 test("a drawing for the shader takes one triangle and leaves the object alone", async () => {
   const crowd = Object.assign(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 500), { name: "crowd" });
   let calls = 0;

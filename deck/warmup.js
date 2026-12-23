@@ -42,6 +42,9 @@ function parts(roots) {
   return list;
 }
 
+// bytes of pictures that travel to the card at once. it has room for sixteen million on the way.
+const room = 8e6;
+
 // changed asks for the first picture.
 export function createWarmup(renderer, scene, signal, changed) {
   const pixel = new T.WebGLRenderTarget(1, 1, format), eye = new T.PerspectiveCamera();
@@ -119,13 +122,18 @@ export function createWarmup(renderer, scene, signal, changed) {
       mark = undefined;
     }
     if (!mark) {
-      const fresh = new Set();
+      const fresh = new Set(), most = asked || !open ? 6 : 1;
+      let bytes = 0;
       for (const job of jobs) {
-        const list = programs(job.materials);
-        if (!list.every((program) => program.isReady())) continue;
-        for (const program of list) if (!built.has(program)) fresh.add(program);
+        if (job.bytes) {
+          if (bytes && bytes + job.bytes > room) continue;
+          bytes += job.bytes;
+        } else {
+          const list = programs(job.materials);
+          if (fresh.size >= most || !list.every((program) => program.isReady())) continue;
+          for (const program of list) if (!built.has(program)) fresh.add(program);
+        }
         batch.push(job);
-        if (fresh.size >= (asked || !open ? 6 : 1)) break;
       }
       if (batch.length) {
         jobs = jobs.filter((job) => !batch.includes(job));
@@ -203,6 +211,13 @@ export function createWarmup(renderer, scene, signal, changed) {
     pass(meshes, run) {
       for (const mesh of meshes) renderer.compile(mesh, eye);
       queue([newJob({ run, materials: meshes.map(({ material }) => material) })]);
+    },
+    // send a picture to the card between the shaders. the page would stand still if it sent more
+    // than the card has room for while that is busy. it resolves once the picture is there.
+    send(bytes, run) {
+      const job = newJob({ run, bytes, materials: [] });
+      queue([job]);
+      return job.ready;
     },
     // true when the scene can be drawn without a pause. what is new in it is prepared now, and
     // changed asks for the picture once that is done.
