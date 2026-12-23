@@ -1,17 +1,85 @@
 // one shader for many surfaces.
 //
-// three.js writes another shader for every set of pictures that a material has, and each new one
-// costs about 50 ms before its first draw. materials with the same code form a family. when one of
-// them has a picture, the others get a white one. that changes nothing, but now they share their
-// shader. a family without a picture gets none, because reading one costs time in every frame.
+// the card needs about 50 ms to build a new shader, one after the other, and the first picture
+// waits for all of them. most surfaces have no code of their own. they differ in what they have:
+// a picture, windows that glow, a relief, colours at their corners, the light of the street lamps,
+// rain and snow. one shader does all of this, and each surface switches off what it does not have.
+// the card looks at a switch once for a whole draw, so what is off costs next to nothing.
+//
+// that holds for every place that comes to the city later: it brings pictures and numbers, and no
+// shader. a surface with code of its own shares a shader with those that have the same code.
 import * as T from "./three.js";
+import { edit } from "./air.js";
+import { onlyLayers, runOne } from "./layers.js";
+import { sameRepeat, shareNormalUv } from "./lean.js";
+import { addLamps, noLamps } from "./time.js";
+import { coat, noWeather } from "./weather.js";
 
-const white = new T.DataTexture(new Uint8Array(4).fill(255), 1, 1);
-white.colorSpace = T.SRGBColorSpace;
-white.needsUpdate = true;
+// pictures of one point for surfaces without one. nothing reads them.
+function point(colour, colorSpace) {
+  const picture = new T.DataTexture(new Uint8Array([...colour, 255]), 1, 1);
+  picture.colorSpace = colorSpace;
+  picture.needsUpdate = true;
+  return picture;
+}
+const white = point([255, 255, 255], T.SRGBColorSpace), flat = point([128, 128, 255], "");
+const real = (picture) => +(picture.source !== white.source && picture.source !== flat.source);
+// a relief repeats like the picture of its surface, also when there is none.
+const whiteLike = ({ channel, repeat, offset, center, rotation }) =>
+  Object.assign(white.clone(), { channel, repeat, offset, center, rotation });
+
+// what else would change the code.
+const others = [
+  "flatShading", "wireframe", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion",
+  "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "alphaMap", "displacementMap", "envMap",
+  "specularColorMap", "specularIntensityMap",
+];
+const isPlain = (material) =>
+  material.isMeshStandardMaterial &&
+  onlyLayers(material, ["lamps", "uv", "cap"]) &&
+  Object.keys(material.defines).every((name) => ["STANDARD", "PHYSICAL", "DOUBLE_SIDED"].includes(name)) &&
+  !others.some((name) => material[name]) && (!material.map || !material.normalMap || sameRepeat(material));
+
+// with these numbers a physical surface looks like a standard one.
+const usual = ({ ior, specularIntensity, specularColor }) =>
+  ior === 1.5 && specularIntensity === 1 && specularColor.getHex() === 0xffffff;
+
+const guard = (chunk, trait) => [`#include <${chunk}>`, `if (${trait} > 0.) {\n#include <${chunk}>\n}`];
+const colours = edit(T.ShaderChunk.color_vertex, [
+  ["vColor *= color;", "if (traits.w > 0.) vColor *= color;"],
+  ["vColor.rgb *= color;", "if (traits.w > 0.) vColor.rgb *= color;"],
+]);
+
+function makePlain(material) {
+  const { vertexColors } = material, traits = [0, 0, 0, 0];
+  material.normalMap ??= flat;
+  material.map ??= material.normalMap === flat ? white : whiteLike(material.normalMap);
+  material.emissiveMap ??= white;
+  // a copy of the material starts without these.
+  material.defines = { ...material.defines, USE_COLOR: "" };
+  if (material.isMeshPhysicalMaterial && usual(material)) delete material.defines.PHYSICAL;
+  runOne(material, "plain", (shader) => {
+    for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
+    shader.uniforms.traits = {
+      get value() {
+        ["map", "emissiveMap", "normalMap"].forEach((name, i) => (traits[i] = real(material[name])));
+        traits[3] = +vertexColors;
+        return traits;
+      },
+    };
+    shader.vertexShader = "uniform vec4 traits;\n" + edit(shader.vertexShader, [["#include <color_vertex>", colours]]);
+    shader.fragmentShader = "uniform vec4 traits;\n" + edit(shader.fragmentShader, [
+      guard("map_fragment", "traits.x"), guard("emissivemap_fragment", "traits.y"), guard("normal_fragment_maps", "traits.z"),
+    ]);
+    shareNormalUv(shader, "vMapUv");
+    addLamps(shader);
+    coat(shader, "cap");
+  });
+}
+
+// materials with the same code of their own form a family. when one of them has a picture, the
+// others get a white one. a family without a picture gets none, because reading one costs time.
 const slots = ["map", "emissiveMap"];
-
-// whatever else gives a material another shader.
 const layers = ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy"];
 const maps = ["normalMap", "roughnessMap", "metalnessMap", "bumpMap", "aoMap", "alphaMap"];
 const familyOf = (material) =>
@@ -25,8 +93,11 @@ const seen = new WeakSet(), pictures = new Map();
 // call it with all materials of a kind together, before anything is drawn with one of them.
 export function share(materials) {
   const list = materials.filter((material) => (material.isMeshStandardMaterial || material.isMeshBasicMaterial) && !seen.has(material));
-  const families = list.map((material) => {
+  for (const material of list) {
     seen.add(material);
+    if (isPlain(material)) makePlain(material);
+  }
+  const families = list.map((material) => {
     const name = familyOf(material);
     if (!pictures.has(name)) pictures.set(name, new Set());
     for (const slot of slots) if (material[slot]) pictures.get(name).add(slot);
