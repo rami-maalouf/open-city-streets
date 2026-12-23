@@ -5,8 +5,9 @@ import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
-import { side, rim, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
+import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth } from "./land-growth.js";
 
 const full = side + 2 * rim;
@@ -51,8 +52,10 @@ const vertexShader = `
     // the way to the shore is stored in eighths of a pixel of the satellite.
     stride = max(place.z * cells / ${side}., pixel) / 8. * 255.;
     // the air changes slowly, so the corners are enough.
-    added = air(vec3(0.), world);
-    through = air(vec3(1.), world) - added;
+    Air between = airTo(world);
+    melt(between, world);
+    through = between.through;
+    added = between.added;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
   }`;
 
@@ -60,6 +63,7 @@ const fragmentShader = `
   #include <common>
   #include <light>
   #include <water>
+  ${hillShade}
   uniform sampler2DArray paint, shape, earth;
   uniform float close;
   varying vec3 world, through, added;
@@ -109,8 +113,8 @@ const fragmentShader = `
       up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     }
     albedo = mix(albedo * (1. - .4 * wetness), vec3(.8), white);
-    float direct = max(0., dot(up, sun)) * sunReach(world);
-    if (metre.x > 0.) {
+    float direct = max(0., dot(up, sun)) * sunReach(world) * overHills(world);
+    if (metre.x > 0. && direct > 0.) {
       // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
       // here. each step is twice as long as the last and looks at a coarser picture, and a
       // picture that is coarser still tells whether anything stands on the way at all.
@@ -140,8 +144,6 @@ const fragmentShader = `
     if (wet < 1.) lit = land(below, face);
     if (wet > 0.) lit = mix(lit, water(world, below, max(0., -shore), face.z), wet);
     gl_FragColor = vec4(lit * through + added, 1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }`;
 
 // one quarter of a tile, with a hem that hides the gap to a coarser neighbour.
@@ -206,7 +208,15 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     shape = layers(full, { ...picture, anisotropy: 2 }, 5),
     ground = layers(posts, { format: T.RGFormat, type: T.FloatType }),
     earth = layers(scan, { ...picture, anisotropy: 4, colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 3);
-  const maps = { paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } };
+  const hills = layers(shadeSize, { format: T.RedFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter }, 1, 2);
+  const maps = {
+    paint: { value: paint.map },
+    shape: { value: shape.map },
+    ground: { value: ground.map },
+    hills: { value: hills.map },
+    hillsNear: { value: new Float32Array(4) },
+    hillsAll: { value: new Float32Array(4) },
+  };
   // how far away the scans still show. nought until they are here.
   const close = { value: 0 },
     pixel = { value: 0 };
@@ -238,6 +248,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     slack = 1,
     flying = true,
     growth,
+    shading = false,
+    shadeOf = {},
     wishes = [];
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
@@ -307,6 +319,29 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
   }
 
+  // the worker finds the shadows of the hills again when the sun or the eye has moved.
+  function shade() {
+    const sun = light.sun.value,
+      [i, j] = grid.place(shadeLevel, eye.x, eye.z).map((v) => Math.round(v) - shadeTiles / 2);
+    if (shading || sun.y < 0.005 || (shadeOf.i === i && shadeOf.j === j && shadeOf.sun.angleTo(sun) < 0.002)) return;
+    shading = true;
+    shadeOf = { i, j, sun: sun.clone() };
+    const pitch = grid.size(shadeLevel).map((v) => v / relief);
+    worker.postMessage({ shade: { sun: sun.toArray(), i, j, pitch } });
+  }
+  function shaded({ shades, i, j }) {
+    shading = false;
+    shades.forEach((data, k) => hills.put(renderer, k, [data]));
+    const frame = (level, i, j, count) => {
+      const [x, z] = grid.corner(level, i, j),
+        [south, east] = grid.size(level).map((v) => v / relief);
+      // a sample lies in the middle of its pixel.
+      return [x - south / 2, z + east / 2, 1 / (count * relief * south), 1 / (count * relief * east)];
+    };
+    maps.hillsNear.value.set(frame(shadeLevel, i, j, shadeTiles));
+    maps.hillsAll.value.set(frame(far, 0, 0, 128 >> far));
+  }
+
   // the tile that nobody has looked at for the longest time makes room.
   function layer() {
     if (free.length) return free.pop();
@@ -357,6 +392,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
         close.value = 180;
         return;
       }
+      if (data.shades) return shaded(data);
       busy--;
       if (data.failed) return;
       arrived.push(data);
@@ -402,6 +438,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (busy + arrived.length >= jobs) break;
       ask(tile);
     }
+    if (!wishes.length && root?.layer >= 0) shade();
   }
 
   function dispose() {
@@ -410,7 +447,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     mesh.removeFromParent();
     geometry.dispose();
     material.dispose();
-    for (const { map } of [paint, shape, ground, earth]) map.dispose();
+    for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
   return { group: mesh, material, image: texture.image, update, dispose };
 }

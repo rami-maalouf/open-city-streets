@@ -20,6 +20,7 @@ import struct
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import urlretrieve
 
 import numpy as np
@@ -133,17 +134,23 @@ def degree(lat, lon):
 
 
 def fetch(cache, name, url):
+    """a remote raster in full. the open sea has no file."""
     path = cache / name / (name + ".tif")
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
-        urlretrieve(url, part)
+        try:
+            urlretrieve(url, part)
+        except HTTPError as error:
+            if error.code == 404:
+                return None
+            raise
         part.replace(path)
     return path
 
 
 def overview(cache, name, url, side):
-    """a small copy of a remote raster. the open sea has no file."""
+    """a small copy of a remote raster."""
     path = cache / "wide" / (name + ".tif")
     if path.exists():
         return path

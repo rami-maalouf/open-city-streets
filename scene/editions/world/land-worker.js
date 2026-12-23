@@ -1,6 +1,7 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
 import { side, rim, relief, spare, samples, pack, far, finest, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
+import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
 const canvas = (w, h) => new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
@@ -82,17 +83,20 @@ function unpackFar(buffer) {
   return [...sizes].map((size, k) => ((at += size), unpack(buffer, at - size, 128 >> (far + k))));
 }
 
+const find = async (level, i, j) =>
+  level >= far
+    ? coarse[level - far][i * (128 >> level) + j]
+    : (await fetchPack(`${level}-${i >> 2}-${j >> 2}`))[(i % pack) * pack + (j % pack)];
+function pixels(picture) {
+  board.drawImage(picture, 0, 0);
+  const { data } = board.getImageData(0, 0, picture.width, picture.height);
+  picture.close();
+  return data;
+}
+
 const open = shelf(40, async (id, level, i, j) => {
-  let tile;
-  if (level >= far) tile = coarse[level - far][i * (128 >> level) + j];
-  else tile = (await fetchPack(`${level}-${i >> 2}-${j >> 2}`))[(i % pack) * pack + (j % pack)];
+  const tile = await find(level, i, j);
   const [relief, colour, cover] = await Promise.all([tile.relief, tile.colour, tile.planes].map((part) => createImageBitmap(part, plain)));
-  const pixels = (picture) => {
-    board.drawImage(picture, 0, 0);
-    const { data } = board.getImageData(0, 0, picture.width, picture.height);
-    picture.close();
-    return data;
-  };
   return {
     heights: heights(pixels(relief), tile.base, tile.unit),
     colour: pixels(colour),
@@ -100,6 +104,43 @@ const open = shelf(40, async (id, level, i, j) => {
     houses: tile.houses.byteLength ? boxes(await inflate(tile.houses)) : [],
   };
 }, ({ cover }) => cover.close());
+
+// the heights of a square of tiles as one picture. where the land has no fine tile, `rest` knows them.
+const mosaic = shelf(3, async (id, level, i, j, count, rest) => {
+  const wide = count * relief,
+    out = new Float32Array(wide * wide);
+  for (let a = 0; a < count; a++)
+    for (let b = 0; b < count; b++) {
+      const known = Math.min(i + a, j + b) >= 0 && Math.max(i + a, j + b) < 128 >> level && land.has(level, i + a, j + b);
+      const tile = known && (await find(level, i + a, j + b)),
+        h = tile && heights(pixels(await createImageBitmap(tile.relief, plain)), tile.base, tile.unit);
+      for (let r = 0; r < relief; r++)
+        for (let c = 0; c < relief; c++) {
+          const k = (a * relief + r) * wide + b * relief + c;
+          out[k] = h ? h[(spare + r) * samples + spare + c] : rest(i + a + r / relief, j + b + c / relief);
+        }
+    }
+  return out;
+});
+
+// the shadows of the hills, close to the eye and over the whole land.
+async function shade({ sun, i, j, pitch }) {
+  const whole = await mosaic("whole", far, 0, 0, 128 >> far),
+    ratio = 2 ** (far - shadeLevel);
+  const edge = shadowEdge(whole, shadeSize, pitch.map((v) => v * ratio), sun);
+  const from = (map) => (v, u) => {
+    const at = (n) => Math.max(0, Math.min(shadeSize - 1.001, (n * relief) / ratio)),
+      a = Math.floor(at(v)),
+      b = Math.floor(at(u)),
+      k = a * shadeSize + b,
+      t = at(u) - b;
+    return mix(mix(map[k], map[k + 1], t), mix(map[k + shadeSize], map[k + shadeSize + 1], t), at(v) - a);
+  };
+  const near = await mosaic(`${i}/${j}`, shadeLevel, i, j, shadeTiles, from(whole)),
+    enter = from(edge);
+  const edgeNear = shadowEdge(near, shadeSize, pitch, sun, (r, c) => enter(i + r / relief, j + c / relief));
+  return [shadeBytes(edgeNear, near), shadeBytes(edge, whole)];
+}
 
 // near flat ground a small change of the slope matters most, so a slope is kept as its root.
 const root = (n) => 128 + 127 * Math.sign(n) * Math.sqrt(Math.abs(n));
@@ -512,6 +553,11 @@ self.onmessage = async ({ data }) => {
   }
   if (data.earth) {
     self.postMessage({ earth: await Promise.all(data.earth.map(earth)) });
+    return;
+  }
+  if (data.shade) {
+    const shades = await shade(data.shade);
+    self.postMessage({ shades, ...data.shade }, shades.map((part) => part.buffer));
     return;
   }
   try {

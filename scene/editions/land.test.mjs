@@ -3,6 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { far, heights, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { shadowEdge } from "./world/land-shade.js";
 
 const scene = join(import.meta.dir, "..");
 const cities = {
@@ -91,4 +92,27 @@ test("the drawn facets are the ones that the wheels touch", () => {
   expect(planar(0.25, 0.25, h, s, e, d)).toBe((2 * h + s + e) / 4);
   expect(planar(0.75, 0.75, h, s, e, d)).toBe((2 * d + s + e) / 4);
   expect(side % relief).toBe(0);
+});
+
+test("a hill throws its shadow away from the sun, as far as the sun is low", () => {
+  const size = 200,
+    middle = 100,
+    pitch = [30, 40];
+  for (const [turn, rise] of [[0.3, 0.2], [1.4, 0.5], [2.9, 0.35], [4.4, 0.2], [5.6, 0.8]]) {
+    const sun = [Math.cos(turn) * Math.cos(rise), Math.sin(rise), Math.sin(turn) * Math.cos(rise)],
+      heights = new Float32Array(size * size);
+    for (let k = 0; k < heights.length; k++)
+      if (Math.hypot((Math.floor(k / size) - middle) * pitch[0], ((k % size) - middle) * pitch[1]) < 300) heights[k] = 400;
+    const edge = shadowEdge(heights, size, pitch, sun);
+    // go away from the sun: south is a row down, west is a column to the left.
+    const at = (metres) => {
+      const r = Math.round(middle - (Math.cos(turn) * metres) / pitch[0]),
+        c = Math.round(middle + (Math.sin(turn) * metres) / pitch[1]);
+      return edge[r * size + c];
+    };
+    const long = 400 / Math.tan(rise);
+    expect(at(300 + 0.8 * long)).toBeGreaterThan(0);
+    expect(at(300 + 1.2 * long)).toBeLessThan(0);
+    expect(at(-300 - 0.2 * long)).toBeLessThan(0);
+  }
 });

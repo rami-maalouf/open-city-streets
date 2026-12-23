@@ -5,6 +5,7 @@ import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { side, rim, posts } from "./land-grid.js";
+import { hillShade } from "./land-shade.js";
 
 const full = side + 2 * rim;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,6 +26,7 @@ const [{ leaves }] = bands,
 const common = `
   #include <common>
   #include <light>
+  ${hillShade}
   uniform float clock;
   varying vec3 tint;
   // four numbers for a place. the same place always gives the same ones.
@@ -82,13 +84,10 @@ const seek = `
     return ivec3(ivec2(floor(middle / step)) + ivec2(k % wide, k / wide) - wide / 2, ring);
   }`;
 
-const finish = `
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>`;
 const plain = `
   varying vec3 tint;
   void main() {
-    gl_FragColor = vec4(tint, 1.);${finish}
+    gl_FragColor = vec4(tint, 1.);
   }`;
 
 const grassShader = `${common}${seek}
@@ -118,7 +117,7 @@ const grassShader = `${common}${seek}
     vec3 leaf = soil * (own.w > .66 ? vec3(1.3, 1.14, .85) : vec3(.92, 1.04, .8)) * (.7 + .6 * own.z) * mix(.35, 1.3, along);
     leaf = mix(leaf, vec3(.75), .8 * snowfall);
     vec3 up = normalize(vec3(lean.x * .5, 1., lean.y * .5));
-    vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.25 + .75 * max(0., dot(up, sun))) * sunReach(at) * mix(.5, 1., along));
+    vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.25 + .75 * max(0., dot(up, sun))) * sunReach(at) * overHills(at) * mix(.5, 1., along));
     tint = air(lit, at);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
   }`;
@@ -153,11 +152,12 @@ const stoneShader = `${common}${seek}
 const stoneSurface = `
   #include <common>
   #include <light>
+  ${hillShade}
   varying vec3 tint, world;
   void main() {
     vec3 up = normalize(cross(dFdx(world), dFdy(world)));
-    vec3 lit = mix(tint, vec3(.8), snowfall * smoothstep(.3, .7, up.y)) * (ambient(up) * (.45 + .55 * max(0., up.y)) + sunlight * max(0., dot(up, sun)) * sunReach(world));
-    gl_FragColor = vec4(air(lit, world), 1.);${finish}
+    vec3 lit = mix(tint, vec3(.8), snowfall * smoothstep(.3, .7, up.y)) * (ambient(up) * (.45 + .55 * max(0., up.y)) + sunlight * max(0., dot(up, sun)) * sunReach(world) * overHills(world));
+    gl_FragColor = vec4(air(lit, world), 1.);
   }`;
 
 const crownShader = `${common}
@@ -182,7 +182,7 @@ const crownShader = `${common}
     vec3 skin = leaf.w < 0. ? vec3(.075, .06, .048) : vec3(.066, .082, .036) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
     skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, leaf.y));
     float direct = leaf.w < 0. ? .35 : .12 + .88 * max(0., dot(out_, sun));
-    vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world));
+    vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world) * overHills(world));
     tint = air(lit, world);
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
   }`;
