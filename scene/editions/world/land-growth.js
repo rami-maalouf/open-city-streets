@@ -172,7 +172,8 @@ const crownShader = `${common}
     float size = (1. - smoothstep(${last.reach * 0.88}, ${last.reach}., away)) * (leaf.w < 0. ? 1. : 1. / sqrt(keep));
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
-    vec3 at = leaf.w < 0. ? position : leaf.xyz + (position - leaf.xyz) * size;
+    // a large card moves inwards, so that the crown keeps its size.
+    vec3 at = leaf.w < 0. ? position : leaf.xyz * (1.1 - .1 * size) + (position - leaf.xyz) * size;
     // a large card holds several twigs side by side, so a leaf stays about 15 cm long.
     int corner = gl_VertexID & 3;
     float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
@@ -199,13 +200,14 @@ const crownSurface = `
   void main() {
     float tone = 1.;
     if (card.z > 0.) {
-      float across = fract(card.y * card.z) * 2. - 1., along = card.x * card.z * 4. + .5 * step(0., across);
+      float across = fract(card.y * card.z) * 2. - 1., right = step(0., across), along = card.x * card.z * 4. + .5 * right;
       vec2 at = vec2(.5 * fract(along) - .25, .62 * abs(across) - .31);
       vec2 leaf = vec2(dot(at, vec2(.64, .77)), dot(at, vec2(-.77, .64)));
-      // the corners of a card stay empty, or its straight edge would show against the sky.
-      vec2 centre = vec2((floor(along) + .5) / (card.z * 2.) - 1., (floor(card.y * card.z) + .5) / card.z * 2. - 1.);
-      if (abs(leaf.y) > .16 - 1.4 * leaf.x * leaf.x || dot(centre, centre) > .7 + .5 * fract(floor(along) * .754 + card.w)) discard;
-      tone = .65 + .7 * fract(floor(along) * .618 + step(0., across) * .37 + card.w);
+      // some leaves are missing, and more of them at the corners, or a card would show its edge.
+      vec2 which = vec2(floor(along), 2. * floor(card.y * card.z) + right), centre = (which + .5) / card.z * vec2(.5, 1.) - 1.;
+      float luck = fract(52.98 * fract(dot(which, vec2(.0671, .0058)) + card.w));
+      if (abs(leaf.y) > .16 - 1.4 * leaf.x * leaf.x || luck > 1.15 - .6 * dot(centre, centre)) discard;
+      tone = .65 + .75 * luck;
     }
     gl_FragColor = vec4(tint * tone, 1.);
   }`;
