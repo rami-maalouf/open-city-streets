@@ -35,7 +35,7 @@ if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/city/index
     uv run scene/build.py
     uv run scene/footways.py
   fi
-  bun scene/pack/scenery.mjs "$MIDTOWN_OUTPUT/target/city.glb" "$MIDTOWN_OUTPUT/deck/city"
+  bun scene/pack/scenery.mjs nyc "$MIDTOWN_OUTPUT/target/city.glb" "$MIDTOWN_OUTPUT/deck/city"
   bun scene/nyc/stage.mjs
   (cd "$MIDTOWN_OUTPUT" && bun scene/collisions.mjs && bun exact.mjs web-build)
 fi

@@ -287,6 +287,7 @@ export function createAtlas({
     access,
     route,
     network,
+    asked = 0,
     serial = 0,
     loading = false;
   const camera = mapCamera(bounds, paint);
@@ -429,8 +430,16 @@ export function createAtlas({
     action("fly").disabled = action("approach").disabled = length < 1000;
   }
   function select(pin, reveal = false) {
+    const turn = ++asked;
+    const road = inBounds(pin) && !pin.flyOnly ? (pin.custom ? pickRoad(pin) : nearest(pin.x, pin.z)) : null;
+    const looking = road instanceof Promise;
+    describe(pin, looking ? null : road, reveal, looking);
+    // the streets of the centre may have to load first.
+    if (looking) road.then((road) => turn === asked && !signal.aborted && describe(pin, road));
+  }
+  function describe(pin, road, reveal = false, looking = false) {
     const inside = inBounds(pin);
-    access = inside && !pin.flyOnly ? (pin.custom ? pickRoad(pin) : nearest(pin.x, pin.z)) : null;
+    access = road;
     // the road index returns the starting position with infinite distance when it misses.
     if (access && (access.distance === Infinity || !inBounds(access) || !Number.isFinite(access.heading)))
       access = null;
@@ -456,6 +465,7 @@ export function createAtlas({
       ? "Route to " + route.name + " · " + metres(route.remaining[route.index]) + " by road"
       : "";
     if (!inside) status.textContent = "Choose a point inside the region.";
+    else if (looking) status.textContent = "Finding a road";
     else if (!access) status.textContent = "No road nearby. Choose a different point or fly over.";
     if (pin.airport) {
       runway.replaceChildren();

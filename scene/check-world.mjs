@@ -98,7 +98,7 @@ try {
   const atlas = page.locator(".atlas canvas");
   await snapshot("map");
   const { road, label } = place.sights.find(site => site.id === "drift");
-  const { bounds: [north, east, south, west] } = await (await fetch(new URL("deck/district.json", url))).json();
+  const { bounds: [north, east, south, west] } = await (await fetch(new URL("deck/city/index.json", url))).json();
   const { width: w, height: h } = await atlas.boundingBox();
   const scale = Math.min((w - 20) / (west - east), (h - 20) / (south - north));
   await atlas.click({ position: {

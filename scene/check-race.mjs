@@ -2,9 +2,8 @@
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { makeCourses } from "../deck/routes.js";
-const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
-const { courses } = makeCourses(district.roads);
+import { packedCourses } from "./packed.mjs";
+const { courses } = await packedCourses();
 const course = courses.find((c) => c.id === (process.argv[2] ?? "eaton"));
 const browser = await chromium.launch({
   headless: process.env.HEADED !== "1",

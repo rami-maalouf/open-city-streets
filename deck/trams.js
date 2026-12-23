@@ -45,6 +45,10 @@ export function createTrams(scene, renderer, data, sound) {
   const boarding = createPeople(scene, renderer, () => queue);
   const wires = overhead(service.lines);
   scene.add(wires);
+  // one streetcar that nobody sees, so the lights and the shaders are ready for the others.
+  const sample = createStreetcar();
+  sample.group.visible = false;
+  scene.add(sample.group);
   let angle = 0,
     tilt = 0,
     mode = 0,

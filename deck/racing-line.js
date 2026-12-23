@@ -1,19 +1,25 @@
 // torque, gearing, dimensions and limits come from the car being driven.
-import { courseEdges } from "./rival-drivers.js";
+import { lanes } from "./rival-drivers.js";
 import { driveGrip, pull, rolling as resistance, usableGrip, vehicleTune } from "./car-envelope.js";
 
 const mix = (a, b, f) => a + (b - a) * f;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-function pathFor(route, edges) {
-  const n = Math.max(2, Math.ceil(route.length / 3));
+// half the width of the car that a course leaves room for.
+const body = 0.94;
+
+function pathFor(route, car) {
+  const { free } = route, n = free.left.length - 1;
   const step = route.length / n;
   const path = Array.from({ length: n + 1 }, (_, i) => {
     const s = step * i;
     const [x, z] = route.at(s);
     const h = route.heading(s);
-    return { x, z, x0: x, z0: z, nx: Math.cos(h), nz: Math.sin(h), ...edges(x, z, h) };
+    return {
+      x, z, x0: x, z0: z, nx: Math.cos(h), nz: Math.sin(h), altitude: free.rise[i],
+      ...lanes(free, i, car.halfWidth - body),
+    };
   });
   // relax squared second differences, projecting each edit back into the road
   // corridor. this opens the entrance, rounds the apex and straightens the exit.
@@ -45,11 +51,9 @@ function pathFor(route, edges) {
   return { path, step, n };
 }
 
-export function planRacingLine(route, district, {
-  vehicle = "gt", weather = "clear", parking = [], damage = 0, height = () => 0,
-} = {}) {
+export function planRacingLine(route, { vehicle = "gt", weather = "clear", damage = 0 } = {}) {
   const car = vehicleTune(vehicle);
-  const { path, step, n } = pathFor(route, courseEdges(district, parking, car));
+  const { path, step, n } = pathFor(route, car);
   const traction = weather === "snow" ? .52 : weather === "rain" ? .82 : 1;
   const top = car.top / 3.6;
   const rolling = speed => resistance(car, speed);
@@ -69,7 +73,6 @@ export function planRacingLine(route, district, {
     const engine = pull(car, speed) * (1 - .28 * damage);
     return Math.max(0, Math.min(engine, driveGrip(car, available)) - rolling(speed) - grade);
   }
-  for (const p of path) p.altitude = height(p.x,p.z);
   // solve v^2 * curvature = usable lateral force, including aero. walk
   // backwards through the corner and reserve tyre force for turning.
   for (let i = n; i >= 0; i--) {

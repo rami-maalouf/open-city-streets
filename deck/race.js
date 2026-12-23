@@ -9,7 +9,8 @@ import { createReplay } from "./replay.js";
 import { setGridHold } from "./drive-controls.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
-import { start, eaton, makeCourses, metres, distance } from "./routes.js";
+import { distance, metres } from "./route.js";
+import { eaton, start, tracks } from "./routes.js";
 import { readRecord, sprint, clock } from "./sprint.js";
 import { stunt, stuntBest } from "./stunt.js";
 
@@ -45,8 +46,8 @@ function courseArt(canvas, route) {
   }
 }
 
-function raceObjects(scene, car, district, controls) {
-  const racingLine = racingGuide(scene, district, controls.positions, controls.eye);
+function raceObjects(scene, car, controls) {
+  const racingLine = racingGuide(scene, controls.eye);
   const ghost = car.clone();
   ghost.material = car.material.clone();
   Object.assign(ghost.material, { transparent: true, opacity: 0.34, depthWrite: false, roughness: 0.35 });
@@ -153,11 +154,12 @@ function raceObjects(scene, car, district, controls) {
   };
 }
 
-export function createRaces(view, scene, car, district, controls) {
-  const { directions, courses } = makeCourses(district.roads);
-  const events = cityEvents(directions);
+// routes has the finished courses, see deck/course-file.js. directions finds any other way.
+export function createRaces(view, scene, car, { routes, directions }, controls) {
+  const courses = tracks.map(({ id, name }) => ({ id, name, route: routes.get("trial/" + id) }));
+  const events = cityEvents(({ id }) => routes.get("event/" + id));
   const raceCount = events.filter((event) => event.type === "race").length;
-  const objects = raceObjects(scene, car, district, controls);
+  const objects = raceObjects(scene, car, controls);
   const ui = document.createElement("div");
   ui.className = "racing";
   ui.innerHTML = `
@@ -221,7 +223,9 @@ export function createRaces(view, scene, car, district, controls) {
     route = courses[0].route,
     along = 0,
     off = 0,
-    lastReroute = null;
+    lastReroute = null,
+    // counts the questions for a way.
+    asked = 0;
   let pending = null,
     lastPoint = null,
     lastTick = 0,
@@ -232,7 +236,7 @@ export function createRaces(view, scene, car, district, controls) {
   const results = trialResults(ui, () => begin(race.course), () => navigate(null, ""));
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
-  const rivals = createRivals(scene, car, district, controls.positions);
+  const rivals = createRivals(scene, car);
   const replay = createReplay(view, controls, rivals);
   const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
   let gridTime = 0;
@@ -257,6 +261,7 @@ export function createRaces(view, scene, car, district, controls) {
     race = eventRun(course, tier);
     replay.reset(course);
     challenge = target = lastPoint = lastReroute = pending = null;
+    asked++;
     route = course.route;
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
@@ -286,10 +291,11 @@ export function createRaces(view, scene, car, district, controls) {
   }
   function reset() {
     dismiss();
-    challenge = pending?.id === "stunt" ? stunt(controls.positions) : null;
+    challenge = pending?.id === "stunt" ? stunt(controls.bay) : null;
     race = pending && !challenge ? sprint(pending, records.get(pending.id), controls.pace[pending.id]) : null;
     target = race || challenge ? null : eaton;
     targetName = place.destinationName;
+    asked++;
     route = challenge ? null : race ? race.course.route : courses[0].route;
     along = 0;
     lastPoint = null;
@@ -311,11 +317,22 @@ export function createRaces(view, scene, car, district, controls) {
     challenge = null;
     target = point;
     targetName = name;
-    route = point && directions(userPose ? [userPose.x, userPose.z] : start, point);
+    asked++;
+    route = null;
     lastPoint = null;
     lastReroute = null;
     along = 0;
+    if (point) seek(userPose ? [userPose.x, userPose.z] : start);
     toggle(false);
+  }
+  // find the way to the target. an old way stays until the new one is here, and an answer
+  // that nobody waits for any more changes nothing.
+  async function seek(from) {
+    const question = ++asked, found = await directions(from, target);
+    if (question !== asked || !found) return;
+    route = found;
+    lastPoint = null;
+    controls.schedule();
   }
   for (const course of courses) {
     const item = document.createElement("button");
@@ -412,18 +429,14 @@ export function createRaces(view, scene, car, district, controls) {
     const changed = !lastPoint || distance(lastPoint, p) > 0.2;
     if (changed && route) {
       const prev = active && race.passed > 0 ? route.gates[race.passed - 1] : 0;
-      let match = route.closest(
+      const match = route.closest(
         p,
         Math.max(0, prev - 22),
         active ? route.gates[race.passed] + 8 : route.length,
       );
       if (!race && target && match.d > 23 && (!lastReroute || distance(lastReroute, p) > 18)) {
         lastReroute = p;
-        const reroute = directions(p, target);
-        if (reroute) {
-          route = reroute;
-          match = route.closest(p);
-        }
+        seek(p);
       }
       along = match.along;
       off = match.d;

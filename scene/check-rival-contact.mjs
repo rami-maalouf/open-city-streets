@@ -26,7 +26,7 @@ try {
     let rival;
     Scene.prototype.onAfterRender = function (renderer, ...args) {
       original.call(this, renderer, ...args);
-      if (renderer.getRenderTarget() || rows.at(-1)?.tick === Number(ticks.textContent)) return;
+      if (!renderer.getRenderTarget()?.depthTexture || rows.at(-1)?.tick === Number(ticks.textContent)) return;
       rival ??= this.getObjectByName("rival-noah");
       if (!rival?.visible) return;
       const [x, z, , , , , , speed, , , impact] = pose.textContent.split(",").map(Number);

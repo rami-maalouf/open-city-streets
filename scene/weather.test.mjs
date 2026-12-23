@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
 import { light } from "../deck/air.js";
+import { createLife } from "../deck/life.js";
 import { snowTracks, wheelPaths } from "../deck/snow-tracks.js";
 import { createWeather } from "../deck/weather.js";
+import { openLife, pieces } from "./pack/life.mjs";
 
 const road = {
   points: [
@@ -31,7 +33,8 @@ test("snow grooves follow the lane count, curve and tyre spacing", () => {
   expect(wheelPaths({ ...road, width: 9 })).toHaveLength(4);
 });
 
-const empty = { dress() {} };
+const empty = { dress() {}, life: createLife() };
+const streetLife = (...roads) => openLife({ district: { roads: roads.map((road) => ({ name: "street", ...road })) } });
 
 // record the actual paths passed to the browser without a graphics context.
 function withCanvas(run) {
@@ -68,7 +71,7 @@ test("snow tiles retain lanes crossing a boundary and clear on distant roads", (
       // extend back into the padded area used by the first cell.
       { ...road, points: [[146, 0], [146, 20]] },
     ];
-    const tile = snowTracks(streets, 512);
+    const tile = snowTracks(streetLife(...streets), 512);
     const camera = new T.PerspectiveCamera();
     let submitted;
     ctx.stroke = function () {
@@ -79,7 +82,7 @@ test("snow tiles retain lanes crossing a boundary and clear on distant roads", (
       tile.reset();
       tile.update(camera, null, 1 / 60);
       const left = Math.floor(x / 64) * 64;
-      const expected = streets.flatMap(wheelPaths)
+      const expected = streets.flatMap((road) => pieces(road.points).map(({ points }) => ({ ...road, points }))).flatMap(wheelPaths)
         .filter(([[a], [b]]) => Math.max(a, b) >= left - 80 && Math.min(a, b) < left + 144)
         .flatMap(([start, end]) => [["move", ...start], ["line", ...end]]);
       expect(submitted).toEqual(expected);
@@ -90,7 +93,7 @@ test("snow tiles retain lanes crossing a boundary and clear on distant roads", (
 
 test("fresh tracks stop at teleports, stay put at rest and disappear after thaw", () => {
   withCanvas((ctx) => {
-    const tile = snowTracks([road], 512);
+    const tile = snowTracks(streetLife(road), 512);
     const camera = new T.PerspectiveCamera();
     const drive = (z) => tile.update(camera, { carX: 3, carZ: z, carHeading: 0 }, 0.1);
     drive(-2);
@@ -116,7 +119,7 @@ const later = 600;
 test("rain wets the road within half a minute, and the road dries over some minutes", () => {
   withCanvas(() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera();
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, empty);
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, empty);
     const wait = (kind, seconds) => {
       let most = 0;
       for (let i = 0; i < seconds * 60; i++) {
@@ -143,7 +146,7 @@ test("rain wets the road within half a minute, and the road dries over some minu
 test("night flights climb out of storms and descend back into them even without 3d clouds", () => {
   withCanvas(() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera();
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, empty);
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, empty);
     const precipitation = scene.getObjectByName("precipitation");
     const cover = (y, kind) => {
       camera.position.y = y;
@@ -184,7 +187,7 @@ test("changing weather leaves the lamps to the clock, composes with streetlamps 
     scene.add(sun);
     // the street arrives with its cell, long after the weather.
     let dress;
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, { dress: (add) => (dress = add) });
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { ...empty, dress: (add) => (dress = add) });
     dress(street);
     dress(street);
     const precipitation = scene.getObjectByName("precipitation");
@@ -237,7 +240,7 @@ test("a climb clears precipitation without drying the roads and descending resto
     compile() {},
     render() { draws++; },
   };
-  withCanvas(() => { weather = createWeather(scene, renderer, { roads: [] }, empty); });
+  withCanvas(() => { weather = createWeather(scene, renderer, empty); });
   const rain = scene.getObjectByName("precipitation");
   const frame = (y, kind = "rain", dt = 1 / 60) => {
     camera.position.y = y;

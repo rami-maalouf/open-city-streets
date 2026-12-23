@@ -14,28 +14,37 @@ export const limits = [
   [...east, ...islands.at(-1)],
 ];
 
-function mainland({ water, bounds }) {
-  // only the open harbour touches the south-east corner of the street survey.
-  // keep its quay, dropping the artificial clipping edge at x = 380.
-  const shore = water.find((ring) => ring.some(([x, z]) => x === bounds[2] && z === bounds[1]));
-  const quay = (from, to) => shore.filter(([, z]) => -z >= from && -z <= to);
-  return [
-    west,
-    // round marina four and the tips of the finger piers.
-    [371, -400], [349, -572], [341, -632], [386, -704], [386, -715], [362, -890], [362, -903],
-    ...quay(960, 1158),
-    // outside the two tied-up ferries and the jack layton slips.
-    [119, -1301], [102, -1342], [82, -1386],
-    ...quay(1446, 2590),
-    // close the narrow inlet at the eastern end of the harbour.
-    [-450, -2665], [-350, -2687],
-    ...quay(2740, 2900),
-    east,
-  ];
-}
+// three parts of the quay as the street survey has it, see scene/harbour.test.mjs.
+export const quay = [
+  [
+    [295.36, -960.65], [137.52, -961.57], [202.62, -993.93], [260.15, -1020.5], [241.73, -1055.96],
+    [193.9, -1033.09], [155.86, -1110.61], [159.6, -1111.32], [164.22, -1120.58], [159.15, -1125.11],
+    [144.41, -1118.43], [137.9, -1132.37], [189.21, -1157.28],
+  ],
+  [
+    [40.24, -1447.51], [19.48, -1486.13], [-102.2, -1723.81], [-178.38, -1870.83], [-319.17, -1804.63],
+    [-352.02, -1870.43], [-270.6, -1910.31], [-212.13, -1937.61], [-236.81, -1983.68], [-300.25, -2108.89],
+    [-321.53, -2148.69], [-360.3, -2225.3], [-511.55, -2519.71], [-634.26, -2460.93], [-664.12, -2514.29],
+    [-547.65, -2585.04],
+  ],
+  [[-163.42, -2812.15], [-140.27, -2826.56], [-111.8, -2842.77]],
+];
+const mainland = [
+  west,
+  // round marina four and the tips of the finger piers.
+  [371, -400], [349, -572], [341, -632], [386, -704], [386, -715], [362, -890], [362, -903],
+  ...quay[0],
+  // outside the two tied-up ferries and the jack layton slips.
+  [119, -1301], [102, -1342], [82, -1386],
+  ...quay[1],
+  // close the narrow inlet at the eastern end of the harbour.
+  [-450, -2665], [-350, -2687],
+  ...quay[2],
+  east,
+];
 
-export function createHarbour(district) {
-  const outline = [...islands, ...mainland(district).reverse()];
+export function createHarbour() {
+  const outline = [...islands, ...mainland.toReversed()];
   const edges = [];
   const grid = spatialGrid(64);
   const pad = 6; // widest hull probe in metres

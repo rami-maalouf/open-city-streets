@@ -122,15 +122,17 @@ test("protect shared redirects, canonical keys and scenery with the same play gr
   expect((await visit("/_shared/unknown.glb", play)).status).toBe(404);
 });
 
-test("a browser keeps the cells of the city and asks again for everything that may change", async () => {
+test("a browser keeps the files of the city and asks again for everything that may change", async () => {
   const login = "__Secure-six-player.session_token=fixture";
   const auth = await session(new Request(origin, { headers: { Cookie: login } }), env);
   const play = login + "; " + (await auth.issue("play", "verified", 120)).split(";")[0];
   const rule = async (path, from = env) => (await worker.fetch(new Request(origin + path, { headers: { Cookie: play } }), from))
     .headers.get("Cache-Control");
   for (const deck of ["/deck/", "/worlds/beirut/deck/"]) {
-    expect(await rule(deck + "city/-7_3.base.0123456789ab.bin")).toBe("private, max-age=31536000, immutable");
-    for (const name of ["city/index.json", "city/planted.json", "city/0_0.base.bin", "city.js", "world.bin"]) {
+    for (const name of ["-7_3.base.0123456789ab.bin", "0_12.life.0123456789ab.bin", "streets.0123456789ab.bin", "1_-3_0.map.0123456789ab.webp"]) {
+      expect(await rule(deck + "city/" + name)).toBe("private, max-age=31536000, immutable");
+    }
+    for (const name of ["city/index.json", "city/planted.json", "city/0_0.base.bin", "city/streets.bin", "city.js", "world.bin"]) {
       expect(await rule(deck + name)).toBe("private, no-cache");
     }
   }

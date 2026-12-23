@@ -29,7 +29,6 @@ export const place = {
   regional: true,
   utcOffset: -4,
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
 };

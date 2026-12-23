@@ -1,10 +1,10 @@
 // pack clean recordings made by check-race.mjs into the local starter ghosts.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { distance, makeCourses } from "../deck/routes.js";
-import district from "../deck/district.json";
+import { distance } from "../deck/route.js";
+import { packedCourses } from "./packed.mjs";
 import { clock } from "../deck/sprint.js";
-const { courses } = makeCourses(district.roads);
+const { courses } = await packedCourses();
 const records = {};
 const directory = process.env.RECORDS;
 assert.ok(directory, "set RECORDS to the folder containing clean check-race runs");

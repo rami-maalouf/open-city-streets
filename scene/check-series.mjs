@@ -2,12 +2,10 @@
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { cityEvents } from "../deck/events.js";
-import { streetGraph } from "../deck/routes.js";
 import { tierFor } from "../deck/rival-drivers.js";
+import { packedCourses } from "./packed.mjs";
 
-const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
-const events = cityEvents(streetGraph(district.roads));
+const { events } = await packedCourses();
 const queen = events.find((c) => c.id === "queen");
 const job = events.find((c) => c.id === "gallery");
 const browser = await chromium.launch({

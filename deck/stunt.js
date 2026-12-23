@@ -23,7 +23,8 @@ function records(raw, sizes, visit) {
   }
 }
 
-export function stunt(parking = []) {
+// bay gives the place where a parked car stood at first, by its id.
+export function stunt(bay = () => null) {
   const attempt = {
     phase: "ready",
     elapsed: 0,
@@ -95,7 +96,7 @@ export function stunt(parking = []) {
     if (parked !== lastParked) {
       records(parked, [4], (id, x, z) => {
         if (cars.has(id)) return;
-        const origin = parking[id] ?? origins.get(id);
+        const origin = bay(id) ?? origins.get(id);
         if (!origin) origins.set(id, [x, z]);
         if (attempt.phase === "racing") {
           if (!origin || Math.hypot(x - origin[0], z - origin[1]) < 0.45) return;

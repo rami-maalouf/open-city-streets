@@ -49,7 +49,6 @@ export const place = {
     water: { chop: 1, surf: 0.8 },
   },
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
 };

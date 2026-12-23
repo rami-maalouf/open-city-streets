@@ -39,6 +39,7 @@ export function mapExplorer(
     pin,
     airborne = false,
     revision = 0,
+    asked = 0,
     labels = [];
 
   function resize() {
@@ -58,6 +59,7 @@ export function mapExplorer(
   signal.addEventListener("abort", () => observer.disconnect(), { once: true });
 
   function clear() {
+    asked++;
     if (!pin) return;
     pin = null;
     card.hidden = true;
@@ -83,19 +85,26 @@ export function mapExplorer(
     resize();
     fit();
   }
-  function choose(point, title, site) {
+  async function choose(point, title, site) {
     const [n, e, s, w] = region?.bounds ?? bounds;
     const inside = (p) => p.x >= n && p.z >= e && p.x <= s && p.z <= w;
-    const arrival = inside(point) ? pickRoad(point) : null;
-    const road = arrival && inside(arrival) ? arrival : null;
+    const turn = ++asked, answer = inside(point) ? pickRoad(point) : null;
+    // the pin does not wait for streets that are not here yet.
+    if (answer instanceof Promise) show(point, null, title, site, true);
+    const road = await answer;
+    if (turn === asked) show(point, road && inside(road) ? road : null, title, site);
+  }
+  function show(point, road, title, site, looking = false) {
     const target = road ?? point;
     const player = position();
     const meters = Math.hypot(player.x - target.x, player.z - target.z);
     const enabled = available();
     pin = { target, road, site, name: title || road?.name || "Waypoint" };
-    card.querySelector("strong").textContent = title || road?.name || "No road nearby";
+    card.querySelector("strong").textContent = title || road?.name || (looking ? "Finding a road" : "No road nearby");
     card.querySelector("small").textContent = !enabled
       ? "Travel unavailable right now"
+      : looking
+        ? "Loading the streets here"
       : !road
         ? "Zoom in and pick a clear road"
         : (title && title !== road.name ? road.name + " · " : "") + distance(meters) + " away";

@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { createCockpit } from "./cockpit.js";
+import { plain } from "./picture.js";
 import { windshield } from "./windshield.js";
 
 // a single rear-facing render feeds all three mirrors. keep it out of the
@@ -19,8 +20,7 @@ export function driverView(scene, camera, renderer, view) {
   // the cabin stays hidden until the first update. its shaders can compile before that.
   function prepare() {
     if (!cabin) {
-      // plain light, like the picture itself, so both use the same shaders.
-      target = new T.WebGLRenderTarget(576, 160, { samples: 4, type: T.HalfFloatType });
+      target = new T.WebGLRenderTarget(864, 240, plain);
       rear = new T.PerspectiveCamera(34, 3.6, 0.35, 285);
       cabin = createCockpit(scene, camera, view.querySelector(".atlas canvas"), target.texture);
     }

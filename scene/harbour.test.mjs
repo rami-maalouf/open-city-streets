@@ -1,10 +1,18 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { createHarbour, limits } from "../deck/harbour.js";
+import { createHarbour, limits, quay as shore } from "../deck/harbour.js";
 import { quay, island } from "../deck/seamanship.js";
 
 const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
-const { edges, contact } = createHarbour(district);
+const { edges, contact } = createHarbour();
+
+test("the quay is the one of the street survey", () => {
+  // only the open harbour touches the south-east corner of the survey.
+  const { bounds: [, east, south], water } = district;
+  const ring = water.find((ring) => ring.some(([x, z]) => x === south && z === east));
+  const parts = [[960, 1158], [1446, 2590], [2740, 2900]];
+  assert.deepEqual(parts.map(([from, to]) => ring.filter(([, z]) => -z >= from && -z <= to)), shore);
+});
 
 test("a full ferry clears both berths and the street survey seam on the direct crossing", () => {
   const dx = island.x - quay.x, dz = island.z - quay.z;

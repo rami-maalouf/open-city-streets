@@ -48,8 +48,8 @@ const pattern = `
     gl_FragColor = vec4(body, cellSum(at, 22.), cellSum(at + ${slice}, 22.), clamp(.5 + 1.1 * streaks, 0., 1.));
   }`;
 
-// paints the pattern once.
-export function paintClouds(renderer) {
+// the pattern of the clouds. draw paints it, and once is enough.
+export function cloudPattern(renderer) {
   const shape = new T.WebGLRenderTarget(512, 512, {
     depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter,
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping,
@@ -62,14 +62,16 @@ export function paintClouds(renderer) {
   });
   const mesh = new T.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  const target = renderer.getRenderTarget();
-  renderer.setRenderTarget(shape);
-  renderer.render(mesh, new T.Camera());
-  renderer.setRenderTarget(target);
-  geometry.dispose();
-  material.dispose();
   light.cloudShape.value = shape.texture;
-  return shape;
+  function draw() {
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(shape);
+    renderer.render(mesh, new T.Camera());
+    renderer.setRenderTarget(target);
+    geometry.dispose();
+    material.dispose();
+  }
+  return { mesh, draw, dispose: () => shape.dispose() };
 }
 
 // what a ray meets on its way through the layer. rgb is light, alpha what it hides.

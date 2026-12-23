@@ -118,6 +118,12 @@ export const place = {
   startHour: 15,
   start: [21.745, -268.604],
   heading: -0.47884,
+  // the names that the map shows first.
+  streets: [
+    "Bloor St W", "College St", "Bathurst St", "Queen St E", "Yonge St", "Dundas St W", "Queen St W", "Bay St",
+    "University Ave", "King St W", "Church St", "Front St W", "Queens Quay W", "Bremner Blvd", "Spadina Ave",
+    "Lake Shore Blvd W", "Lower Simcoe St", "Rees St", "York St", "Blue Jays Way", "Harbour St",
+  ],
   pizzeria,
   sights,
   spawns,
@@ -137,6 +143,5 @@ export const place = {
   towerName: "CN Tower",
   flight: true,
   rail: true,
-  surveys: true,
   ghosts: true,
 };

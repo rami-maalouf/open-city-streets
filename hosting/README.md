@@ -201,7 +201,7 @@ The local Worker binds to loopback on port 9180. Local development uses independ
 
 ### Map streaming and shared assets
 
-The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every cell. A cell is named after its contents, so [the Worker](worker.js) lets a signed-in browser keep it for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the cells too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
+The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets a signed-in browser keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
 
 [Packing](shared-pack.mjs) groups identical files from different cities by SHA-256 and extension. The game Worker checks access both at the original path and at the shared URL. A browser can reuse validated bytes between games. Each city still owns its map, runtime entry point and saves. Keep the R2 bucket private, with no public development URL or custom domain. Retain prior versions of objects for rollback.
 

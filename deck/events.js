@@ -8,7 +8,7 @@ function sightseeing(...ids) {
   });
 }
 // ordered control points on the downtown street graph. race grids face the first gate.
-const entries = place.entries ?? [
+export const entries = place.entries ?? [
   {
     id: "bremner",
     name: "Bremner Breakaway",
@@ -238,10 +238,14 @@ const entries = place.entries ?? [
   },
 ];
 
-export function cityEvents(directions, catalog = entries) {
+// the places that an event passes in order.
+export const eventStops = ({ points, laps }) => (laps === 2 ? [...points, ...points.slice(1)] : points);
+
+// routeOf(entry) gives the way of an event, see deck/course-file.js.
+export function cityEvents(routeOf, catalog = entries) {
   return catalog.map((entry) => {
     const { points, laps = 1 } = entry;
-    const route = directions(...(laps === 2 ? [...points, ...points.slice(1)] : points));
+    const route = routeOf(entry);
     if (!route) throw new Error("Disconnected event: " + entry.id);
     const stops = [];
     if (entry.type === "shuttle" || entry.pickup) {

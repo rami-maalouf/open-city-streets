@@ -49,7 +49,7 @@ if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/city/index
     bun scene/editions/stage.mjs "$city" geometry
     (cd "$dir" && uv run scene/build.py && uv run scene/footways.py)
   fi
-  bun scene/pack/scenery.mjs "$dir/target/city.glb" "$dir/deck/city"
+  bun scene/pack/scenery.mjs "$city" "$dir/target/city.glb" "$dir/deck/city"
   bun scene/editions/stage.mjs "$city" app
   (cd "$dir" && bun scene/collisions.mjs && bun exact.mjs web-build)
 fi

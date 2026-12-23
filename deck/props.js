@@ -1,7 +1,8 @@
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { glows } from "./air.js";
-import { canvasMap, randomStream, streetNameMap } from "./surfaces.js";
+import { mobile } from "./mobile.js";
+import { canvasMap, randomStream, streetName } from "./surfaces.js";
 
 const up = new T.Vector3(0, 1, 0);
 const steel = 0x9ba3a7,
@@ -54,6 +55,69 @@ function signTexture(banner) {
   });
   map.flipY = true;
   return map;
+}
+
+// the names of the streets around the player share one picture, white letters on blue. a sign
+// knows its place in it, and only a new name goes to the graphics card.
+const columns = 2, rows = 16;
+function streetSigns(renderer) {
+  const face = new T.PlaneGeometry(2.76, 0.6).translate(0, 5.92, 0.25), places = [];
+  const height = mobile ? 128 : 192, width = Math.round(height * 4.6);
+  let material, map, page;
+  function open() {
+    map = new T.DataTexture(null, columns * width, rows * height, T.RedFormat);
+    // there is nothing to copy yet. three.js only sets the memory aside.
+    map.source.dataReady = false;
+    map.generateMipmaps = true;
+    map.minFilter = T.LinearMipmapLinearFilter;
+    map.magFilter = T.LinearFilter;
+    map.anisotropy = 8;
+    map.flipY = true;
+    map.needsUpdate = true;
+    page = document.createElement("canvas");
+    page.width = width;
+    page.height = height;
+    material = new T.MeshStandardMaterial({ map, color: 0x13558b });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float slot;")
+        .replace("#include <uv_vertex>", `#include <uv_vertex>
+          vMapUv = (vec2(mod(slot, ${columns}.0), floor(slot / ${columns}.0)) + vMapUv) / vec2(${columns}.0, ${rows}.0);`);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
+        "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), texture2D(map, vMapUv).r);");
+    };
+  }
+  function paint(name, i) {
+    if (!material) open();
+    streetName(page.getContext("2d"), name, width, height);
+    const at = new T.Vector2((i % columns) * width, Math.floor(i / columns) * height);
+    const picture = new T.CanvasTexture(page);
+    renderer.copyTextureToTexture(picture, map, null, at);
+    picture.dispose();
+  }
+  return {
+    take(name) {
+      let i = places.findIndex((place) => place.name === name);
+      if (i < 0) {
+        i = places.findIndex(({ uses }) => !uses);
+        if (i < 0) i = places.length;
+        if (i >= columns * rows) throw Error("too many street names in one place");
+        places[i] = { name, uses: 0 };
+        if (name) paint(name, i);
+      }
+      places[i].uses++;
+      return i;
+    },
+    give(i) {
+      places[i].uses--;
+    },
+    // a face and a material for some signs, from their numbers in the picture.
+    parts(slots) {
+      if (!material) open();
+      const geometry = face.clone();
+      geometry.setAttribute("slot", new T.InstancedBufferAttribute(new Float32Array(slots), 1));
+      return [geometry, material];
+    },
+  };
 }
 
 // each design shares a single metal mesh across the district. the signs have
@@ -175,77 +239,96 @@ function prototype(kind, detailed) {
   };
 }
 
-function layout(scene, props) {
-  const templates = new Map();
-  const designs = new Map();
-  const names = new Map();
-  const signals = { heads: [], revision: 0 };
-  const items = props.map((prop) => {
-    let key = prop.kind;
-    if (prop.detailed && key === "lamp") key = "banner";
-    if (prop.detailed && key === "signal") key = "twin-signal";
-    if (!templates.has(key)) templates.set(key, prototype(prop.kind, prop.detailed));
-    // separate block batches let three cull the rest of the city in both render passes.
-    const block = key === "lamp" ? 300 : key === "signal" ? 600 : 0;
-    const cell = block ? key + Math.floor(prop.x / block) + "," + Math.floor(prop.z / block) : key;
-    if (!designs.has(cell)) designs.set(cell, { ...templates.get(key), key, count: 0 });
-    const design = designs.get(cell);
-    // blender's xy ground becomes x,-z. the mast points toward the road.
-    const yaw = (prop.angle || 0) + (prop.side === -1 ? Math.PI : 0);
-    const base = prop.kind === "parking" ? 0.15 : prop.kind === "bollard" ? 0.16 : 0;
-    const start = new T.Matrix4().makeRotationY(yaw).setPosition(prop.x, base, prop.z);
-    const item = { prop, design, index: design.count++, start };
-    if (prop.kind === "signal") {
-      if (!names.has(prop.sign)) names.set(prop.sign, []);
-      names.get(prop.sign).push(item);
-      item.heads = design.lenses.map((lens) => {
-        const { x, y, z } = lens.clone().applyMatrix4(start);
-        const head = { x, y, z, dx: -Math.sin(yaw), dz: -Math.cos(yaw), disabled: false };
-        signals.heads.push(head);
-        return head;
-      });
-    }
-    return item;
+// the number of each kind in the files of the city.
+export const furniture = ["lamp", "signal", "parking", "bollard"];
+const special = { lamp: "banner", signal: "twin-signal" };
+export const designOf = (kind, detailed) => (detailed && special[kind]) || kind;
+
+// the heads of a traffic light, from its place in the street.
+export function signalHeads({ x, z, angle = 0, side, detailed }) {
+  const yaw = angle + (side === -1 ? Math.PI : 0), dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+  const stand = new T.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  return prototype("signal", detailed).lenses.map((lens) => {
+    const { x, y, z } = lens.applyMatrix4(stand);
+    return { x, y, z, dx, dz };
   });
+}
+
+// draw the furniture of the streets around the player, a block at a time.
+const block = 256;
+function street(scene, renderer) {
   const metal = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.58, roughness: 0.38 });
-  for (const design of designs.values()) {
-    const { key } = design;
-    function batch(geometry, material) {
-      const group = new T.InstancedMesh(geometry, material, design.count);
-      group.name = "street-" + key;
-      group.castShadow = group.receiveShadow = true;
-      scene.add(group);
+  const designs = new Map(), signs = streetSigns(renderer);
+  function design(kind, detailed) {
+    const key = designOf(kind, detailed);
+    if (!designs.has(key)) {
+      const made = prototype(kind, detailed), parts = [[made.metal, metal]];
+      if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: signTexture(key === "banner") })]);
+      designs.set(key, { ...made, key, parts });
+    }
+    return designs.get(key);
+  }
+  function batch(name, geometry, material, items) {
+    const mesh = new T.InstancedMesh(geometry, material, items.length);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    items.forEach((item, i) => {
+      mesh.setMatrixAt(i, item.start);
+      item.copies.push({ mesh, i });
+    });
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+  return {
+    // one thing of each design, see index.furniture in scene/pack/scenery.mjs.
+    samples(stock) {
+      const group = new T.Object3D(), start = new T.Matrix4();
+      const one = (name, ...parts) => group.add(batch("street-" + name, ...parts, [{ start, copies: [] }]));
+      for (const kind of furniture) for (const detailed of [false, true]) {
+        const key = designOf(kind, detailed);
+        if (detailed === (key !== kind) && stock.includes(key)) for (const part of design(kind, detailed).parts) one(key, ...part);
+      }
+      if (stock.includes("names")) one("names", ...signs.parts([0]));
       return group;
-    }
-    design.meshes = [batch(design.metal, metal)];
-    if (design.panel) {
-      design.meshes.push(
-        batch(design.panel, new T.MeshStandardMaterial({ map: signTexture(key === "banner") })),
-      );
-    }
-  }
-  for (const item of items) place(item, item.start);
-  // each street shares its lettering, independently of the pole's block or design.
-  if (names.size) {
-    const face = new T.PlaneGeometry(2.76, 0.6).translate(0, 5.92, 0.25);
-    for (const [name, group] of names) {
-      const material = new T.MeshStandardMaterial({ map: streetNameMap(name) });
-      const mesh = new T.InstancedMesh(face, material, group.length);
-      mesh.name = "street-name-" + name;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      group.forEach((item, i) => {
-        item.sign = mesh;
-        item.signIndex = i;
-        mesh.setMatrixAt(i, item.start);
-      });
-      mesh.computeBoundingSphere();
-    }
-  }
-  for (const { meshes } of designs.values()) {
-    for (const mesh of meshes) mesh.computeBoundingSphere();
-  }
-  return { items, designs, signals };
+    },
+    // the things of one cell, as { items, meshes }.
+    build({ names, props }) {
+      const blocks = new Map(), items = [];
+      for (let i = 0; i < props.count; i++) {
+        const kind = furniture[props.kind[i]], x = props.x[i], z = props.z[i];
+        const made = design(kind, props.detailed[i]);
+        // blender's xy ground becomes x,-z. the mast points toward the road.
+        const yaw = props.angle[i] + (props.side[i] === -1 ? Math.PI : 0);
+        const base = kind === "parking" ? 0.15 : kind === "bollard" ? 0.16 : 0;
+        const start = new T.Matrix4().makeRotationY(yaw).setPosition(x, base, z);
+        const item = { id: props.id[i], kind, x, z, design: made, start, copies: [], sign: names[props.sign[i]] };
+        const key = made.key + Math.floor(x / block) + "," + Math.floor(z / block);
+        if (!blocks.has(key)) blocks.set(key, []);
+        blocks.get(key).push(item);
+        items.push(item);
+      }
+      const meshes = [];
+      for (const list of blocks.values()) {
+        const { key, parts } = list[0].design;
+        for (const [geometry, material] of parts) {
+          const mesh = batch("street-" + key, geometry, material, list);
+          mesh.castShadow = true;
+          meshes.push(mesh);
+        }
+        // a signal can have the name of its street.
+        const named = list.filter(({ sign }) => sign);
+        if (!named.length) continue;
+        const slots = named.map(({ sign }) => signs.take(sign)), mesh = batch("street-names", ...signs.parts(slots), named);
+        mesh.addEventListener("dispose", () => {
+          mesh.geometry.dispose();
+          slots.forEach(signs.give);
+        });
+        meshes.push(mesh);
+      }
+      if (meshes.length) scene.add(...meshes);
+      return { items, meshes };
+    },
+  };
 }
 
 function moveInstance(mesh, index, matrix, body) {
@@ -259,13 +342,12 @@ function moveInstance(mesh, index, matrix, body) {
   }
 }
 
-function place(item, matrix, body) {
-  if (item.sign) moveInstance(item.sign, item.signIndex, matrix, body);
-  for (const mesh of item.design.meshes) moveInstance(mesh, item.index, matrix, body);
+function place({ copies }, matrix, body) {
+  for (const { mesh, i } of copies) moveInstance(mesh, i, matrix, body);
 }
 
 function dislodge(item, vx, vz, nx, nz) {
-  const { prop, design, start } = item;
+  const { kind, design, start } = item;
   const position = design.balance.clone().applyMatrix4(start);
   const rotation = new T.Quaternion().setFromRotationMatrix(start);
   // the collision normal points back to the car. older replays only store velocity.
@@ -281,7 +363,7 @@ function dislodge(item, vx, vz, nx, nz) {
   const arm = design.balance.clone().negate();
   // an off-centre tear at the mounting bolts keeps a head-on hit from
   // balancing an inverted lamp exactly on its narrow arm.
-  if (prop.kind === "lamp" || prop.kind === "signal") arm.z = 0.08;
+  if (kind === "lamp" || kind === "signal") arm.z = 0.08;
   arm.applyQuaternion(rotation);
   arm.y += Math.min(0.64, design.centre * 0.6);
   const inverseInertia = 3 / (design.centre * design.centre);
@@ -304,7 +386,7 @@ function dislodge(item, vx, vz, nx, nz) {
     lastRotation: rotation.clone(),
     support: null,
     struck: false,
-    axial: prop.kind === "lamp" ? 1.2 : prop.kind === "signal" ? 0.06 : prop.kind === "parking" ? 25 : 0,
+    axial: { lamp: 1.2, signal: 0.06, parking: 25 }[kind] ?? 0,
     contacts: design.contacts.map((point) => ({ ...point, x: Infinity, z: Infinity, ground: 0 })),
   };
 }
@@ -556,31 +638,48 @@ function particles(scene, random) {
   return { burst, update, reset };
 }
 
-export function createProps(scene, district, parking) {
-  const { items, designs, signals } = layout(scene, district.props || []);
+export function createProps(scene, life, renderer) {
+  const { build, samples } = street(scene, renderer);
   const random = randomStream(548);
   const effects = particles(scene, random);
-  const clearance = streetClearance(district, { parking, staticOnly: true, radius: 0.16 });
+  const clearance = streetClearance(life, { staticOnly: true, radius: 0.16 });
   const advance = motion(scene, effects.burst, clearance);
-  const broken = new Set(),
-    supported = new Map(),
-    moving = new Map();
+  // everything that stands here, by its number in the simulation. what a car knocked over
+  // stays in broken while its street is away, with the place where it came to rest.
+  const cells = new Map(), here = new Map(), broken = new Map();
+  const supported = new Map(), moving = new Map();
   let last = "";
 
-  function setSignalDamage(item, disabled) {
-    if (!item.heads) return;
-    for (const head of item.heads) head.disabled = disabled;
-    signals.revision++;
-  }
+  life.use({
+    add(cell) {
+      if (!cell.props) return;
+      const { items, meshes } = build(cell);
+      cells.set(cell, { items, meshes });
+      for (const item of items) {
+        here.set(item.id, item);
+        const hit = broken.get(item.id);
+        if (hit?.rest) place(item, hit.rest);
+        else if (hit) moving.set(item.id, dislodge(item, ...hit.push));
+      }
+    },
+    remove(cell) {
+      const { items, meshes } = cells.get(cell) ?? { items: [], meshes: [] };
+      cells.delete(cell);
+      for (const { id, copies: [{ mesh, i }] } of items) {
+        here.delete(id);
+        moving.delete(id);
+        supported.delete(id);
+        if (broken.has(id)) mesh.getMatrixAt(i, (broken.get(id).rest = new T.Matrix4()));
+      }
+      for (const mesh of meshes) mesh.removeFromParent().dispose();
+    },
+  });
 
   function sync(value) {
     if (value === last) return 0;
     last = value;
     if (!value) {
-      for (const id of broken) {
-        setSignalDamage(items[id], false);
-        place(items[id], items[id].start);
-      }
+      for (const id of broken.keys()) if (here.has(id)) place(here.get(id), here.get(id).start);
       broken.clear();
       supported.clear();
       moving.clear();
@@ -589,26 +688,23 @@ export function createProps(scene, district, parking) {
     }
     let hits = 0;
     for (const row of value.split(";")) {
-      const [id, vx, vz, nx, nz] = row.split(",").map(Number);
-      const item = items[id];
-      if (!item || broken.has(id) || !Number.isFinite(vx + vz)) continue;
-      broken.add(id);
-      setSignalDamage(item, true);
-      moving.set(id, dislodge(item, vx, vz, nx, nz));
-      effects.burst(item.prop.x, 0.45, item.prop.z, vx, vz, true);
+      const [id, ...push] = row.split(",").map(Number);
+      if (broken.has(id) || !Number.isFinite(push[0] + push[1])) continue;
+      broken.set(id, { push });
       hits++;
+      const item = here.get(id);
+      if (!item) continue;
+      moving.set(id, dislodge(item, ...push));
+      effects.burst(item.x, 0.45, item.z, push[0], push[1], true);
     }
     return hits;
   }
 
   function update(pose, dt) {
-    for (const { key, meshes } of designs.values()) {
-      if (key !== "lamp") continue;
-      const lamp = meshes[0],
-        bounds = lamp.boundingSphere;
-      const dx = pose.x - bounds.center.x,
-        dz = pose.z - bounds.center.z;
-      lamp.visible = dx * dx + dz * dz <= (550 + bounds.radius) ** 2;
+    for (const { meshes } of cells.values()) for (const mesh of meshes) {
+      if (mesh.name !== "street-lamp") continue;
+      const { center, radius } = mesh.boundingSphere;
+      mesh.visible = (pose.x - center.x) ** 2 + (pose.z - center.z) ** 2 <= (550 + radius) ** 2;
     }
     const elapsed = Math.min(0.1, Math.max(0, dt));
     // a lamp resting on the roof falls again when the driver pulls away.
@@ -630,7 +726,8 @@ export function createProps(scene, district, parking) {
   return {
     sync,
     update,
-    signals,
+    samples,
+    broken,
     get active() {
       return moving.size;
     },

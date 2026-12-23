@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { lampLocations, sunlight } from "../deck/time.js";
+import { sunlight } from "../deck/time.js";
+import { lampLocations } from "./pack/lamps.mjs";
 
 test("the midsummer sun crosses the Toronto skyline from northeast to northwest", () => {
   // the apparent upper limb reaches the horizon at about -0.83 degrees.

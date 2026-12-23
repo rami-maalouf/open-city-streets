@@ -1,4 +1,5 @@
 // each lane leaves two broad tracks. match the lane count in the street markings.
+import { line as pointsOf } from "./life-file.js";
 import * as T from "./three.js";
 
 export function wheelPaths({ points, width, one }) {
@@ -26,40 +27,31 @@ export function wheelPaths({ points, width, one }) {
 // only the nearby patch of snow needs wheel detail. recenter on a pixel-aligned
 // grid so a stationary set of grooves will not swim beneath a moving car.
 const span = 128;
-function roadIndex(roads) {
-  // The first snowfall needs a single tile, not every lane in the city.
-  // Keep centreline bounds and expand a road only when a tile touches it.
-  const bounds = roads.map((road) => {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of road.points) {
-      x0 = Math.min(x0, x);
-      z0 = Math.min(z0, z);
-      x1 = Math.max(x1, x);
-      z1 = Math.max(z1, z);
-    }
-    const pad = road.width / 2 + 0.79;
-    return { road, x0: x0 - pad, z0: z0 - pad, x1: x1 + pad, z1: z1 + pad };
-  });
+function laneIndex(life) {
   const radius = span / 2 + 16;
-  let left, top;
+  let left, top, version;
   const segments = [];
   return (x, z) => {
     const u = Math.floor(x / 64) * 64, v = Math.floor(z / 64) * 64;
-    if (left === u && top === v) return segments;
+    if (left === u && top === v && version === life.version) return segments;
     left = u;
     top = v;
+    version = life.version;
     segments.length = 0;
-    // Include a segment when its padded bounds touch the half-open cell.
-    // Keep road and lane order identical as the camera crosses a boundary.
-    for (const b of bounds) {
-      if (b.x1 < u - radius || b.x0 >= u + 64 + radius ||
-          b.z1 < v - radius || b.z0 >= v + 64 + radius) continue;
-      for (const points of wheelPaths(b.road)) {
-        for (let i = 1; i < points.length; i++) {
-          const [a, c] = points[i - 1], [d, e] = points[i];
-          if (Math.max(a, d) + radius >= u && Math.min(a, d) - radius < u + 64 &&
-              Math.max(c, e) + radius >= v && Math.min(c, e) - radius < v + 64)
-            segments.push([a, c, d, e]);
+    // the tyres beside a centre line may reach into this tile from the next cell.
+    const wide = radius + 32;
+    for (const { streets } of life.over(u - wide, v - wide, u + 64 + wide, v + 64 + wide)) {
+      for (let i = 0; i < (streets?.count ?? 0); i++) {
+        const width = streets.width[i], pad = width / 2 + 0.79 + radius;
+        const [x0, z0, x1, z1] = streets.box.subarray(i * 4, i * 4 + 4);
+        if (x1 + pad < u || x0 - pad >= u + 64 || z1 + pad < v || z0 - pad >= v + 64) continue;
+        for (const points of wheelPaths({ points: pointsOf(streets, i), width, one: streets.one[i] })) {
+          for (let k = 1; k < points.length; k++) {
+            const [a, c] = points[k - 1], [d, e] = points[k];
+            if (Math.max(a, d) + radius >= u && Math.min(a, d) - radius < u + 64 &&
+                Math.max(c, e) + radius >= v && Math.min(c, e) - radius < v + 64)
+              segments.push([a, c, d, e]);
+          }
         }
       }
     }
@@ -67,7 +59,7 @@ function roadIndex(roads) {
   };
 }
 
-export function snowTracks(roads, size) {
+export function snowTracks(life, size) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -76,8 +68,9 @@ export function snowTracks(roads, size) {
   map.generateMipmaps = false;
   map.minFilter = map.magFilter;
   const origin = new T.Vector2();
-  let lanes,
-    last,
+  const lanes = laneIndex(life);
+  let last,
+    drawn,
     dirty = false,
     blank = true,
     elapsed = 0;
@@ -94,7 +87,6 @@ export function snowTracks(roads, size) {
     ctx.fillStyle = "black";
     ctx.fillRect(origin.x, origin.y, span, span);
     ctx.lineCap = "round";
-    lanes ??= roadIndex(roads);
     ctx.beginPath();
     for (const [a, b, c, d] of lanes(x, z)) {
       ctx.moveTo(a, b);
@@ -119,6 +111,7 @@ export function snowTracks(roads, size) {
     line(0.33, "#00ff00");
     ctx.globalCompositeOperation = "source-over";
     map.needsUpdate = true;
+    drawn = life.version;
     elapsed = 0;
     dirty = blank = false;
   }
@@ -143,7 +136,8 @@ export function snowTracks(roads, size) {
       blank ||
       Math.abs(x - origin.x - span / 2) > 13 ||
       Math.abs(z - origin.y - span / 2) > 13 ||
-      (dirty && elapsed > 0.095)
+      // the street may arrive after the snow.
+      ((dirty || drawn !== life.version) && elapsed > 0.095)
     )
       redraw(x, z);
   }

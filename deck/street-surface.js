@@ -7,7 +7,7 @@ import { dice, laneOf, marks } from "./street-map.js";
 
 // what can lie under a wheel or a foot. the first four can be a whole road, and their
 // number is the kind that street-map.js keeps for each piece.
-export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail"];
+export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail", "water"];
 export const ground = Object.fromEntries(grounds.map((name, i) => [name, i]));
 
 // asphalt goes down in sections of this length, and each one ages by itself.
@@ -227,6 +227,18 @@ export function groundAt(city, streets, tracks) {
 const pools = { gutter: 0.75, rut: 0.3, hollow: 1.5, dry: 1.12, rise: 0.7 };
 export const pooled = (kerb, bands, hollow, wet) =>
   pools.gutter * Math.min(1, Math.max(0, 1 - kerb / 0.9)) + pools.rut * bands + pools.hollow * hollow - pools.dry - pools.rise * (1 - wet);
+// the same under a wheel. hollow(x, z) is the shape of the ground.
+export function waterAt(streets, hollow) {
+  const spot = {};
+  return (x, z, deck, wet) => {
+    const { row, along, aside, kerb } = streets.at(x, z, spot, deck);
+    if (row < 0 || kerb < 0) return -1;
+    const { lanes, laneWide, paved, from, to } = lanesOf(streets.rows, row), edge = aside + paved;
+    const lane = Math.min(Math.max(Math.floor(edge / laneWide), 0), lanes - 1);
+    const rut = (Math.abs(edge - (lane + 0.5) * laneWide) - 0.82) / 0.3;
+    return pooled(kerb, along > from && along < to ? Math.exp(-rut * rut) : 0, hollow(x, z), wet);
+  };
+}
 
 // numbers in the language of the shader.
 export const num = (x) => (Number.isInteger(x) ? x + "." : String(x));

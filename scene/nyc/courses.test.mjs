@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cityEvents } from "../../deck/events.js";
 import { rivalField } from "../../deck/rival-drivers.js";
 import { distance, makeCourses, shortName } from "../../deck/routes.js";
+import { eventWays } from "../pack/courses.mjs";
 import { destination, entries, heading, landmarks, start, streets, trials } from "./courses.js";
 import midtown from "./midtown.json";
 
@@ -19,7 +20,7 @@ const district = output
       }),
     };
 const { directions, courses } = makeCourses(district.roads, trials);
-const events = cityEvents(directions, entries);
+const events = cityEvents(eventWays(district), entries);
 const races = events.filter((c) => c.type === "race");
 
 function inside(route) {
@@ -73,7 +74,7 @@ test("all event grids and finishes connect to times square with no forced u-turn
 
 test("all three rivals can finish every midtown race even in snow", () => {
   for (const course of races) {
-    const field = rivalField(course, district);
+    const field = rivalField(course);
     const { rivals } = field.update(course.grid, 480 * 60, 0, "racing", "snow");
     expect(rivals).toHaveLength(3);
     for (const car of rivals) expect(car.finishTicks).toBeGreaterThan(0);
