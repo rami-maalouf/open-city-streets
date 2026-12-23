@@ -14,9 +14,8 @@ export const scanCode = `
   vec3 scan(float layer, vec2 at, vec2 dx, vec2 dy) { return textureGrad(streetScans, vec3(at, layer), dx, dy).rgb; }
 `;
 
-export const lookCode = `
-  ${scanCode}
-
+// lines and joints that stay calm when they are thinner than a pixel.
+const lineCode = `
   float cover(float inside, float size, float px) { return clamp(inside + px * .5, 0., min(size, px)) / px; }
   float stripe(float off, float wide, float px) { return cover(wide * .5 - abs(off), wide, px); }
   float painted(float x, float every, float wide) { float e = x / every; return floor(e) * wide + min(fract(e) * every, wide); }
@@ -30,6 +29,18 @@ export const lookCode = `
   vec2 pixelOn(vec2 way, vec2 gx, vec2 gy) {
     return vec2(abs(dot(gx, way)) + abs(dot(gy, way)), abs(dot(gx, way.yx * vec2(-1., 1.))) + abs(dot(gy, way.yx * vec2(-1., 1.)))) + 1e-4;
   }
+
+  // metres past the middle of the crossing at the nearer end of the block.
+  float pastLine(Street street, out bool ahead) {
+    float behind = street.lines.x - 4.2 - street.along, before = street.along - street.lines.y - 4.2;
+    ahead = before > behind;
+    return max(before, behind);
+  }
+`;
+
+export const lookCode = `
+  ${scanCode}
+  ${lineCode}
 
   // rows of stones. returns the metres to the joints and leaves the number of the stone.
   ivec2 stone;
@@ -47,13 +58,6 @@ export const lookCode = `
     vec2 inside = lying ? vec2(in_.x + float(turn), in_.y) : vec2(in_.y + float(3 - turn), in_.x);
     vec2 gap = min(inside, vec2(2., 1.) - inside) * wide;
     return lying ? gap : gap.yx;
-  }
-
-  // metres past the middle of the crossing at the nearer end of the block.
-  float pastLine(Street street, out bool ahead) {
-    float behind = street.lines.x - 4.2 - street.along, before = street.along - street.lines.y - 4.2;
-    ahead = before > behind;
-    return max(before, behind);
   }
 
   // how much a pixel lies flat although its mesh stands, like the kerb of a ramp, is its level.
@@ -487,5 +491,38 @@ export function walkLook(city) {
     return look;
   }
   Look walkAt(vec3 world) { return walkOn(streetAt(world.xz, 0), world); }
+`;
+}
+
+// a mirror on a car shows the lines, the crossings and the edge of the road, and nothing
+// finer. the numbers are those of the road itself.
+export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, kerb }) {
+  return `
+  ${lineCode}
+  vec3 streetTone(vec2 at, int deck) {
+    Street street = streetAt(at, deck);
+    vec2 px = pixelOn(street.way, dFdx(at), dFdy(at));
+    if (street.wide <= 1.) return ${vec(old)};
+    bool highway = (street.marks & 8) != 0, both = (street.marks & 1) == 0;
+    float laneWide = 2. * street.wide / float(street.lanes);
+    if (highway) laneWide = min(3.6, (2. * street.wide - .45) / float(street.lanes));
+    float paved = .5 * laneWide * float(street.lanes), away = abs(street.aside);
+    float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
+    float line = 0., middle = 0.;
+    if (highway || street.wide > ${num(quiet / 2)}) {
+      if (both) middle = stripe(away - .11, .105, px.y);
+      ${yellowEdge ? "middle = max(middle, stripe(street.kerb - .4, .12, px.y));" : ""}
+      float edge = away + (street.lanes % 2 == 0 ? 0. : .5 * laneWide), off = abs(fract(edge / laneWide + .5) - .5) * laneWide;
+      if (away < paved - .6 && !(both && away < laneWide * .5))
+        line = stripe(off, .12, px.y) * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x);
+    }
+    bool ahead;
+    float past = pastLine(street, ahead), walk = 0.;
+    if (abs(past) < 3.1 + px.x && (street.marks & (ahead ? ${marks.crossingAhead} : ${marks.crossingBehind})) != 0)
+      walk = cover(1.85 - abs(past), 3.7, px.x) * stripes(street.aside + 60.25, ${num(bars[1])}, ${num(bars[0])}, px.y);
+    vec3 tone = mix(${vec(old)}, vec3(.5, .49, .46), max(line * open, walk) * .7);
+    tone = mix(tone, .8 * ${vec(yellow)}, middle * open * .7);
+    return mix(${vec(flags.tone ?? kerb.tone)}, tone, cover(street.kerb, 1e3, px.y));
+  }
 `;
 }

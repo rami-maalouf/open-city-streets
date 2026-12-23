@@ -11,12 +11,6 @@ const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 // how much of a knock the head of the driver takes over, and the camera behind the car.
 const neck = 0.6, tow = 0.3;
 
-// a car that waits behind the player can stand where the camera is. nobody draws it then.
-export function aroundCamera({ position }, x, y, z, dx, dz) {
-  const u = position.x - x, v = position.z - z;
-  return position.y < y + 2.2 && Math.abs(u * dx + v * dz) < 2.9 && Math.abs(v * dx - u * dz) < 1.4;
-}
-
 export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
   const clearance = streetClearance(life, { parking });
   const walls = streetClearance(life, { staticOnly: true });

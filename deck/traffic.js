@@ -2,10 +2,9 @@ import { splitWheels, trafficPaint } from "./wheels.js";
 import { cellOf } from "./cells.js";
 import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
-import { aroundCamera } from "./camera.js";
 import * as T from "./three.js";
 import { darkens, glows } from "./air.js";
-import { follow } from "./motion.js";
+import { aroundEye, follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
@@ -264,11 +263,11 @@ export function createTraffic(scene, life, cars, services, broken) {
         if (
           centre.z > radius ||
           Math.abs(centre.x) > marginX - centre.z * width ||
-          Math.abs(centre.y) > marginY - centre.z * height ||
-          aroundCamera(camera, c.x, c.roadY ?? 0, c.z, c.dx, c.dz)
+          Math.abs(centre.y) > marginY - centre.z * height
         )
           continue;
       }
+      if (aroundEye(c.x, c.roadY ?? 0, c.z, c.dx, c.dz, 2.6, 1.15)) continue;
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
       const m = models[Number(suv)];
