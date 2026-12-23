@@ -32,6 +32,9 @@ const startPath = id => id ? "/play/?start=" + encodeURIComponent(id) : "/play/"
 const starts = new Map(place.starts.map(start => [startPath(start.id), start]));
 const publicAssets = new Set(landing);
 const controller = new Set(["/controller/controller.css", "/controller/controller.js", "/controller/link.js"]);
+// a file of the city is named after what it holds, so a browser never has to ask for it again.
+// everything else is checked on each visit.
+const named = /\/deck\/city\/[-\w.]+\.[0-9a-f]{12}\.(?:bin|webp)$/;
 const privateHeaders = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "same-origin",
@@ -122,7 +125,10 @@ async function assets(request, env, url, isPublic = false) {
   const response = new Response(asset.body, asset);
   for (const [name, value] of Object.entries(privateHeaders)) response.headers.set(name, value);
   if (isPublic) response.headers.delete("X-Robots-Tag");
-  if (!url.pathname.endsWith(".html")) response.headers.set("Cache-Control", "private, no-cache");
+  if (!url.pathname.endsWith(".html")) {
+    const lasting = response.ok && named.test(url.pathname);
+    response.headers.set("Cache-Control", lasting ? "private, max-age=31536000, immutable" : "private, no-cache");
+  }
   return response;
 }
 

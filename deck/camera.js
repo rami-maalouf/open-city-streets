@@ -8,10 +8,12 @@ import { createVehicle } from "./vehicle.js";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
+// how much of a knock the head of the driver takes over, and the camera behind the car.
+const neck = 0.6, tow = 0.3;
 
-export function createCameraRig(scene, camera, cars, district, parking, gt, renderer, view) {
-  const clearance = streetClearance(district, { parking });
-  const walls = streetClearance(district, { parking, staticOnly: true });
+export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
+  const clearance = streetClearance(life, { parking });
+  const walls = streetClearance(life, { staticOnly: true });
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });
@@ -39,6 +41,8 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
   let gear = 1,
     shift = 0;
   let glance, lastHeading, arrivalView;
+  // how the cabin moves against the head of the driver.
+  const lean = { y: 0, nod: 0, sway: 0 };
 
   function rearView(held) {
     if (!held && glance) {
@@ -181,7 +185,6 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const follow = chase && mode === "chase" && !arrivalView && !glance;
     if (!follow || pan === undefined) boom.reset();
     const lens = chaseLens(pose.vehicle, pace, camera.aspect, reducedMotion.matches);
-    const orbitView = follow ? boom.follow(heading, pace, dt, reducedMotion.matches, pose.yaw, pose.drift) : null;
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
     if (walking && perspective === "follow" && !arrivalView) return followWalker(pose, dt, portrait, speaker);
     const fast = walking ? 0 : Math.min(1, pace / 42);
@@ -254,7 +257,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? lens.reach + 0.27 * slip
+          ? lens.reach + (follow ? 0 : 0.27 * slip)
           : 0;
     const fov = showcase
       ? camera.fov
@@ -269,8 +272,8 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
               : inSeat
                 ? 65 + 11 * portrait + fast * 6
                 : 70 + 13 * portrait + fast * 6;
-    const bank = walking ? 0 : steering * Math.min(1, pace / 13) * (0.009 + 0.019 * slip);
-    const bearing = orbitView?.pan ?? heading + yaw;
+    const bank = walking || follow ? 0 : steering * Math.min(1, pace / 13) * (0.009 + 0.019 * slip);
+    const bearing = heading + yaw;
     const response = mode === "free" ? 22 : chase ? 10 - slip * 4 : cinematic ? 9 : 14;
     if (pan === undefined) {
       pan = bearing;
@@ -279,7 +282,9 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       arm = reach;
       camera.fov = fov;
     }
-    pan = orbitView ? bearing : bearing - damp(wrap(bearing - pan), 0, response, dt);
+    pan = follow
+      ? boom.follow(heading, dt, camera.aspect, reducedMotion.matches)
+      : bearing - damp(wrap(bearing - pan), 0, response, dt);
     tilt = damp(tilt, pitch, response, dt);
     height = damp(height, desiredHeight, walking ? 18 : 9, dt);
     roll = damp(roll, bank, 8, dt);
@@ -315,7 +320,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const roofTilt = Math.atan2(eye, focus) - Math.atan2(eye - roofLift, focus);
     hood.visible = !walking && arm < 0.55;
     const settling = vehicle.update(pose, dt, !hood.visible);
-    const suspension = vehicle.body.rotation;
+    const { ride, lean: suspension } = vehicle;
     const road = walking ? (pose.roadY ?? 0) : vehicle.elevation;
     const incline = slope * Math.cos(pan - heading);
     if (pose.paint) hood.material.color.set(pose.paint);
@@ -323,15 +328,21 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const seat = walking ? 0 : 0.26 * Math.max(0, 1 - arm / 2);
     const seatX = x - Math.cos(heading) * seat;
     const seatZ = z - Math.sin(heading) * seat;
-    hood.position.set(seatX, road + (tall ? 0.41 : 0), seatZ);
-    hood.rotation.set(slope - suspension.x, -heading, -suspension.z, "YXZ");
     const feel = walking || cinematic || intro || tower || mode === "free" ? 0 : chase ? 0.38 : 0.82;
+    // what the wheels meet moves the car, and a part of it the camera.
+    const calm = reducedMotion.matches ? 0 : 1, felt = feel && (chase ? tow : neck);
+    const jolt = calm * (ride.heave + ride.seat);
+    lean.y = jolt * (1 - felt);
+    lean.nod = suspension.x + calm * ride.pitch;
+    lean.sway = suspension.z + calm * ride.roll;
+    hood.position.set(seatX, road + (tall ? 0.41 : 0) + jolt, seatZ);
+    hood.rotation.set(slope - lean.nod, -heading, -lean.sway, "YXZ");
     const chatter = !reducedMotion.matches && slip > 0.35 && pace > 4
       ? Math.sin((pose.ticks ?? 0) * 1.17) * (slip - 0.35) * 0.003
       : 0;
     const angle =
-      (mode === "free" ? tilt : tilt - close * 0.31 - roofTilt - impact * 0.035) - feel * (suspension.x + 0.009 * shift + chatter);
-    camera.position.set(seatX + dx * arm, eye + road - incline * arm + impact * 0.055, seatZ + dz * arm);
+      (mode === "free" ? tilt : tilt - close * 0.31 - roofTilt - impact * 0.035) - feel * (suspension.x + 0.009 * shift + chatter) - felt * calm * ride.pitch;
+    camera.position.set(seatX + dx * arm, eye + road - incline * arm + impact * 0.055 + felt * jolt, seatZ + dz * arm);
     if (showcase) {
       // frame the whole car in the part of the canvas the garage leaves
       // visible. an off-centre projection keeps the perspective true.
@@ -351,7 +362,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
       );
       camera.fov = (360 / Math.PI) * Math.atan(radius / Math.max(3.2, arm));
       camera.setViewOffset(width, height, (width - w) / 2, (height - h) / 2, width, height);
-    } else camera.rotation.set(clamp(angle + incline, -1.56, 1.56), -pan - (orbitView?.lead ?? 0) * (1 - close), roll, "YXZ");
+    } else camera.rotation.set(clamp(angle + incline, -1.56, 1.56), -pan, roll, "YXZ");
     return (
       settling ||
       shift > 0.01 ||
@@ -372,7 +383,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     showCharacter,
     setDriverNumber: vehicle.setDriverNumber,
     cabin(pose, hour, weather, dt) {
-      if (inSeat) cockpit.update(pose, hour, weather, dt);
+      if (inSeat) cockpit.update({ ...pose, lean }, hour, weather, dt);
     },
     prepareCabin: cockpit.prepare,
     dispose: cockpit.dispose,
@@ -392,6 +403,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     get showPlayer() {
       return showPlayer;
     },
+    ride: vehicle.ride,
     toggleWalkView() {
       setMode(walkMode === "follow" ? "eyes" : "follow");
     },

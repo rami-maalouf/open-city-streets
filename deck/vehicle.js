@@ -3,11 +3,15 @@ import { driverReward } from "./driver-rewards.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { darkens } from "./air.js";
+import { follow } from "./motion.js";
 import { canvasMap } from "./surfaces.js";
 import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
 import { packs } from "./character-packs.js";
 import { motor } from "./vector.js";
+import { createRide } from "./ride.js";
+import { puddles, underfoot } from "./street-finish.js";
 
 const fleet = new WeakMap();
 
@@ -79,27 +83,10 @@ function contactShadow() {
   map.flipY = true;
   const patch = new T.Mesh(
     new T.PlaneGeometry(3.1, 6.2).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })),
   );
   patch.position.y = 0.02;
   return patch;
-}
-
-// the path mesh contains the raised sidewalks as well as the low park trails.
-// only probe it after a quarter metre of travel, even when the camera is orbiting.
-function curbHeight(scene) {
-  const groundAt = surfaceHeight(scene);
-  let lastX = Infinity,
-    lastZ = Infinity,
-    height = 0;
-  return (x, z) => {
-    if (Math.hypot(x - lastX, z - lastZ) > 0.25) {
-      lastX = x;
-      lastZ = z;
-      height = groundAt(x, z);
-    }
-    return height;
-  };
 }
 
 // the folded surface and its fittings move together. work in metres, in the
@@ -146,7 +133,7 @@ function crumple(body, tag) {
 
 export function createVehicle(scene, cars, camera, gt, { remote = false, renderer } = {}) {
   const models = {};
-  const ground = curbHeight(scene);
+  const ground = surfaceHeight(scene);
   const car = new T.Object3D();
   car.name = "player-car";
   if (!fleet.has(scene)) fleet.set(scene, {});
@@ -216,6 +203,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   if (remote) car.add((shared.shadow ??= contactShadow()).clone());
   scene.add(car);
   const effects = !remote && camera ? tyreEffects(scene, camera, renderer) : null;
+  // the wheels of the player's car roll over the road one by one.
+  const ride = remote ? null : createRide(underfoot(), puddles());
+  // how far the body leans when the car brakes and turns.
+  const lean = { x: 0, z: 0 };
   let velocity = 0,
     acceleration = 0,
     pitchRate = 0,
@@ -250,11 +241,15 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const drive = (1 - lock) * (1 + 0.35 * slide * (pose.throttle || 0));
     rearSpin = (rearSpin + wheelTravel * drive) % (Math.PI * 2);
     car.visible = visible;
-    const surface = pose.carY ?? pose.roadY ?? ground(carX, carZ);
-    elevation = pose.carY ?? pose.roadY ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
-    const smoking = effects?.update(pose, dt, surface, wheels[0].position);
+    // a road with a height of its own carries the whole car.
+    const height = pose.carY ?? pose.roadY;
+    const surface = height ?? ground(carX, carZ);
+    elevation = height ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
+    // the cabin that the driver sees is inside the same box.
+    car.updateMatrix();
+    follow(car, car.matrix, [0, 0.95, 0], [1.15, 0.92, 2.6]);
     const rack = pose.rack ?? (0.49 * steering) / (1 + 0.014 * speed * speed);
     const axle = wheels[2].position.z - wheels[0].position.z;
     for (const pivot of wheels) {
@@ -276,24 +271,37 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const steps = Math.max(1, Math.ceil(dt * 90));
     const step = dt / steps;
     for (let i = 0; i < steps; i++) {
-      pitchRate += ((pitch - body.rotation.x) * frequency - 1.36 * pitchRate) * frequency * step;
-      rollRate += ((roll - body.rotation.z) * frequency - 1.28 * rollRate) * frequency * step;
-      body.rotation.x += pitchRate * step;
-      body.rotation.z += rollRate * step;
+      pitchRate += ((pitch - lean.x) * frequency - 1.36 * pitchRate) * frequency * step;
+      rollRate += ((roll - lean.z) * frequency - 1.28 * rollRate) * frequency * step;
+      lean.x += pitchRate * step;
+      lean.z += rollRate * step;
     }
+    body.rotation.set(lean.x, 0, lean.z);
+    if (ride) {
+      const deck = pose.deck ?? (height > 5 ? 1 : 0), base = height == null ? elevation : 0;
+      ride.advance({ x: carX, y: base, z: carZ, heading: carHeading, ticks: pose.ticks, deck }, wheels, dt, height == null ? ground : undefined);
+      wheels.forEach((pivot, i) => (pivot.position.y = radius + ride.corners[i].lift - base));
+      body.position.y = ride.heave;
+      body.rotation.x += ride.pitch;
+      body.rotation.z += ride.roll;
+    }
+    const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
+    const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;
     lights.emissiveIntensity = braking ? 4 : 0.65;
     return (
       smoking ||
+      ride?.moving ||
       Math.abs(rollRate) + Math.abs(pitchRate) > 0.001 ||
       Math.abs(acceleration) > 0.02 ||
       Math.abs(surface - elevation) > 0.001 ||
-      Math.abs(body.rotation.x - pitch) + Math.abs(body.rotation.z - roll) > 0.0001
+      Math.abs(lean.x - pitch) + Math.abs(lean.z - roll) > 0.0001
     );
   }
   function reset() {
-    velocity = acceleration = spin = rearSpin = elevation = rollRate = pitchRate = 0;
+    velocity = acceleration = spin = rearSpin = elevation = rollRate = pitchRate = lean.x = lean.z = 0;
     lastHeading = undefined;
+    ride?.reset();
     for (const model of Object.values(models)) model.body.rotation.set(0, 0, 0);
     effects?.reset();
   }
@@ -302,6 +310,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     update: updateVehicle,
     setDriverNumber,
     reset,
+    lean,
+    ride,
     get body() {
       return current.body;
     },

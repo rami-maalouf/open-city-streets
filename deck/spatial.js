@@ -1,3 +1,5 @@
+import { carGap } from "./life-file.js";
+
 // index static footprints once. the grid is local to this district in metres.
 export function spatialGrid(size) {
   const cells = new Map(),
@@ -28,52 +30,20 @@ export function spatialGrid(size) {
   };
 }
 
-// share the same building edges and obstacle discs between camera, foot traffic
-// and debris. a parking fleet supplies live discs in place of its baked positions.
-const streetCache = new WeakMap();
-function streetIndex(district, parking) {
-  const key = parking ?? district;
-  if (streetCache.has(key)) return streetCache.get(key);
-  const { fixed, moving } = parking
-    ? parking.cameraObstacles(district.obstacles)
-    : { fixed: district.obstacles ?? [], moving: [] };
-  const walls = spatialGrid(32),
-    obstacles = spatialGrid(32);
-  for (const item of fixed) {
-    const [x, z, r] = item;
-    obstacles.add(x - r, z - r, x + r, z + r, item);
+const inside = (plan, x, z) => {
+  let odd = false;
+  for (let i = plan.from, j = plan.to - 1; i < plan.to; j = i++) {
+    const a = plan.x[j], b = plan.z[j], u = plan.x[i], v = plan.z[i];
+    if (b > z !== v > z && x < a + ((u - a) * (z - b)) / (v - b)) odd = !odd;
   }
-  for (const polygon of district.buildings ?? []) {
-    let [ax, az] = polygon.at(-1);
-    for (const [bx, bz] of polygon) {
-      const length = Math.hypot(bx - ax, bz - az);
-      if (length > 0.001) {
-        const wall = {
-          ax,
-          az,
-          length,
-          tx: (bx - ax) / length,
-          tz: (bz - az) / length,
-          minX: Math.min(ax, bx),
-          minZ: Math.min(az, bz),
-          maxX: Math.max(ax, bx),
-          maxZ: Math.max(az, bz),
-        };
-        walls.add(wall.minX, wall.minZ, wall.maxX, wall.maxZ, wall);
-      }
-      ax = bx;
-      az = bz;
-    }
-  }
-  const index = { walls, obstacles, moving };
-  streetCache.set(key, index);
-  return index;
-}
+  return odd;
+};
 
-// sweep a disc along a unit direction. on contact, return the safe distance
-// and optionally the outward normal at the first face or rounded corner.
-export function streetClearance(district, { parking, staticOnly, radius = 0.34 } = {}) {
-  const { walls, obstacles, moving } = streetIndex(district, parking);
+// sweep a disc along a unit direction. on contact, return the safe distance and optionally
+// the outward normal at the first face or rounded corner. life has the walls and the round
+// things of the street, see deck/life.js. parked cars move, so their discs come from the fleet.
+export function streetClearance(life, { parking, staticOnly, radius = 0.34 } = {}) {
+  const moving = staticOnly ? [] : parking?.circles ?? [];
   return function clearance(x, z, dx, dz, reach, normal) {
     const endX = x + dx * reach,
       endZ = z + dz * reach;
@@ -98,113 +68,83 @@ export function streetClearance(district, { parking, staticOnly, radius = 0.34 }
         normal.z = b / length;
       }
     }
-    for (const w of walls.overlap(minX, minZ, maxX, maxZ)) {
-      if (w.minX > maxX || w.minZ > maxZ || w.maxX < minX || w.maxZ < minZ) continue;
-      const u = w.ax - x,
-        v = w.az - z;
+    // the start of the wall, its direction and its length.
+    life.near("walls", minX, minZ, maxX, maxZ, ({ data }, row) => {
+      const i = row * 5, u = data[i] - x, v = data[i + 1] - z;
+      const tx = data[i + 2], tz = data[i + 3], length = data[i + 4];
+      const s = u + x + tx * length, t = v + z + tz * length;
+      if (Math.min(data[i], s) > maxX || Math.max(data[i], s) < minX) return;
+      if (Math.min(data[i + 1], t) > maxZ || Math.max(data[i + 1], t) < minZ) return;
       circle(u, v, radius);
-      const offset = u * w.tz - v * w.tx;
-      const rate = dx * w.tz - dz * w.tx;
-      if (offset * rate <= 0) continue;
+      const offset = u * tz - v * tx;
+      const rate = dx * tz - dz * tx;
+      if (offset * rate <= 0) return;
       const side = Math.sign(offset);
       const distance = Math.max(0, (offset - side * radius) / rate);
-      if (distance >= reach) continue;
-      const along = (dx * distance - u) * w.tx + (dz * distance - v) * w.tz;
-      if (along < 0 || along > w.length) continue;
+      if (distance >= reach) return;
+      const along = (dx * distance - u) * tx + (dz * distance - v) * tz;
+      if (along < 0 || along > length) return;
       reach = distance;
       if (normal) {
-        normal.x = -side * w.tz;
-        normal.z = side * w.tx;
+        normal.x = -side * tz;
+        normal.z = side * tx;
       }
-    }
-    for (const [cx, cz, r] of obstacles.overlap(minX, minZ, maxX, maxZ))
-      circle(cx - x, cz - z, r + radius);
-    if (!staticOnly) for (const [cx, cz, r] of moving) circle(cx - x, cz - z, r + radius);
+    });
+    life.near("obstacles", minX, minZ, maxX, maxZ, (table, i) =>
+      circle(table.x[i] - x, table.z[i] - z, table.r[i] + radius));
+    for (const [cx, cz, r] of moving) circle(cx - x, cz - z, r + radius);
     return reach;
   };
 }
 
-const groundCache = new WeakMap();
-// sample the actual sidewalk triangles. geometry is exported in world space.
-export function surfaceHeight(scene) {
-  if (groundCache.has(scene)) return groundCache.get(scene);
-  const path = scene.getObjectByName("path");
-  if (!path) return () => 0;
-  const {
-    index,
-    attributes: { position: p },
-    drawRange,
-  } = path.geometry;
-  // Store triangle offsets at 128 m resolution to avoid expanding each
-  // diagonal face into potentially thousands of 16 m cells at startup.
-  // Hash the coarse cells into a fixed table. Outlying city blocks can
-  // share a bucket because the fine filter checks actual triangle bounds.
-  const cells = new Array(128 * 128);
-  const bucket = (i, j) => (i & 127) * 128 + (j & 127);
-  const vertex = (i) => (index ? index.getX(i) : i);
-  const count = Math.min(index?.count ?? p.count, drawRange.count);
-  for (let n = 0; n < count; n += 3) {
-    const a = vertex(n), b = vertex(n + 1), c = vertex(n + 2);
-    if (p.getY(a) <= 0 && p.getY(b) <= 0 && p.getY(c) <= 0) continue;
-    const x = p.getX(a), z = p.getZ(a);
-    const u = p.getX(b), v = p.getZ(b);
-    const s = p.getX(c), t = p.getZ(c);
-    const right = Math.floor(Math.max(x, u, s) / 128);
-    const bottom = Math.floor(Math.max(z, v, t) / 128);
-    for (let i = Math.floor(Math.min(x, u, s) / 128); i <= right; i++)
-      for (let j = Math.floor(Math.min(z, v, t) / 128); j <= bottom; j++)
-        (cells[bucket(i, j)] ??= []).push(n);
-  }
-  // Cache the same barycentric equations as the original fine index, but
-  // only for the 16 m cells actually sampled during this session.
-  const fine = new Map();
-  const coefficients = new Map();
-  function tile(x, z) {
-    const left = Math.floor(x / 16) * 16, top = Math.floor(z / 16) * 16;
-    const key = left * 65536 + top;
-    const cached = fine.get(key);
-    if (cached) return cached;
-    const triangles = [];
-    for (const n of cells[bucket(Math.floor(x / 128), Math.floor(z / 128))] ?? []) {
-      const a = vertex(n), b = vertex(n + 1), c = vertex(n + 2);
-      const ax = p.getX(a), az = p.getZ(a);
-      const bx = p.getX(b), bz = p.getZ(b);
-      const cx = p.getX(c), cz = p.getZ(c);
-      if (Math.max(ax, bx, cx) < left || Math.min(ax, bx, cx) >= left + 16 ||
-          Math.max(az, bz, cz) < top || Math.min(az, bz, cz) >= top + 16) continue;
-      const existing = coefficients.get(n);
-      if (existing) {
-        triangles.push(existing);
-        continue;
+// true where a car could stand: inside the map, outside every house and lake, and beside
+// everything on the street. animals and arrivals from the map ask for it.
+export function openGround(life, bounds, parking) {
+  const [north, east, south, west] = bounds, gap = carGap;
+  return function clear(x, z) {
+    if (x < north + gap || z < east + gap || x > south - gap || z > west - gap) return false;
+    let free = true;
+    const round = (u, v, r) => (free &&= (x - u) ** 2 + (z - v) ** 2 > (r + gap) ** 2);
+    for (const name of ["buildings", "water"]) life.near(name, x, z, x, z, (table, i) => {
+      const { box, start } = table, k = i * 4;
+      if (!free || x < box[k] - gap || z < box[k + 1] - gap || x > box[k + 2] + gap || z > box[k + 3] + gap) return;
+      const { x: px, z: pz } = table, from = start[i], to = start[i + 1];
+      for (let i = from, j = to - 1; free && i < to; j = i++) {
+        const dx = px[i] - px[j], dz = pz[i] - pz[j];
+        const t = Math.max(0, Math.min(1, ((x - px[j]) * dx + (z - pz[j]) * dz) / (dx * dx + dz * dz || 1)));
+        round(px[j] + t * dx, pz[j] + t * dz, 0);
       }
-      const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
-      if (Math.abs(det) < 1e-10) continue;
-      const y = p.getY(a);
-      const equation = {
-        x: ax, y, z: az,
-        ux: (cz - az) / det, uz: (ax - cx) / det,
-        vx: (az - bz) / det, vz: (bx - ax) / det,
-        dy: p.getY(b) - y, ey: p.getY(c) - y,
-      };
-      coefficients.set(n, equation);
-      triangles.push(equation);
-    }
-    fine.set(key, triangles);
-    return triangles;
-  }
-  function height(x, z, top = 0.2) {
-    let floor = 0;
-    for (const t of tile(x, z)) {
-      const dx = x - t.x,
-        dz = z - t.z;
-      const u = t.ux * dx + t.uz * dz,
-        v = t.vx * dx + t.vz * dz;
-      if (u < 0 || v < 0 || u + v > 1) continue;
-      const y = t.y + t.dy * u + t.ey * v;
-      if (y > floor && y <= top) floor = y;
-    }
-    return floor;
-  }
-  groundCache.set(scene, height);
-  return height;
+      free &&= !inside({ x: px, z: pz, from, to }, x, z);
+    });
+    const reach = 2 * gap;
+    if (free) life.near("obstacles", x - reach, z - reach, x + reach, z + reach, (table, i) => round(table.x[i], table.z[i], table.r[i]));
+    if (free) life.near("props", x - reach, z - reach, x + reach, z + reach, (table, i) => round(table.x[i], table.z[i], 0.2));
+    if (free) for (const [u, v, r] of parking?.circles ?? []) round(u, v, r);
+    return free;
+  };
+}
+
+// the walls and round things of a place that is not part of the city, like a room.
+export function plan({ buildings = [], obstacles = [] }) {
+  const data = buildings.flatMap((outline) => outline.flatMap(([x, z], i) => {
+    const [u, v] = outline.at(i - 1), length = Math.hypot(x - u, z - v);
+    return length > 0.001 ? [u, v, (x - u) / length, (z - v) / length, length] : [];
+  }));
+  const [x, z, r] = [0, 1, 2].map((k) => obstacles.map((row) => row[k]));
+  const tables = { walls: [{ data }, data.length / 5], obstacles: [{ x, z, r }, r.length] };
+  return {
+    near(name, x0, z0, x1, z1, visit) {
+      const [table, count] = tables[name] ?? [null, 0];
+      for (let i = 0; i < count; i++) visit(table, i);
+    },
+  };
+}
+
+// how high the pavement lies. the cells around the player answer, see deck/pavement.js. a height
+// that somebody keeps is good for one version.
+export function surfaceHeight(scene) {
+  let city;
+  const pavement = () => (city ??= scene.getObjectByName("city"))?.userData.pavement;
+  const height = (x, z, top) => pavement()?.height(x, z, top) ?? 0;
+  return Object.defineProperty(height, "version", { get: () => pavement()?.version ?? 0 });
 }

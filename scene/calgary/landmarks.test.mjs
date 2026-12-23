@@ -14,18 +14,13 @@ test("calgary tower has a narrow round footprint on the south side of ninth aven
 // supply the staged game to check the actual blender export, before web packaging.
 if (process.env.CALGARY_OUTPUT) {
   const { place } = await import(process.env.CALGARY_OUTPUT + "/deck/location.js");
-  const { NodeIO } = await import("@gltf-transform/core");
-  const doc = await new NodeIO().read(process.env.CALGARY_OUTPUT + "/deck/bremner.glb");
-  const parts = doc
-    .getRoot()
-    .listMeshes()
-    .flatMap((mesh) => mesh.listPrimitives());
+  const { readCity } = await import("../pack/read.mjs");
+  const { batch } = await readCity(process.env.CALGARY_OUTPUT + "/deck/city");
 
   function positions(material) {
-    const matching = parts.filter((p) => p.getMaterial()?.getName() === material);
-    expect(matching, material).toHaveLength(1);
-    const vertices = matching[0].getAttribute("POSITION");
-    return Array.from({ length: vertices.getCount() }, (_, i) => vertices.getElement(i, []));
+    const { points } = batch(material);
+    expect(points.length, material).toBeGreaterThan(0);
+    return points;
   }
 
   test("the visitor entrance, glass drum and beacon share the tower marker", () => {

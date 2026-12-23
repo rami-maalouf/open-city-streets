@@ -98,7 +98,7 @@ test("regional games require sign-in and never expose their source or another ci
       expect(await entry(await visit(path))).toMatchObject({ player: null, next });
     }
     expect((await visit(next + "index.html")).status).toBe(404);
-    for (const file of ["app.wasm", "deck/bremner.glb", "deck/scenery/index.json", "flights"]) {
+    for (const file of ["app.wasm", "deck/city/index.json", "deck/city/0_0.base.0123456789ab.bin", "flights"]) {
       expect((await visit(next + file)).status).toBe(403);
     }
   }
@@ -113,13 +113,32 @@ test("protect shared redirects, canonical keys and scenery with the same play gr
   const auth = await session(new Request(origin, { headers: { Cookie: login } }), env);
   const qr = (await auth.issue("qr", "q".repeat(32), 120)).split(";")[0];
   const play = login + "; " + (await auth.issue("play", "verified", 120)).split(";")[0];
-  for (const path of ["/deck/car.glb", canonical, "/deck/scenery/index.json", "/worlds/beirut/deck/scenery/core.glb.gz"]) {
+  for (const path of ["/deck/car.glb", canonical, "/deck/city/index.json", "/worlds/beirut/deck/city/0_0.base.0123456789ab.bin"]) {
     expect((await visit(path)).status).toBe(403);
     expect((await visit(path, qr)).status).toBe(403);
   }
   expect((await visit("/deck/car.glb", play)).headers.get("Location")).toBe(canonical);
-  expect((await visit("/deck/scenery/index.json", play)).status).toBe(200);
+  expect((await visit("/deck/city/index.json", play)).status).toBe(200);
   expect((await visit("/_shared/unknown.glb", play)).status).toBe(404);
+});
+
+test("a browser keeps the files of the city and asks again for everything that may change", async () => {
+  const login = "__Secure-six-player.session_token=fixture";
+  const auth = await session(new Request(origin, { headers: { Cookie: login } }), env);
+  const play = login + "; " + (await auth.issue("play", "verified", 120)).split(";")[0];
+  const rule = async (path, from = env) => (await worker.fetch(new Request(origin + path, { headers: { Cookie: play } }), from))
+    .headers.get("Cache-Control");
+  for (const deck of ["/deck/", "/worlds/beirut/deck/"]) {
+    for (const name of ["-7_3.base.0123456789ab.bin", "0_12.life.0123456789ab.bin", "streets.0123456789ab.bin", "1_-3_0.map.0123456789ab.webp"]) {
+      expect(await rule(deck + "city/" + name)).toBe("private, max-age=31536000, immutable");
+    }
+    for (const name of ["city/index.json", "city/planted.json", "city/0_0.base.bin", "city/streets.bin", "city.js", "world.bin"]) {
+      expect(await rule(deck + name)).toBe("private, no-cache");
+    }
+  }
+  // a file that is missing for a moment during a release must not stay missing.
+  const missing = { ...env, ASSETS: { fetch: async () => new Response(null, { status: 404 }) } };
+  expect(await rule("/deck/city/0_0.base.0123456789ab.bin", missing)).toBe("private, no-cache");
 });
 
 test("only a signed-in game launch can record a city start", async () => {

@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { createCockpit } from "./cockpit.js";
+import { plain } from "./picture.js";
 import { windshield } from "./windshield.js";
 
 // a single rear-facing render feeds all three mirrors. keep it out of the
@@ -19,13 +20,7 @@ export function driverView(scene, camera, renderer, view) {
   // the cabin stays hidden until the first update. its shaders can compile before that.
   function prepare() {
     if (!cabin) {
-      target = new T.WebGLRenderTarget(576, 160, { samples: 4 });
-      // draw the mirrors with the shaders of the main view. three makes a second set
-      // for a plain target, and compiling the city again stops the game for seconds.
-      // the image is then ready for the screen, so keep its bytes as they are.
-      target.isXRRenderTarget = true;
-      target.texture.colorSpace = T.SRGBColorSpace;
-      target.texture.internalFormat = "RGBA8";
+      target = new T.WebGLRenderTarget(864, 240, plain);
       rear = new T.PerspectiveCamera(34, 3.6, 0.35, 285);
       cabin = createCockpit(scene, camera, view.querySelector(".atlas canvas"), target.texture);
     }

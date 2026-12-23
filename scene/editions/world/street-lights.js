@@ -46,7 +46,7 @@ function bulbs(darkness) {
       void main(){
         float core=1.-smoothstep(.055,.18,length(offset*vec2(.72,1.55)));
         float glow=pow(max(0.,1.-length(offset)),3.6);
-        gl_FragColor=vec4(tint,(core+.62*glow)*fade*darkness);
+        gl_FragColor=vec4(tint*tint,(core*9.+pow(glow,2.2)*.8)*fade*darkness);
       }
     `,
   });

@@ -1,48 +1,16 @@
 import { splitWheels, trafficPaint } from "./wheels.js";
+import { cellOf } from "./cells.js";
 import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
+import { darkens, glows } from "./air.js";
+import { follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
 import { sunlight } from "./time.js";
 import { gardinerFlow } from "./gardiner-flow.js";
 import { trafficFlow } from "./traffic-flow.js";
-
-// the district exporter builds each lit lens from six or eight tapered quads.
-// recover their centres and surface normals from this exact revision of the mesh.
-export function signalHeads(position) {
-  if (!position) return [];
-  const heads = [];
-  for (let first = 0; first < position.count;) {
-    let n = 0,
-      x = 0,
-      y = 0,
-      z = 0,
-      dx = 0,
-      dz = 0;
-    for (let i = first; i + 3 < position.count && n < 8; i += 4) {
-      x += position.getX(i);
-      y += position.getY(i);
-      z += position.getZ(i);
-      dx += position.getX(i) - position.getX(i + 2);
-      dz += position.getZ(i) - position.getZ(i + 2);
-      n++;
-      if (
-        n >= 6 &&
-        Math.abs(position.getX(i + 1) - position.getX(first)) < 0.001 &&
-        Math.abs(position.getY(i + 1) - position.getY(first)) < 0.001 &&
-        Math.abs(position.getZ(i + 1) - position.getZ(first)) < 0.001
-      )
-        break;
-    }
-    const length = Math.hypot(dx, dz);
-    if ((n !== 6 && n !== 8) || length < 0.02) return [];
-    heads.push({ x: x / n, y: y / n, z: z / n, dx: dx / length, dz: dz / length });
-    first += n * 4;
-  }
-  return heads;
-}
 
 // the low roof light and both front door decals share a single instanced draw.
 function taxiTrim(batch) {
@@ -154,12 +122,12 @@ function pavement(shadow) {
     }
   });
   map.flipY = true;
-  return new T.MeshBasicMaterial({
+  return (shadow ? darkens : glows)(new T.MeshBasicMaterial({
     map,
     transparent: true,
     depthWrite: false,
     ...(shadow ? {} : { blending: T.AdditiveBlending }),
-  });
+  }));
 }
 
 const paints = [0xf3f6f8, 0x355682, 0xf3f0ea, 0x273949, 0x89817c, 0xa03939, 0xabadba, 0x2c2f34].map(
@@ -167,16 +135,16 @@ const paints = [0xf3f6f8, 0x355682, 0xf3f0ea, 0x273949, 0x89817c, 0xa03939, 0xab
 );
 const crossover = [0xc12a30, 0x9aacbc, 0x272a30, 0xecdfba, 0x1b4263, 0xa2221d].map((t) => new T.Color(t));
 
-export function createTraffic(scene, district, cars, trafficData, services, signals) {
+// metres from which a lamp of a traffic light shows, and how many lights can show at once.
+const lampSight = 420, lampRoom = 384;
+
+export function createTraffic(scene, life, cars, services, broken) {
   let fleet = [];
   const streetCapacity = 32;
   const elevatedCapacity = place.key === "toronto-drive" ? 32 : 0;
   const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity);
   const capacity = streetCapacity + elevatedCapacity;
-  // regional editions can still have their signal housings in the city mesh.
-  const baked = signals?.heads.length ? null : scene.getObjectByName("green");
-  const heads = signals?.heads.length ? signals.heads : signalHeads(baked?.geometry?.attributes.position);
-  const flow = trafficFlow(district.roads, trafficData.sites, heads, streetCapacity, services);
+  const flow = trafficFlow(life, { capacity: streetCapacity, services, broken });
   const root = new T.Object3D();
   root.name = "traffic";
   const meshes = [];
@@ -185,6 +153,8 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.receiveShadow = material.isMeshStandardMaterial;
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    mesh.setColorAt(0, new T.Color());
     root.add(mesh);
     meshes.push(mesh);
     return mesh;
@@ -211,9 +181,8 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
   const signalMesh = batch(
     new T.CylinderGeometry(0.148, 0.148, 0.014, 10).rotateX(Math.PI / 2),
     lensMaterial,
-    Math.max(1, heads.length * 3),
+    lampRoom * 3,
   );
-  if (baked && heads.length) baked.visible = false;
   const amber = batch(new T.BoxGeometry(0.095, 0.063, 0.039), lensMaterial);
   const amberLight = new T.Color(0xffa50d);
   const red = new T.Color(0xff2824),
@@ -239,7 +208,7 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
   let seconds = 0,
     count = 0,
     lastSignal = -1,
-    lastPower;
+    lastBroken;
   function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
@@ -253,20 +222,25 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
     tag.material.color.setScalar(0.33 - 0.18 * lights);
     for (const mesh of meshes) if (mesh !== signalMesh) mesh.count = 0;
     const signalTick = Math.floor(seconds * 10);
-    if (lastSignal !== signalTick || lastPower !== signals?.revision) {
+    if (lastSignal !== signalTick || lastBroken !== broken.size) {
       lastSignal = signalTick;
-      lastPower = signals?.revision;
+      lastBroken = broken.size;
       signalMesh.count = 0;
-      for (const head of heads) {
-        if (head.disabled) continue;
-        const { x, y, z, dx, dz, color } = head;
-        if ((x - (flight || pose).x) ** 2 + (z - (flight || pose).z) ** 2 > 420 * 420) continue;
-        obj.position.set(x - 0.018 * dx, y, z - 0.018 * dz);
-        obj.rotation.set(0, Math.atan2(dx, dz), 0);
-        obj.updateMatrix();
-        add(signalMesh, color === "green" ? green : off, 0, 0, 0);
-        add(signalMesh, color === "amber" ? amberLight : off, 0, 0.43, 0);
-        add(signalMesh, color === "red" ? red : off, 0, 0.86, 0);
+      const { x: eyeX, z: eyeZ } = flight || pose;
+      for (const { x: i, z: j, signals } of life.over(eyeX - lampSight, eyeZ - lampSight, eyeX + lampSight, eyeZ + lampSight)) {
+        for (let k = 0; k < (signals?.count ?? 0) && signalMesh.count < lampRoom * 3; k++) {
+          const x = signals.x[k], z = signals.z[k];
+          // the next cell has this light too, for the drivers who see it from there.
+          if (cellOf(x) !== i || cellOf(z) !== j || broken.has(signals.prop[k])) continue;
+          if ((x - eyeX) ** 2 + (z - eyeZ) ** 2 > lampSight ** 2) continue;
+          const dx = signals.dx[k], dz = signals.dz[k], color = flow.color(signals.delay[k]);
+          obj.position.set(x - 0.018 * dx, signals.y[k], z - 0.018 * dz);
+          obj.rotation.set(0, Math.atan2(dx, dz), 0);
+          obj.updateMatrix();
+          add(signalMesh, color === "green" ? green : off, 0, 0, 0);
+          add(signalMesh, color === "amber" ? amberLight : off, 0, 0.43, 0);
+          add(signalMesh, color === "red" ? red : off, 0, 0.86, 0);
+        }
       }
     }
     // the traffic batches span the city and cannot be culled as a unit. only
@@ -296,6 +270,7 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
       obj.position.set(c.x, (c.roadY ?? 0) + 0.018, c.z);
       obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz) - (c.recovery?.angle ?? 0), 0, "YXZ");
       obj.updateMatrix();
+      follow(c, obj.matrix, [0, 0.9, 0], [1.1, 0.86, 2.5]);
       add(
         m.shapes[0],
         suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],
@@ -339,12 +314,11 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    return count > 0 || heads.length > 0;
+    return count > 0 || signalMesh.count > 0;
   }
   scene.add(root);
   function dispose() {
     scene.remove(root);
-    if (baked && heads.length) baked.visible = true;
     for (const mesh of meshes) {
       mesh.geometry.dispose();
       if (mesh.material.isMeshBasicMaterial) mesh.material.map?.dispose();

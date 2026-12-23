@@ -1,8 +1,9 @@
-// bun scene/check-map.mjs [8765 8775 8785 8795 8805 8815] against running web builds.
-// each point lies midway down a measured road segment, away from event and town pins.
+// bun scene/check-map.mjs [8765 8775 8785 8795 8805 8815] against running web builds, by port or address.
+// each point lies on a measured road segment, away from event and town pins.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { packedStreets } from "./packed.mjs";
 
 const targets = {
   "calgary-drive": [
@@ -30,8 +31,8 @@ const targets = {
 
 // verify the expected road and direction from the served survey, independently
 // of the game's nearest-road, lane-selection and collision code.
-async function mapData(base, regional) {
-  const response = await fetch(base + (regional ? "deck/world.json.gz" : "deck/district.json"));
+async function countryData(base) {
+  const response = await fetch(base + "deck/world.json.gz");
   assert.ok(response.ok, response.url);
   const bytes = new Uint8Array(await response.arrayBuffer());
   const json = bytes[0] === 31 && bytes[1] === 139 ? Bun.gunzipSync(bytes) : bytes;
@@ -39,7 +40,7 @@ async function mapData(base, regional) {
 }
 
 async function survey(base, [name, x, z], regional) {
-  const data = await mapData(base, regional);
+  const data = regional ? await countryData(base) : await packedStreets(x, z, base + "deck/city/");
   for (const road of data.roads) {
     if ((regional ? road[0] : road.name) !== name) continue;
     const [width, one, line] = regional
@@ -50,9 +51,12 @@ async function survey(base, [name, x, z], regional) {
         b = line[i + 1],
         u = line[i + 2],
         v = line[i + 3];
-      if (Math.hypot((a + u) / 2 - x, (b + v) / 2 - z) > 0.01) continue;
       const length = Math.hypot(u - a, v - b);
-      return { name, x, z, width, one, dx: (u - a) / length, dz: (v - b) / length, bounds: data.bounds };
+      const [dx, dz] = [(u - a) / length, (v - b) / length];
+      // a segment ends at the edge of a cell, so the point can lie anywhere on it.
+      const along = (x - a) * dx + (z - b) * dz;
+      if (!(along > 0 && along < length) || Math.abs((x - a) * dz - (z - b) * dx) > 0.02) continue;
+      return { name, x, z, width, one, dx, dz, bounds: data.bounds };
     }
   }
   assert.fail("missing road fixture for " + name);
@@ -129,7 +133,7 @@ async function touchTripoli(page, base, shot) {
   const {
     bounds: [north, east, south, west],
     places,
-  } = await mapData(base, true);
+  } = await countryData(base);
   const [, x, z] = places.find(([name]) => name === "Tripoli");
   const before = await pose(page);
   await page.locator(".atlas").tap();
@@ -269,7 +273,7 @@ if (import.meta.main) {
   const ports = process.argv
     .slice(2)
     .flatMap((arg) => arg.split(","))
-    .map(Number);
+    .map((arg) => Number(arg.includes("/") ? new URL(arg).port : arg));
   for (const port of ports) assert.ok(Number.isInteger(port) && port > 0 && port < 65536, "invalid port");
   const browser = await chromium.launch({
     args: ["--use-angle=metal", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],

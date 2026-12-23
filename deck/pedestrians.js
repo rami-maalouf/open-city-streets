@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { footTraffic } from "./foot-traffic.js";
 import { surfaceHeight } from "./spatial.js";
@@ -308,14 +309,8 @@ export function legPose(phase, motion) {
   };
 }
 
-export function createPedestrians(scene, district, renderer, activity, footways, clearance) {
-  if (!footways || footways.bounds.some((v, i) => v !== district.bounds[i])) {
-    return {
-      count: 0, people: [], greeting: null,
-      update: () => false, canGreet: () => false, greet: () => false, dispose() {},
-    };
-  }
-  return createPeople(scene, renderer, footTraffic(footways, activity, surfaceHeight(scene), clearance));
+export function createPedestrians(scene, life, renderer, clearance) {
+  return createPeople(scene, renderer, footTraffic(life, surfaceHeight(scene), clearance));
 }
 
 export function createPeople(scene, renderer, simulate) {
@@ -328,6 +323,8 @@ export function createPeople(scene, renderer, simulate) {
     mesh.name = "foot-" + name;
     mesh.frustumCulled = false;
     mesh.receiveShadow = material === fabric;
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    if (material === fabric) mesh.setColorAt(0, new T.Color());
     mesh.count = 0;
     group.add(mesh);
     batches[name] = mesh;
@@ -341,7 +338,7 @@ export function createPeople(scene, renderer, simulate) {
     ctx.fillStyle = falloff;
     ctx.fillRect(0, 0, 64, 64);
   });
-  const shade = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  const shade = darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   batch("shadow", new T.PlaneGeometry(1.05, 1.14).rotateX(-Math.PI / 2), shade, capacity);
   scene.add(group);
   const root = new T.Object3D(),

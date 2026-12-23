@@ -4,13 +4,16 @@ import { createGarage } from "./garage.js";
 import { approaches, highwaySigns } from "./gardiner.js";
 import { place } from "./location.js";
 import { hosted } from "./hosted.js";
-import { loadScenery, partitionScenery, streamScenery } from "./scenery.js";
+import { readText, townFile } from "./cell-file.js";
+import { readCourses } from "./course-file.js";
+import { createDirections } from "./directions.js";
+import { createScenery, loadScenery } from "./scenery.js";
 // exact owns the simulation. this camera reads the published local pose in metres.
 import { aerialScenery, flightModels } from "./aerial-scenery.js";
 import { createWeather } from "./weather.js";
 import { cityConditions } from "./conditions.js";
 import { mapExplorer } from "./map-explorer.js";
-import { districtArrivals } from "./road-arrival.js";
+import { arrivalBox, roadArrival } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
 import { journey, startGrid, setFlightHandling, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
@@ -18,33 +21,32 @@ import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
-import { applyMaterials, textures } from "./surfaces.js";
+import { citySurfaces, textures } from "./surfaces.js";
+import { streets, underShoe } from "./street-finish.js";
+import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
 import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
 import { createProps } from "./props.js";
-import { streetClearance, surfaceHeight } from "./spatial.js";
-import { shaderWarmup } from "./warmup.js";
+import { openGround, streetClearance, surfaceHeight } from "./spatial.js";
+import { createWarmup } from "./warmup.js";
+import { hidePicture } from "./hidden-picture.js";
 import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
-import { crowdActivity } from "./activity.js";
 import { createPedestrians } from "./pedestrians.js";
 import { createRaccoons } from "./raccoons.js";
 import { raccoonLife } from "./wildlife.js";
 import { cityClock } from "./clock.js";
 import { createTime } from "./time.js";
+import { createTownMap } from "./town-map.js";
+import { createPicture } from "./picture.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 
-async function environment(name) {
-  const file = new URL("materials/" + name + "_hdri.hdr", import.meta.url);
-  const image = await new T.HDRLoader().loadAsync(file.href);
-  image.mapping = T.EquirectangularReflectionMapping;
-  return image;
-}
+const loadingStreets = "Loading streets";
 
 function mount(world) {
   const params = new URLSearchParams(location.search);
@@ -92,10 +94,12 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, stream;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town, laying;
   let broken = "",
     lastBroken,
-    wasMoving = false;
+    wasMoving = false,
+    // whether the scene is another one since the last picture.
+    fresh = true;
   const instruments = createInstruments(view, signal);
   let flight = null,
     lastFlight = "",
@@ -211,11 +215,29 @@ function mount(world) {
     world.focus({ preventScroll: true });
   }
   function schedule() {
+    fresh = true;
+    again();
+  }
+  // one more picture of the same scene. they add up to a calm one.
+  function again() {
     clearTimeout(timer);
     if (ready && pausedAt === null && !frame) frame = requestAnimationFrame(draw);
   }
   function label(element, text) {
     if (element.textContent !== text) element.textContent = text;
+  }
+  // after a jump the last picture stays until the new streets are here.
+  function held() {
+    const waited = city.waiting(camera), notice = el(".notice");
+    if (waited > 400) label(notice, loadingStreets);
+    else if (!waited && notice.textContent === loadingStreets) label(notice, "");
+    return waited > 0;
+  }
+  // the first picture takes the loading screen away.
+  function shown() {
+    if (!status.isConnected) return;
+    status.remove();
+    focus();
   }
   function draw(timestamp) {
     frame = 0;
@@ -254,20 +276,19 @@ function mount(world) {
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
     const ratio = resolution(dt, moving);
-    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+    picture.scale(ratio / renderer.getPixelRatio());
     const sky = replay?.weather ?? conditions.kind;
     driver.sky = sky;
     driver.cold = replay ? sky === "snow" : conditions.cold;
     driver.windX = replay ? undefined : conditions.wind?.x;
     driver.windZ = replay ? undefined : conditions.wind?.z;
-    driver.ambient = Math.min(1, scene.environmentIntensity * 2);
     const damage = replay?.broken ?? broken;
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
     if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace);
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
-    if (places?.update(driver, dt, hour, flight || transit.active || replay, renderer, foot)) {
+    if (places?.update(driver, dt, hour, flight || transit.active || replay, picture, foot)) {
       schedule();
       return;
     }
@@ -333,13 +354,18 @@ function mount(world) {
       if (view.dataset.raccoons !== String(animals.length)) view.dataset.raccoons = String(animals.length);
     }
     regional?.light(camera, hour, flight);
-    const precipitation = weather.update(camera, dt, sky, hour, flight, eye, conditions.wind);
+    const precipitation = weather.update(camera, dt, sky, flight, eye, conditions.wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
+      if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }
-    stream?.(flight || eye);
-    trees?.(flight || eye);
+    city.follow(flight ? { ...flight, open: true } : { x: eye.x, z: eye.z });
+    const station = status.isConnected && arrival?.station;
+    // a race waits for its streets too.
+    if (!station && held()) return;
+    if (laying(eye.x, eye.z)) schedule();
+    trees.follow(flight || eye);
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
@@ -352,19 +378,7 @@ function mount(world) {
     const zooming =
       !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
-    if (status.isConnected && arrival?.station) {
-      transit.openStation(arrival.station);
-      transit.underground(dt);
-    } else {
-      if (!warmup.ready(scene, camera, schedule, roadRig.prepareCabin)) return;
-      renderer.render(scene, camera);
-    }
-    if (status.isConnected) {
-      status.remove();
-      focus();
-    }
-    if (flight && !regional) drawMap.flight(flight, flightRegion);
-    if (
+    const busy = Boolean(
       online ||
       regional ||
       zooming ||
@@ -376,10 +390,21 @@ function mount(world) {
       flying ||
       subject.speed ||
       subject.impact ||
-      (flight && flight.state !== 5)
-    )
-      schedule();
-    else if (clock.active) timer = setTimeout(schedule, 500);
+      (flight && flight.state !== 5),
+    );
+    if (station) {
+      transit.openStation(station);
+      transit.underground(dt);
+    } else {
+      if (!warmup.ready()) return;
+      picture.draw(scene, camera, busy || fresh);
+      fresh = false;
+    }
+    shown();
+    if (flight && !regional) drawMap.flight(flight, flightRegion);
+    if (busy) schedule();
+    else if (picture.settling) again();
+    else if (clock.active) timer = setTimeout(again, 500);
   }
   function resize() {
     if (!renderer || pausedAt !== null) return;
@@ -837,9 +862,12 @@ function mount(world) {
     transit?.dispose();
     walkers?.dispose();
     raccoons?.dispose();
+    lighting?.dispose();
+    city?.dispose();
     // include cached, detached flight objects in the final disposal pass.
     if (airspace && !airspace.parent) scene.add(airspace);
-    const maps = new Set([scene.environment, scene.background]);
+    picture?.dispose();
+    const maps = new Set();
     scene.traverse((obj) => {
       if (obj.isMesh) {
         obj.geometry.dispose();
@@ -856,24 +884,63 @@ function mount(world) {
   }
 
   async function start() {
-    renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    warmup = shaderWarmup(renderer, signal);
+    renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    // the scene writes plain light. picture.js makes the colours of the screen from it.
+    renderer.toneMapping = T.NoToneMapping;
+    renderer.outputColorSpace = T.LinearSRGBColorSpace;
+    picture = createPicture(renderer);
+    // questions to the graphics card. asked later, they would wait behind all the shaders.
+    renderer.extensions.get("WEBGL_multi_draw");
+    renderer.capabilities.getMaxAnisotropy();
+    warmup = createWarmup(renderer, scene, signal, schedule);
+    picture.prepare(warmup.pass);
     view.prepend(renderer.domElement);
-    const [regionalAssets, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
+    let surfaces, directions, arrived = false;
+    const sign = place.citySigns ? null : squareSign();
+    const pictures = textures(renderer, signal), { maps } = pictures;
+    const settled = loadScenery(signal).then((scenery) => {
+      if (signal.aborted) return;
+      const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
+      city = createScenery(scenery, {
+        renderer, scene, mobile, signal, prepare: warmup.add,
+        surfaces: (name) => surfaces(name),
+        copies: sign ? { nathanLights: sign.draw } : {},
+        changed() {
+          const { here, pending, errors, attempts } = city.count();
+          Object.assign(view.dataset, { sceneryTiles: here, sceneryPending: pending, sceneryErrors: errors });
+          // the map takes its turn when nothing else is on the way.
+          if (arrived && !pending) town.prepare();
+          // on a broken line the first picture would never come.
+          if (!arrived && attempts > 2) failed(Error("the streets did not arrive"));
+          schedule();
+        },
+        // the sun and the shade of the whole view must be right in its first picture.
+        arrived() {
+          arrived = true;
+          lighting.settle();
+          schedule();
+        },
+      });
+      // the streets around the start arrive together with everything else.
+      const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
+      city.seek({ x, z });
+      town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
+      directions = createDirections(file("streets"), signal);
+      // the shaders of the city take longest. they get ready while everything else arrives.
+      surfaces = citySurfaces(maps, place.citySigns, sign?.map);
+      lighting = createTime(scene, renderer, city, schedule);
+      lighting.prepare(warmup.pass);
+      weather = createWeather(scene, renderer, city);
+      city.foresee();
+      return readText(file("courses"), signal).then(readCourses);
+    });
+    const [regionalAssets, routes, cars, transitAssets, pace, gt] =
       await Promise.all([
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
-        loadScenery(carLoader(), hosted, signal),
-        textures(),
-        environment("kloofendal_48d_partly_cloudy_puresky"),
-        environment("urban_street_01"),
+        settled,
         loadCars(),
-        fetch(new URL("district.json", import.meta.url), { signal }).then((response) => response.json()),
-        place.surveys
-          ? fetch(new URL("activity.json", import.meta.url), { signal }).then((response) => response.json())
-          : { sites: [] },
-        fetch(new URL("footways.json", import.meta.url), { signal }).then((response) => response.json()),
         place.rail ? transitData(signal) : null,
         place.ghosts
           ? fetch(new URL("pace.json", import.meta.url), { signal })
@@ -881,26 +948,24 @@ function mount(world) {
               .catch(() => ({}))
           : {},
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
+        pictures.loaded,
       ]);
     if (signal.aborted) return;
-    scene.background = sky;
-    scene.environment = street;
-    applyMaterials(asset.scene, maps, place.citySigns);
-    scene.add(asset.scene);
-    stream = streamScenery(asset, mobile, view, signal, () => {
-      renderer.shadowMap.needsUpdate = true;
-      schedule();
-    });
     if (place.flight && !place.regional) highwaySigns(scene);
-    const scenery = asset.scene.getObjectByName("grass").userData;
-    trees = plantTrees(scene, JSON.parse(scenery.trees), maps);
-    const positions = JSON.parse(scenery.parking);
-    parking = parkCars(scene, cars, positions);
-    bounds = district.bounds;
-    props = createProps(scene, district, parking);
-    races = createRaces(view, scene, cars[0], district, {
+    const { life } = city;
+    bounds = city.bounds;
+    laying = streets(city.ways);
+    trees = plantTrees(scene, life, maps);
+    parking = parkCars(scene, life, cars);
+    props = createProps(scene, life, renderer);
+    // one of everything that a street brings later. the lights, the weather and the shaders
+    // are ready for it then.
+    const samples = new T.Group();
+    samples.visible = false;
+    scene.add(samples.add(trees.samples(), parking.samples(), props.samples(city.furniture)));
+    races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
-      positions,
+      bay: parking.bay,
       pace,
       gameTime,
       focus,
@@ -928,11 +993,11 @@ function mount(world) {
       },
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
-    drawMap = navigation(map, district, { signal, schedule });
-    let resolveStreet;
-    function localArrival(point) {
-      resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways);
-      return resolveStreet(point);
+    drawMap = navigation(map, { bounds, life, town }, { signal, schedule });
+    // a clear lane near a point, or null. the streets there may have to load first.
+    async function localArrival(point) {
+      const streets = await city.survey.load(arrivalBox(point));
+      return roadArrival(point, streets, bounds, place.regional ? [] : carriageways);
     }
     const available = () =>
       !boat &&
@@ -989,8 +1054,8 @@ function mount(world) {
           notice.remove();
           if (!canLaunch()) return unload();
           boat = embark(kind, {
-            world, view, scene, camera, renderer, district, airfield, lighting, weather, conditions,
-            stream, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
+            world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
+            city, held, warmup, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
           clock.close();
@@ -1024,7 +1089,7 @@ function mount(world) {
       roadRig.setMode(driveMode);
       renderer.shadowMap.needsUpdate = true;
     }
-    roadRig = rig = createCameraRig(scene, camera, cars, district, parking, gt.scene, renderer, view);
+    roadRig = rig = createCameraRig(scene, camera, cars, life, parking, gt.scene, renderer, view);
     if (!arrival && params.get("view") === "skyline") roadRig.setMode("intro");
     const hostedToronto = hosted && place.key === "toronto-drive";
     if (hostedToronto) {
@@ -1045,7 +1110,6 @@ function mount(world) {
           scene,
           view,
           signal,
-          district,
           camera,
           cars,
           conditions,
@@ -1083,15 +1147,22 @@ function mount(world) {
         });
       }
     }
-    function visit(site, onFoot = Boolean(site.walk)) {
-      const road = localArrival(site.road);
-      if (!road) return;
-      if (!onFoot) return teleport(site.walk || !site.facade ? road : { ...road, site });
+    // counts the trips, so a place that was still loading does not follow a newer one.
+    let trips = 0;
+    async function destinationAt(site, onFoot) {
+      const road = await localArrival(site.road);
+      if (!road) return null;
+      if (!onFoot) return site.walk || !site.facade ? road : { ...road, site };
       const [x, z] = site.walk;
       const [tx, tz] = site.facade;
-      teleport({ ...road, site, visit: { x, z, heading: Math.atan2(tx - x, z - tz) } });
+      return { ...road, site, visit: { x, z, heading: Math.atan2(tx - x, z - tz) } };
+    }
+    async function visit(site, onFoot = Boolean(site.walk)) {
+      const trip = ++trips, destination = await destinationAt(site, onFoot);
+      if (destination && trip === trips) teleport(destination);
     }
     function teleport(destination) {
+      trips++;
       if (!available()) return;
       regional?.clearRoute();
       resetTravel();
@@ -1135,14 +1206,11 @@ function mount(world) {
       },
       teleport,
     });
-    walkers = createPedestrians(
-      scene, district, renderer, crowdActivity(activity.sites), footways,
-      streetClearance(district, { parking, radius: 0.28 }),
-    );
+    walkers = createPedestrians(scene, life, renderer, streetClearance(life, { parking, radius: 0.28 }));
     // the player belongs to one walking session. an import may finish after re-entry.
     let walking, pending;
     startWalking = () => {
-      if (walking) return walking.createWalking({ scene, camera, world, view, district, parking, walkers, focus });
+      if (walking) return walking.createWalking({ scene, camera, world, view, life, parking, walkers, focus });
       pending ??= import("./walking.js").then(module => {
         walking = module;
         if (!signal.aborted) schedule();
@@ -1151,13 +1219,14 @@ function mount(world) {
         if (!signal.aborted && pose.walking && !flight) roadRig.setMode("eyes");
       });
     };
-    transit = cityTransit(view, scene, renderer, cars, district, transitAssets, {
-      signals: props.signals,
+    transit = cityTransit(view, scene, renderer, cars, life, transitAssets, {
+      broken: props.broken,
       signal,
       focus,
       schedule,
       clock,
       sound,
+      picture,
       rig: roadRig,
       home() {
         if (map.ariaExpanded === "true") toggleMap();
@@ -1168,13 +1237,13 @@ function mount(world) {
     });
     if (place.key === "toronto-drive") {
       const height = surfaceHeight(scene);
-      wildlife = raccoonLife(district, footways, (x, z) => Math.max(0.01, height(x, z)),
-        streetClearance(district, { parking, radius: 0.24 }));
+      wildlife = raccoonLife(life, (x, z) => Math.max(0.01, height(x, z)),
+        streetClearance(life, { parking, radius: 0.24 }), openGround(life, bounds));
       raccoons = createRaccoons(scene);
     }
-    lighting = createTime(scene, renderer, sky, street, district);
-    partitionScenery(asset.scene);
-    weather = createWeather(scene, renderer, district);
+    sound.walkOn(underShoe(surfaceHeight(scene)));
+    lighting.dress();
+    weather.dress();
     places = createPlaces(view, scene, camera, cars, {
       signal,
       focus,
@@ -1188,6 +1257,9 @@ function mount(world) {
       weather,
       conditions,
       maps,
+      city,
+      held,
+      shown,
       airfield: (pose, dt, hour) => airfield(pose, dt, hour),
     });
     garage = createGarage(view, {
@@ -1201,6 +1273,12 @@ function mount(world) {
       rig: roadRig,
       closeMap: () => toggleMap(false),
     });
+    // the shaders of everything else, also of things that can show up at any moment: the cabin,
+    // the marks of the tyres, the lights of the night.
+    const things = [];
+    for (const root of [scene, roadRig.prepareCabin()]) root.traverse((node) => node.material && things.push(node));
+    warmup.add(things);
+    sound.prepare();
     // the contract can publish its first pose while the vehicle assets are still loading.
     if (pose) Object.assign(pose, garage.selection);
     if (hostedToronto && new URLSearchParams(location.search).get("online") === "1") {
@@ -1215,6 +1293,9 @@ function mount(world) {
         suggestPaint: garage.suggestPaint, setDriverNumber: roadRig.setDriverNumber,
       });
     }
+    const destination = await (arrival?.site ? destinationAt(arrival.site, Boolean(arrival.site.walk)) :
+      arrival?.road ? localArrival(arrival.road) : arrival);
+    if (signal.aborted) return;
     resize();
     readPose();
     ready = true;
@@ -1240,16 +1321,12 @@ function mount(world) {
     });
     conditions.start();
     readPose();
-    if (arrival?.site) initialTrip = () => visit(arrival.site);
-    else if (arrival) {
-      const destination = arrival.road ? localArrival(arrival.road) : arrival;
-      if (destination) initialTrip = () => teleport(destination);
-    }
+    if (destination) initialTrip = () => teleport(destination);
     // startup observers may already have queued the first frame.
     schedule();
   }
-  start().catch((error) => {
-    if (signal.aborted) return;
+  function failed(error) {
+    if (signal.aborted || status.childElementCount) return;
     console.error(error);
     ready = false;
     status.textContent = place.city + " couldn’t load. Check WebGL and the local scene files.";
@@ -1257,7 +1334,9 @@ function mount(world) {
     retry.textContent = "Reload";
     retry.onclick = () => location.reload();
     status.append(retry);
-  });
+    view.append(status);
+  }
+  start().catch(failed);
   return () => {
     ready = false;
     events.abort();
@@ -1270,6 +1349,7 @@ function mount(world) {
   };
 }
 
+hidePicture();
 let current, unmount;
 function sync() {
   const world = document.querySelector("[data-testid=world]");

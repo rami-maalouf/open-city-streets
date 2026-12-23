@@ -4,6 +4,7 @@ import { trafficFiles } from "./vehicle-options.js";
 import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { carLoader } from "./vector.js";
 import { canvasMap } from "./surfaces.js";
 
@@ -44,7 +45,7 @@ function parkedShadow() {
   map.flipY = true;
   return new T.Mesh(
     new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })),
   );
 }
 
@@ -64,11 +65,12 @@ function parkedModel(source, licence, shade) {
   return group;
 }
 
-export function parkCars(scene, cars, positions) {
-  const shade = parkedShadow();
-  const rows = Math.max(1, Math.ceil(positions.length / 4));
-  const plate = canvasMap(1024, 128 * rows, (ctx) => {
-    for (let i = 0; i < positions.length; i++) {
+// a picture with some licence plates. every parked car wears one of them.
+const plates = 24;
+function licencePlates() {
+  const rows = plates / 4;
+  const map = canvasMap(1024, 128 * rows, (ctx) => {
+    for (let i = 0; i < plates; i++) {
       ctx.save();
       ctx.translate((i % 4) * 256, Math.floor(i / 4) * 128);
       const w = 256,
@@ -87,64 +89,87 @@ export function parkCars(scene, cars, positions) {
       ctx.restore();
     }
   });
-  plate.flipY = true;
-  const licence = new T.Mesh(new T.PlaneGeometry(0.32, 0.16), new T.MeshStandardMaterial({ map: plate }));
-  const models = cars.map((car) => parkedModel(car, licence, shade));
+  map.flipY = true;
+  const material = new T.MeshStandardMaterial({ map });
+  return Array.from({ length: plates }, (_, i) => {
+    const shape = new T.PlaneGeometry(0.32, 0.16), { uv } = shape.attributes;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, ((i % 4) + uv.getX(k)) / 4, 1 - (Math.floor(i / 4) + 1 - uv.getY(k)) / rows);
+    }
+    return new T.Mesh(shape, material);
+  });
+}
+
+export function parkCars(scene, life, cars) {
+  const shade = parkedShadow(), licences = licencePlates();
   const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc, 0x9f2924, 0x163c39, 0x30323b];
+  // two bodies in every colour. all cars of a kind share their paint.
+  const models = cars.slice(0, 2).map((car) => {
+    const body = parkedModel(car, licences[0], shade);
+    return colours.map((colour) => {
+      const model = body.clone(), [painted] = model.children;
+      model.name = "parked-sample";
+      painted.material = trafficPaint(painted);
+      painted.material.color.setHex(colour);
+      return model;
+    });
+  });
   const groundAt = surfaceHeight(scene);
-  const circles = [];
-  const fleet = positions.map(([x, z, angle], id) => {
-    const suv = id % 4 === 0;
-    const group = models[suv ? 1 : 0].clone();
+  // the discs that a camera, a walker or a lamp meets, three for each car.
+  const circles = [], fleet = new Map();
+  // the snapshot of the simulation has all cars that a crash moved, also those at rest.
+  let snapshot = "", moved = new Map(), version;
+
+  function park(id, x, z, angle) {
+    const group = models[id % 4 ? 0 : 1][id % colours.length].clone();
     group.name = "parked-" + id;
-    const car = group.children[0];
-    car.material = trafficPaint(car);
-    car.material.color.setHex(colours[id % colours.length]);
-    // one texture atlas keeps distinct plates on all parked cars.
-    const tag = group.children[2];
-    tag.geometry = tag.geometry.clone();
-    const uv = tag.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, ((id % 4) + uv.getX(i)) / 4, 1 - (Math.floor(id / 4) + 1 - uv.getY(i)) / rows);
-    }
-    scene.add(group);
-    const spine = [
-      [0, 0, 0.99],
-      [0, 0, 0.99],
-      [0, 0, 0.99],
-    ];
+    group.children[2].geometry = licences[id % plates].geometry;
+    const spine = [-1.27, 0, 1.27].map(() => [0, 0, 0.99]);
+    const car = {
+      id, group, spine, bay: [x, z],
+      stand() {
+        const [u, v, heading] = moved.get(id) ?? [x, z, -angle];
+        // a car in its own bay stands on the road.
+        const y = Math.hypot(u - x, v - z) > 0.25 ? groundAt(u, v, 0.25) : 0;
+        group.position.set(u, y, v);
+        group.rotation.y = Math.PI - heading;
+        for (let i = 0; i < 3; i++) {
+          const d = (i - 1) * 1.27;
+          spine[i][0] = u + Math.sin(heading) * d;
+          spine[i][1] = v - Math.cos(heading) * d;
+        }
+      },
+    };
+    car.stand();
     circles.push(...spine);
-    let groundX = x,
-      groundZ = z;
-    function move(u, v, heading) {
-      if (Math.hypot(u - groundX, v - groundZ) > 0.25) {
-        groundX = u;
-        groundZ = v;
-        group.position.y = groundAt(u, v, 0.25);
+    scene.add(group);
+    fleet.set(id, car);
+    return car;
+  }
+
+  life.use({
+    *add({ parking }) {
+      if (!parking) return;
+      const { count, id, x, z, angle } = parking;
+      for (let i = 0; i < count; i++) {
+        park(id[i], x[i], z[i], angle[i]);
+        yield;
       }
-      group.position.x = u;
-      group.position.z = v;
-      group.rotation.y = Math.PI - heading;
-      for (let i = 0; i < 3; i++) {
-        const d = (i - 1) * 1.27;
-        spine[i][0] = u + Math.sin(heading) * d;
-        spine[i][1] = v - Math.cos(heading) * d;
+    },
+    remove({ parking }) {
+      for (const id of parking?.id ?? []) {
+        const { group, spine } = fleet.get(id);
+        circles.splice(circles.indexOf(spine[0]), 3);
+        group.removeFromParent();
+        fleet.delete(id);
       }
-    }
-    function restore() {
-      groundX = x;
-      groundZ = z;
-      group.position.y = 0;
-      move(x, z, -angle);
-    }
-    restore();
-    return { group, move, restore };
+    },
   });
 
   // render from the current position, including after a collision or during replay.
   // the camera and simulation keep all obstacle discs even for distant cars.
   function detail(eye) {
-    for (const { group } of fleet) {
+    for (const { group } of fleet.values()) {
       const d2 = group.position.distanceToSquared(eye);
       group.visible = d2 < 240 ** 2;
       if (!group.visible) continue;
@@ -154,33 +179,20 @@ export function parkCars(scene, cars, positions) {
     }
   }
 
-  // the exported snapshot contains all displaced cars, including those at rest.
-  let previous = "",
-    displaced = new Set();
-  function sync(parked) {
-    if (parked === previous) return;
-    previous = parked;
-    const next = new Set();
-    if (parked) {
-      for (const row of parked.split(";")) {
-        const [id, x, z, heading] = row.split(",").map(Number);
-        if (!fleet[id] || !Number.isFinite(x + z + heading)) continue;
-        fleet[id].move(x, z, heading);
-        next.add(id);
-      }
+  function sync(parked = "") {
+    if (parked === snapshot && version === groundAt.version) return;
+    const last = moved;
+    if (parked !== snapshot) {
+      const rows = parked ? parked.split(";").map((row) => row.split(",").map(Number)) : [];
+      moved = new Map(rows.filter((row) => row.length > 3 && row.every(Number.isFinite)).map(([id, ...at]) => [id, at]));
+      snapshot = parked;
     }
-    for (const id of displaced) if (!next.has(id)) fleet[id].restore();
-    displaced = next;
+    version = groundAt.version;
+    for (const id of new Set([...last.keys(), ...moved.keys()])) fleet.get(id)?.stand();
   }
-
-  // swap only the original three discs per parked car for live references.
-  function cameraObstacles(obstacles) {
-    const fixed = obstacles.filter(
-      ([x, z, r]) => r !== 0.99 || !positions.some(([u, v]) => Math.hypot(x - u, z - v) < 1.29),
-    );
-    return { fixed, moving: circles };
-  }
-  return { sync, detail, cameraObstacles };
+  // where a car stood at first.
+  const bay = (id) => fleet.get(id)?.bay;
+  return { sync, detail, circles, bay, samples: () => new T.Object3D().add(...models.flat()) };
 }
 
 // curved front panel in vehicle space so the reflections turn with the car
