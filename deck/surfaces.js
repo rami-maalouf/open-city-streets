@@ -452,8 +452,6 @@ export function textures(renderer, signal) {
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
   pending.push(streetPictures(renderer, (name) => read(material(name))));
-  add("leaves", "tree_small_02_leaves_diff", true);
-  add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
   if (place.key === "toronto-drive") {
     entries.ground = new T.Texture();
