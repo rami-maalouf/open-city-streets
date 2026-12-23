@@ -70,8 +70,9 @@ def parts(`,
   for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/geography/" + file);
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
-  if (await Bun.file(source("landmarks.py")).exists())
-    await copy(source("landmarks.py"), "scene/geography/landmarks.py");
+  // a large landmark has a file of its own.
+  for (const file of ["landmarks.py", "raouche.py"])
+    if (await Bun.file(source(file)).exists()) await copy(source(file), "scene/geography/" + file);
 }
 
 if (phase === "app") await stageGame(repo, root, city);
