@@ -7,12 +7,12 @@ import { grounds } from "./street-surface.js";
 // a blow wakes a few tones in the car and in the thing under the tyre, and the rubber
 // slaps. each tone has its hertz, its share and the seconds it needs to fade, and the
 // slap the highest hertz in it.
-const thump = [[57, 1, 0.075], [88, 0.7, 0.055], [139, 0.3, 0.035]];
+const thump = [[57, 1, 0.05], [88, 0.7, 0.04], [139, 0.3, 0.03]];
 const voices = {
   road: { tones: thump, slap: [520, 1.1, 0.02] },
-  slab: { tones: [[64, 1, 0.055], [117, 0.7, 0.04], [204, 0.25, 0.025]], slap: [1300, 1, 0.013] },
-  rail: { tones: [[61, 1, 0.07], [124, 0.6, 0.045], [688, 0.15, 0.05], [1490, 0.08, 0.035]], slap: [1900, 1, 0.011] },
-  lid: { tones: [[68, 1, 0.07], [212, 0.4, 0.06], [431, 0.3, 0.07], [1130, 0.12, 0.05]], slap: [1600, 0.9, 0.014] },
+  slab: { tones: [[64, 1, 0.035], [117, 0.7, 0.03], [204, 0.25, 0.02]], slap: [1300, 1, 0.013] },
+  rail: { tones: [[61, 1, 0.045], [124, 0.7, 0.035], [688, 0.2, 0.04], [1490, 0.1, 0.03]], slap: [1900, 1, 0.011] },
+  lid: { tones: [[68, 1, 0.05], [212, 0.4, 0.05], [431, 0.3, 0.06], [1130, 0.12, 0.05]], slap: [1600, 0.9, 0.014] },
   plate: { tones: [[52, 1, 0.12], [109, 0.8, 0.13], [243, 0.5, 0.15], [517, 0.3, 0.13], [968, 0.14, 0.09]], slap: [1500, 0.9, 0.02] },
   grate: { tones: [[71, 0.8, 0.05], [335, 0.4, 0.05], [782, 0.3, 0.045], [1660, 0.14, 0.03]], slap: [2100, 1.1, 0.024] },
 };
@@ -24,7 +24,7 @@ const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380
 const lead = 0.025;
 
 function render({ tones, slap: [top, loud, fade] }, rate) {
-  const samples = new Float32Array(Math.ceil(0.45 * rate)), low = 1 - Math.exp((-2 * Math.PI * top) / rate);
+  const samples = new Float32Array(Math.ceil(0.4 * rate)), low = 1 - Math.exp((-2 * Math.PI * top) / rate);
   let soft = 0, peak = 0;
   for (let i = 0; i < samples.length; i++) {
     const t = i / rate;
@@ -82,7 +82,7 @@ export function wheelAudio(audio, output, noise) {
     source.buffer = bufferOf(name);
     // no two blows are the same.
     source.playbackRate.value = (front ? 1 : 0.93) * (0.94 + (dice(Math.floor(at), wheel) & 127) / 1000);
-    source.connect(gain(sides[left ? 0 : 1], 0.95 * near * (force / 24) ** 0.75));
+    source.connect(gain(sides[left ? 0 : 1], 0.8 * near * (force / 24)));
     source.start(time);
   }
 

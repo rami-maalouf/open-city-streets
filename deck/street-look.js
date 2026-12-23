@@ -2,7 +2,7 @@
 // street-surface.js. a pixel far away covers more ground than a joint is wide, so every
 // edge and every line says which share of the pixel it fills. it thins out by itself and
 // never flickers.
-import { railed } from "./street-map.js";
+import { marks, railed } from "./street-map.js";
 import { eachWork, num, section, vec } from "./street-surface.js";
 
 export const lookCode = `
@@ -38,6 +38,13 @@ export const lookCode = `
     vec2 inside = lying ? vec2(in_.x + float(turn), in_.y) : vec2(in_.y + float(3 - turn), in_.x);
     vec2 gap = min(inside, vec2(2., 1.) - inside) * wide;
     return lying ? gap : gap.yx;
+  }
+
+  // metres past the middle of the crossing at the nearer end of the block.
+  float pastLine(Street street, out bool ahead) {
+    float behind = street.lines.x - 4.2 - street.along, before = street.along - street.lines.y - 4.2;
+    ahead = before > behind;
+    return max(before, behind);
   }
 
   struct Look { vec3 colour; float rough, metal; vec2 lean; };
@@ -232,7 +239,7 @@ export function roadLook(city) {
 
     // tyres polish two bands and drop their oil between them, most of all where they wait.
     float queue = float(street.marks >> 2 & 1) * smoothstep(26., 0., street.lines.y - street.along);
-    float bands = exp(-pow((abs(off) - .82) / .3, 2.)) * open, oil = exp(-pow(off / .42, 2.)) * open;
+    float rut = (abs(off) - .82) / .3, bands = exp(-rut * rut) * open, oil = exp(-off * off * 5.7) * open;
     colour *= 1. + ${num(polish)} * bands - (.12 + .25 * queue) * oil * (.5 + wear.g);
     rough -= ${num(polish)} * 1.4 * bands + .08 * oil;
 
@@ -283,19 +290,20 @@ export function roadLook(city) {
         if (line > 0.) ink = ${vec(yellow)};
         else line = side;
         // the middle of a road with two directions has its own line.
-        if (street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < paved - .6)
-          line = max(line, stripe(abs(off) - laneWide * .5, .12, px.y) * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x) * open);
+        float lines = stripe(abs(off) - laneWide * .5, .12, px.y) * open;
+        if (lines > 0. && street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < paved - .6)
+          line = max(line, lines * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x));
       }
-      // the crossings, and the bar where the cars stop.
-      for (int end = 0; end < 2; end++) {
-        if ((street.marks >> (1 + end) & 1) == 0) continue;
-        float past = end == 0 ? street.lines.x - 4.2 - street.along : street.along - street.lines.y - 4.2;
+      // the crossing at the nearer end, and the bar where the cars stop.
+      bool ahead;
+      float past = pastLine(street, ahead);
+      if (abs(past) < 3.1 + px.x && (street.marks & (ahead ? ${marks.crossingAhead} : ${marks.crossingBehind})) != 0) {
         float walk = cover(1.85 - abs(past), 3.7, px.x);
         if (walk > 0.) line = max(line, walk * stripes(street.aside + 60.25, ${num(bars[1])}, ${num(bars[0])}, px.y));
         ${rails ? `line = max(line, stripe(abs(past) - 1.78, .15, px.x));` : ""}
-        float held = end == 1 ? street.aside : -street.aside;
+        float held = ahead ? street.aside : -street.aside;
         float from = (street.marks & 1) == 1 ? -street.wide : 0.;
-        if (end == 1 || (street.marks & 1) == 0)
+        if (ahead || (street.marks & 1) == 0)
           line = max(line, stripe(past + 2.77, .46, px.x) * cover(min(held - from, street.wide - held) - .17, 9., px.y));
       }
     }
@@ -358,14 +366,11 @@ export function walkLook(city) {
       ${eachWork(city, false, walkWorks)}
       ${tactile ? `
       // a plate with studs says where to cross.
-      for (int end = 0; end < 2; end++) {
-        if ((street.marks >> (1 + end) & 1) == 0) continue;
-        float past = end == 0 ? street.lines.x - 4.2 - street.along : street.along - street.lines.y - 4.2;
-        float plate = cover(1.2 - abs(past), 2.4, px.x) * cover(min(out_ - .35, .95 - out_), .6, px.y);
-        if (plate > 0.) {
-          float stud = 1. - smoothstep(.2, .3, length(fract(vec2(street.along, out_) / .06) - .5));
-          colour = mix(colour, ${vec(tactile)} * (.8 + .3 * wear.b) * mix(1., .8 + .7 * stud, near), plate);
-        }
+      bool ahead;
+      float plate = cover(1.2 - abs(pastLine(street, ahead)), 2.4, px.x) * cover(min(out_ - .35, .95 - out_), .6, px.y);
+      if (plate > 0. && (street.marks & (ahead ? ${marks.crossingAhead} : ${marks.crossingBehind})) != 0) {
+        float stud = 1. - smoothstep(.2, .3, length(fract(vec2(street.along, out_) / .06) - .5));
+        colour = mix(colour, ${vec(tactile)} * (.8 + .3 * wear.b) * mix(1., .8 + .7 * stud, near), plate);
       }` : ""}
       // the kerb, with its joints and the dirt at its foot.
       float edge = cover(${num(kerb.wide)} - out_, 1., px.y);

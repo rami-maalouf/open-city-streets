@@ -44,6 +44,7 @@ const code = `#version 300 es
   void main() {
     vec2 world = texelFetch(places, ivec2(gl_FragCoord.xy), 0).xy;
     Street street = streetAt(world, 0);
+    vec2 px = vec2(0.);
     float laneWide = 2. * street.wide / float(street.lanes);
     int lane = clamp(int(floor((street.aside + street.wide) / laneWide)), 0, street.lanes - 1), hit = -1;
     ${eachWork(city, true, draw)}

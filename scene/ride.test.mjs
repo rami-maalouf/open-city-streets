@@ -119,7 +119,7 @@ test("a wheel over a cover moves its own corner of the car", () => {
   const { knocks, path } = drive(at - 5, middle + track, 14, () => 8);
   const iron = knocks.filter((knock) => knock.ground === ground.iron);
   expect(iron.map(({ left, front }) => [left, front])).toEqual([[true, true], [true, false]]);
-  expect(Math.max(...path.map(({ roll }) => Math.abs(roll)))).toBeGreaterThan(0.002);
+  expect(Math.max(...path.map(({ roll }) => Math.abs(roll)))).toBeGreaterThan(0.001);
 });
 
 test("the size of a frame changes nothing", () => {

@@ -214,7 +214,7 @@ export function groundAt(city, streets, tracks) {
       const { slab } = city.tracks;
       if (Math.abs(track.rail) < 0.05) return found(out, ground.rail, 0x4000000 + track.number, [2, 2], 0);
       const cast = Math.floor(track.along / slab);
-      return found(out, ground.concrete, 0x3000000 + cast * 2 + (track.rail < 0), [-2, 2], dice(track.number, cast));
+      return found(out, ground.concrete, 0x3000000 + cast * 2 + (track.rail < 0), [-1, 1], dice(track.number, cast));
     }
     return surfaceAt(city, streets.rows, spot, out);
   };
@@ -263,7 +263,10 @@ export const eachWork = ({ works }, onRoad, draw) => works.map((work, k) => {
   if (kerb >= 0 !== onRoad) return "";
   return `if ((street.works >> ${k} & 1) == 1) {
       vec4 at = work(street, ${kerb ? "street.aside > 0. ? 1 : 0" : "lane"}, laneWide, ${k}, ${num(every)}, ${num(share)}, ${vec(size ?? long)}, ${vec(size ?? wide ?? [0, 0])}, ${num(kerb)});
-      ${wander ? `at.x -= ${num(wander)} * bend(street.aside);` : ""}
-      ${draw[work.ground](work)}
+      // most of its squares lie beside it.
+      if (abs(at.x) < at.z + ${num(0.35 + 2.1 * (wander ?? 0))} + px.x && abs(at.y) < at.w + .35 + px.y) {
+        ${wander ? `at.x -= ${num(wander)} * bend(street.aside);` : ""}
+        ${draw[work.ground](work)}
+      }
     }`;
 }).join("\n");

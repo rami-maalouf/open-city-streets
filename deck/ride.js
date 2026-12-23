@@ -11,7 +11,7 @@ const stride = 0.04;
 // a tyre stands on this much road, so two edges that are closer make one knock.
 const contact = 0.22;
 // a tyre also feels the gap at an edge, in millimetres.
-const gaps = { asphalt: 1, concrete: 4, setts: 3, brick: 3, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3, rail: 9 };
+const gaps = { asphalt: 1, concrete: 2, setts: 3, brick: 3, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3, rail: 9 };
 // small stones shake the car all the time, in millimetres.
 const shakes = { setts: 0.9, brick: 0.6 };
 const gapOf = grounds.map((name) => gaps[name]), shakeOf = grounds.map((name) => shakes[name] ?? 0);
@@ -19,7 +19,7 @@ const gapOf = grounds.map((name) => gaps[name]), shakeOf = grounds.map((name) =>
 const body = { rate: 13, damping: 0.32, share: 1.7 }, seat = { rate: 74, damping: 0.2 };
 // how fast a blow of force one throws the body up, and the seat, in millimetres a second.
 // a real one shakes the driver, who only sees it here, so it is larger than life.
-const throws = { body: 19, seat: 59 };
+const throws = { body: 19, seat: 90 };
 
 // a damped spring after some seconds, worked out at once, so the size of a frame does
 // not matter.
@@ -100,10 +100,11 @@ export function createRide(under) {
             corner.far = -way * to;
             ride.knocks.push(corner.knock);
           }
-          // a heavy blow hides a part of itself, or a plate would throw the car.
+          // a heavy blow hides a part of itself, and blows that follow each other do not
+          // add up, or a plate and a junction of rails would throw the car.
           const blow = force ** 0.7;
-          corner.v += (throws.body * blow) / 1000;
-          shudder.v += throws.seat * blow * (front ? 1 : 0.6);
+          corner.v = Math.max(corner.v, (throws.body * blow) / 1000);
+          shudder.v = Math.max(shudder.v, throws.seat * blow * (front ? 1 : 0.6));
         }
         Object.assign(corner, { ground: kind, piece, high });
       }
