@@ -11,7 +11,7 @@ import { tyreEffects } from "./tyre-effects.js";
 import { packs } from "./character-packs.js";
 import { motor } from "./vector.js";
 import { createRide } from "./ride.js";
-import { underfoot } from "./street-finish.js";
+import { puddles, underfoot } from "./street-finish.js";
 
 const fleet = new WeakMap();
 
@@ -204,7 +204,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   scene.add(car);
   const effects = !remote && camera ? tyreEffects(scene, camera, renderer) : null;
   // the wheels of the player's car roll over the road one by one.
-  const ride = remote ? null : createRide(underfoot());
+  const ride = remote ? null : createRide(underfoot(), puddles());
   // how far the body leans when the car brakes and turns.
   const lean = { x: 0, z: 0 };
   let velocity = 0,
