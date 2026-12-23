@@ -7,9 +7,9 @@ import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
-import { createHorizon } from "./land-horizon.js";
+import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
-import { createGrowth } from "./land-growth.js";
+import { createGrowth, grassReach, straw } from "./land-growth.js";
 
 const full = side + 2 * rim;
 const shelves = mobile ? 44 : 116;
@@ -30,7 +30,7 @@ const vertexShader = `
   flat varying vec3 which;
   flat varying vec2 metre;
   flat varying float stride;
-  uniform float pixel;
+  uniform float pixel, lens;
   const float cells = ${posts - 1}.;
   // the drawn relief, and the plain facets that the wheels feel.
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
@@ -54,9 +54,10 @@ const vertexShader = `
     float away = distance(world.xz, cameraPosition.xz);
     // the car stands on the facets, so they are the ground wherever they are near.
     world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - position.z * place.z * 4.;
-    // the earth is round, so the foot of a far mountain lies below the horizon.
+    // the earth is round, so the foot of a far mountain lies below the horizon. and a wide lens
+    // makes far mountains smaller than the eye of a driver sees them.
     float round = max(0., away - 12000.);
-    world.y -= round * round / 1.5e7;
+    float drawn = world.y + lens * smoothstep(${lensFrom}., ${lensTo}., away) * max(0., world.y - ${foot}.) - round * round / 1.5e7;
     coord = (${rim}. + ${side}. * at / cells) / ${full}.;
     coordBefore = (${rim}. + ${side}. * old / cells) / ${full}.;
     which = vec3(tile.x, tile.w, before.z);
@@ -69,7 +70,7 @@ const vertexShader = `
     melt(between, world);
     through = between.through;
     added = between.added;
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+    gl_Position = projectionMatrix * viewMatrix * vec4(world.x, drawn, world.z, 1.);
     #ifdef BEYOND
       gl_Position.z = gl_Position.w;
     #endif
@@ -81,7 +82,7 @@ const fragmentShader = `
   #include <water>
   ${hillShade}
   uniform sampler2DArray paint, shape, earth;
-  uniform float close, snowline;
+  uniform float close, snowline, dry;
   varying vec3 world, through, added;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
@@ -109,6 +110,9 @@ const fragmentShader = `
     white = max(white, smoothstep(0., 500., world.y - snowline - 700. * up.x + 900. * (open - .8)) * smoothstep(.45, .8, up.y));
     if (close > 0.) {
       float bump = 0., away = distance(world, cameraPosition);
+      // the straw that stands on the grass near by goes on as a colour where no blade is drawn.
+      float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * smoothstep(1500., 400., away);
+      albedo = mix(albedo, mix(albedo * 1.25, vec3(${straw}), .5), straw);
       vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
       if (away < close) {
         // the satellite gives the colour. the scans say how each stone and each blade differs from it.
@@ -263,11 +267,11 @@ function layers(size, options, count = 1, depth = shelves) {
 }
 
 // `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
-// `grass` and `stony` are shares.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, ...plants }) {
+// `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
   openWater(water);
   const { texture } = await loadHeights(profile);
-  const horizon = createHorizon(terrainHeight, profile.imageBounds);
+  const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 8 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
@@ -286,7 +290,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   // how far away the scans still show. nought until they are here.
   const close = { value: 0 },
     pixel = { value: 0 };
-  const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline } };
+  const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline }, lens: { value: lens }, dry: { value: dry } };
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
     // it has no depth, so it must come after the clouds. those are drawn with the first clear things.
     behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthWrite: false, transparent: true, blending: T.NoBlending });
@@ -336,9 +340,10 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     return tile;
   }
 
-  function seen(x, z, [south, east], low, high) {
-    box.min.set(x, low - 30, z - east);
-    box.max.set(x + south, high + 30, z);
+  function seen(x, z, size, low, high) {
+    const [down, up] = horizon.shift(x, z, size, high);
+    box.min.set(x, low - down - 30, z - size[1]);
+    box.max.set(x + size[0], high + up + 30, z);
     return frustum.intersectsBox(box);
   }
   const gap = (v, a, b) => Math.max(a - v, 0, v - b);
@@ -459,7 +464,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
         pixel.value = grid.size(0)[0] / side;
         // the world goes on to the edge of the land, so nothing near has to melt into the sky.
         scene.userData.horizon = grid.size(top)[0] / 2;
-        growth = createGrowth({ scene, uniforms: maps, grid, finest, ...plants });
+        growth = createGrowth({ scene, uniforms: maps, grid, finest, dry, ...plants });
         ask(tileAt(top, 0, 0));
         return;
       }
@@ -474,7 +479,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, roofing: roofs } });
+    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs } });
   });
   let grounded = false;
 

@@ -70,6 +70,8 @@ class City:
     crowns: tuple[float, float] = (0.17, 0.4)
     # the colour is the median of a year. this share of the green season goes back into the plants.
     season: float = 0
+    # the vegetation index from which a plant is still green when the grass around it is dry.
+    alive: float = 0.24
 
 
 CITIES = {
@@ -82,7 +84,7 @@ CITIES = {
         51.047, -114.064, 111200, 70000, 64, (56, 96), "calgary/region/world.bin",
         [(50, -114), (50, -115), (50, -116), (51, -114), (51, -115), (51, -116)], (49, -119, 52, -114), 1040,
         [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36)],
-        (0.5, 0.3), 1,
+        (0.5, 0.3), 1, 0.42,
     ),
     "dubai": City(
         25.1972, 55.2744, 110780, 100800, 32, (56, 56), "dubai/region/world.bin",
@@ -335,7 +337,7 @@ class Land:
         light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN
         if self.city.season:
             # dry grass turns golden, and what still has leaves turns green.
-            grown, alive = np.clip((plants - 0.1) / 0.1, 0, 1), np.clip((plants - 0.24) / 0.26, 0, 1)
+            grown, alive = np.clip((plants - 0.1) / 0.1, 0, 1), np.clip((plants - self.city.alive) / 0.26, 0, 1)
             tint = np.multiply.outer(1 - alive, (-0.03, 0.17, -0.14)) + np.multiply.outer(alive, (-0.26, 0.2, -0.24))
             light *= 1 + self.city.season * grown[..., None] * tint
             # no field is as red then as frost and bare stems make it in the median.

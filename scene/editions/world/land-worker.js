@@ -397,7 +397,7 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         const luck = ((d >> 16) & 255) / 256;
         if (luck > wanted || marks[4 * ((y | 0) * full + (x | 0)) + 2] > 128) continue;
         const size = (0.62 + 0.76 * (d >>> 24) / 255) * Math.min(1.5, Math.max(1, Math.sqrt(wanted))),
-          tall = (4.5 + 3 * luck) * size,
+          tall = (4.5 + 3 * luck) * size * stature,
           tone = 0.7 + 0.6 * ((d >> 4) & 255) / 255;
         crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
         trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096]);
@@ -547,11 +547,12 @@ function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
   streets(board, size, strokes, asphalt);
 }
 
-// the streets of the city and its runways keep their own ground. `grass` says how well it grows here.
-let core, runways, grass, roofing;
+// the streets of the city and its runways keep their own ground. `grass` and `stature` say how
+// well the grass and the trees grow here.
+let core, runways, grass, stature, roofing;
 self.onmessage = async ({ data }) => {
   if (data.begin) {
-    ({ core, runways, grass, roofing } = data.begin);
+    ({ core, runways, grass, stature, roofing } = data.begin);
     const buffer = await load("land/far.bin");
     coarse = unpackFar(buffer);
     self.postMessage({ survey: new Uint8Array(buffer.slice(0, land.length)) });

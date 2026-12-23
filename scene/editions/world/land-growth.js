@@ -9,10 +9,13 @@ import { hillShade } from "./land-shade.js";
 
 const full = side + 2 * rim;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-// blades stand on squares around the eye. each square is twice as wide as the one inside it.
+// tufts stand on squares around the eye. each square is twice as wide as the one inside it.
 const wide = mobile ? 36 : 60,
   rings = mobile ? 2 : 3,
-  blades = 6;
+  pitch = 0.5;
+export const grassReach = Math.round(pitch * wide * 0.71 * 2 ** (rings - 1));
+// how much light dry grass throws back.
+export const straw = "0.4, 0.31, 0.15";
 const stones = mobile ? 24 : 44;
 // crowns with all their twigs near by, and with fewer and larger ones further off.
 const bands = [
@@ -90,36 +93,55 @@ const plain = `
     gl_FragColor = vec4(tint, 1.);
   }`;
 
+// a tuft is two cards that cross, and a card is a row of blades. nobody mows the verge, so the
+// blades there are high enough to run in the wind.
+const row = 24;
 const grassShader = `${common}${seek}
+  uniform float dry;
+  varying vec4 card;
   void main() {
     float step, reach;
-    ivec3 cell = square(${wide}, .42, step, reach);
+    ivec3 cell = square(${wide}, ${pitch}, step, reach);
     vec4 tuft = dice(cell), own = dice(ivec3(cell.xy * 8 + int(position.z), cell.z + 9));
-    float turn = 6.283 * own.x, along = position.y, ring = float(cell.z);
-    vec2 lean = vec2(cos(turn), sin(turn));
-    vec2 spot = (vec2(cell.xy) + tuft.xy) * step + lean * step * .55 * own.y;
+    float turn = 6.283 * tuft.z + 1.571 * position.z + own.x - .5, along = position.y;
+    vec2 spot = (vec2(cell.xy) + tuft.xy) * step, across = vec2(cos(turn), sin(turn));
     float away = distance(spot, cameraPosition.xz);
     float size = 1. - smoothstep(.7 * reach, reach, away);
     if (cell.z > 0) size *= smoothstep(.34 * reach, .5 * reach, away);
+    gl_Position = vec4(0.);
+    if (size <= 0. || unseen(spot)) return;
+    spot += across * position.x * .8 * step;
     vec3 foot, soil;
     float grass, slope;
-    gl_Position = vec4(0.);
-    if (size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
-    float high = grass * size * (.5 + own.z) * (1. + .2 * ring);
-    // a blade is never thinner than a pixel, or it would flicker.
-    float thick = max(.005 * exp2(ring), away * .0009) * (.7 + .6 * own.w);
-    vec2 face = normalize(foot.xz - cameraPosition.xz);
+    bool there = stand(spot, foot, soil, grass, slope) && grass < 1.1;
+    if (!there) foot = vec3(spot.x, cameraPosition.y - 3., spot.y);
+    float high = there ? grass * size * (.7 + .6 * own.y) : 0.;
     vec3 at = foot;
-    at.xz += normalize(vec2(-face.y, face.x) + .6 * lean) * position.x * thick * (1. - along);
-    at.xz += (lean * (.2 + .5 * own.w) + breeze(foot.xz, own.x)) * high * along * along;
+    at.xz += (vec2(across.y, -across.x) * (own.z - .5) * .7 + breeze(foot.xz, tuft.w)) * high * along;
     at.y += high * along;
-    // a third of the blades is dry.
-    vec3 leaf = soil * (own.w > .66 ? vec3(1.3, 1.14, .85) : vec3(.92, 1.04, .8)) * (.7 + .6 * own.z) * mix(.35, 1.3, along);
+    // a dry stalk carries an ear, a green blade does not.
+    bool stalk = own.w < dry;
+    vec3 leaf = (stalk ? mix(soil * 1.25, vec3(${straw}), .5) : soil * vec3(.92, 1.06, .75)) * mix(.4, 1.25, along);
     leaf = mix(leaf, vec3(.75), .8 * snowfall);
-    vec3 up = normalize(vec3(lean.x * .5, 1., lean.y * .5));
-    vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.25 + .75 * max(0., dot(up, sun))) * sunReach(at) * overHills(at) * mix(.5, 1., along));
+    vec3 up = normalize(vec3(.3 * across.y, 1., -.3 * across.x));
+    vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.3 + .7 * max(0., dot(up, sun))) * sunReach(at) * overHills(at) * mix(.5, 1., along));
     tint = air(lit, at);
+    // a blade is never thinner than a pixel, or it would flicker.
+    float thick = clamp(away * .0011 * ${row}. / (1.6 * step), .16, .45);
+    card = vec4((position.x * .5 + .5) * ${row}., along, 91. * own.x, there ? (stalk ? -thick : thick) : 0.);
     gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
+  }`;
+
+const grassSurface = `
+  varying vec3 tint;
+  varying vec4 card;
+  void main() {
+    float which = floor(card.x), luck = fract(sin(which * 12.99 + floor(card.z) * 78.23) * 43758.5), more = fract(luck * 91.7);
+    float along = card.y / (.5 + .5 * luck), thick = abs(card.w);
+    // a leaf ends in a point. a stalk is thin up to its ear.
+    thick *= card.w > 0. ? 1.3 * (1. - along) : along < .72 ? .55 : 4. * (1.02 - along) + .2;
+    if (along > 1. || abs(fract(card.x) - .5 - (more - .5) * .8 * along * along) > thick) discard;
+    gl_FragColor = vec4(tint * (.7 + .6 * more), 1.);
   }`;
 
 const stoneShader = `${common}${seek}
@@ -161,6 +183,7 @@ const stoneSurface = `
   }`;
 
 const crownShader = `${common}
+  uniform float spire;
   attribute vec4 leaf;
   attribute vec4 spot;
   attribute vec4 look;
@@ -172,21 +195,30 @@ const crownShader = `${common}
     float size = (1. - smoothstep(${last.reach * 0.88}, ${last.reach}., away)) * (leaf.w < 0. ? 1. : 1. / sqrt(keep));
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
-    // a large card moves inwards, so that the crown keeps its size.
-    vec3 at = leaf.w < 0. ? position : leaf.xyz * (1.1 - .1 * size) + (position - leaf.xyz) * size;
-    // a large card holds several twigs side by side, so a leaf stays about 15 cm long.
     int corner = gl_VertexID & 3;
+    vec3 middle = leaf.xyz, off = position - leaf.xyz;
+    bool cone = fract(look.z * 7.7) < spire;
+    if (cone && leaf.w >= 0.) {
+      // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
+      float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .618)), turn = k * 2.4;
+      vec2 way = vec2(cos(turn), sin(turn));
+      middle = vec3(way * (1.05 - t) * (.6 + .3 * fract(k * .37)), 2.1 * t - 1.1).xzy;
+      off = (.05 + .11 * (1. - t)) * ((corner == 0 || corner == 3 ? 1. : -1.) * vec3(way, -.5).xzy + (corner < 2 ? .7 : -.7) * vec3(-way.y, .35, way.x));
+    }
+    // a large card moves inwards, so that the crown keeps its size.
+    vec3 at = leaf.w < 0. ? position : middle * (1.1 - .1 * size) + off * size;
+    // a large card holds several twigs side by side, so a leaf stays about 15 cm long.
     float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
     card = vec4(corner == 0 || corner == 3, corner < 2, leaf.w < 0. ? 0. : rows, leaf.w * 91.7);
     at.xz = mat2(c, s, -s, c) * at.xz;
-    vec3 out_ = normalize(vec3(leaf.x * c - leaf.z * s, leaf.y + .25, leaf.x * s + leaf.z * c));
+    vec3 out_ = normalize(vec3(middle.x * c - middle.z * s, cone ? .5 : middle.y + .25, middle.x * s + middle.z * c));
     vec3 world = spot.xyz + vec3(at.x * spot.w, look.x * (leaf.w < 0. ? at.y : .55 + .45 * at.y), at.z * spot.w);
     world.xz += breeze(spot.xz, look.z) * .05 * at.y * look.x;
-    float own = fract(leaf.w * 77.7 + look.z), inside = length(leaf.xyz);
+    float own = fract(leaf.w * 77.7 + look.z), inside = cone ? 1. : length(leaf.xyz);
     // a third of the leaves is almost dark, and so is the inside of a crown.
-    float shade = smoothstep(.35, 1., inside) * mix(.35, 1., smoothstep(-.8, .7, leaf.y)) * (own < .3 ? .45 : .8 + .4 * own);
-    vec3 skin = leaf.w < 0. ? vec3(.075, .06, .048) : vec3(.066, .082, .036) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
-    skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, leaf.y));
+    float shade = smoothstep(.35, 1., inside) * mix(.35, 1., smoothstep(-.8, .7, middle.y)) * (own < .3 ? .45 : .8 + .4 * own);
+    vec3 skin = leaf.w < 0. ? vec3(.075, .06, .048) : (cone ? vec3(.06, .09, .055) : vec3(.115, .145, .06)) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
+    skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, middle.y));
     float direct = leaf.w < 0. ? .35 : .12 + .88 * max(0., dot(out_, sun));
     vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world) * overHills(world));
     tint = air(lit, world);
@@ -214,9 +246,10 @@ const crownSurface = `
 
 function grassShape() {
   const points = [];
-  for (let blade = 0; blade < blades; blade++) points.push(-1, 0, blade, 1, 0, blade, 0, 1, blade);
+  for (const card of [0, 1]) points.push(-1, 0, card, 1, 0, card, 1, 1, card, -1, 1, card);
   const shape = new T.InstancedBufferGeometry();
   shape.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
   shape.instanceCount = wide * wide * rings;
   return shape;
 }
@@ -243,8 +276,7 @@ function stoneShape() {
 }
 
 // a trunk, and twigs on a few round limbs. the first twigs alone still give the whole form.
-// `spire` turns the round crown into the cone of a spruce.
-function crownShape(spire) {
+function crownShape() {
   let seed = 7;
   const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const round = () => {
@@ -269,14 +301,11 @@ function crownShape(spire) {
     const turn = 2.4 * k;
     return new T.Vector3(Math.cos(turn) * 0.55, -0.45 + 0.13 * k, Math.sin(turn) * 0.55).multiplyScalar(k > 6 ? 0.45 : 1);
   });
-  const narrow = (at) => {
-    const thin = 1 - spire * (0.45 + 0.5 * at.y);
-    return at.set(at.x * thin, at.y, at.z * thin);
-  };
+
   for (let k = 0; k < twigs; k++) {
     const middle = limbs[k % limbs.length].clone().addScaledVector(round(), 0.46 * (0.55 + 0.45 * luck()));
     if (middle.length() > 1) middle.normalize();
-    narrow(middle);
+
     // a spray lies on the outside of the crown, a little out of line.
     const out = middle.clone().normalize().addScaledVector(round(), 0.7).normalize(),
       a = round().cross(out).normalize(),
@@ -292,7 +321,8 @@ function crownShape(spire) {
   return { points: new T.Float32BufferAttribute(points, 3), centres: new T.Float32BufferAttribute(centres, 4), index, trunk: sides * 6 };
 }
 
-export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale, spire = 0 }) {
+// `dry` is the share of grass that is straw, and `spire` the share of trees that are spruces.
+export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony, pale, spire = 0 }) {
   const shared = {
     ...light,
     ...uniforms,
@@ -300,6 +330,8 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
     patches: { value: new Float32Array(16) },
     span: { value: new T.Vector2(...grid.size(finest)) },
     ahead: { value: new T.Vector2() },
+    dry: { value: dry },
+    spire: { value: spire },
     stony: { value: stony },
     pale: { value: pale },
   };
@@ -311,9 +343,9 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
     group.add(mesh);
     return mesh;
   };
-  if (grass) add(grassShape(), grassShader);
+  if (grass) add(grassShape(), grassShader, grassSurface);
   if (stony) add(stoneShape(), stoneShader, stoneSurface, T.FrontSide);
-  const crown = crownShape(spire);
+  const crown = crownShape();
   const crowns = bands.map(({ most, twigs }) => {
     const geometry = new T.InstancedBufferGeometry();
     geometry.setAttribute("position", crown.points);

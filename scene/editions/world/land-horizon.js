@@ -8,11 +8,16 @@ const first = 60,
   further = 1.11;
 const turn = (2 * Math.PI) / ways;
 
-// how far the round earth has sunk at a distance. the shader of the land does the same.
-export const sunk = (away) => Math.max(0, away - 12000) ** 2 / 1.5e7;
+// how far the round earth has sunk at a distance.
+const sunk = (away) => Math.max(0, away - 12000) ** 2 / 1.5e7;
+// a wide lens makes far mountains smaller than the eye of a driver sees them. so whatever stands
+// higher than the foothills grows between these distances. the shader of the land does both.
+export const foot = 300,
+  lensFrom = 15000,
+  lensTo = 60000;
 const gap = (a, b) => Math.max(a, 0, -b);
 
-export function createHorizon(height, [north, east, south, west]) {
+export function createHorizon(height, [north, east, south, west], lens = 0) {
   const lines = new Float32Array(ways * steps),
     eye = { x: Infinity, y: 0, z: 0 };
   let next = 0;
@@ -31,22 +36,32 @@ export function createHorizon(height, [north, east, south, west]) {
     }
   }
 
+  // how much lower and how much higher than it is a box is drawn. its corner lies in the north-west.
+  function shift(x, z, [wide, deep], high) {
+    const beyond = Math.hypot(Math.max(eye.x - x, x + wide - eye.x), Math.max(z - eye.z, eye.z + deep - z)),
+      t = Math.min(1, Math.max(0, (beyond - lensFrom) / (lensTo - lensFrom)));
+    return [sunk(beyond), lens * t * t * (3 - 2 * t) * Math.max(0, high - foot)];
+  }
+
   return {
+    shift,
     // a car moves slowly against its horizon, so a few directions in each frame are enough.
     follow({ x, y, z }) {
       const all = Math.hypot(x - eye.x, y - eye.y, z - eye.z) > 60;
       Object.assign(eye, { x, y, z });
       for (let n = all ? ways : 12; n > 0; n--) look((next = (next + 1) % ways));
     },
-    // is this box behind the ground? its corner lies in the north-west.
-    hides(x, z, [wide, deep], high) {
+    // is this box behind the ground?
+    hides(x, z, size, high) {
+      const [wide, deep] = size,
+        top = high + shift(x, z, size, high)[1];
       const a = x - eye.x,
         b = a + wide,
         d = z - eye.z,
         c = d - deep;
       const near = Math.hypot(gap(a, b), gap(c, d));
       if (near < first) return false;
-      const over = high - sunk(near) - eye.y,
+      const over = top - sunk(near) - eye.y,
         slope = over / (over > 0 ? near : Math.hypot(Math.max(-a, b), Math.max(-c, d)));
       const middle = Math.atan2(c + d, a + b);
       let from = 0,
