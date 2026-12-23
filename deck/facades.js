@@ -275,7 +275,7 @@ const covering = `
       float edge = max(away.x, away.y), here = step(fract(die.z * 9.), crowd * crowd * .7) * (1. - smoothstep(.8, 2.6, pixel));
       paint *= 1. - here * .5 * (1. - smoothstep(0., .9, edge));
       paint = mix(paint, vec3(.36, .36, .35) * (fract(die.w * 5.) < .3 ? .2 : .6 + .6 * die.w), here * clamp(-edge / pixel + .5, 0., 1.));
-    } else if (kind == 1) {
+    } else if (kind == 1 || kind == 7) {
       // rows of clay tiles, each one a little darker or lighter.
       vec2 tile = at / vec2(.24, .36), in_ = fract(tile);
       vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));

@@ -25,10 +25,11 @@ up = Vector((0, 0, 1))
 # wall stands too close to another one for windows.
 front, side, rear, plain = range(4)
 # what covers a roof and the things on it. deck/facades.js paints them.
-field, slope, louvre, iron, timber, pale, dark = range(7)
+field, slope, louvre, iron, timber, pale, dark, dormer = range(8)
 # a wall without bays still counts in steps of three metres, for its grain and its stains.
 blind, stride = 9, 1.2 * 1.11**9
 # the wall of a steep gable over a bay window has boards along its slopes. it has no street of its own.
+# scene/pack/cells.mjs keeps it and its slopes with the fine work, which only shows from nearby.
 boards = 15
 
 
@@ -196,6 +197,7 @@ def build(g, city, plots, folder):
     styles = Styles(folder)
     tables = g.tables
     plots = [(key, [r for r in roofs if r.high > r.low]) for key, roofs in plots]
+    straighten([r for _, roofs in plots for r in roofs if not r.low])
     shops = traders(city, plots)
     for key, roofs in plots:
         for roof in roofs:
@@ -228,6 +230,13 @@ def build(g, city, plots, folder):
             cover_roof(g, city, looks[key], roof, key)
     counts = [int((kinds == k).sum()) for k in range(4)]
     print(len(tables["buildings"]), "buildings,", counts, "walls to the street, the side, the yard and none")
+
+
+def straighten(roofs):
+    """leave out the jogs of a hand's breadth in the survey, alike on both sides of a shared wall."""
+    for roof, part in zip(roofs, shapely.coverage_simplify([r.part for r in roofs], 0.5)):
+        if part.geom_type == "Polygon" and not part.is_empty:
+            roof.part = orient(part)
 
 
 def traders(city, plots):
@@ -285,8 +294,8 @@ def raise_gables(g, look, row, roof, a, b):
         g.face("wall", wall, [(0, foot.z), (1, foot.z), (0.5, head.z)], (row, pack(plain, boards, 0, code)))
         slant, far = (head - left).length, deep + 0.9
         rim = out * 0.9
-        g.face("roofing", [left + rim, head + rim, back, left], [(0, slant), (0, 0), (far, 0), (0.9, slant)], (row, slope))
-        g.face("roofing", [head + rim, right + rim, right, back], [(0, 0), (0, slant), (0.9, slant), (far, 0)], (row, slope))
+        g.face("roofing", [left + rim, head + rim, back, left], [(0, slant), (0, 0), (far, 0), (0.9, slant)], (row, dormer))
+        g.face("roofing", [head + rim, right + rim, right, back], [(0, 0), (0, slant), (0.9, slant), (far, 0)], (row, dormer))
 
 
 def cover_roof(g, city, look, roof, key):

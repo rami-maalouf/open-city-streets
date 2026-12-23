@@ -5,7 +5,7 @@
 // takes 32 bytes, where its walls and its roof take a thousand.
 import { blockOrder } from "../../deck/blocks.js";
 import { cellOf, farTile } from "../../deck/cells.js";
-import { buildingOf, kindOf } from "./cells.mjs";
+import { buildingOf, isGable, kindOf } from "./cells.mjs";
 import { attributes } from "./encode.mjs";
 
 // what scene/architecture.py calls a slope and a wall to the street.
@@ -61,6 +61,7 @@ function gather(meshes) {
       if (!houses.has(row)) houses.set(row, { points: [], area: 0, peak: 0, slopes: [], fronts: [], street: 0 });
       const house = houses.get(row);
       if (name === "wall") {
+        if (isGable(kind)) continue;
         house.street = kind >> 2 & 15;
         if ((kind & 3) === front) house.fronts.push([n[0], n[2]]);
       } else if (kind <= slope) {
