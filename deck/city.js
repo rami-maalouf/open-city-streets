@@ -1273,6 +1273,7 @@ function mount(world) {
     const things = [];
     for (const root of [scene, roadRig.prepareCabin()]) root.traverse((node) => node.material && things.push(node));
     warmup.add(things);
+    sound.prepare();
     // the contract can publish its first pose while the vehicle assets are still loading.
     if (pose) Object.assign(pose, garage.selection);
     if (hostedToronto && new URLSearchParams(location.search).get("online") === "1") {
