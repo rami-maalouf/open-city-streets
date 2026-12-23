@@ -17,7 +17,7 @@ export function lensGlow() {
         float side = instanceColor.b > .3 ? 1. : -1.;
         float facing = dot(model[2].xyz*side, -normalize(centre.xyz));
         float distanceFade = smoothstep(5.,25.,-centre.z);
-        tint = instanceColor * smoothstep(.05,.62,facing)*mix(.42,1.,distanceFade);
+        tint = instanceColor * smoothstep(.05,.62,facing)*mix(.06,1.,distanceFade);
         point = position.xy*2.;
         centre.xy += position.xy * max(mix(.68,1.25,distanceFade),-centre.z*.023);
         gl_Position = projectionMatrix * centre;

@@ -254,7 +254,7 @@ export function createSky(renderer) {
   }));
   paint.frustumCulled = false;
   const flat = new T.Camera();
-  const clean = atmosphere(place.haze ?? 0.8e-4);
+  const clean = atmosphere(place.haze ?? 0.5e-4);
   let last = "";
 
   // work everything out from where the sun stands and from what the weather holds back.
@@ -265,6 +265,12 @@ export function createSky(renderer) {
     if (state === last) return;
     last = state;
     clean.dome(high, 2, values);
+    // after sunset an eye sees less red in the weak light.
+    const dusk = min(1, max(0, (0.05 - high) / 0.09));
+    for (let k = 0; k < values.length; k += 4) {
+      values[k] *= 1 - 0.36 * dusk;
+      values[k + 1] *= 1 - 0.02 * dusk;
+    }
     const sun = [...clean.sunAt(2, high)], aloft = [...clean.sunAt(1800, high)];
     // the haze around the sun has the colour of the sun behind it.
     const tint = aloft.map((c) => c / max(aloft[1], 1e-6));
@@ -288,15 +294,17 @@ export function createSky(renderer) {
     const beam = sun.map((c) => (c * direct) / PI);
 
     // the eye follows the light of the hour, but not all the way.
-    const flatSun = sqrt(max(0, 1 - high * high)), level = PI * (weight(up) + 0.35 * weight(beam) * (max(0, high) + (high > 0 ? flatSun : 0)));
-    const key = min(brightest, (0.5 / level) ** 0.85), scale = wall * PI * key;
+    const flatSun = sqrt(max(0, 1 - high * high)), level = PI * (weight(up) + 0.5 * weight(beam) * (max(0, high) + (high > 0 ? flatSun : 0)));
+    // a dull day looks duller than the numbers of a camera.
+    const key = min(brightest, (0.65 / level) ** 0.85 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key;
     // lamps gain on the day as fast as the eye opens.
     const night = sqrt(key / brightest);
 
-    const glow = [1, 0.72, 0.48].map((c) => c * 0.05 * night * night * mix(1, 1.8, cover));
+    // the lamps of the city light the air above it, and the clouds more.
+    const glow = [1, 0.8, 0.62].map((c) => c * 0.055 * night * night * mix(1, 1.8, cover));
     for (let k = 0; k < values.length; k += 4) {
       const rise = (Math.floor(k / 4 / columns) / (rows - 1)) ** 2, low = exp(-5 * rise);
-      for (let c = 0; c < 3; c++) halves[k + c] = T.DataUtils.toHalfFloat(min(60000, values[k + c] * scale + glow[c] * low + 0.004 * night * night * (c + 1)));
+      for (let c = 0; c < 3; c++) halves[k + c] = T.DataUtils.toHalfFloat(min(60000, values[k + c] * scale + glow[c] * low + [0.008, 0.014, 0.034][c] * night * night));
       halves[k + 3] = T.DataUtils.toHalfFloat(min(60000, values[k + 3] * scale));
     }
     table.needsUpdate = true;
@@ -304,20 +312,22 @@ export function createSky(renderer) {
     const set = (name, value) => light[name].value.setRGB(...[0, 1, 2].map(value));
     set("sunlight", (c) => beam[c] * scale);
     set("sunGlow", (c) => tint[c]);
-    const above = up.map((c, i) => c * scale + [0.05, 0.06, 0.085][i] * night * night);
+    const above = up.map((c, i) => c * scale + [0.125, 0.145, 0.205][i] * night * night);
+    // at night the pavement under the lamps lights the walls and the trees from below.
+    const lamps = [0.16, 0.125, 0.085].map((c) => c * night * min(1, max(0, (0.12 - high) / 0.1)));
     const lit = beam.map((c, i) => c * scale * max(0, high) + above[i]);
-    const earth = mix(0.17, 0.62, snow), below = lit.map((c, i) => c * earth * [1.03, 1, 0.94][i]);
+    const earth = mix(0.17, 0.62, snow), below = lit.map((c, i) => c * earth * [1.03, 1, 0.94][i] + 0.8 * lamps[i]);
     set("skyAbove", (c) => above[c]);
     set("skyBelow", (c) => below[c]);
     set("skySide", (c) => ((near[c] + far[c] - up[c]) / 2) * scale);
     set("skyTilt", (c) => ((near[c] - far[c]) / 2) * scale);
     // walls send back about a third of what they get. only a part of them stands in the sun.
     const reached = 0.3 * min(1, max(0, high) * 4);
-    set("streetLight", (c) => 0.3 * [1.04, 1, 0.94][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale));
+    set("streetLight", (c) => 0.3 * [1.04, 1, 0.94][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale) + 0.6 * lamps[c]);
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
     light.lamplight.value = night * min(1, max(0, (0.12 - high) / 0.1));
-    light.airThick.value = mix(place.haze ?? 0.8e-4, mix(mix(2.2e-4, 1.3e-3, rain), 1.6e-3, snow), cover);
+    light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
 
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(picture);

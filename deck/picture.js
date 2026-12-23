@@ -144,14 +144,13 @@ const develop = `
   uniform float turn;
   varying vec2 at;
   ${squeeze}
-  // straight in the middle, so that a colour stays what it is. the toe is short: a camera
-  // of today sees into the shade. the rest bends into white and loses its colour on the way.
+  // a soft curve like the one of a camera: the middle stays, the shade keeps its drawing and
+  // bright light bends into white. very bright colours lose their colour on the way there.
   vec3 film(vec3 c) {
-    c = mix(vec3(dot(c, vec3(1. / 3.))), c, .88);
-    vec3 toe = .2 * pow(c * 5., vec3(1.22)), shoulder = 1. - .5 * exp(1. - 2. * c);
-    c = mix(mix(toe, c, smoothstep(0., .2, c)), shoulder, step(.5, c));
-    c = mix(vec3(dot(c, vec3(1. / 3.))), c, 1. / .88);
-    return clamp(c, 0., 1.);
+    const vec3 seen = vec3(.2126, .7152, .0722);
+    c = pow(mix(vec3(dot(c, seen)), c, .86), vec3(1.4));
+    c /= c + .39;
+    return clamp(1.04 * mix(vec3(dot(c, seen)), c, 1.32), 0., 1.);
   }
   float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
   // the picture was put together from fewer samples than pixels. raise what stands out

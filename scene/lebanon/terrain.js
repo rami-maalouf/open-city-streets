@@ -89,11 +89,12 @@ async function asset(name) {
 
 // the national texture doubles as the chart. a second satellite pass covers
 // greater beirut at 12 m per pixel and fades out across a 3 km perimeter.
-// the sun and the sky of the hour shine on the picture of the land.
+// the sun and the sky of the hour shine on the picture of the land. it was painted for a
+// bright day, when both together send back about two.
 const lit = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     "#include <color_fragment>",
-    "#include <color_fragment>\n diffuseColor.rgb *= skyAbove + sunlight * max(sun.y, 0.);",
+    "#include <color_fragment>\n diffuseColor.rgb *= .5 * (skyAbove + sunlight * max(sun.y, 0.));",
   );
 };
 

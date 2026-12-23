@@ -133,6 +133,18 @@ ShaderChunk.light = `
     return 1. - mapped * (1. - mix(mix(open.x, open.y, part.x), mix(open.z, open.w, part.x), part.y));
   }
 
+  // what a mirror at this place shows: the sky, or the walls that stand in the way of the
+  // ray. the map knows the height of the roofs, not their shape, so look twice.
+  vec3 mirrored(vec3 world, vec3 ray, float roughness) {
+    vec3 sky = skyLight(ray, roughness);
+    if (skyShade <= 0.) return sky;
+    highp vec2 way = ray.xz / max(length(ray.xz), .05);
+    float rise = ray.y / max(length(ray.xz), .05), soft = 5. + 22. * roughness, ground = world.y + 2.;
+    float near = smoothstep(-soft, soft, roofsAt(world.xz + way * 16.) - ground - rise * 16.);
+    float far = smoothstep(-soft, soft, roofsAt(world.xz + way * 52.) - ground - rise * 52.);
+    return mix(sky, streetLight, max(near, far) * .92);
+  }
+
   // the share of the sky that the buildings around a place hide.
   float enclosed(vec3 world) { return skyShade > 0. ? skyShade * smoothstep(-25., 72., roofsAt(world.xz) - world.y) : 0.; }
 
@@ -311,13 +323,15 @@ change("lights_fragment_maps", [
   ["#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )", `#if ! defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 
 	// a rough surface leans its mirror image towards its own direction.
-	vec3 mirrored = normalize( mix( reflect( - geometryViewDir, geometryNormal ), geometryNormal, pow4( material.roughness ) ) );
-	radiance += mix( skyLight( inverseTransformDirection( mirrored, viewMatrix ), material.roughness ), streetLight, hidden );
+	vec3 facing = normalize( mix( reflect( - geometryViewDir, geometryNormal ), geometryNormal, pow4( material.roughness ) ) );
+	// its own hollows hide a part of it.
+	radiance += ( 1. - .6 * pow4( material.roughness ) ) * ( material.roughness < .6
+		? mirrored( openPoint, inverseTransformDirection( facing, viewMatrix ), material.roughness )
+		: mix( skyLight( inverseTransformDirection( facing, viewMatrix ), material.roughness ), streetLight, hidden ) );
 
 	#ifdef USE_CLEARCOAT
 
-		mirrored = reflect( - geometryViewDir, geometryClearcoatNormal );
-		clearcoatRadiance += mix( skyLight( inverseTransformDirection( mirrored, viewMatrix ), material.clearcoatRoughness ), streetLight, hidden );
+		clearcoatRadiance += mirrored( openPoint, inverseTransformDirection( reflect( - geometryViewDir, geometryClearcoatNormal ), viewMatrix ), material.clearcoatRoughness );
 
 	#endif
 

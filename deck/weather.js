@@ -144,16 +144,18 @@ const finish = `
         float puddle = smoothstep(-.18,.19,lumps);
         float wave = sin(weatherTime*5.+surface.x*35.+surface.y*28.) * .012;
         normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.79) + viewMatrix[2].xyz*wave);
-        roughnessFactor = mix(roughnessFactor,mix(.31,.082,puddle),damp);
-        metalnessFactor = .1+.22*puddle;
+        roughnessFactor = mix(roughnessFactor,mix(.46,.08,puddle),damp);
+        metalnessFactor = 0.;
         #ifdef PAINT_SNOW
           diffuseColor.rgb *= .81;
         #else
-          diffuseColor.rgb *= .64;
+          diffuseColor.rgb *= .5;
         #endif
       #else
         diffuseColor.rgb *= 1.-.32*damp;
-        roughnessFactor = mix(roughnessFactor,.38,damp);
+        #ifndef TREE_SNOW
+          roughnessFactor = mix(roughnessFactor,.38,damp);
+        #endif
       #endif
     }
   }
