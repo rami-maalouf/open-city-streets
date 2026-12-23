@@ -62,8 +62,8 @@ export async function loadWorld(signal) {
     const { scene, city, view, signal, focus, schedule, reset, available } = context;
     const roads = roadIndex(data, height);
     // the water of the land also fills the harbours of the city.
-    const lake = place.land && city.getObjectByName("lake");
-    if (lake) lake.visible = false;
+    if (place.land && city.has("lake")) city.surface("lake").visible = false;
+    const streets = scene.getObjectByName("city");
     const terrain = place.land
       ? await createLand({
           ...place.land,
@@ -155,7 +155,7 @@ export async function loadWorld(signal) {
         const { lights } = sunlight(hour);
         terrain.update(camera);
         // from afar a house is less than a pixel, and the land below it has the colour of the city.
-        city.visible = roads.gap(camera.position.x, camera.position.z) < 16000;
+        streets.visible = roads.gap(camera.position.x, camera.position.z) < 16000;
         landscape.windows.value = lights;
         streetLights.update(camera, lights);
         aerial.update(flight, lights);

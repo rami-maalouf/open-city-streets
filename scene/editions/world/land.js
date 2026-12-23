@@ -13,7 +13,8 @@ import { createGrowth } from "./land-growth.js";
 const full = side + 2 * rim;
 const shelves = mobile ? 44 : 116;
 // a pixel of the land covers about this many pixels of the screen before a finer tile takes over.
-const sharp = mobile ? 1.7 : 1.25;
+// the picture is put together from frames of two thirds of its size.
+const sharp = mobile ? 2.2 : 1.8;
 const jobs = 3;
 
 const vertexShader = `
@@ -129,8 +130,15 @@ const fragmentShader = `
       up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     }
     albedo = mix(albedo * (1. - .4 * wetness), vec3(.8), white);
-    float direct = max(0., dot(up, sun)) * sunReach(world) * overHills(world);
-    if (metre.x > 0. && direct > 0.) {
+    #ifdef BEYOND
+      // nothing that throws a shadow of its own stands out there.
+      const bool near = false;
+      float direct = max(0., dot(up, sun)) * cloudReach(world) * overHills(world);
+    #else
+      bool near = metre.x > 0.;
+      float direct = max(0., dot(up, sun)) * sunReach(world) * overHills(world);
+    #endif
+    if (near && direct > 0.) {
       // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
       // here. each step is twice as long as the last and looks at a coarser picture, and a
       // picture that is coarser still tells whether anything stands on the way at all.
@@ -277,7 +285,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     pixel = { value: 0 };
   const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline } };
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
-    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthWrite: false });
+    // it has no depth, so it must come after the clouds. those are drawn with the first clear things.
+    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthWrite: false, transparent: true, blending: T.NoBlending });
   const quarters = patch(),
     near = sheet(quarters, material),
     // a car sees two kilometres. the land goes on behind them, over the sky and without a depth.
@@ -286,7 +295,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   beyond.mesh.name = "land beyond";
   // the city and its floor hide a part of the land, so they come first.
   near.mesh.renderOrder = 1;
-  beyond.mesh.renderOrder = 10001;
+  beyond.mesh.renderOrder = -999;
   const group = new T.Group();
   group.add(near.mesh, beyond.mesh);
   scene.add(group);

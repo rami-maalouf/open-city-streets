@@ -71,6 +71,7 @@ export {
   DepthTexture,
   LinearSRGBColorSpace,
   NearestFilter,
+  NoBlending,
   NoToneMapping,
   UnsignedIntType,
   DataUtils,

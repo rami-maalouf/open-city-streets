@@ -14,13 +14,13 @@ const wide = mobile ? 36 : 60,
   rings = mobile ? 2 : 3,
   blades = 6;
 const stones = mobile ? 24 : 44;
-// crowns with all their leaves near by, and with fewer and larger ones further off.
+// crowns with all their twigs near by, and with fewer and larger ones further off.
 const bands = [
-  { reach: 30, most: mobile ? 12 : 36, leaves: 1000 },
-  { reach: 90, most: mobile ? 40 : 120, leaves: 400 },
-  { reach: 270, most: mobile ? 300 : 900, leaves: 46 },
+  { reach: 30, most: mobile ? 8 : 24, twigs: 480 },
+  { reach: 90, most: mobile ? 32 : 90, twigs: 190 },
+  { reach: 270, most: mobile ? 240 : 700, twigs: 34 },
 ];
-const [{ leaves }] = bands,
+const [{ twigs }] = bands,
   last = bands.at(-1);
 
 const common = `
@@ -164,14 +164,19 @@ const crownShader = `${common}
   attribute vec4 leaf;
   attribute vec4 spot;
   attribute vec4 look;
+  varying vec4 card;
   void main() {
     float away = distance(spot.xz, cameraPosition.xz), c = cos(look.z * 6.283), s = sin(look.z * 6.283);
-    // leaves drop out one by one with the distance, and the others grow.
-    float keep = clamp(${((bands[1].leaves / leaves) * bands[0].reach ** 2).toFixed(1)} / (away * away), ${(last.leaves / leaves).toFixed(3)}, 1.);
+    // twigs drop out one by one with the distance, and the others grow.
+    float keep = clamp(${((bands[1].twigs / twigs) * bands[0].reach ** 2).toFixed(1)} / (away * away), ${(last.twigs / twigs).toFixed(3)}, 1.);
     float size = (1. - smoothstep(${last.reach * 0.88}, ${last.reach}., away)) * (leaf.w < 0. ? 1. : 1. / sqrt(keep));
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
     vec3 at = leaf.w < 0. ? position : leaf.xyz + (position - leaf.xyz) * size;
+    // a large card holds several twigs side by side, so a leaf stays about 15 cm long.
+    int corner = gl_VertexID & 3;
+    float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
+    card = vec4(corner == 0 || corner == 3, corner < 2, leaf.w < 0. ? 0. : rows, leaf.w * 91.7);
     at.xz = mat2(c, s, -s, c) * at.xz;
     vec3 out_ = normalize(vec3(leaf.x * c - leaf.z * s, leaf.y + .25, leaf.x * s + leaf.z * c));
     vec3 world = spot.xyz + vec3(at.x * spot.w, look.x * (leaf.w < 0. ? at.y : .55 + .45 * at.y), at.z * spot.w);
@@ -185,6 +190,24 @@ const crownShader = `${common}
     vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world) * overHills(world));
     tint = air(lit, world);
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+  }`;
+
+// a card is a row of twigs with four pairs of leaves. each leaf is a lens that points forward.
+const crownSurface = `
+  varying vec3 tint;
+  varying vec4 card;
+  void main() {
+    float tone = 1.;
+    if (card.z > 0.) {
+      float across = fract(card.y * card.z) * 2. - 1., along = card.x * card.z * 4. + .5 * step(0., across);
+      vec2 at = vec2(.5 * fract(along) - .25, .62 * abs(across) - .31);
+      vec2 leaf = vec2(dot(at, vec2(.64, .77)), dot(at, vec2(-.77, .64)));
+      // the corners of a card stay empty, or its straight edge would show against the sky.
+      vec2 centre = vec2((floor(along) + .5) / (card.z * 2.) - 1., (floor(card.y * card.z) + .5) / card.z * 2. - 1.);
+      if (abs(leaf.y) > .16 - 1.4 * leaf.x * leaf.x || dot(centre, centre) > .7 + .5 * fract(floor(along) * .754 + card.w)) discard;
+      tone = .65 + .7 * fract(floor(along) * .618 + step(0., across) * .37 + card.w);
+    }
+    gl_FragColor = vec4(tint * tone, 1.);
   }`;
 
 function grassShape() {
@@ -217,7 +240,7 @@ function stoneShape() {
   return shape;
 }
 
-// a trunk, and leaves on a few round limbs. the first leaves alone still give the whole form.
+// a trunk, and twigs on a few round limbs. the first twigs alone still give the whole form.
 // `spire` turns the round crown into the cone of a spruce.
 function crownShape(spire) {
   let seed = 7;
@@ -248,7 +271,7 @@ function crownShape(spire) {
     const thin = 1 - spire * (0.45 + 0.5 * at.y);
     return at.set(at.x * thin, at.y, at.z * thin);
   };
-  for (let k = 0; k < leaves; k++) {
+  for (let k = 0; k < twigs; k++) {
     const middle = limbs[k % limbs.length].clone().addScaledVector(round(), 0.46 * (0.55 + 0.45 * luck()));
     if (middle.length() > 1) middle.normalize();
     narrow(middle);
@@ -256,11 +279,11 @@ function crownShape(spire) {
     const out = middle.clone().normalize().addScaledVector(round(), 0.7).normalize(),
       a = round().cross(out).normalize(),
       b = out.clone().cross(a),
-      size = 0.05 + 0.035 * luck(),
+      size = 0.075 + 0.04 * luck(),
       first = points.length / 3;
-    for (const [u, v] of [[1, 0], [0.1, 0.62], [-1, 0.1], [-0.1, -0.62]]) {
+    for (const [u, v] of [[1, 0.62], [-1, 0.62], [-1, -0.62], [1, -0.62]]) {
       points.push(...middle.clone().addScaledVector(a, u * size).addScaledVector(b, v * size));
-      centres.push(...middle, k / leaves);
+      centres.push(...middle, k / twigs);
     }
     index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
@@ -289,18 +312,18 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
   if (grass) add(grassShape(), grassShader);
   if (stony) add(stoneShape(), stoneShader, stoneSurface, T.FrontSide);
   const crown = crownShape(spire);
-  const crowns = bands.map(({ most, leaves }) => {
+  const crowns = bands.map(({ most, twigs }) => {
     const geometry = new T.InstancedBufferGeometry();
     geometry.setAttribute("position", crown.points);
     geometry.setAttribute("leaf", crown.centres);
-    geometry.setIndex(crown.index.slice(0, crown.trunk + 6 * leaves));
+    geometry.setIndex(crown.index.slice(0, crown.trunk + 6 * twigs));
     const [spot, look] = ["spot", "look"].map((name) => {
       const column = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage);
       geometry.setAttribute(name, column);
       return column;
     });
     geometry.instanceCount = 0;
-    add(geometry, crownShader);
+    add(geometry, crownShader, crownSurface);
     return { geometry, spot, look };
   });
   scene.add(group);
@@ -310,8 +333,9 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
     facing = new T.Vector2();
   let known = "";
 
-  // the nearest crowns in front of the eye, as many as there is room for.
-  function gather(tiles) {
+  // the nearest crowns in the view and a little beside it, as many as there is room for.
+  function gather(tiles, camera) {
+    const edge = Math.cos(Math.atan(1 / camera.projectionMatrix.elements[0]) + 0.25);
     const { x: dx, y: dz } = facing;
     const ring = new Uint32Array(last.reach / 5);
     const each = (visit) => {
@@ -320,7 +344,7 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
           const x = rows[k] - eye.x,
             z = rows[k + 2] - eye.z,
             away = Math.hypot(x, z);
-          if (away < last.reach && x * dx + z * dz > 0.35 * away - 6) visit((away / 5) | 0, rows, k);
+          if (away < last.reach && x * dx + z * dz > edge * away - 6) visit((away / 5) | 0, rows, k);
         }
     };
     each((away) => ring[away]++);
@@ -368,7 +392,7 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale
     known = names;
     before.copy(eye);
     facing.copy(ahead);
-    gather(tiles);
+    gather(tiles, camera);
   }
 
   function dispose() {

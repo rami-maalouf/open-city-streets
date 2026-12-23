@@ -1086,7 +1086,7 @@ function mount(world) {
         regional = await region.mount({
           scene,
           renderer,
-          city: asset.scene,
+          city,
           view,
           signal,
           district,
