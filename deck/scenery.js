@@ -97,8 +97,8 @@ function unpacker(directory, copied, density, signal) {
 // the pages of memory to set aside: every shell of the city, and the fine work around any one
 // place as far as the budget goes. scene/pack/scenery.mjs puts them into the index.
 export function roomFor(files, size) {
-  const keys = Object.keys(pageBytes), most = [0, 0], step = cellSize / 4;
-  const add = (list) => list.reduce((sum, file) => keys.map((key, k) => sum[k] + pagesFor(file)[key]), [0, 0]);
+  const keys = Object.keys(pageBytes), most = keys.map(() => 0), step = cellSize / 4;
+  const add = (list) => list.reduce((sum, file) => keys.map((key, k) => sum[k] + pagesFor(file)[key]), keys.map(() => 0));
   const near = files.filter(({ kind }) => kind === "detail");
   for (const { x, z } of near) for (let i = -4; i < 8; i++) for (let j = -4; j < 8; j++) {
     const rate = reach({ x: x * cellSize + i * step, z: z * cellSize + j * step }, size);
@@ -246,6 +246,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     show(file, data) {
       if (data.life) return life.add(data.life);
       file.box = data.box;
+      file.walls = data.walls;
       file.parts = data.parts.map((part) => ({ ...part, id: ids.get(part.name) }));
       for (const { name } of file.parts) surface(name);
       if (data.pavement) pavement.add(file.x, file.z, data.pavement);
@@ -316,7 +317,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
 
   return {
     root, geometry, files, rooflines, lamps, ways, ids, life, survey, pieces,
-    bounds: index.bounds, furniture: index.furniture,
+    bounds: index.bounds, furniture: index.furniture, buildings: arena.buildings,
     // the mesh of one material. it exists from now on, even while no cell in memory uses it.
     surface,
     has: (name) => ids.has(name),
@@ -324,6 +325,13 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     dress(add) {
       dressers.push(add);
       for (const mesh of [...meshes.values()]) add(mesh);
+    },
+    // take in meshes that another module fills with parts of the city. they get the same light and
+    // weather.
+    join(...added) {
+      for (const mesh of added) for (const dress of dressers) dress(mesh);
+      scene.add(...added);
+      return prepare(added);
     },
     foresee,
     // hear about every file that is here, comes or goes.

@@ -58,7 +58,7 @@ export function readScene(bytes) {
     check(Object.keys(node).every(key => ["mesh", "name", "extras"].includes(key)) &&
       node.name && material?.name === node.name && !names.has(node.name) &&
       mesh.primitives.length === 1 && (p.mode ?? 4) === 4 && !p.targets &&
-      Object.keys(p.attributes).length === 3, "expected one named triangle mesh per material");
+      Object.keys(p.attributes).length === (p.attributes._BUILDING === undefined ? 3 : 4), "expected one named triangle mesh per material");
     names.add(node.name);
     const positions = attribute(p.attributes.POSITION, "VEC3");
     const count = positions.length / 3;
@@ -67,6 +67,10 @@ export function readScene(bytes) {
     const indices = attribute(p.indices, "SCALAR");
     check(indices.length % 3 === 0, "incomplete triangle");
     for (const index of indices) check(index < count, "index outside vertex array");
-    return { node, material, positions, normals, uv, indices };
+    // the walls and roofs of the ordinary buildings say which building they belong to, and
+    // what kind of wall they are. see scene/architecture.py.
+    const pairs = p.attributes._BUILDING !== undefined && attribute(p.attributes._BUILDING, "VEC3", count);
+    const houses = pairs && Uint32Array.from({ length: count }, (_, i) => pairs[i * 3] | pairs[i * 3 + 1] << 16);
+    return { node, material, positions, normals, uv, indices, ...(houses && { houses }) };
   });
 }

@@ -2,7 +2,6 @@
 
 from math import cos, pi, sin
 
-import storefronts
 from shapely import Polygon
 
 PYRAMID, SALESFORCE, FERRY = 24222973, 431972186, 558731934
@@ -92,7 +91,6 @@ def build(b, city):
                 b.quad(mat, l[i - 1], l[i], h[i], h[i - 1])
     b.polygon("roofedge", ring(326), 326)
     ferry(b, centre(FERRY))
-    storefronts.build(b, city, exclude=custom_ids(city.data))
 
 
 def ferry(b, centre):

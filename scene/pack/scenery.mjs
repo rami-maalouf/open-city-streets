@@ -67,18 +67,20 @@ function atlasList(pictures, { roads }, majors) {
 }
 
 export async function packScenery(sources, directory, map = {}) {
-  const cells = new Map(), materials = [], planted = {}, city = roofField();
+  const cells = new Map(), materials = [], planted = {}, tables = {}, city = roofField();
   for (const source of sources) {
     const meshes = readScene(Buffer.from(await Bun.file(source).arrayBuffer()));
     const heights = roofHeights(meshes);
     for (const mesh of meshes) {
       const { name, extras = {} } = mesh.node;
-      for (const [key, list] of Object.entries(extras)) planted[key] = JSON.parse(list);
+      for (const [key, list] of Object.entries(extras)) (key === "buildings" ? tables : planted)[key] = JSON.parse(list);
       // the game draws the lamps of the traffic lights itself.
       if (name === "green" && (planted.signals = signalHeads(mesh.positions)).length) continue;
       if (!materials.includes(name)) materials.push(name);
       city.add(mesh);
-      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : mesh), cells);
+      // scene/architecture.py turns every wall of an ordinary building outward.
+      const turned = name === "wall" ? { ...mesh, outward: mesh.indices.length } : mesh;
+      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : turned), cells);
     }
   }
   const at = ({ x, z }) => {
@@ -114,11 +116,12 @@ export async function packScenery(sources, directory, map = {}) {
         row.push(0);
         continue;
       }
-      const file = encodeCell(ready, x, z, kind === "base" ? { lamps: lamps.get(key), ways: ways.get(key), roofs } : {});
+      const key = cellKey(x, z), { buildings } = tables;
+      const file = encodeCell(ready, x, z, { buildings, ...(kind === "base" && { lamps: lamps.get(key), ways: ways.get(key), roofs }) });
       // a cell with towers shows from further away. the game prepares the materials while the
       // file is on its way.
       await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),
-        ready.map(({ name }) => materials.indexOf(name)));
+        ready.map(({ name }) => materials.indexOf(name)), ...(file.rows ? [file.rows] : []));
       if (kind === "base") lamps.delete(key);
       if (kind === "base" && map.courses) {
         await MeshoptDecoder.ready;
