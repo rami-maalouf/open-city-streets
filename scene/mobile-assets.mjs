@@ -17,7 +17,7 @@ if (process.argv.includes("--region-only")) process.exit(0);
 await mkdir(join(materials, "mobile"), { recursive: true });
 for (const file of (await readdir(materials)).filter((name) => name.endsWith(".jpg"))) {
   await sharp(join(materials, file))
-    .resize(file === "asphalt_02_Diffuse.jpg" ? 1024 : 512)
+    .resize(512)
     .jpeg({ quality: 92, chromaSubsampling: "4:4:4" })
     .toFile(join(materials, "mobile", file));
 }

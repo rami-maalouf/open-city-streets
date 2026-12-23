@@ -5,6 +5,7 @@ import { axis, equipment, layer } from "./airport-geometry.js";
 import { createTrafficAircraft } from "./airframe.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { sunlight } from "./time.js";
+import { airside } from "./street-finish.js";
 
 const distance = ([x, z], [u, v]) => Math.hypot(x - u, z - v);
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
@@ -33,20 +34,19 @@ function pavement(scene, group, site) {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -Math.round(y * 100),
     });
+    if (airside[name]) material.onBeforeCompile = airside[name];
     const batch = layer(group, material, y, 15);
     layers.push(batch);
     return batch;
   }
   const infield = flat("grass", ["DXB", "DWC"].includes(site.id) ? 0xc0aa84 : 0x849066, 0.005);
   const apron = flat("concrete", 0xb6af9e, 0.024);
-  const taxi = flat("asphalt", 0x858577, 0.034);
-  const shoulder = flat("asphalt", 0x585859, 0.044);
-  const runway = flat("asphalt", 0x838488, 0.052);
-  const rubber = flat("asphalt", 0x47484a, 0.062);
+  const taxi = flat("asphalt", 0x676560, 0.034);
+  const shoulder = flat("asphalt", 0x53514e, 0.044);
+  const runway = flat("asphalt", 0x5e5c59, 0.052);
+  const rubber = flat("asphalt", 0x33322f, 0.062);
   const white = flat("white", 0xfdfaf1, 0.072);
   const yellow = flat("yellow", 0xffc026, 0.082);
-  if (white.material.map) white.material.color.multiplyScalar(3.5);
-  if (yellow.material.map) yellow.material.color.multiplyScalar(3);
   return {
     infield,
     apron,

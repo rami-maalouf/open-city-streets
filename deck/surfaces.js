@@ -417,19 +417,18 @@ export async function textures(renderer) {
   const loader = new T.TextureLoader();
   const entries = {};
   const pending = [];
-  function add(name, file, colour) {
+  function add(name, file, colour, anisotropy = 8) {
     pending.push(
       loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
         map.wrapS = map.wrapT = T.RepeatWrapping;
         map.flipY = false;
-        map.anisotropy = 8;
+        map.anisotropy = anisotropy;
         if (colour) map.colorSpace = T.SRGBColorSpace;
         entries[name] = map;
       }),
     );
   }
   for (const [key, name] of Object.entries({
-    road: "asphalt_02",
     paving: "concrete_pavement_02",
     concrete: "concrete_wall_004",
     brick: "red_brick_03",
@@ -438,6 +437,7 @@ export async function textures(renderer) {
     add(key, name + "_Diffuse", true);
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
+  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false, kind === "Wear" ? 2 : 4);
   add("leaves", "tree_small_02_leaves_diff", true);
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
@@ -482,15 +482,15 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
       depthWrite: false,
       envMapIntensity: 1.55,
     },
-    asphalt: { ...surface("road", 0x9ba1aa, 0.4), roughness: 0.66, onBeforeCompile: asphalt },
-    white: { ...surface("road", 0xfffdf6, 0.28), onBeforeCompile: roadPaint },
-    yellow: { ...surface("road", 0xffb527, 0.28), onBeforeCompile: roadPaint },
+    asphalt: { onBeforeCompile: asphalt },
+    white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
+    yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
     gutter: surface("concrete", 0x999694),
     stone: surface("concrete", 0xc3c0bb),
     concrete: surface("concrete", 0xe7dfd1),
     cnTower: { color: 0xffffff },
     tower: surface("concrete", 0xe9e4da, 0.16),
-    path: { ...surface("paving", 0xd6dadd), onBeforeCompile: paving },
+    path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
     grass: { map: maps.grass, color: 0x92ab6f },
@@ -514,10 +514,6 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     amber: { color: 0xffae08 },
     ivory: { color: 0xf6f5e9 },
   };
-  for (const key of ["white", "yellow"]) {
-    // paint follows the aggregate roughness but stays visible against dark pavement
-    settings[key].color = new T.Color(settings[key].color).multiplyScalar(4.8);
-  }
   // the rest draws pictures first, so it waits here. materials that share their pictures
   // are made together.
   const packs = new Map();
@@ -597,10 +593,7 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
     settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
     each(["masonry"], () => ({ map: masonry(), roughness: 0.74 }));
-    settings.path.onBeforeCompile = (shader) => {
-      paving(shader);
-      yards(shader, maps.ground, maps.grass);
-    };
+    settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
     settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
     each(["rowhouse"], () => ({ map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 }));
     each(["rooftop"], () =>

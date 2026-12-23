@@ -72,6 +72,7 @@ export {
   OrthographicCamera,
   RedFormat,
   ShaderChunk,
+  UnsignedShortType,
   Camera,
   DepthTexture,
   LinearSRGBColorSpace,
