@@ -377,8 +377,8 @@ export function createPicture(renderer) {
   const shrink = pass(source, small, measure, { glslVersion: "300 es" });
   const glare = { value: null };
   const finish = pass({ picture, glare, table: { value: table.texture }, copied: between, turn: turned, lamplight: light.lamplight }, develop, eye);
-  const nudge = { value: new T.Vector2() }, before = { value: null }, beforeLens = { value: new T.Matrix4() };
-  const march = pass({ ...light, nudge, before, beforeLens }, cloudRays.fragmentShader, cloudRays.vertexShader);
+  const before = { value: null }, beforeLens = { value: new T.Matrix4() }, squares = { value: 0 };
+  const march = pass({ ...light, before, beforeLens, fresh: squares }, cloudRays.fragmentShader, cloudRays.vertexShader);
   table.setSize(1024, 32);
   let paint = pass({}, curve);
 
@@ -390,7 +390,8 @@ export function createPicture(renderer) {
       height = h;
       size.value.set(w, h);
       for (const target of history) target.setSize(w, h);
-      for (const target of [...heaps, ...copies]) target.setSize(w >> 2, h >> 2);
+      for (const target of heaps) target.setSize(w >> 1, h >> 1);
+      for (const target of copies) target.setSize(w >> 2, h >> 2);
       from = null;
     }
     part = share * scale;
@@ -457,12 +458,12 @@ export function createPicture(renderer) {
       now.ends.set(camera.near, camera.far);
       // the scene shows the clouds where nothing stands before them.
       if ((fresh || !k) && light.cloudAmount.value > 0 && light.overcast.value < 0.9 && !light.indoors.value) {
-        const { width: across, height: up } = heaps[0], { cloudLens, cloudPicture } = light;
-        nudge.value.set((2 * x) / across, (2 * y) / up);
+        const { cloudLens, cloudPicture } = light;
         before.value = heaps[heap].texture;
         beforeLens.value.copy(cloudLens.value);
         if (fresh) beforeLens.value.multiplyScalar(0);
-        cloudLens.value.makeTranslation(x / across, y / up, 0).multiply(now.lens);
+        cloudLens.value.copy(now.lens);
+        squares.value = (turn >> 1) & 3;
         heap = 1 - heap;
         march(heaps[heap], camera);
         cloudPicture.value = heaps[heap].texture;

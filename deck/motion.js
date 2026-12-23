@@ -40,7 +40,9 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
 export const across = 24, down = 14, most = 4;
 
 const box = new Matrix4(), before = new Matrix4(), inside = new Matrix4(), view = new Matrix4();
-const read = ({ elements: e }, from) => {
+const read = (matrix, from) => {
+  // the box before this one has left numbers in the last row.
+  const { elements: e } = matrix.identity();
   for (let i = 0; i < 3; i++) {
     for (let k = 0; k < 3; k++) e[4 * i + k] = moving.boxes[from + 4 * i + k];
     e[12 + i] = moving.boxes[from + 4 * i + 3];

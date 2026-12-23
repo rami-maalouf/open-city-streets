@@ -159,31 +159,37 @@ export const cloudsAlong = `
 `;
 
 // the clouds of a whole view. they are soft, so picture.js draws them small before the scene.
+// each time only a quarter of the squares gets new ones, and the others move along.
 export const cloudRays = {
   vertexShader: `
-    uniform highp vec2 nudge;
     varying highp vec3 way;
     void main() {
       gl_Position = vec4(position.xy, 0., 1.);
-      way = vec3((position.xy - nudge) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.) * mat3(viewMatrix);
+      way = vec3(position.xy / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.) * mat3(viewMatrix);
     }`,
   fragmentShader: `
     #include <common>
     #include <light>
     ${cloudsAlong}
-    // the clouds of the time before, and what brings a place in the world onto them.
+    // the clouds of the time before, what brings a place in the world onto them, and which
+    // squares are new. close to the clouds all of them are: there nothing moves alike.
     uniform sampler2D before;
     uniform highp mat4 beforeLens;
+    uniform int fresh;
     varying highp vec3 way;
     void main() {
       highp vec3 ray = normalize(way);
       highp float eye = max(cameraPosition.y, 2.), up = cloudHigh + 300. - eye;
-      gl_FragColor = cloudsAlong(ray, eye, ${mobile ? 18 : 30}, grain(gl_FragCoord.xy));
-      // the grain of each picture goes away when many of them add up.
       highp float far = abs(up) < 400. ? 600. : min(heightAlong(ray.y, up), 60000.);
       highp vec4 was = beforeLens * vec4(cameraPosition + ray * far, 1.);
       was.xy /= was.w;
-      if (was.w > 0. && all(lessThan(abs(was.xy - .5), vec2(.5)))) gl_FragColor = mix(gl_FragColor, textureLod(before, was.xy, 0.), .8);
+      bool known = was.w > 0. && all(lessThan(abs(was.xy - .5), vec2(.5)));
+      ivec2 square = ivec2(gl_FragCoord.xy) >> 4 & 1;
+      if (known) gl_FragColor = textureLod(before, was.xy, 0.);
+      if (known && square.x + 2 * square.y != fresh && abs(up) > 1200.) return;
+      // the grain goes away when a few of them add up.
+      vec4 now = cloudsAlong(ray, eye, ${mobile ? 18 : 30}, grain(gl_FragCoord.xy));
+      gl_FragColor = known ? mix(now, gl_FragColor, .7) : now;
     }`,
 };
 
