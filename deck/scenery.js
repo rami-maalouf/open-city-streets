@@ -36,6 +36,8 @@ const lively = 600, ceiling = 300;
 export const budget = { phone: 64e6, desktop: 84e6 }, limit = { phone: 64e6, desktop: 73e6 };
 // bytes that go to the graphics card in one frame.
 const share = { phone: 256 * 1024, desktop: 1024 * 1024 };
+// and before the first picture. the page stands still when more than twice this is on the way.
+export const burst = 8e6;
 // metres the player moves before the list of files is worked out again, and metres that only
 // a jump to another place covers between two frames.
 const stride = 24, leap = 200;
@@ -369,7 +371,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     follow(place) {
       if (place) seek(place);
       if (live) foresee(1);
-      const landing = stream.land(until ? Infinity : share[size]);
+      const landing = stream.land(until ? burst : share[size]);
       if ([life.work(until ? Infinity : patch), landing, cover?.work()].some(Boolean)) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this

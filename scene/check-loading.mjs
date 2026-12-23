@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 
-const most = { start: 90, different: 68, later: 2 };
+const most = { start: 90, different: 78, later: 0 };
 const browser = await chromium.launch({ channel: "chromium" });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });

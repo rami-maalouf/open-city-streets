@@ -11,7 +11,7 @@ import { mobile } from "./mobile.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars } from "./parking.js";
 import { createPicture } from "./picture.js";
-import { createScenery, loadScenery } from "./scenery.js";
+import { burst, createScenery, loadScenery } from "./scenery.js";
 import { citySurfaces, textures } from "./surfaces.js";
 import * as T from "./three.js";
 import { createTime } from "./time.js";
@@ -32,6 +32,11 @@ function createRenderer() {
   // a shader may read sixteen pictures for its corners and sixteen more for its pixels. three.js
   // counts them together, and would complain about the seventeenth in every picture.
   renderer.capabilities.maxTextures += renderer.capabilities.maxVertexTextures;
+  // it would also ask how the card reads a picture before it copies a part of one, and wait for the
+  // answer behind the shaders. it does not ask for what it has set itself.
+  const gl = renderer.getContext();
+  for (const name of ["ROW_LENGTH", "IMAGE_HEIGHT", "SKIP_PIXELS", "SKIP_ROWS", "SKIP_IMAGES"])
+    renderer.state.pixelStorei(gl["UNPACK_" + name], 0);
   return renderer;
 }
 
@@ -60,7 +65,10 @@ export function openCity() {
       renderer, scene, mobile, signal, prepare: warmup.add,
       surfaces: (name) => surfaces(name),
       copies: sign ? { nathanLights: sign.draw } : {},
-      changed: () => heard.changed(),
+      changed() {
+        heard.changed();
+        land();
+      },
       // the sun and the shade of the whole view must be right in its first picture.
       arrived() {
         opening.arrived = true;
@@ -68,6 +76,16 @@ export function openCity() {
         schedule();
       },
     });
+    // what has arrived goes to the card between the shaders, before the view asks for it.
+    let landing = false;
+    function land() {
+      if (landing || opening.arrived) return;
+      landing = true;
+      warmup.send(burst, () => {
+        landing = false;
+        if (!opening.arrived) city.follow();
+      });
+    }
     // the land and the boxes far away leave a place open for the cells that are here.
     maps.held = city.held;
     maps.ground = city.ground;

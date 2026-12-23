@@ -31,6 +31,7 @@ export {
   Matrix4,
   MaxEquation,
   Mesh,
+  MeshDepthMaterial,
   MeshStandardMaterial,
   MeshBasicMaterial,
   NearestFilter,

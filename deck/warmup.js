@@ -42,6 +42,20 @@ function parts(roots) {
   return list;
 }
 
+// three.js draws the shade of an object with materials of its own. it would make their shaders in
+// the middle of a draw, and stand still until they are there. these are like them, so that it
+// finds the shaders.
+const solid = new Map(), holed = new WeakMap();
+const back = { [T.FrontSide]: T.BackSide, [T.BackSide]: T.FrontSide, [T.DoubleSide]: T.DoubleSide };
+function shadeOf({ customDepthMaterial }, material) {
+  const { map, alphaMap, alphaTest, shadowSide } = material, side = shadowSide ?? back[material.side];
+  if (customDepthMaterial) return Object.assign(customDepthMaterial, { side });
+  const known = alphaTest && (map || alphaMap) ? [holed, material, { side, map, alphaMap, alphaTest }] : [solid, side, { side }];
+  const [list, key, changes] = known;
+  if (!list.has(key)) list.set(key, new T.MeshDepthMaterial(changes));
+  return list.get(key);
+}
+
 // bytes of pictures that travel to the card at once. it has room for sixteen million on the way.
 const room = 8e6;
 
@@ -51,6 +65,8 @@ export function createWarmup(renderer, scene, signal, changed) {
   const known = new WeakMap(), built = new WeakSet(), gl = renderer.getContext();
   // what waits, and what the card builds now with the mark behind it.
   let jobs = [], batch = [], mark, timer;
+  // work of the page itself, for the time in which the card is busy.
+  const asides = [];
   // what the scene still needs. open says that it was drawn before, asked that somebody wants to.
   const missing = new Set();
   let open = false, asked = false, news = [];
@@ -59,6 +75,7 @@ export function createWarmup(renderer, scene, signal, changed) {
   signal.addEventListener("abort", () => {
     clearTimeout(timer);
     jobs = batch = [];
+    asides.length = 0;
     pixel.dispose();
     scene.removeEventListener("childadded", note);
   }, { once: true });
@@ -77,9 +94,28 @@ export function createWarmup(renderer, scene, signal, changed) {
     return materials.map((material) => {
       if (known.get(material)?.version !== material.version) known.set(material, { version: material.version, kinds: new Map() });
       const { kinds } = known.get(material);
-      if (!kinds.has(kind)) kinds.set(kind, (job ??= newJob({ object, materials })));
+      if (!kinds.has(kind)) {
+        const shades = object.castShadow ? materials.map((surface) => shadeOf(object, surface)) : [];
+        kinds.set(kind, (job ??= newJob({ object, shades, materials: [...materials, ...shades] })));
+      }
       return kinds.get(kind);
     });
+  }
+  // the pictures of a surface travel to the card before its shader, as jobs of their own.
+  const travels = new WeakMap();
+  function picturesOf(material) {
+    const list = [];
+    for (const map of Object.values(material)) {
+      if (!map?.isTexture || !map.version || !map.image?.width) continue;
+      if (travels.get(map)?.version !== map.version) {
+        const { width, height, depth = 1 } = map.image;
+        travels.set(map, newJob({
+          version: map.version, bytes: width * height * depth * 4, materials: [], run: () => renderer.initTexture(map),
+        }));
+      }
+      list.push(travels.get(map));
+    }
+    return list;
   }
   const programs = (materials) =>
     materials.flatMap((material) => [...(renderer.properties.get(material).programs?.values() ?? [])]);
@@ -109,9 +145,11 @@ export function createWarmup(renderer, scene, signal, changed) {
   }
 
   // give the card a few shaders that are translated, once it is done with what it got before. it
-  // gets one at a time while the game draws, and more while a picture waits for them.
+  // gets one at a time while the game draws, and more while the first picture waits for them. the
+  // same holds for pictures.
   function work() {
     timer = undefined;
+    let building = false;
     if (mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED) {
       gl.deleteSync(mark);
       for (const job of batch) {
@@ -122,13 +160,14 @@ export function createWarmup(renderer, scene, signal, changed) {
       mark = undefined;
     }
     if (!mark) {
-      const fresh = new Set(), most = asked || !open ? 6 : 1;
+      const fresh = new Set(), hurry = asked || !open, most = hurry ? 6 : 1, space = hurry ? room : room / 8;
       let bytes = 0;
       for (const job of jobs) {
         if (job.bytes) {
-          if (bytes && bytes + job.bytes > room) continue;
+          if (bytes && bytes + job.bytes > space) continue;
           bytes += job.bytes;
         } else {
+          if (job.pictures?.some((picture) => !picture.built && !batch.includes(picture))) continue;
           const list = programs(job.materials);
           if (fresh.size >= most || !list.every((program) => program.isReady())) continue;
           for (const program of list) if (!built.has(program)) fresh.add(program);
@@ -137,10 +176,7 @@ export function createWarmup(renderer, scene, signal, changed) {
       }
       if (batch.length) {
         jobs = jobs.filter((job) => !batch.includes(job));
-        // pictures need room to travel in, and the card gives it back only between two shaders.
         const materials = new Set(batch.flatMap((job) => job.materials));
-        for (const material of materials)
-          for (const value of Object.values(material)) if (value?.isTexture) renderer.initTexture(value);
         for (const program of fresh) {
           // the answer brings everything else that the page has to know about the shader.
           if (!gl.getProgramParameter(program.program, gl.LINK_STATUS))
@@ -149,14 +185,18 @@ export function createWarmup(renderer, scene, signal, changed) {
           program.getAttributes();
           built.add(program);
         }
+        // pictures need room to travel in, and the card gives it back only between two shaders.
+        for (const { bytes, run } of batch) if (bytes) run();
         const objects = batch.filter(({ object }) => object).map(({ object }) => standIn(object));
         if (objects.length) draw(objects);
-        for (const { run } of batch) run?.();
+        for (const { bytes, run } of batch) if (!bytes) run?.();
         accept(materials);
         setMark();
+        building = fresh.size > 0;
       }
     }
-    if (mark || jobs.length) timer = setTimeout(work, 4);
+    if (building || (!mark && !jobs.length)) asides.shift()?.();
+    if (mark || jobs.length || asides.length) timer = setTimeout(work, 4);
     if (asked && !waits()) {
       asked = false;
       changed();
@@ -182,13 +222,25 @@ export function createWarmup(renderer, scene, signal, changed) {
   function announce(objects) {
     share([...new Set(objects.flatMap(({ material }) => material))]);
     const needed = [...new Set(objects.flatMap(jobsOf))], list = needed.filter((job) => !job.queued);
-    for (const job of list) job.queued = true;
+    for (const job of list) {
+      job.queued = true;
+      job.pictures = job.materials.flatMap(picturesOf);
+    }
     if (list.length) {
       // the renderer would also compile what is hidden below them. it reads the lights from the
       // scene, and must not count them a second time.
-      renderer.compile({ traverse: (visit) => list.forEach(({ object }) => visit(object)), traverseVisible: nothing }, eye, scene);
+      const compile = (shown) =>
+        renderer.compile({ traverse: (visit) => shown.forEach((object) => visit(object)), traverseVisible: nothing }, eye, scene);
+      compile(list.map(({ object }) => object));
+      // shade knows no haze.
+      const { fog } = scene, shades = list.flatMap(({ object, shades }) => shades.map((material) => copy(object, { material })));
+      scene.fog = null;
+      if (shades.length) compile(shades);
+      scene.fog = fog;
       accept(list.flatMap(({ materials }) => materials));
-      queue(list);
+      const pictures = [...new Set(list.flatMap((job) => job.pictures))].filter((picture) => !picture.queued);
+      for (const picture of pictures) picture.queued = true;
+      queue([...pictures, ...list]);
     }
     return needed.filter((job) => !job.built);
   }
@@ -218,6 +270,11 @@ export function createWarmup(renderer, scene, signal, changed) {
       const job = newJob({ run, bytes, materials: [] });
       queue([job]);
       return job.ready;
+    },
+    // something that stops the page for a while. nobody loses time if the card is busy meanwhile.
+    aside(run) {
+      asides.push(run);
+      timer ??= setTimeout(work);
     },
     // true when the scene can be drawn without a pause. what is new in it is prepared now, and
     // changed asks for the picture once that is done.

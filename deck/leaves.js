@@ -390,7 +390,8 @@ export function paintPictures(renderer, pictures, trees, prepare) {
   const inks = { leaves: material(paint.leaves), bark: material(paint.bark), reduce: material(paint.reduce) };
   inks.reduce.uniforms = { big: { value: big.texture }, corner: { value: new T.Vector2() } };
   const scene = new T.Scene(), eye = new T.OrthographicCamera(), camera = new T.OrthographicCamera();
-  const sheet = new T.Mesh(new T.PlaneGeometry(2, 2));
+  // the leaves have no normals. with them the sheet would bring other shaders than it draws with.
+  const sheet = new T.Mesh(new T.PlaneGeometry(2, 2).deleteAttribute("normal"));
   sheet.frustumCulled = false;
 
   // keep what the game was drawing with, and give it back afterwards.

@@ -94,7 +94,7 @@ test("the card gets the next shaders once it is done with the last ones", async 
 test("pictures travel between the shaders, and never more than the card has room for", async () => {
   const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
   warmup.ready();
-  const done = Promise.all(["first", "second", "third"].map((name) => warmup.send(4e6, () => sent.push(name))));
+  const done = Promise.all(["first", "second", "third"].map((name) => warmup.send(3.9e6, () => sent.push(name))));
   while (!seen.drawn.length) await Bun.sleep(1);
   seen.busy = true;
   await Bun.sleep(30);
@@ -103,6 +103,38 @@ test("pictures travel between the shaders, and never more than the card has room
   seen.busy = false;
   await done;
   expect(sent).toEqual(["first", "second", "third"]);
+});
+
+test("the pictures of a surface go ahead of its shader", async () => {
+  const sign = (name) => {
+    const map = new T.CanvasTexture({ width: 1024, height: 1024 });
+    return Object.assign(box(name, { map }), { map });
+  };
+  const signs = [sign("first"), sign("second"), sign("third")], { seen, warmup, picture } = stand(...signs, box("house"));
+  const large = () => seen.pictures.filter((map) => signs.some((sign) => sign.map === map)).length;
+  warmup.ready();
+  while (!seen.drawn.length) await Bun.sleep(1);
+  seen.busy = true;
+  await Bun.sleep(30);
+  // the card has room for one of them at a time, and the house does not wait for it.
+  expect([large(), seen.drawn.flat().includes("house"), seen.drawn.flat().length]).toEqual([1, true, 2]);
+  seen.busy = false;
+  await picture();
+  expect([large(), seen.drawn.flat().length]).toEqual([3, 4]);
+});
+
+test("the page does its own work while the card is busy", async () => {
+  const { seen, warmup, picture } = stand(box("house")), drawn = [];
+  seen.translated = false;
+  warmup.ready();
+  warmup.aside(() => drawn.push(seen.drawn.length));
+  await Bun.sleep(30);
+  expect(drawn).toEqual([]);
+  seen.translated = true;
+  await picture();
+  expect(drawn).toEqual([1]);
+  // it does not wait for shaders that nobody needs.
+  await new Promise((done) => warmup.aside(done));
 });
 
 test("a drawing for the shader takes one triangle and leaves the object alone", async () => {
