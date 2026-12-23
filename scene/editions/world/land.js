@@ -79,7 +79,7 @@ const fragmentShader = `
   #include <water>
   ${hillShade}
   uniform sampler2DArray paint, shape, earth;
-  uniform float close;
+  uniform float close, snowline;
   varying vec3 world, through, added;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
@@ -103,6 +103,8 @@ const fragmentShader = `
     float open = face.z, top = face.w * 25.5;
     // rain makes the ground dark. snow covers what is flat, and less of a wood than of a field.
     float white = snowfall * smoothstep(.6, .85, up.y) * (1. - .6 * smoothstep(1.5, 5., top));
+    // on high mountains it stays, longer where the slope looks away from the sun and in the gullies.
+    white = max(white, smoothstep(0., 500., world.y - snowline - 700. * up.x + 900. * (open - .8)) * smoothstep(.45, .8, up.y));
     if (close > 0.) {
       float bump = 0., away = distance(world, cameraPosition);
       vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
@@ -252,7 +254,7 @@ function layers(size, options, count = 1, depth = shelves) {
 }
 
 // `earth` names the scans of bare, green and steep ground, `grass` and `stony` are shares.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, water, ...plants }) {
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, water, snowline = 1e4, ...plants }) {
   openWater(water);
   const { texture } = await loadHeights(profile);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
@@ -273,7 +275,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   // how far away the scans still show. nought until they are here.
   const close = { value: 0 },
     pixel = { value: 0 };
-  const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel };
+  const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline } };
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
     behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthWrite: false });
   const quarters = patch(),

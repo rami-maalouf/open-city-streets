@@ -66,6 +66,10 @@ class City:
     zero: float = 0
     # where the land is ready for roads that the game does not have yet.
     ahead: list[tuple[float, float]] = field(default_factory=list)
+    # the vegetation index at which a pixel begins to hold crowns, and how far it is to a full one.
+    crowns: tuple[float, float] = (0.17, 0.4)
+    # the colour is the median of a year. this share of summer goes back into the plants.
+    summer: float = 0
 
 
 CITIES = {
@@ -78,18 +82,19 @@ CITIES = {
         51.047, -114.064, 111200, 70000, 64, (56, 96), "calgary/region/world.bin",
         [(50, -114), (50, -115), (50, -116), (51, -114), (51, -115), (51, -116)], (49, -119, 52, -114), 1040,
         [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36)],
+        (0.5, 0.3), 1,
     ),
     "dubai": City(
         25.1972, 55.2744, 110780, 100800, 32, (56, 56), "dubai/region/world.bin",
-        [(24, 55), (25, 55)], (23, 53, 27, 57),
+        [(24, 55), (25, 55)], (23, 53, 27, 57), crowns=(0.14, 0.35),
     ),
     "sf": City(
         37.794, -122.397, 111000, 88080, 64, (56, 56), "sf/region/world.bin",
-        [(37, -122), (37, -123), (38, -122), (38, -123)], (36, -125, 39, -121),
+        [(37, -122), (37, -123), (38, -122), (38, -123)], (36, -125, 39, -121), crowns=(0.42, 0.4),
     ),
     "nyc": City(
         40.7579, -73.9855, 111100, 84440, 32, (56, 56), "nyc/region/world.bin",
-        [(40, -74), (40, -75)], (38, -77, 42, -72),
+        [(40, -74), (40, -75)], (38, -77, 42, -72), crowns=(0.45, 0.35), summer=0.8,
     ),
 }
 
@@ -316,17 +321,23 @@ class Land:
         # waves run where the water is wide. a harbour and a river lie still.
         pixel = self.city.cells * 2**level * self.step / SIDE
         planes[4] = np.clip((ndimage.maximum_filter(-shore * pixel, 2 * math.ceil(500 / pixel) + 1) - 120) / 280, 0, 1) * 255
+        red, near = colour[0], colour[3]
+        plants = (near - red) / (near + red + 1)
         if level == 0:
             # evergreen crowns keep their near infrared all year, dry grass does not. so the
             # yearly picture tells how much of a pixel is crowns, also in gardens and on scree.
-            red, near = colour[0], colour[3]
-            crowns = np.clip(((near - red) / (near + red + 1) - 0.17) / 0.4, 0, 1)
+            crowns = np.clip((plants - self.city.crowns[0]) / self.city.crowns[1], 0, 1)
             fields = share(kinds == 40)
             woods = share(np.isin(kinds, (10, 95)))
             crowns = np.maximum(crowns * (0.8 - 0.72 * fields), woods * (0.5 + 0.5 * crowns)) * ~water
             planes[0], planes[2] = crowns * 255, fields * 255
         # the lens of the satellite spreads each pixel over its neighbours. take a part of that back.
         light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN
+        if self.city.summer:
+            # dry grass turns golden, and what still has leaves turns green.
+            grown, alive = np.clip((plants - 0.1) / 0.1, 0, 1), np.clip((plants - 0.24) / 0.26, 0, 1)
+            tint = np.multiply.outer(1 - alive, (-0.03, 0.17, -0.14)) + np.multiply.outer(alive, (-0.26, 0.2, -0.24))
+            light *= 1 + self.city.summer * grown[..., None] * tint
         light = np.clip(light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0))), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
         cut = slice(MARGIN, side - MARGIN)

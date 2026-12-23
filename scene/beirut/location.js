@@ -34,7 +34,7 @@ export const place = {
   flight: true,
   regional: true,
   // stony hills with dry grass, bushes and pale rock.
-  land: { earth: ["stones", "grass", "rock"], grass: 1, stony: 0.5, pale: [0.5, 0.47, 0.42], water: { chop: 1, surf: 0.8 } },
+  land: { earth: ["stones", "grass", "rock"], grass: 1, stony: 0.5, pale: [0.5, 0.47, 0.42], snowline: 2350, water: { chop: 1, surf: 0.8 } },
   rail: false,
   surveys: false,
   ghosts: false,

@@ -218,7 +218,8 @@ function stoneShape() {
 }
 
 // a trunk, and leaves on a few round limbs. the first leaves alone still give the whole form.
-function crownShape() {
+// `spire` turns the round crown into the cone of a spruce.
+function crownShape(spire) {
   let seed = 7;
   const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const round = () => {
@@ -243,9 +244,14 @@ function crownShape() {
     const turn = 2.4 * k;
     return new T.Vector3(Math.cos(turn) * 0.55, -0.45 + 0.13 * k, Math.sin(turn) * 0.55).multiplyScalar(k > 6 ? 0.45 : 1);
   });
+  const narrow = (at) => {
+    const thin = 1 - spire * (0.45 + 0.5 * at.y);
+    return at.set(at.x * thin, at.y, at.z * thin);
+  };
   for (let k = 0; k < leaves; k++) {
     const middle = limbs[k % limbs.length].clone().addScaledVector(round(), 0.46 * (0.55 + 0.45 * luck()));
     if (middle.length() > 1) middle.normalize();
+    narrow(middle);
     // a spray lies on the outside of the crown, a little out of line.
     const out = middle.clone().normalize().addScaledVector(round(), 0.7).normalize(),
       a = round().cross(out).normalize(),
@@ -261,7 +267,7 @@ function crownShape() {
   return { points: new T.Float32BufferAttribute(points, 3), centres: new T.Float32BufferAttribute(centres, 4), index, trunk: sides * 6 };
 }
 
-export function createGrowth({ scene, uniforms, grid, finest, stony, pale }) {
+export function createGrowth({ scene, uniforms, grid, finest, grass, stony, pale, spire = 0 }) {
   const shared = {
     ...light,
     ...uniforms,
@@ -280,9 +286,9 @@ export function createGrowth({ scene, uniforms, grid, finest, stony, pale }) {
     group.add(mesh);
     return mesh;
   };
-  add(grassShape(), grassShader);
+  if (grass) add(grassShape(), grassShader);
   if (stony) add(stoneShape(), stoneShader, stoneSurface, T.FrontSide);
-  const crown = crownShape();
+  const crown = crownShape(spire);
   const crowns = bands.map(({ most, leaves }) => {
     const geometry = new T.InstancedBufferGeometry();
     geometry.setAttribute("position", crown.points);
