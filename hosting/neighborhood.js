@@ -1,3 +1,7 @@
+// the edges of the playable map of toronto in metres: north, east, south and west. nobody drives
+// beyond them, so a pose from there is not a real one. scene/area.py sets them for the game.
+export const city = [-7900, -3000, 380, 1800];
+
 export const enterRadius = 240;
 export const exitRadius = 270;
 const retentionMeters = 10;
