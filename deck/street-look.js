@@ -391,7 +391,7 @@ export function walkLook(city) {
     // every flag went down in its own year. new ones are pale, and old ones break.
     float age = float(cut >> 8 & 255u) / 255.;
     colour *= mix(vec3(1.), mix(vec3(1.05, 1., .92), vec3(.95, 1., 1.07), float(cut >> 16 & 255u) / 255.) * (.9 + .22 * smoothstep(.8, .84, age)), apart);
-    colour *= 1. - .62 * wear.r * apart * step(age, ${num(flags.broken ?? 0.3)});
+    colour *= 1. - .6 * smoothstep(.3, .85, wear.r) * smoothstep(.25, .6, wear.b) * apart * step(age, ${num(flags.broken ?? 0)});
     // dirt stays along the joints.
     colour *= 1. - .2 * near * (1. - smoothstep(.0, .09, min(gap.x, gap.y))) * wear.b;` : ""}
     colour *= .82 + .36 * years.b;
@@ -414,18 +414,19 @@ export function walkLook(city) {
     ${gum || leaf ? `
     // gum that went flat and black, and leaves where the wind leaves them.
     if (near > 0.) {
-      vec2 tile = floor(at / .19), spot = at - (tile + .5) * .19;
+      vec2 tile = floor(at / .11), spot = at - (tile + .5) * .11;
       uint what = dice(int(tile.x), int(tile.y));
       float kind = float(what & 255u) / 255.;
-      spot -= (vec2(what >> 8 & 63u, what >> 14 & 63u) / 63. - .5) * .12;
-      if (kind < ${num(gum)} * (.3 + 1.2 * years.g)) {
-        float wide = .006 + .013 * float(what >> 20 & 15u) / 15.;
-        colour = mix(colour, vec3(.062, .06, .058), .8 * near * (1. - bare) * cover(wide - length(spot), 2. * wide, fine));
-      }${leaf ? ` else if (kind > 1. - .03 - .5 * smoothstep(1.7, .5, length(fromTree)) - .16 * smoothstep(.55, .2, out_) * step(.17, out_)) {
+      spot -= (vec2(what >> 8 & 63u, what >> 14 & 63u) / 63. - .5) * .06;
+      if (kind < ${num(gum)} * (.03 + .4 * years.g * years.g)) {
+        float wide = .006 + .014 * float(what >> 20 & 15u) / 15.;
+        colour = mix(colour, vec3(.066, .064, .061), .75 * near * (1. - bare) * cover(wide - length(spot), 2. * wide, fine));
+      }${leaf ? ` else if (kind > .992 - .3 * smoothstep(1.7, .5, length(fromTree)) - .07 * smoothstep(.6, .2, out_) * step(.17, out_)) {
+        // a leaf has two sharp ends, and is green or dry.
         float turn = float(what >> 20 & 63u) * .1;
         vec2 axis = vec2(cos(turn), sin(turn));
-        spot = vec2(dot(spot, axis), dot(spot, axis.yx * vec2(-1., 1.)) * 1.8);
-        colour = mix(colour, ${vec(leaf)} * (.5 + float(what >> 26) / 63.), near * cover(.032 - length(spot), .05, fine));
+        spot = abs(vec2(dot(spot, axis), dot(spot, axis.yx * vec2(-1., 1.))));
+        colour = mix(colour, mix(${vec(leaf)}, vec3(.085, .068, .034), float(what >> 26) / 63.), near * cover(.017 - 9. * spot.x * spot.x - spot.y, .03, fine));
       }` : ""}
     }` : ""}
     if (!square) {

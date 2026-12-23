@@ -36,7 +36,7 @@ export const cities = {
     old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
     dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
     kerb: { wide: 0.17, strip: 0.45, tone: [0.318, 0.305, 0.279] },
-    flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.35 },
+    flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.18 },
     tactile: [0.2, 0.19, 0.18], pit: { size: [1.35, 1.2] }, gum: 0.4, leaf: [0.21, 0.14, 0.045],
     tracks: { tram: { gauge: 1.495, bed: 1.78 }, slab: 3 },
     works: [
@@ -54,7 +54,7 @@ export const cities = {
     old: [0.118, 0.112, 0.104], grit: 0.85, polish: 0.1, cracks: 0.6, slab: 6.1,
     dash: [3.05, 12.2], quiet: 9.5, bars: [0.5, 1.1], yellow: [0.62, 0.36, 0.045],
     kerb: { wide: 0.16, tone: [0.222, 0.213, 0.197] },
-    flags: { size: [1.52, 1.52], tone: [0.262, 0.25, 0.229], swing: 0.28, broken: 0.35 },
+    flags: { size: [1.52, 1.52], tone: [0.262, 0.25, 0.229], swing: 0.28, broken: 0.2 },
     tactile: [0.5, 0.34, 0.07], pit: { size: [2.7, 1.45], rim: [0.15, 0.143, 0.132] }, gum: 0.8, leaf: [0.19, 0.135, 0.05],
     works: [
       { ground: "concrete", every: 173, share: 0.4, long: [14, 24], wide: [3, 3.3], high: [-4, 5] },
@@ -74,7 +74,7 @@ export const cities = {
     kinds: { Monot: "setts" },
     dash: [3, 9], quiet: 9.5, bars: [0.5, 1], yellow: [0.6, 0.4, 0.09],
     kerb: { wide: 0.2, tone: [0.325, 0.298, 0.25] },
-    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.32, 0.292, 0.242], swing: 0.3, broken: 0.45 },
+    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.32, 0.292, 0.242], swing: 0.3, broken: 0.3 },
     pit: { size: [1.1, 1.1], rim: [0.36, 0.33, 0.275] }, gum: 0.3, leaf: [0.2, 0.14, 0.06],
     works: [
       { ground: "patch", every: 47, share: 0.5, long: [14, 30], wide: [0.5, 0.7], high: [-12, 4] },
@@ -107,7 +107,7 @@ export const cities = {
       // no stopping, goods, passengers, and ten minutes.
       paint: [{ share: 0.13, tone: [0.36, 0.045, 0.035] }, { share: 0.1, tone: [0.55, 0.36, 0.045] }, { share: 0.08, tone: [0.56, 0.55, 0.51] }, { share: 0.05, tone: [0.06, 0.21, 0.095] }],
     },
-    flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.24, broken: 0.3 },
+    flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.24, broken: 0.16 },
     tactile: [0.6, 0.42, 0.07], pit: { size: [1.2, 0.95], rim: [0.2, 0.09, 0.06] }, gum: 0.55, leaf: [0.18, 0.13, 0.05],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.1 }, slab: 2.4 },
     works: [
@@ -124,7 +124,7 @@ export const cities = {
     dash: [3, 9], quiet: 9.5, bars: [0.6, 1.2], yellow: [0.63, 0.34, 0.035],
     gutter: 0.5,
     kerb: { wide: 0.16, tone: [0.29, 0.277, 0.254] },
-    flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.22, broken: 0.4 },
+    flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.22, broken: 0.2 },
     pit: { size: [1.25, 1.25], grate: true }, gum: 0.25, leaf: [0.24, 0.17, 0.05],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, slab: 4 },
     works: [
