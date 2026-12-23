@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
-import { lookCode, roadLook, walkLook } from "./street-look.js";
+import { lookCode, roadLook, scanCode, scans, walkLook } from "./street-look.js";
 import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
@@ -69,14 +69,20 @@ const street = {
   trackIndex: { value: trackTable.index },
   trackRows: { value: trackTable.rows },
   trackCorner: { value: trackTable.corner },
-  streetWorn: { value: null },
-  streetSmooth: { value: null },
-  streetConcrete: { value: null },
-  streetWear: { value: null },
+  streetScans: { value: null },
 };
 
-export function streetPictures(maps) {
-  for (const name of ["streetWorn", "streetSmooth", "streetConcrete", "streetWear"]) street[name].value = maps[name];
+// a material may read sixteen pictures, so four of them become one.
+export function streetPictures(renderer, maps) {
+  const [{ image }] = scans.map((name) => maps["street" + name]);
+  const stack = new T.DataArrayTexture(null, image.width, image.height, scans.length);
+  Object.assign(stack, {
+    wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter,
+    generateMipmaps: true, anisotropy: 4, needsUpdate: true,
+  });
+  stack.source.dataReady = false;
+  scans.forEach((name, layer) => renderer.copyTextureToTexture(maps["street" + name], stack, null, new T.Vector3(0, 0, layer)));
+  street.streetScans.value = stack;
 }
 
 // the roads around the core of a city arrive later, cell by cell.
@@ -132,7 +138,7 @@ export const regionRoad = (shader) => {
       int deck = int(vColor.b * 2. + .5);
       if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.));
       else if (vColor.g > .5 && streetAt(spot.xz, deck).kerb < .05)
-        look = Look(${vec(tone)} * (.7 + .6 * texture2D(streetWear, spot.zx / 37.).b), .86, 0., vec2(0.));
+        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.));
       else look = roadAt(spot, deck);
     #else
       look = Look(diffuse, .9, 0., vec2(0.));
@@ -149,11 +155,11 @@ export function paving(shader, yards) {
 export function roadPaint(shader) {
   Object.assign(shader.uniforms, street);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nuniform sampler2D streetWorn, streetWear;")
+    .replace("#include <common>", "#include <common>\n" + scanCode)
     .replace("#include <map_fragment>", `
       vec2 ground = ${worldPoint}.xz;
-      float stones = texture2D(streetWorn, ground / 2.3).b * 2.;
-      vec3 wear = texture2D(streetWear, ground / 9.7).rgb;
+      float stones = scan(WORN, ground / 2.3).b * 2.;
+      vec3 wear = scan(WEAR, ground / 9.7);
       float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * smoothstep(.45, .9, wear.g);
       diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
 }
@@ -162,11 +168,11 @@ export function roadPaint(shader) {
 function tarmac(shader) {
   Object.assign(shader.uniforms, street);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nuniform sampler2D streetWorn, streetWear;")
+    .replace("#include <common>", "#include <common>\n" + scanCode)
     .replace("#include <map_fragment>", `
       vec2 ground = ${worldPoint}.xz;
-      float stones = texture2D(streetWorn, ground / 2.3).b * 2.;
-      vec3 wear = texture2D(streetWear, ground / 7.3).rgb, years = texture2D(streetWear, ground.yx / 61.).rgb;
+      float stones = scan(WORN, ground / 2.3).b * 2.;
+      vec3 wear = scan(WEAR, ground / 7.3), years = scan(WEAR, ground.yx / 61.);
       diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * smoothstep(.45, .9, wear.g)) * (1. - .6 * wear.r * years.g);`);
 }
 // what an airport takes from the street.

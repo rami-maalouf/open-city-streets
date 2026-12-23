@@ -5,8 +5,17 @@
 import { marks, railed } from "./street-map.js";
 import { eachWork, num, section, vec } from "./street-surface.js";
 
+// the pictures of every street are the layers of one: three grounds, and the wear on them.
+export const scans = ["Worn", "Smooth", "Concrete", "Wear"];
+export const scanCode = `
+  uniform mediump sampler2DArray streetScans;
+  const float ${scans.map((name, i) => `${name.toUpperCase()} = ${i}.`).join(", ")};
+  vec3 scan(float layer, vec2 at) { return texture(streetScans, vec3(at, layer)).rgb; }
+  vec3 scan(float layer, vec2 at, vec2 dx, vec2 dy) { return textureGrad(streetScans, vec3(at, layer), dx, dy).rgb; }
+`;
+
 export const lookCode = `
-  uniform sampler2D streetWorn, streetSmooth, streetConcrete, streetWear;
+  ${scanCode}
 
   float cover(float inside, float size, float px) { return clamp(inside + px * .5, 0., min(size, px)) / px; }
   float stripe(float off, float wide, float px) { return cover(wide * .5 - abs(off), wide, px); }
@@ -217,8 +226,8 @@ export function roadLook(city) {
     float off = edge - (float(lane) + .5) * laneWide;
     float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
 
-    vec3 wear = texture2D(streetWear, at / 5.3).rgb, years = texture2D(streetWear, at.yx / 37.).rgb;
-    vec3 grain = texture2D(streetWorn, at / 1.7).rgb;
+    vec3 wear = scan(WEAR, at / 5.3), years = scan(WEAR, at.yx / 37.);
+    vec3 grain = scan(WORN, at / 1.7);
     float ragged = (grain.b - .5) * .06 + (wear.g - .5) * .06;
 
     // each section went down in its own year.
@@ -271,8 +280,8 @@ export function roadLook(city) {
     ${tracks ? trackLook(tracks, "street.kerb > 0.") : ""}
 
     // the stones and their gaps.
-    if (near > 0. && fresh > 0.) grain = mix(grain, textureGrad(streetSmooth, at / 1.7, gx / 1.7, gy / 1.7).rgb, fresh);
-    if (near > 0. && pale > 0.) grain = mix(grain, textureGrad(streetConcrete, at / 1.9, gx / 1.9, gy / 1.9).rgb, pale);
+    if (near > 0. && fresh > 0.) grain = mix(grain, scan(SMOOTH, at / 1.7, gx / 1.7, gy / 1.7), fresh);
+    if (near > 0. && pale > 0.) grain = mix(grain, scan(CONCRETE, at / 1.9, gx / 1.9, gy / 1.9), pale);
     float flakes = grain.b * grain.b * 4.;
     vec2 lean = (grain.rg * 2. - 1.) * near * (1. - plain) + round;
     colour *= mix(1., flakes, .8 * near * (1. - plain) * min(1., ${num(grit)}));
@@ -349,8 +358,8 @@ export function walkLook(city) {
     at += down * world.y;
     vec2 px = pixelOn(street.way, gx, gy), grid = square ? at : vec2(street.along, out_ - ${num(kerb.wide)});
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
-    vec3 wear = texture2D(streetWear, at / 5.3).rgb, years = texture2D(streetWear, at.yx / 37.).rgb;
-    vec3 grain = texture2D(streetConcrete, at / 1.9).rgb;
+    vec3 wear = scan(WEAR, at / 5.3), years = scan(WEAR, at.yx / 37.);
+    vec3 grain = scan(CONCRETE, at / 1.9);
 
     vec2 gap = ${flags.herringbone ? `herringbone(grid, ${num(flags.herringbone)})` : `laid(grid, ${vec(size)}, ${num(flags.shift ?? 0)})`};
     uint cut = dice(street.number + stone.y * 2 + (street.aside > 0. ? 1 : 0), stone.x);

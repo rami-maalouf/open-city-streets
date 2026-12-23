@@ -34,7 +34,7 @@ export const yards = (cover, turf) => ({
     float blur = mix(.012,.13,smoothstep(.1,3.,pixel));
     float lawn = smoothstep(.22-blur,.22+blur,leafy);
     float gravel = smoothstep(.25,.6,texture2D(groundCover,groundAt).r);
-    vec3 grain = texture2D(streetWorn,groundPoint.xz/1.7).rgb;
+    vec3 grain = scan(WORN, groundPoint.xz/1.7);
     vec3 yard = mix(vec3(.125,.124,.123),vec3(.275,.262,.243),smoothstep(.3,.75,patches));
     yard *= clamp(grain.b*grain.b*4.,.72,1.3);
     vec3 blades = texture2D(turf,groundPoint.xz*.25).rgb;

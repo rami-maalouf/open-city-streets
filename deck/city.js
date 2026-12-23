@@ -19,7 +19,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
-import { streets } from "./street-finish.js";
+import { streetPictures, streets } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
@@ -936,6 +936,7 @@ function mount(world) {
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
       ]);
     if (signal.aborted) return;
+    streetPictures(renderer, maps);
     surfaces = citySurfaces(maps, place.citySigns, sign?.map);
     if (place.flight && !place.regional) highwaySigns(scene);
     const { trees: seedlings, parking: positions } = planted;

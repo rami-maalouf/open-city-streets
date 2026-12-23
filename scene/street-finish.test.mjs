@@ -12,7 +12,7 @@ function compile(material) {
 
 test("one shader draws the road and one the pavement, and both keep their coat of snow", () => {
   const scene = new T.Scene();
-  const maps = { ground: new T.DataTexture(), grass: new T.DataTexture(), streetWear: new T.DataTexture() };
+  const maps = { ground: new T.DataTexture(), grass: new T.DataTexture() };
   const previous = globalThis.document;
   const ctx = { fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
@@ -33,11 +33,12 @@ test("one shader draws the road and one the pavement, and both keep their coat o
     for (const shader of [asphalt, pavement]) {
       // both read the same tables, and nothing is left of what they replace.
       expect(shader.uniforms.streetIndex.value).toBe(asphalt.uniforms.streetIndex.value);
-      expect(shader.uniforms.streetWear.value).toBe(maps.streetWear);
+      expect(shader.uniforms.streetScans).toBe(asphalt.uniforms.streetScans);
       expect(shader.fragmentShader).toContain("#include <emissivemap_fragment>");
       expect(shader.fragmentShader).not.toMatch(/#include <(map|roughnessmap|metalnessmap|lights_\w+_maps)_fragment>/);
-      // three.js allows sixteen pictures for one material. light, shadows and lamps need five.
-      expect(new Set(shader.fragmentShader.match(/uniform highp \w*sampler\w+ \w+|uniform sampler2D [\w, ]+/g).join(",").match(/\b(street|track)\w+/g)).size).toBeLessThan(11);
+      // a material may read sixteen pictures, and the light, the rain and the shadows need theirs.
+      const pictures = shader.fragmentShader.match(/uniform \w+ \w*sampler\w+ (street|track)(Index|Rows|Scans)/g);
+      expect(new Set(pictures).size).toBeLessThan(6);
     }
   } finally {
     weather?.dispose();

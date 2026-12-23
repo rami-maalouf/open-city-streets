@@ -1,6 +1,6 @@
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
-import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
+import { asphalt, paving, roadPaint } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
 import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
@@ -460,7 +460,6 @@ export const castsShadow = (name) => !flat.has(name);
 // wears it comes near, so a landmark across town costs nothing. sign is the picture of
 // the lit letters on the square, see deck/nathan-phillips.js.
 export function citySurfaces(maps, citySigns, sign) {
-  streetPictures(maps);
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
