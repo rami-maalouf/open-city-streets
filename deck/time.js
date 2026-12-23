@@ -596,7 +596,7 @@ export function createTime(scene, renderer, clouds, district) {
   scene.onBeforeRender = (_, __, camera) => {
     if (!light.indoors.value) sky.update();
     sun.color.copy(light.sunlight.value);
-    light.airEnd.value = Math.max(1900, camera.far);
+    light.airEnd.value = Math.max(scene.userData.horizon ?? 1900, camera.far);
   };
   const player = scene.getObjectByName("player-car");
   for (const node of scene.children) if (node !== player) reach.attach(node);
