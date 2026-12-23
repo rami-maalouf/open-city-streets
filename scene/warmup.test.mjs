@@ -143,9 +143,12 @@ test("a drawing for the shader takes one triangle and leaves the object alone", 
   let calls = 0;
   crowd.onBeforeRender = () => calls++;
   crowd.visible = false;
-  const { seen, warmup, picture } = stand(crowd);
+  const nobody = Object.assign(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 0), { name: "nobody" });
+  const { seen, warmup, picture } = stand(crowd, nobody);
   warmup.ready();
   await picture();
+  await warmup.add([nobody]);
+  expect(seen.drawn.flat()).toEqual(["crowd"]);
   const [drawn] = seen.last;
   drawn.onBeforeRender();
   expect([drawn.visible, drawn.count, drawn.geometry.drawRange.count, calls]).toEqual([true, 1, 3, 0]);

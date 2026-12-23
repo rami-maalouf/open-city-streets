@@ -35,10 +35,12 @@ function standIn(object) {
     onBeforeRender: nothing, onAfterRender: nothing, onBeforeShadow: plainShade, onAfterShadow: nothing,
   });
 }
+// a crowd without room for anybody is never drawn, and the card would refuse one of it.
+const drawable = ({ material, isInstancedMesh, instanceMatrix }) => material && (!isInstancedMesh || instanceMatrix.count > 0);
 // everything below these that can be drawn.
 function parts(roots) {
   const list = [];
-  for (const root of roots) root.traverse((node) => node.material && list.push(node));
+  for (const root of roots) root.traverse((node) => drawable(node) && list.push(node));
   return list;
 }
 
@@ -265,7 +267,7 @@ export function createWarmup(renderer, scene, signal, changed) {
     // prepare these objects. it resolves once a draw with them costs no more than any other.
     add: (objects) => new Promise((done) => {
       if (!arrivals.length) queueMicrotask(greet);
-      arrivals.push({ objects, done });
+      arrivals.push({ objects: objects.filter(drawable), done });
     }),
     // the same for a pass with a scene of its own: the meshes in it, and what draws them once.
     pass(meshes, run) {

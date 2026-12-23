@@ -11,7 +11,7 @@ import { mobile } from "./mobile.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars } from "./parking.js";
 import { createPicture } from "./picture.js";
-import { burst, createScenery, loadScenery } from "./scenery.js";
+import { createScenery, loadScenery } from "./scenery.js";
 import { citySurfaces, textures } from "./surfaces.js";
 import * as T from "./three.js";
 import { createTime } from "./time.js";
@@ -66,13 +66,10 @@ export function openCity() {
     signal.throwIfAborted();
     let surfaces, lighting;
     const city = createScenery({ index, directory }, {
-      renderer, scene, mobile, signal, prepare: warmup.add,
+      renderer, scene, mobile, signal, prepare: warmup.add, send: warmup.send,
       surfaces: (name) => surfaces(name),
       copies: sign ? { nathanLights: sign.draw } : {},
-      changed() {
-        heard.changed();
-        land();
-      },
+      changed: () => heard.changed(),
       // the sun and the shade of the whole view must be right in its first picture.
       arrived() {
         opening.arrived = true;
@@ -82,16 +79,6 @@ export function openCity() {
     });
     // the buffers of the city made three.js forget what it had set.
     knowPictures(renderer);
-    // what has arrived goes to the card between the shaders, before the view asks for it.
-    let landing = false;
-    function land() {
-      if (landing || opening.arrived) return;
-      landing = true;
-      warmup.send(burst, () => {
-        landing = false;
-        if (!opening.arrived) city.follow();
-      });
-    }
     // the land and the boxes far away leave a place open for the cells that are here.
     maps.held = city.held;
     maps.ground = city.ground;
