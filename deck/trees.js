@@ -114,23 +114,24 @@ function kindAt(x, z, random) {
   return Math.max(0, shares.findIndex((share) => (left -= share) < 0));
 }
 
-function rows({ names: words, trees: { count, x, z, kind, height } }, ground) {
-  const list = new Float32Array(count * width), point = new T.Vector3();
-  for (let i = 0; i < count; i++) {
-    const random = dice(x[i], z[i]);
+// a tree is a row: where it stands in three numbers, then its kind and its height, if they
+// are known. a high one is not as much wider.
+function build(list, ground) {
+  const data = new Float32Array(list.length * width), point = new T.Vector3();
+  list.forEach(([x, y, z, name, height], i) => {
+    const random = dice(x, z);
     random();
-    // some trees have a kind and a height of their own. a high one is not as much wider.
-    const own = names.indexOf(words[kind[i]]), sort = own < 0 ? kindAt(x[i], z[i], random) : own;
-    const tall = height[i] / species[names[sort]].height || 0.8 + 0.36 * random();
-    point.set(x[i], 0, z[i]).applyMatrix4(ground);
-    list.set([...point.toArray(), random() * 6.2832, Math.min(tall, tall ** 0.6) * (0.9 + 0.2 * random()), tall, random(), sort], i * width);
-  }
-  return list;
+    const own = names.indexOf(name), kind = own < 0 ? kindAt(x, z, random) : own;
+    const tall = height / species[names[kind]].height || 0.8 + 0.36 * random();
+    point.set(x, y, z).applyMatrix4(ground);
+    data.set([...point.toArray(), random() * 6.2832, Math.min(tall, tall ** 0.6) * (0.9 + 0.2 * random()), tall, random(), kind], i * width);
+  });
+  return data;
 }
 
 // all trees of a map below one parent. its meshes stand in world coordinates.
 export function plantTrees(parent, life, { grown, materials }) {
-  const { uniforms } = materials, cells = new Map();
+  const { uniforms } = materials, groves = new Map();
   const add = (...shape) => {
     const level = crowd(...shape);
     parent.add(level.mesh);
@@ -164,7 +165,7 @@ export function plantTrees(parent, life, { grown, materials }) {
     for (const level of levels) level.clear();
     crowds.fill(0);
     const each = (visit) => {
-      for (const list of cells.values()) for (let i = 0; i < list.length; i += width) {
+      for (const list of groves.values()) for (let i = 0; i < list.length; i += width) {
         visit(list, i, Math.hypot(list[i] - at.x, list[i + 1] - at.y, list[i + 2] - at.z));
       }
     };
@@ -182,19 +183,26 @@ export function plantTrees(parent, life, { grown, materials }) {
     for (const level of levels) level.send();
   }
 
+  // trees come and go together: those of a cell, or of a block that another map builds.
+  function plant(grove, list) {
+    if (!list.length) return;
+    parent.updateWorldMatrix(true, false);
+    groves.set(grove, build(list, parent.matrixWorld));
+    dirty = true;
+  }
+  function clear(grove) {
+    dirty = groves.delete(grove) || dirty;
+  }
   life.use({
     add(cell) {
       if (!cell.trees) return;
-      parent.updateWorldMatrix(true, false);
-      cells.set(cell, rows(cell, parent.matrixWorld));
-      dirty = true;
+      const { names: words, trees: { count, x, z, kind, height } } = cell;
+      plant(cell, Array.from({ length: count }, (_, i) => [x[i], 0, z[i], words[kind[i]], height[i]]));
     },
-    remove(cell) {
-      dirty ||= cells.has(cell);
-      cells.delete(cell);
-    },
+    remove: clear,
   });
   return {
+    plant, clear,
     // true when trees came or went, because their shadows must follow.
     follow(camera, dt, { kind, wind }) {
       main = camera;
@@ -202,7 +210,7 @@ export function plantTrees(parent, life, { grown, materials }) {
       uniforms.eye.value.copy(camera.position);
       if (dirty) {
         cards.clear();
-        for (const list of cells.values()) for (let i = 0; i < list.length; i += width) cards.put(list, i);
+        for (const list of groves.values()) for (let i = 0; i < list.length; i += width) cards.put(list, i);
         cards.send();
       }
       if (dirty || at.distanceTo(camera.position) > spare) {

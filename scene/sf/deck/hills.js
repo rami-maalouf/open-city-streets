@@ -1,7 +1,7 @@
 import * as T from "./three.js";
 import { sunlight } from "./time.js";
 import { houseMaterial, surfaces } from "./house-materials.js";
-import { streetDetails, streetMaterial, tree } from "./hill-streets.js";
+import { streetDetails, streetSigns } from "./hill-streets.js";
 import { house } from "./houses.js";
 import { lombard } from "./lombard.js";
 import { parks } from "./east-bay-parks.js";
@@ -62,12 +62,12 @@ function paving({ face }, height, [a, b, c, d, r, left, right, name]) {
   }
 }
 
-export function neighborhoods({ scene, data, height, schedule }) {
+export function neighborhoods({ scene, data, height, schedule, trees }) {
   const links = data.hills.links.concat(data.eastBay.links);
   const material = houseMaterial(),
-    vegetation = streetMaterial(),
+    boards = streetSigns(),
     shops = shopSigns(),
-    landmarks = eastBayLandmarks(scene, height, material, vegetation),
+    landmarks = eastBayLandmarks(scene, height, material, trees),
     residential = new Set(),
     tiles = new Map(),
     custom = new Set();
@@ -126,17 +126,18 @@ export function neighborhoods({ scene, data, height, schedule }) {
   }
   function create(block, high) {
     const mesh = surfaces(),
-      plants = surfaces(),
+      names = surfaces(),
+      grove = [],
       signs = surfaces();
     for (const lot of block.lots) eastBayBuilding(mesh, signs, height, lot, high);
     if (high)
       for (const [x, z] of block.trees)
-        tree(plants.face, x, height(x, z), z, 8 + Math.abs(Math.sin(x * z)) * 6, z);
+        grove.push([x, height(x, z), z, "", 8 + Math.abs(Math.sin(x * z)) * 6]);
     for (const h of block.houses) house(mesh, height, h, high);
     if (high)
       for (const segment of block.pavement) {
         paving(mesh, height, segment);
-        streetDetails(mesh.face, plants.face, height, segment);
+        streetDetails(mesh.face, names.face, (...tree) => grove.push(tree), height, segment);
       }
     const model = new T.Group();
     if (high && block.park) {
@@ -146,15 +147,17 @@ export function neighborhoods({ scene, data, height, schedule }) {
     const shopfronts = signs.finish(shops);
     if (shopfronts) model.add(shopfronts);
     const buildings = mesh.finish(material),
-      leaves = plants.finish(vegetation);
+      corners = names.finish(boards);
     if (buildings) model.add(buildings);
-    if (leaves) model.add(leaves);
+    if (corners) model.add(corners);
     scene.add(model);
+    trees.plant(model, grove);
     return model;
   }
   function remove(mesh) {
     if (!mesh) return;
     mesh.removeFromParent();
+    trees.clear(mesh);
     const ground = mesh.userData.ground;
     if (ground) {
       ground.material.map.dispose();
@@ -221,8 +224,8 @@ export function neighborhoods({ scene, data, height, schedule }) {
       landmarks.dispose();
       shops.map.dispose();
       shops.dispose();
-      vegetation.map.dispose();
-      vegetation.dispose();
+      boards.map.dispose();
+      boards.dispose();
       material.map.dispose();
       material.emissiveMap.dispose();
       material.dispose();

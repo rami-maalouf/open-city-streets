@@ -1116,6 +1116,7 @@ function mount(world) {
           signal,
           camera,
           cars,
+          trees,
           conditions,
           focus,
           schedule,
