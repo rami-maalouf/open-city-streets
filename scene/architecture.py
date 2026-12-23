@@ -92,6 +92,8 @@ def party_walls(roofs):
                 if roof.ridge and (near := roof.away(a)) * (far := roof.away(b)) < -1e-6:
                     ends.insert(1, ends[0].lerp(ends[1], near / (near - far)))
                 for p, q in itertools.pairwise(ends):
+                    if (q - p).length < 0.05:
+                        continue
                     tops = roof.wall(p), roof.wall(q)
                     if other and other.wall(p) + other.wall(q) >= sum(tops):
                         continue
@@ -219,7 +221,7 @@ def build(g, city, plots, folder):
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
-        if max(tops) < low + 0.05 or length < 0.05:
+        if max(tops) < low + 0.05:
             continue
         row = look.row(tables["buildings"], roof)
         raise_wall(g, look, row, roof, a, b, low, tops, int(kind), length)
