@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens, softLight } from "./air.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
 const capacity = 16;
@@ -66,7 +67,7 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
   });
   const marks = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: rubber, transparent: true, opacity: 0.8, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map: rubber, transparent: true, opacity: 0.8, depthWrite: false })),
     512,
   );
   marks.name = "tyre-marks";
@@ -116,7 +117,8 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
     });
   }
 
-  function animate(dt, windX, windZ, light) {
+  function animate(dt, windX, windZ) {
+    softLight(mist.material.color);
     const { position, color } = mist.geometry.attributes;
     right.set(1, 0, 0).applyQuaternion(camera.quaternion);
     up.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -135,7 +137,7 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
       const angle = cloud.angle + cloud.age * cloud.spin;
       const c = Math.cos(angle), s = Math.sin(angle);
       const alpha = cloud.alpha * (1 - t) ** 1.45;
-      const value = cloud.tint * light;
+      const value = cloud.tint ** 2.2;
       for (let i = 0; i < 4; i++) {
         const u = i === 0 || i === 3 ? -1 : 1, v = i < 2 ? -1 : 1;
         const x = (u * c - v * s) * width, y = (u * s + v * c) * height;
@@ -209,7 +211,7 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
         vent = 0.15 - 0.05 * load;
       }
     }
-    return animate(dt, pose.windX ?? 0.4, pose.windZ ?? -0.2, pose.ambient ?? 1);
+    return animate(dt, pose.windX ?? 0.4, pose.windZ ?? -0.2);
   }
   return { update, reset };
 }

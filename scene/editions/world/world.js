@@ -139,8 +139,8 @@ export async function loadWorld(signal) {
         terrain.group.visible = !!flight || !pose.tunnel;
       },
       light(camera, hour, flight) {
-        const { day, lights } = sunlight(hour);
-        terrain.update(camera, 0.012 + 0.988 * day);
+        const { lights } = sunlight(hour);
+        terrain.update(camera);
         landscape.windows.value = lights;
         streetLights.update(camera, lights);
         aerial.update(flight, lights);

@@ -178,7 +178,6 @@ function parkingFloor(group, surface) {
 
 function garage(parts, cars, site) {
   const { group, box, led, sign, floor } = parts;
-  group.add(new T.HemisphereLight(0xcde6ff, 0x595b71, 1.05));
   parkingFloor(group, floor(32, 42, 0xa9b1ba, "concrete"));
   box(0x58616c, 0, 4.44, 0, 32.5, 0.4, 42.5);
   const grey = 0x8e979d,
@@ -278,7 +277,6 @@ function relief({ box, glow }, site, x) {
 
 function lobby(parts, site) {
   const { group, box, sign, glow, floor } = parts;
-  group.add(new T.HemisphereLight(0xffedd4, 0xc89076, 1.1));
   const tile = floor(16, 14, 0x827974, "concrete", 4);
   tile.material.roughness = 0.37;
   for (let x = -8; x <= 8; x += 2) box(0x2d2724, x, 0.006, 0, 0.018, 0.008, 14);

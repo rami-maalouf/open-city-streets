@@ -223,8 +223,8 @@ export const dome = `
 
 // a day outside is a hundred thousand times brighter than a night, and an eye or a camera
 // follows most of that. this is how much brighter than at noon everything counts, so that
-// all light stays near one. at noon a white wall in the sun sends back 1.42.
-const wall = 1.42, brightest = 2150;
+// all light stays near one. at noon a white wall in the sun sends back 2.1.
+const wall = 2.1, brightest = 2150;
 const weight = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const mix = (a, b, t) => a + (b - a) * t;
 
@@ -254,7 +254,7 @@ export function createSky(renderer) {
   }));
   paint.frustumCulled = false;
   const flat = new T.Camera();
-  const clean = atmosphere(place.haze ?? 1.2e-4);
+  const clean = atmosphere(place.haze ?? 0.8e-4);
   let last = "";
 
   // work everything out from where the sun stands and from what the weather holds back.
@@ -272,7 +272,7 @@ export function createSky(renderer) {
 
     // clouds let a part of all that light through, and it comes from everywhere alike.
     const passes = mix(0.3, 0.2, rain) * mix(1, 1.6, snow);
-    const grey = [0.95, 0.985, 1.05].map((c, i) => c * passes * (open.up[i] * 0.6 + weight(open.up) * 0.4 + sun[i] * 0 + (weight(sun) * max(0, high)) / PI));
+    const grey = [0.95, 0.985, 1.05].map((c, i) => c * passes * (open.up[i] * 0.6 + weight(open.up) * 0.4 + (weight(sun) * max(0, high)) / PI));
     const clear = 1 - cover, direct = clear ** 3;
     for (let j = 0; j < rows; j++) {
       const rise = (j / (rows - 1)) ** 2;
@@ -317,7 +317,7 @@ export function createSky(renderer) {
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
     light.lamplight.value = night * min(1, max(0, (0.12 - high) / 0.1));
-    light.airThick.value = mix(place.haze ?? 1.2e-4, mix(mix(2.2e-4, 1.3e-3, rain), 1.6e-3, snow), cover);
+    light.airThick.value = mix(place.haze ?? 0.8e-4, mix(mix(2.2e-4, 1.3e-3, rain), 1.6e-3, snow), cover);
 
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(picture);

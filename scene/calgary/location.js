@@ -14,7 +14,7 @@ export const place = {
   longitude: -114.064,
   timeZone: "America/Edmonton",
   startHour: 10.5,
-  roadFog: 0.00059,
+  haze: .2e-4,
   routeLabel: "Calgary Tower",
   intro: [0.33, 0.11],
   tower: [300.2, -60.5, 190.8],

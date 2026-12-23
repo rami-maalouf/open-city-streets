@@ -154,18 +154,20 @@ ShaderChunk.light = `
     highp vec2 high = max(vec2(cameraPosition.y, world.y), 0.) / ${hazeHeight}., part = exp(-high);
     float low = abs(high.y - high.x) > .02 ? (part.x - part.y) / (high.y - high.x) : .5 * (part.x + part.y);
     vec3 through = exp(-far * (airThin + airThick * low));
-    vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
-    vec3 added = (1. - through) * (edge.rgb + edge.a * glowAround(dot(ray, sun)) * sunGlow);
-    // the world ends somewhere. let its last part melt into the sky behind it.
-    float gone = smoothstep(.62, .97, far / airEnd);
-    if (gone > 0.) {
-      added = mix(added, ray.y > .001 ? skyLight(ray, 0.) : edge.rgb + edge.a * glowAround(dot(ray, sun)) * sunGlow, gone);
-      through *= 1. - gone;
-    }
-    return Air(through, added);
+    vec4 edge = indoors > .5 ? vec4(.1 * skyBelow, 0.) : textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
+    return Air(through, (1. - through) * (edge.rgb + edge.a * glowAround(dot(ray, sun)) * sunGlow));
+  }
+  // the camera sees only so far. let the last part of the world melt into the sky behind it.
+  void melt(inout Air between, vec3 world) {
+    highp vec3 way = world - cameraPosition;
+    float gone = smoothstep(.62, .97, length(way) / airEnd);
+    if (gone <= 0.) return;
+    between.added = mix(between.added, skyLight(normalize(vec3(way.x, max(way.y, 0.), way.z)), 0.), gone);
+    between.through *= 1. - gone;
   }
   vec3 air(vec3 colour, vec3 world) {
     Air between = airTo(world);
+    melt(between, world);
     return colour * between.through + between.added;
   }
 #endif
@@ -175,6 +177,36 @@ ShaderChunk.light = `
 // one light on the way.
 const { clone } = UniformsUtils;
 UniformsUtils.clone = (uniforms) => Object.assign(clone(uniforms), light);
+
+// prints and glows were painted for blending in display colours.
+const define = (name) => (material) => {
+  material.defines = { ...material.defines, [name]: "" };
+  return material;
+};
+export const darkens = define("DARKENS"), glows = define("GLOWS");
+
+// what smoke, spray and snow in the air send back: they are white and lit from all sides.
+export function softLight(color) {
+  const { r, g, b } = light.sunlight.value;
+  color.copy(light.skyAbove.value).add(light.skyBelow.value).multiplyScalar(0.5);
+  return color.setRGB(color.r + 0.3 * r, color.g + 0.3 * g, color.b + 0.3 * b);
+}
+
+// a closed room or a tunnel has lamps of its own and no sky. lend it other values for one
+// picture. the function that comes back returns them.
+export function lend(values) {
+  const kept = Object.keys(values).map((name) => {
+    const uniform = light[name], old = uniform.value?.clone?.() ?? uniform.value;
+    if (uniform.value?.isColor) uniform.value.setRGB(...values[name]);
+    else uniform.value = values[name];
+    return () => (uniform.value?.isColor ? uniform.value.copy(old) : (uniform.value = old));
+  });
+  return () => kept.forEach((giveBack) => giveBack());
+}
+export const room = (above, below) => ({
+  indoors: 1, sunlight: [0, 0, 0], skyAbove: above, skyBelow: below, skySide: [0, 0, 0], skyTilt: [0, 0, 0],
+  streetLight: below, skyShade: 0, overcast: 0,
+});
 
 export function edit(text, changes) {
   for (const [from, to] of changes) {
@@ -207,10 +239,12 @@ ShaderChunk.fog_fragment = `
 #ifdef USE_FOG
 {
   #ifdef STANDARD
-    Air between = airTo(${worldPoint});
+    highp vec3 place = ${worldPoint};
   #else
-    Air between = airTo(cameraPosition + vAir);
+    highp vec3 place = cameraPosition + vAir;
   #endif
+  Air between = airTo(place);
+  melt(between, place);
   vec3 left = gl_FragColor.rgb * between.through;
   #ifdef GLOWS
     gl_FragColor.rgb = left;
