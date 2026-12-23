@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
 import * as T from "../deck/three.js";
+import { light, shareLight } from "../deck/air.js";
 import { createDaylight } from "../deck/daylight.js";
 import { mirrorSky } from "../deck/glass.js";
 import { parkland, suburbs, survey, yards } from "../deck/ground.js";
@@ -29,7 +30,6 @@ function recorder(extensions = ["EXT_color_buffer_float"]) {
     render: (scene) => passes.push({ target, meshes: scene.children.length }),
   };
 }
-const air = () => ({ hazeSun: { value: new T.Vector3() }, hazeGlow: { value: new T.Color() } });
 const compile = (material, extra) => {
   const shader = { ...ShaderLib.standard, uniforms: {}, ...extra };
   material.onBeforeCompile(shader);
@@ -39,7 +39,7 @@ const compile = (material, extra) => {
 test("the city is drawn from above once and a turning sun only sweeps the result", () => {
   const { root } = city();
   const renderer = recorder();
-  const field = createDaylight(renderer, root, district, air());
+  const field = createDaylight(renderer, root, district);
   // only the solid shell casts. glass and moving crowds stay out of the map.
   expect(renderer.passes[0].meshes).toBe(1);
   expect(renderer.passes.slice(1).every((pass) => pass.meshes === 1 && pass.target)).toBe(true);
@@ -63,16 +63,17 @@ test("the city is drawn from above once and a turning sun only sweeps the result
 test("sun reach and open sky join every lit surface once, after its own changes", () => {
   const { root, shell, crowd } = city();
   shell.material.onBeforeCompile = (shader) => (shader.fragmentShader = "// own change\n" + shader.fragmentShader);
-  const field = createDaylight(recorder(), root, district, air());
+  const field = createDaylight(recorder(), root, district);
   field.attach(root);
   field.attach(root);
   const { fragmentShader, uniforms } = compile(shell.material);
   expect(fragmentShader).toContain("// own change");
   for (const [part, count] of [
-    ["directLight.color *= sunReach;", 1],
+    ["directLight.color *= sunlit;", 1],
     ["directionalLightShadow.shadowIntensity > 0.", 1],
-    ["1. - enclosed * skyShade", 2],
+    ["1. - roofed", 2],
     ["#define CITY_DAYLIGHT", 1],
+    ["#include <light>", 1],
     ["hazeColour(normalize(", 1],
     ["nonPerturbedNormal*mat3(viewMatrix)", 1],
   ]) {
@@ -82,7 +83,8 @@ test("sun reach and open sky join every lit surface once, after its own changes"
   expect(shell.material.customProgramCacheKey()).toEndWith("-daylight");
   field.update(new T.Vector3(3, 0, 9), 0.5, 0.2, 0.4);
   expect(uniforms.daylightCentre.value.toArray()).toEqual([3, 9]);
-  expect([uniforms.daylightShare.value, uniforms.daylightStrength.value, uniforms.skyShade.value]).toEqual([0.5, 0.2, 0.4]);
+  expect([uniforms.daylightShare.value, uniforms.reachStrength.value, uniforms.skyShade.value]).toEqual([0.5, 0.2, 0.4]);
+  expect(uniforms.reachMap).toBe(light.reachMap);
   // a leaf or a wheel has no open side to look out from.
   expect(compile(crowd.material, { instancing: true }).fragmentShader).not.toContain("nonPerturbedNormal*mat3");
 });
@@ -90,7 +92,7 @@ test("sun reach and open sky join every lit surface once, after its own changes"
 test("a device that cannot draw float textures keeps the plain lighting", () => {
   const { root, shell } = city();
   const renderer = recorder([]);
-  const field = createDaylight(renderer, root, district, air());
+  const field = createDaylight(renderer, root, district);
   const { onBeforeCompile } = shell.material;
   field.attach(root);
   field.turn(new T.Vector3(0, 1, 0));
@@ -99,14 +101,39 @@ test("a device that cannot draw float textures keeps the plain lighting", () => 
   expect(shell.material.onBeforeCompile).toBe(onBeforeCompile);
 });
 
+test("every shader reads the one light under the same names", () => {
+  const { light: chunk } = T.ShaderChunk;
+  const declared = [...chunk.matchAll(/uniform \w+ ([^;]+);/g)].flatMap(([, names]) => names.split(", "));
+  expect(declared.sort()).toEqual(Object.keys(light).sort());
+  // two hooks of one material may both ask for it.
+  expect(chunk.trim()).toStartWith("#ifndef LIGHT\n#define LIGHT");
+  expect(chunk.trim()).toEndWith("#endif");
+});
+
+test("matte surfaces of a custom shader get the light that three.js gives the built-in ones", () => {
+  const scene = new T.Scene();
+  scene.fog = new T.FogExp2(0x808080, 0.002);
+  scene.environmentIntensity = 0;
+  const lamp = new T.DirectionalLight(0xff0000, Math.PI), fill = new T.HemisphereLight(0x00ff00, 0x0000ff, Math.PI / 2);
+  shareLight(scene, lamp, fill);
+  expect(light.sunlight.value.toArray()).toEqual([1, 0, 0]);
+  expect(light.skyAbove.value.toArray()).toEqual([0, 0.5, 0]);
+  expect(light.skyBelow.value.toArray()).toEqual([0, 0, 0.5]);
+  expect(light.airColour.value.equals(scene.fog.color)).toBe(true);
+  expect(light.airDensity.value).toBe(0.002);
+  // a street panorama lights what looks up at the sky far more than what looks down.
+  scene.environmentIntensity = 0.5;
+  shareLight(scene, lamp, fill);
+  expect(light.skyAbove.value.r).toBeGreaterThan(5 * light.skyBelow.value.r);
+});
+
 test("glass reflects the same sky that the dome draws", () => {
-  const sky = { clouds: { value: null }, daylight: { value: 1 } };
   const written = new Set();
   for (const name of ["facade", "slate", "sand", "balcony", "royalBank", "tdCentre"]) {
     const shader = { ...ShaderLib.standard, uniforms: {} };
-    mirrorSky(shader, name, sky);
-    expect(shader.uniforms.clouds).toBe(sky.clouds);
-    for (const part of ["float glazing =", "vec3 skyAlong(vec3 ray)", "indirectSpecular += image"]) {
+    mirrorSky(shader, name);
+    expect(shader.uniforms.skyPicture).toBe(light.skyPicture);
+    for (const part of ["float glazing =", "#include <light>", "indirectSpecular += image"]) {
       expect(shader.fragmentShader.split(part)).toHaveLength(2);
     }
     expect(shader.fragmentShader).not.toMatch(/undefined|NaN/);
