@@ -10,6 +10,8 @@ const foresight = 240;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const square = (a, b) => a * a + b * b;
 const dot = (a, b) => a.dx * b.dx + a.dz * b.dz;
+// a car is two discs for everything that has to stay off it.
+const halfWidth = 1.13;
 const tramStreet =
   /^(Queen Street|King Street|Dundas Street|College Street|Carlton Street|Bathurst Street|Spadina Avenue|Church Street|Broadview Avenue|Queens Quay)/;
 
@@ -248,6 +250,8 @@ function route(seed, random) {
 }
 
 function point(path, s) {
+  // an errand brings a way of its own.
+  if (path.at) return path.at(s);
   const spans = path.spans;
   let i = 0,
     j = spans.length - 1;
@@ -259,6 +263,20 @@ function point(path, s) {
   const span = spans[i];
   const d = s - span.start;
   return { x: span.x + span.dx * d, z: span.z + span.dz * d, dx: span.dx, dz: span.dz, width: span.width };
+}
+
+// a towed car follows the hook of the truck, and its rear follows its front.
+function pull(truck, load, dt) {
+  const { car, hook, arm } = load;
+  const x = truck.x - truck.dx * hook,
+    z = truck.z - truck.dz * hook,
+    d = Math.hypot(x - load.x, z - load.z);
+  car.dx = (x - load.x) / d;
+  car.dz = (z - load.z) / d;
+  car.x = load.x = x - car.dx * arm;
+  car.z = load.z = z - car.dz * arm;
+  car.s += truck.speed * dt;
+  car.speed = truck.speed;
 }
 
 function moveTo(car, s) {
@@ -326,6 +344,7 @@ function progress(car, dt, others, people, trams, driver, signal) {
   const { x, z, dx, dz } = car;
   const stop = signal(x + 2.3 * dx, z + 2.3 * dz, dx, dz);
   if (stop !== Infinity) brake(stop);
+  if (car.stop !== undefined) brake(car.stop - car.s);
   function obstacle(a, b, radius, speed = 0, space = 0) {
     const u = a - x,
       v = b - z;
@@ -376,8 +395,9 @@ function progress(car, dt, others, people, trams, driver, signal) {
     obstacle(t.x, t.z, t.radius || 1.45, (t.speed || 0) * facing, Math.abs(facing) < 0.82 ? 4.5 : 0);
 
     // clear the junction if already committed. otherwise leave room for bends.
+    // a truck that works on the rails is in front of the streetcar, which waits for it.
     if (t.predicted) {
-      for (const p of t.predicted) {
+      for (const p of car.works ? [] : t.predicted) {
         const a = p.x - x,
           b = p.z - z;
         const d = a * dx + b * dz;
@@ -443,6 +463,7 @@ function progress(car, dt, others, people, trams, driver, signal) {
     }
   }
   car.still = car.speed < 0.15 ? car.still + dt : 0;
+  if (car.load) pull(car, car.load, dt);
 }
 
 export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
@@ -450,7 +471,9 @@ export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
   const activity = demand(life);
   const lights = trafficLights(life, broken);
   const random = randomStream(9181521);
+  // guests are in the street for a reason of their own, so nobody retires them.
   const fleet = [],
+    guests = [],
     obstacles = [];
   let seconds = 0,
     previous = -1,
@@ -490,7 +513,8 @@ export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
       const { x, z, edge, along } = seed;
       if ((edge.to.names.size > 1 && edge.d - along < 12) || (edge.from.names.size > 1 && along < 11))
         continue;
-      if (fleet.some((o) => square(o.x - x, o.z - z) < 13 ** 2)) continue;
+      const near = (o) => square(o.x - x, o.z - z) < 13 ** 2;
+      if (fleet.some(near) || guests.some(near)) continue;
       // leave space for full-length trams at the first junction after a station.
       if (
         trams.some((t) => {
@@ -530,6 +554,8 @@ export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
     for (const t of trams)
       if (t.front && t.sample) {
         t.predicted = [];
+        // a streetcar that cannot pass needs no room ahead of it.
+        if (t.stuck) continue;
         for (let k = 3; k <= Math.max(34, t.speed * 4.2); k += 3) t.predicted.push(t.sample(15.1 + k));
       }
     for (let i = fleet.length - 1; i >= 0; i--) {
@@ -543,19 +569,26 @@ export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
       // after a jump the streets may arrive a moment later than the player.
       if (fleet.length || network.has(focus.x, focus.z)) fresh = false;
     }
-    for (const car of fleet) {
-      if (dt > 0) progress(car, dt, fleet, people, trams, driver, lights.signal);
+    const cars = guests.length ? fleet.concat(guests) : fleet;
+    for (const car of cars) {
+      if (dt > 0 && car.path) progress(car, dt, cars, people, trams, driver, lights.signal);
       for (const end of [-1, 1])
         obstacles.push({
           x: car.x + end * car.dx,
           z: car.z + end * car.dz,
-          radius: 1.13,
+          radius: halfWidth,
           speed: car.speed,
           dx: car.dx,
           dz: car.dz,
+          room: car.room,
         });
     }
-    return fleet;
+    return cars;
   }
-  return { update, signal: lights.signal, color: lights.color, obstacles };
+  function enter(car) {
+    if (car.path) moveTo(car, car.s);
+    car.radius = halfWidth;
+    guests.push(car);
+  }
+  return { update, signal: lights.signal, color: lights.color, obstacles, fleet, guests, enter };
 }
