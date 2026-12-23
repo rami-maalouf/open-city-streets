@@ -262,8 +262,9 @@ function layers(size, options, count = 1, depth = shelves) {
   };
 }
 
-// `earth` names the scans of bare, green and steep ground, `grass` and `stony` are shares.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, water, snowline = 1e4, ...plants }) {
+// `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
+// `grass` and `stony` are shares.
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, ...plants }) {
   openWater(water);
   const { texture } = await loadHeights(profile);
   const horizon = createHorizon(terrainHeight, profile.imageBounds);
@@ -473,7 +474,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass } });
+    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, roofing: roofs } });
   });
   let grounded = false;
 

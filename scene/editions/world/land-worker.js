@@ -530,14 +530,16 @@ function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
   measure(board, size);
   for (const house of houses) {
     const [r, c] = house;
-    // a roof has the colour that the satellite saw there, only stronger, for it saw the yard too.
+    // the satellite saw a roof together with its yard. so a roof has one of the colours of the
+    // country, and only a part of what the satellite saw there.
     const v = Math.max(1, Math.min(full - 2, Math.round(y + (rim + (r / size[0]) * side) / parts - 0.5))),
       u = Math.max(1, Math.min(full - 2, Math.round(x + (rim + (c / size[1]) * side) / parts - 0.5))),
       o = 4 * (v * full + u);
-    const luck = 0.86 + (dice(Math.round(r + row * size[0]), Math.round(c + col * size[1])) & 255) / 900;
-    const tone = [0, 1, 2].map((p) => {
+    const luck = dice(Math.round(r + row * size[0]), Math.round(c + col * size[1])),
+      own = roofing[(luck >>> 8) % roofing.length];
+    const tone = own.map((part, p) => {
       const around = (colour[o + p - 4] + colour[o + p + 4] + colour[o + p - 4 * full] + colour[o + p + 4 * full]) / 4;
-      return Math.min(235, luck * (colour[o + p] * 2.1 - around + 14));
+      return Math.min(240, (0.88 + (luck & 255) / 1000) * (0.75 * part + 0.25 * (colour[o + p] * 2.1 - around + 14)));
     });
     box(board, house, `rgb(${tone.join(" ")})`);
   }
@@ -546,10 +548,10 @@ function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
 }
 
 // the streets of the city and its runways keep their own ground. `grass` says how well it grows here.
-let core, runways, grass;
+let core, runways, grass, roofing;
 self.onmessage = async ({ data }) => {
   if (data.begin) {
-    ({ core, runways, grass } = data.begin);
+    ({ core, runways, grass, roofing } = data.begin);
     const buffer = await load("land/far.bin");
     coarse = unpackFar(buffer);
     self.postMessage({ survey: new Uint8Array(buffer.slice(0, land.length)) });

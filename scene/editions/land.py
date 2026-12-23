@@ -68,14 +68,14 @@ class City:
     ahead: list[tuple[float, float]] = field(default_factory=list)
     # the vegetation index at which a pixel begins to hold crowns, and how far it is to a full one.
     crowns: tuple[float, float] = (0.17, 0.4)
-    # the colour is the median of a year. this share of summer goes back into the plants.
-    summer: float = 0
+    # the colour is the median of a year. this share of the green season goes back into the plants.
+    season: float = 0
 
 
 CITIES = {
     "beirut": City(
         33.8938, 35.5018, 111100, 92350, 16, (0, 0), "lebanon/lebanon-height.bin",
-        [(32, 35), (33, 35), (33, 36), (34, 35), (34, 36)], (32, 34, 35, 37),
+        [(32, 35), (33, 35), (33, 36), (34, 35), (34, 36)], (32, 34, 35, 37), season=0.7,
     ),
     # the rockies stand in the west, so most of the land lies there.
     "calgary": City(
@@ -94,7 +94,7 @@ CITIES = {
     ),
     "nyc": City(
         40.7579, -73.9855, 111100, 84440, 32, (56, 56), "nyc/region/world.bin",
-        [(40, -74), (40, -75)], (38, -77, 42, -72), crowns=(0.45, 0.35), summer=0.8,
+        [(40, -74), (40, -75)], (38, -77, 42, -72), crowns=(0.45, 0.35), season=0.8,
     ),
 }
 
@@ -333,11 +333,13 @@ class Land:
             planes[0], planes[2] = crowns * 255, fields * 255
         # the lens of the satellite spreads each pixel over its neighbours. take a part of that back.
         light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN
-        if self.city.summer:
+        if self.city.season:
             # dry grass turns golden, and what still has leaves turns green.
             grown, alive = np.clip((plants - 0.1) / 0.1, 0, 1), np.clip((plants - 0.24) / 0.26, 0, 1)
             tint = np.multiply.outer(1 - alive, (-0.03, 0.17, -0.14)) + np.multiply.outer(alive, (-0.26, 0.2, -0.24))
-            light *= 1 + self.city.summer * grown[..., None] * tint
+            light *= 1 + self.city.season * grown[..., None] * tint
+            # no field is as red then as frost and bare stems make it in the median.
+            light[..., 0] = np.minimum(light[..., 0], light[..., 1] * (1.6 - 0.5 * self.city.season))
         light = np.clip(light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0))), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
         cut = slice(MARGIN, side - MARGIN)
