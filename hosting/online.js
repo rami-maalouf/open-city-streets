@@ -474,7 +474,6 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
       if (pose.walking && dist < 100 && dist > 0.55) {
         const p = peer.actor;
         const speed = Math.abs(pose.speed);
-        p.gait += dt * speed * 4;
         Object.assign(p, { x: pose.x, y, z: pose.z, yaw: Math.PI - pose.heading,
           walking: Math.min(1, speed / 1.6), moving: speed > 0.1 });
         walkers.push(p);

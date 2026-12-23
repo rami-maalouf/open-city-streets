@@ -158,7 +158,6 @@ function move(p, driver, dt, player) {
   sample(p);
   const moving = p.moving ? p.pace : 0;
   p.walking = mix(p.walking, moving, Math.min(1, dt * 12));
-  p.gait = (p.gait + (dt * moving * p.speed * Math.PI) / (0.655 * p.scale)) % tau;
   p.look = mix(p.look || 0, alert ? -0.68 * Math.sign(side) : 0, Math.min(1, dt * 5));
 }
 

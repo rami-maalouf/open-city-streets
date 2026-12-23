@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { footTraffic } from "../deck/foot-traffic.js";
 import { act, pose } from "../deck/pedestrians.js";
 import { bodies, moves } from "../deck/people/cast.js";
 import { begin, bone, bones, jointAt, mix, readPoses, write } from "../deck/pose.js";
-import { gravity, tumble } from "../deck/walker-impacts.js";
+import { gravity, rejoin, tumble } from "../deck/walker-impacts.js";
 import { cast, dress } from "../deck/wardrobe.js";
+import { openLife } from "./pack/life.mjs";
 
 readPoses(new Uint8Array(gunzipSync(readFileSync(new URL("../deck/people/moves.gz", import.meta.url)))));
 const out = new Float32Array(8 * bones);
@@ -70,6 +72,39 @@ test("a step covers the ground that a walker covers, at any frame rate", () => {
     p.x += 40;
     act(p, 1 / fps);
     expect(p.gait).toBe(gait);
+  }
+});
+
+// some seconds of a walk: how far somebody got, and how far their steps reach.
+function walked(p, go) {
+  const full = 2 * Math.PI;
+  let got = 0, stepped = 0;
+  act(p, 0);
+  const reach = moves[p.walk][kindOf(p)][3] * bodies[cast[p.clothes.who]].size * p.scale;
+  for (let i = 0; i < 300; i++) {
+    const { gait, x, z } = p;
+    go(1 / 60);
+    act(p, 1 / 60);
+    got += Math.hypot(p.x - x, p.z - z);
+    if (p.move === p.walk) stepped += (((p.gait - gait + full) % full) / full) * reach;
+  }
+  return [got, stepped];
+}
+
+test("nobody takes a step too many, on a route or on the way back to it", () => {
+  const lost = person(12, { returnTo: { x: 0, z: 6, yaw: 0, via: [] } });
+  const life = openLife({ footways: { walks: [[[0, 0], [80, 0]]], crossings: [] }, crowd: () => 1.65 });
+  const route = footTraffic(life), beside = { x: 40, z: 12, carX: 120, carZ: 120, carHeading: 0, speed: 0 };
+  life.work();
+  const onRoute = [...route(beside, 0)].sort((a, b) => Math.abs(a.x - 40) - Math.abs(b.x - 40))[0];
+  onRoute.clothes = dress(onRoute.style);
+  for (const [p, go] of [
+    [lost, (dt) => lost.returnTo && rejoin(lost, null, dt, () => 0)],
+    [onRoute, (dt) => route(beside, dt)],
+  ]) {
+    const [got, stepped] = walked(p, go);
+    expect(got).toBeGreaterThan(4);
+    expect(Math.abs(stepped - got)).toBeLessThan(0.2);
   }
 });
 
