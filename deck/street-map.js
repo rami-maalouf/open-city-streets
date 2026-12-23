@@ -111,6 +111,17 @@ export const trackRows = (tracks, kinds) => tracks.flatMap(([kind, points]) => {
   });
 });
 
+// the flag of a square that a track passes, after the flags of the works. most pixels
+// have no track near them, and need not ask.
+export const railed = 12;
+export function touchTracks(rows, mark) {
+  for (const [ax, az, bx, bz] of rows) {
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+    for (let n = 0; n <= steps; n++)
+      for (const u of [-3, 0, 3]) for (const v of [-3, 0, 3]) mark(railed, ax + ((bx - ax) * n) / steps + u, az + ((bz - az) * n) / steps + v);
+  }
+}
+
 // share the rows among the cells that they or their pavements touch.
 export function byCell(rows, beside_ = beside) {
   const cells = new Map();
@@ -165,8 +176,8 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
   const most = 24, near = new Uint16Array(texels * texels * most), count = new Uint8Array(texels * texels);
 
   // fill one cell of the square, in parts that are short enough for a frame, and say at
-  // last which layer it took. touch(row, mark) calls mark(work, x, z) for every metre of
-  // the works on a piece.
+  // last which layer it took. touch(rows, mark, i, j) calls mark(work, x, z) for every
+  // metre of the works on the pieces.
   function* fill(i, j, list, touch) {
     const layer = layerOf(i, j), base = layer * rowSpace, first = layer * texels * texels * 4;
     const left = i * cellSize, top = j * cellSize;
@@ -205,7 +216,7 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
       if (Math.min(u, v) < 0 || Math.max(u, v) >= texels) return;
       index[first + (v * texels + u) * 4 + Math.floor(work / workBits)] |= 1 << (nameBits + (work % workBits));
     };
-    if (touch) for (const row of sorted) touch(row, mark);
+    touch?.(sorted, mark, i, j);
     held[layer] = i + "," + j;
     return layer;
   }
@@ -367,7 +378,7 @@ export const streetCode = `
       } else if (own != number) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));
-    street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits});
+    street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits} | list.z >> ${nameBits} << ${2 * workBits});
     if (row.x >= 0) street.lines = texelFetch(streetRows, row + ivec3(2, 0, 0), 0).xy;
     return street;
   }

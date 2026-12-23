@@ -17,6 +17,9 @@ const shakes = { setts: 0.9, brick: 0.6 };
 const gapOf = grounds.map((name) => gaps[name]), shakeOf = grounds.map((name) => shakes[name] ?? 0);
 // the body follows its wheels a little more than a real one, so that it shows.
 const body = { rate: 13, damping: 0.32, share: 1.7 }, seat = { rate: 74, damping: 0.2 };
+// how fast a blow of force one throws the body up, and the seat, in millimetres a second.
+// a real one shakes the driver, who only sees it here, so it is larger than life.
+const throws = { body: 19, seat: 59 };
 
 // a damped spring after some seconds, worked out at once, so the size of a frame does
 // not matter.
@@ -29,15 +32,17 @@ function settle(spring, to, { rate, damping }, seconds) {
   spring.v = fade * ((b * w - a * x) * c - (x * w + a * b) * s);
 }
 
-// under says what lies at a place, and level how high the ground is there without its
-// seams: the pavement, a park, a parking lot.
-export function createRide(under, level = () => 0) {
-  const here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, base: 0, far: 1, x: 0, v: 0, knock: null }));
+const flat = () => 0;
+
+// under says what lies at a place.
+export function createRide(under) {
+  const here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, base: 0, lift: 0, far: 1, x: 0, v: 0, knock: null }));
   const shudder = { x: 0, v: 0 };
   const ride = { corners, knocks: [], heave: 0, pitch: 0, roll: 0, shake: 0, seat: 0, moving: false };
   let last = null;
 
-  const look = (x, z) => under(x, z, here);
+  let deck = 0;
+  const look = (x, z) => under(x, z, here, deck);
   const place = ({ x, z, heading }, { position }) => {
     const ahead = position.z, right = -position.x, sin = Math.sin(heading), cos = Math.cos(heading);
     return [x + sin * ahead + cos * right, z - cos * ahead + sin * right];
@@ -47,9 +52,12 @@ export function createRide(under, level = () => 0) {
     shudder.x = shudder.v = ride.heave = ride.pitch = ride.roll = ride.shake = ride.seat = 0;
   }
 
-  // roll from the last place of the car to this one. ticks are sixtieths of a second.
-  function advance(car, wheels, dt) {
+  // roll from the last place of the car to this one. ticks are sixtieths of a second, and
+  // level says how high the ground is without its seams: the pavement, a park. the model
+  // of the car stands at car.y.
+  function advance(car, wheels, dt, level = flat) {
     ride.knocks = [];
+    deck = car.deck ?? 0;
     const jump = !last || car.ticks < last.ticks || Math.hypot(car.x - last.x, car.z - last.z) > 5;
     let shake = 0;
     wheels.forEach((wheel, i) => {
@@ -57,13 +65,14 @@ export function createRide(under, level = () => 0) {
       if (jump) {
         const { ground, piece, high } = look(x1, z1);
         Object.assign(corner, { ground, piece, high, base: level(x1, z1), far: 1, v: 0, knock: null });
-        corner.x = corner.base + (body.share * high) / 1000;
+        corner.x = target(corner);
+        corner.lift = corner.base + high / 1000;
         return;
       }
       const [x0, z0] = place(last, wheel), way = Math.hypot(x1 - x0, z1 - z0);
       const steps = Math.ceil(way / stride), front = wheel.position.z > 0, left = wheel.position.x > 0;
+      const speed = car.ticks > last.ticks ? (way * 60) / (car.ticks - last.ticks) : 0;
       let done = 0;
-      const speed = dt > 0 ? way / dt : 0;
       for (let n = 1; n <= steps; n++) {
         const next = look(x0 + ((x1 - x0) * n) / steps, z0 + ((z1 - z0) * n) / steps);
         if (next.piece === corner.piece) continue;
@@ -91,12 +100,18 @@ export function createRide(under, level = () => 0) {
             corner.far = -way * to;
             ride.knocks.push(corner.knock);
           }
-          shudder.v += (force * (front ? 1 : 0.6)) / 60;
+          // a heavy blow hides a part of itself, or a plate would throw the car.
+          const blow = force ** 0.7;
+          corner.v += (throws.body * blow) / 1000;
+          shudder.v += throws.seat * blow * (front ? 1 : 0.6);
         }
         Object.assign(corner, { ground: kind, piece, high });
       }
       corner.far += way;
       corner.base = level(x1, z1);
+      // a round tyre needs some centimetres to climb a kerb.
+      const lift = corner.base + corner.high / 1000;
+      corner.lift = lift + (corner.lift - lift) * Math.exp(-way / 0.12);
       settle(corner, target(corner), body, (1 - done) * dt);
       shake = Math.max(shake, shakeOf[corner.ground] * Math.min(1, speed / 7));
     });
@@ -112,8 +127,8 @@ export function createRide(under, level = () => 0) {
       long += Math.abs(position.z) / 2;
       wide += Math.abs(position.x) / 2;
     });
-    ride.heave = (front + rear) / 2;
-    // nose up and left side up are positive, as for the model.
+    ride.heave = (front + rear) / 2 - (car.y ?? 0);
+    // nose down and left side up are positive, as for the model.
     ride.pitch = (rear - front) / long;
     ride.roll = (left - right) / wide;
     ride.moving = shake > 0 || Math.abs(shudder.x) > 0.02 || corners.some((c) => Math.abs(c.x - target(c)) > 1e-4 || Math.abs(c.v) > 1e-3);

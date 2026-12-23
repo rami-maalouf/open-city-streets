@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { byCell, cellSize, marks, roadRows, streetMap, trackMap, trackRows } from "../deck/street-map.js";
+import { byCell, cellSize, marks, roadRows, streetMap, touchTracks, trackMap, trackRows } from "../deck/street-map.js";
 import { cities, ground, surfaceAt, touch } from "../deck/street-surface.js";
 
 const { roads, tracks } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
@@ -97,6 +97,24 @@ test("a square says which works touch it, and forgets none", () => {
       seen.add(marked.ground);
     }
   for (const name of ["asphalt", "patch", "seal", "iron"]) expect(seen.has(ground[name])).toBe(true);
+});
+
+test("every place on a track lies in a square that says so", () => {
+  const rows = byCell(trackRows(tracks, cities["toronto-drive"].tracks), 0), spot = {};
+  let asked = 0;
+  for (const [name, list] of [...rows].filter((_, n) => n % 9 === 0)) {
+    const map = streetMap(), rails = trackMap(), [i, j] = name.split(",").map(Number);
+    map.add(i, j, [], (_, mark) => touchTracks(list, mark));
+    rails.add(i, j, list, null);
+    for (let n = 0; n < 40000; n++) {
+      const x = (i + ((n * 0.7548776662) % 1)) * cellSize, z = (j + ((n * 0.5698402909) % 1)) * cellSize;
+      if (rails.at(x, z, spot).bed < -0.2) continue;
+      const square = map.find(x, z);
+      expect((map.index[square.from + 2] >> 10) & 1).toBe(1);
+      asked++;
+    }
+  }
+  expect(asked).toBeGreaterThan(2000);
 });
 
 test("a road on a bridge and the road under it keep their own lines", () => {

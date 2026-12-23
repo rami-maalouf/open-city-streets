@@ -8,6 +8,8 @@ import { createVehicle } from "./vehicle.js";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
+// how much of a knock the head of the driver takes over, and the camera behind the car.
+const neck = 0.6, tow = 0.3;
 
 export function createCameraRig(scene, camera, cars, district, parking, gt, renderer, view) {
   const clearance = streetClearance(district, { parking });
@@ -39,6 +41,8 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
   let gear = 1,
     shift = 0;
   let glance, lastHeading, arrivalView;
+  // how the cabin moves against the head of the driver.
+  const lean = { y: 0, nod: 0, sway: 0 };
 
   function rearView(held) {
     if (!held && glance) {
@@ -316,7 +320,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const roofTilt = Math.atan2(eye, focus) - Math.atan2(eye - roofLift, focus);
     hood.visible = !walking && arm < 0.55;
     const settling = vehicle.update(pose, dt, !hood.visible);
-    const suspension = vehicle.body.rotation;
+    const { ride, lean: suspension } = vehicle;
     const road = walking ? (pose.roadY ?? 0) : vehicle.elevation;
     const incline = slope * Math.cos(pan - heading);
     if (pose.paint) hood.material.color.set(pose.paint);
@@ -324,15 +328,21 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     const seat = walking ? 0 : 0.26 * Math.max(0, 1 - arm / 2);
     const seatX = x - Math.cos(heading) * seat;
     const seatZ = z - Math.sin(heading) * seat;
-    hood.position.set(seatX, road + (tall ? 0.41 : 0), seatZ);
-    hood.rotation.set(slope - suspension.x, -heading, -suspension.z, "YXZ");
     const feel = walking || cinematic || intro || tower || mode === "free" ? 0 : chase ? 0.38 : 0.82;
+    // what the wheels meet moves the car, and a part of it the camera.
+    const calm = reducedMotion.matches ? 0 : 1, felt = feel && (chase ? tow : neck);
+    const jolt = calm * (ride.heave + ride.seat);
+    lean.y = jolt * (1 - felt);
+    lean.nod = suspension.x + calm * ride.pitch;
+    lean.sway = suspension.z + calm * ride.roll;
+    hood.position.set(seatX, road + (tall ? 0.41 : 0) + jolt, seatZ);
+    hood.rotation.set(slope - lean.nod, -heading, -lean.sway, "YXZ");
     const chatter = !reducedMotion.matches && slip > 0.35 && pace > 4
       ? Math.sin((pose.ticks ?? 0) * 1.17) * (slip - 0.35) * 0.003
       : 0;
     const angle =
-      (mode === "free" ? tilt : tilt - close * 0.31 - roofTilt - impact * 0.035) - feel * (suspension.x + 0.009 * shift + chatter);
-    camera.position.set(seatX + dx * arm, eye + road - incline * arm + impact * 0.055, seatZ + dz * arm);
+      (mode === "free" ? tilt : tilt - close * 0.31 - roofTilt - impact * 0.035) - feel * (suspension.x + 0.009 * shift + chatter) - felt * calm * ride.pitch;
+    camera.position.set(seatX + dx * arm, eye + road - incline * arm + impact * 0.055 + felt * jolt, seatZ + dz * arm);
     if (showcase) {
       // frame the whole car in the part of the canvas the garage leaves
       // visible. an off-centre projection keeps the perspective true.
@@ -373,7 +383,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     showCharacter,
     setDriverNumber: vehicle.setDriverNumber,
     cabin(pose, hour, weather, dt) {
-      if (inSeat) cockpit.update(pose, hour, weather, dt);
+      if (inSeat) cockpit.update({ ...pose, lean }, hour, weather, dt);
     },
     prepareCabin: cockpit.prepare,
     dispose: cockpit.dispose,
@@ -393,6 +403,7 @@ export function createCameraRig(scene, camera, cars, district, parking, gt, rend
     get showPlayer() {
       return showPlayer;
     },
+    ride: vehicle.ride,
     toggleWalkView() {
       setMode(walkMode === "follow" ? "eyes" : "follow");
     },

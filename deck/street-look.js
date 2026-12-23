@@ -2,6 +2,7 @@
 // street-surface.js. a pixel far away covers more ground than a joint is wide, so every
 // edge and every line says which share of the pixel it fills. it thins out by itself and
 // never flickers.
+import { railed } from "./street-map.js";
 import { eachWork, num, section, vec } from "./street-surface.js";
 
 export const lookCode = `
@@ -158,7 +159,9 @@ const settsRoad = `
 // steel worn bright by the wheels, the groove inside it, and slabs of concrete around.
 // the pavement shows only the tracks that have a way of their own.
 const trackLook = ({ slab, cable }, here) => `
-    Track track = trackAt(at);
+    Track track;
+    if ((street.works >> ${railed} & 1) == 1) track = trackAt(at);
+    else track.bed = -1.;
     if (track.bed > -.2 && ${here}) {
       vec2 fine = pixelOn(track.way, gx, gy);
       float whole = cover(track.bed, 3.5, max(px.x, px.y)) * track.near;

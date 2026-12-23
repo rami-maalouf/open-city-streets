@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { light } from "./air.js";
 import { worldPoint } from "./lean.js";
 import { place } from "./location.js";
-import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
+import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, roadLook, walkLook } from "./street-look.js";
 import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
 
@@ -94,10 +94,14 @@ export function streets({ roads, tracks = [] }) {
   const roadCells = byCell(roadRows(roads, kinds())), works = touch(city());
   const railCells = byCell(trackRows(tracks, city().tracks), 0);
   const near = (cells) => (i, j) => cells.get(i + "," + j) ?? [];
+  const mark = (rows, set, i, j) => {
+    works(rows, set);
+    touchTracks(near(railCells)(i, j), set);
+  };
   const around = (i, j) => [...near(roadCells)(i, j), ...(region?.(i, j) ?? [])];
   return (x, z) => {
     const waits = tracks.length > 0 && trackTable.follow(near(railCells), null, x, z);
-    return streetTable.follow(around, works, x, z) || waits;
+    return streetTable.follow(around, mark, x, z) || waits;
   };
 }
 // what lies under a wheel or a foot, from the same map.

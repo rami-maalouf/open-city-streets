@@ -338,6 +338,7 @@ function mount(world) {
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
+      if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }
     stream?.(flight || eye);
     if (laying?.(eye.x, eye.z)) schedule();

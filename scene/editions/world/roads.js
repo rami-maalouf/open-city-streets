@@ -162,6 +162,8 @@ export function roadIndex(data, height) {
     if (index.highways?.position?.(pose, point)) return;
     pose.roadY = height(x, z) + (paved ? 0.12 + point.rise : 0);
     pose.tunnel = paved && point.rise < -1;
+    // the level of the road under the wheels, as the street map counts them.
+    pose.deck = paved ? deckOf(point.layer) : 0;
     const dx = Math.sin(heading) * 1.8,
       dz = -Math.cos(heading) * 1.8;
     pose.roadPitch = Math.atan2(surface(x + dx, z + dz) - surface(x - dx, z - dz), 3.6);

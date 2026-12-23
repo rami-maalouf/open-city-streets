@@ -153,23 +153,26 @@ function placeOf({ every, share, long, wide, radius, kerb }, k, road, stretch, l
 const bend = (d, roll) => Math.sin(d * 0.8 + (roll & 63)) + 0.6 * Math.sin(d * 2.1 + (roll & 127)) + 0.3 * Math.sin(d * 5.3 + (roll & 255)) + 0.14 * Math.sin(d * 12.7 + (roll & 511));
 
 // every metre of the works on one piece of road, for the map of the streets.
-export const touch = ({ works }) => (row, mark) => {
-  const [ax, az, bx, bz, start] = row, length = Math.hypot(bx - ax, bz - az), u = (bx - ax) / length, v = (bz - az) / length;
-  const road = lanesOf(row), rim = 0.7;
-  works.forEach((work, k) => {
-    const reach = rim + 2.1 * (work.wander ?? 0);
-    for (let stretch = Math.floor(start / work.every); stretch * work.every < start + length; stretch++)
-      for (let lane = 0; lane < rowsOf(work, road); lane++) {
-        const at = placeOf(work, k, road, stretch, lane);
-        if (!at) continue;
-        const from = Math.max(at.s - at.long - reach, start) - start, to = Math.min(at.s + at.long + reach, start + length) - start;
-        for (let s = from; s < to + 1; s++)
-          for (let d = at.d - at.wide - rim; d < at.d + at.wide + rim + 1; d++) {
-            const a = Math.min(s, to), b = Math.min(d, at.d + at.wide + rim);
-            mark(k, ax + u * a - v * b, az + v * a + u * b);
-          }
-      }
-  });
+export const touch = ({ works }) => (rows, mark) => {
+  const rim = 0.7;
+  for (const row of rows) {
+    const [ax, az, bx, bz, start] = row, length = Math.hypot(bx - ax, bz - az), u = (bx - ax) / length, v = (bz - az) / length;
+    const road = lanesOf(row);
+    works.forEach((work, k) => {
+      const reach = rim + 2.1 * (work.wander ?? 0);
+      for (let stretch = Math.floor(start / work.every); stretch * work.every < start + length; stretch++)
+        for (let lane = 0; lane < rowsOf(work, road); lane++) {
+          const at = placeOf(work, k, road, stretch, lane);
+          if (!at) continue;
+          const from = Math.max(at.s - at.long - reach, start) - start, to = Math.min(at.s + at.long + reach, start + length) - start;
+          for (let s = from; s < to + 1; s++)
+            for (let d = at.d - at.wide - rim; d < at.d + at.wide + rim + 1; d++) {
+              const a = Math.min(s, to), b = Math.min(d, at.d + at.wide + rim);
+              mark(k, ax + u * a - v * b, az + v * a + u * b);
+            }
+        }
+    });
+  }
 };
 
 // what lies under a wheel or a foot: the ground, how high it stands in millimetres, and

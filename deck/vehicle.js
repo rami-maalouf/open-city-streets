@@ -8,6 +8,8 @@ import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
 import { packs } from "./character-packs.js";
 import { motor } from "./vector.js";
+import { createRide } from "./ride.js";
+import { underfoot } from "./street-finish.js";
 
 const fleet = new WeakMap();
 
@@ -216,6 +218,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   if (remote) car.add((shared.shadow ??= contactShadow()).clone());
   scene.add(car);
   const effects = !remote && camera ? tyreEffects(scene, camera, renderer) : null;
+  // the wheels of the player's car roll over the road one by one.
+  const ride = remote ? null : createRide(underfoot());
+  // how far the body leans when the car brakes and turns.
+  const lean = { x: 0, z: 0 };
   let velocity = 0,
     acceleration = 0,
     pitchRate = 0,
@@ -250,8 +256,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const drive = (1 - lock) * (1 + 0.35 * slide * (pose.throttle || 0));
     rearSpin = (rearSpin + wheelTravel * drive) % (Math.PI * 2);
     car.visible = visible;
-    const surface = pose.carY ?? pose.roadY ?? ground(carX, carZ);
-    elevation = pose.carY ?? pose.roadY ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
+    // a road with a height of its own carries the whole car.
+    const height = pose.carY ?? pose.roadY;
+    const surface = height ?? ground(carX, carZ);
+    elevation = height ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
     const smoking = effects?.update(pose, dt, surface, wheels[0].position);
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
@@ -276,24 +284,35 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const steps = Math.max(1, Math.ceil(dt * 90));
     const step = dt / steps;
     for (let i = 0; i < steps; i++) {
-      pitchRate += ((pitch - body.rotation.x) * frequency - 1.36 * pitchRate) * frequency * step;
-      rollRate += ((roll - body.rotation.z) * frequency - 1.28 * rollRate) * frequency * step;
-      body.rotation.x += pitchRate * step;
-      body.rotation.z += rollRate * step;
+      pitchRate += ((pitch - lean.x) * frequency - 1.36 * pitchRate) * frequency * step;
+      rollRate += ((roll - lean.z) * frequency - 1.28 * rollRate) * frequency * step;
+      lean.x += pitchRate * step;
+      lean.z += rollRate * step;
+    }
+    body.rotation.set(lean.x, 0, lean.z);
+    if (ride) {
+      const deck = pose.deck ?? (height > 5 ? 1 : 0), base = height == null ? elevation : 0;
+      ride.advance({ x: carX, y: base, z: carZ, heading: carHeading, ticks: pose.ticks, deck }, wheels, dt, height == null ? ground : undefined);
+      wheels.forEach((pivot, i) => (pivot.position.y = radius + ride.corners[i].lift - base));
+      body.position.y = ride.heave;
+      body.rotation.x += ride.pitch;
+      body.rotation.z += ride.roll;
     }
     const braking = brake > 0.02 || impact > 0.08;
     lights.emissiveIntensity = braking ? 4 : 0.65;
     return (
       smoking ||
+      ride?.moving ||
       Math.abs(rollRate) + Math.abs(pitchRate) > 0.001 ||
       Math.abs(acceleration) > 0.02 ||
       Math.abs(surface - elevation) > 0.001 ||
-      Math.abs(body.rotation.x - pitch) + Math.abs(body.rotation.z - roll) > 0.0001
+      Math.abs(lean.x - pitch) + Math.abs(lean.z - roll) > 0.0001
     );
   }
   function reset() {
-    velocity = acceleration = spin = rearSpin = elevation = rollRate = pitchRate = 0;
+    velocity = acceleration = spin = rearSpin = elevation = rollRate = pitchRate = lean.x = lean.z = 0;
     lastHeading = undefined;
+    ride?.reset();
     for (const model of Object.values(models)) model.body.rotation.set(0, 0, 0);
     effects?.reset();
   }
@@ -302,6 +321,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     update: updateVehicle,
     setDriverNumber,
     reset,
+    lean,
+    ride,
     get body() {
       return current.body;
     },
