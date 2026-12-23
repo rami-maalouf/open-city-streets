@@ -818,7 +818,7 @@ function mount(world) {
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
-        loadScenery(new T.GLTFLoader(), hosted, signal),
+        loadScenery(carLoader(), hosted, signal),
         textures(),
         environment("kloofendal_48d_partly_cloudy_puresky"),
         environment("urban_street_01"),

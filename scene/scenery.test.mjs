@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, Vector3 } from "../deck/three.js";
+import {
+  BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3,
+} from "../deck/three.js";
+import { showDetail } from "../deck/blocks.js";
 import { loadScenery, partitionScenery, streamTiles } from "../deck/scenery.js";
 
 function city(xs, { mobile = false, mb = 1 } = {}) {
@@ -91,50 +94,111 @@ test("the standalone exact build still uses the original model", async () => {
   expect(await loadScenery(loader, false)).toEndWith("/deck/bremner.glb");
 });
 
-test("scenery blocks share buffers and never clip or duplicate a boundary triangle", () => {
+// a view of the city and a stand-in renderer that records which faces it draws.
+function draw(mesh, camera, { shadow, multi = true, height = 500 } = {}) {
+  const { geometry } = mesh, faces = [], before = { ...geometry.drawRange };
+  const add = (start, count) => {
+    expect(start % 3 + count % 3).toBe(0);
+    for (let i = start; i < start + count; i += 3) faces.push(geometry.index.array.subarray(i, i + 3).join());
+  };
+  const bytes = geometry.index.array.BYTES_PER_ELEMENT;
+  const renderer = {
+    getRenderTarget: () => null, domElement: { height }, info: { update() {} },
+    getContext: () => ({ drawElements: (mode, count, type, offset) => add(offset / bytes, count) }),
+    extensions: { get: () => !multi ? null : {
+      multiDrawElementsWEBGL(mode, counts, a, type, offsets, b, length) {
+        for (let i = 0; i < length; i++) add(offsets[b + i] / bytes, counts[a + i]);
+      },
+    } },
+  };
+  camera.updateMatrixWorld();
+  mesh.updateMatrixWorld();
+  if (shadow) mesh.onBeforeShadow(renderer, mesh, null, camera);
+  else mesh.onBeforeRender(renderer, null, camera);
+  add(geometry.drawRange.start, geometry.drawRange.count);
+  mesh[shadow ? "onAfterShadow" : "onAfterRender"](renderer);
+  expect(geometry.drawRange).toEqual(before);
+  return faces;
+}
+
+function looking(from, to, camera = new PerspectiveCamera(50, 2, 1, 3000)) {
+  camera.position.set(...from);
+  camera.lookAt(...to);
+  return camera;
+}
+
+test("a large mesh draws the blocks in view, once, and never drops a face in view", () => {
+  // three kilometres of small faces, with one that crosses many blocks.
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const positions = [];
+  for (let i = 0; i < 22000; i++) {
+    const x = random() * 3000 - 1500, z = random() * 3000 - 1500, y = random() * 90;
+    positions.push(x, y, z, x + random() * 20, y, z, x, y + random() * 9, z + random() * 20);
+  }
+  positions.push(-1300, 0, 0, 10, 100, 35, 880, 4, 35);
   const geometry = new BufferGeometry();
-  const coords = new Float32BufferAttribute([
-    -70, 1, 8, -20, 0, 16, -25, 2, 18,
-    50, 1, -8, 70, 0, -16, 75, 2, -18,
-    -1300, 0, 0, 10, 100, 35, 880, 4, 35,
-  ], 3);
-  geometry.setAttribute("position", coords);
-  const indices = Array.from({ length: 66006 }, (_, i) => i % 9);
-  geometry.setIndex(indices);
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i));
+  const original = geometry.index.array.slice();
   const wall = new Mesh(geometry, new MeshBasicMaterial());
-  wall.receiveShadow = wall.castShadow = true;
-  wall.renderOrder = 4;
   wall.position.set(1, 2, 3);
   partitionScenery(wall);
-  wall.updateMatrixWorld();
-  const parts = [wall, ...wall.children];
-  expect(parts.length).toBe(2);
-  const counts = new Map();
+  expect(wall.children).toHaveLength(0);
+
+  const wide = new OrthographicCamera(-4000, 4000, 4000, -4000, 1, 9000);
+  const all = draw(wall, looking([0, 4000, 0], [0, 0, 1], wide));
+  expect(all).toHaveLength(22001);
+  expect(new Set(all).size).toBe(22001);
+  const sun = new OrthographicCamera(-80, 80, 80, -80, 1, 900);
+  const views = Array.from({ length: 12 }, () => looking(
+    [random() * 2000 - 1000, 2 + random() * 300, random() * 2000 - 1000],
+    [random() * 2000 - 1000, random() * 60, random() * 2000 - 1000]));
   const point = new Vector3();
-  for (const part of parts) {
-    const { index, attributes, boundingSphere, drawRange } = part.geometry;
-    expect(attributes.position).toBe(coords);
-    expect(index).toBe(wall.geometry.index);
-    expect(part.material).toBe(wall.material);
-    expect(part.matrixWorld.equals(wall.matrixWorld)).toBe(true);
-    expect(part.castShadow && part.receiveShadow).toBe(true);
-    expect(part.renderOrder).toBe(4);
-    const { start, count } = drawRange;
-    for (let i = start; i < start + count; i += 3) {
-      const face = index.array.subarray(i, i + 3);
-      const key = face.join();
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-      for (const j of face) {
-        point.fromBufferAttribute(coords, j);
-        if (point.distanceTo(boundingSphere.center) > boundingSphere.radius + 1e-6)
-          throw new Error("a visible part of the face can be culled");
+  for (const camera of [...views, looking([300, 400, 300], [200, 0, 200], sun)]) {
+    const shadow = camera === sun;
+    const drawn = draw(wall, camera, { shadow });
+    expect(draw(wall, camera, { shadow, multi: false })).toEqual(drawn);
+    expect(drawn.length).toBeLessThan(shadow ? 1500 : 16000);
+    const seen = new Set(drawn);
+    expect(seen.size).toBe(drawn.length);
+    for (let i = 0; i < original.length; i += 3) {
+      if (seen.has([i, i + 1, i + 2].join())) continue;
+      for (let v = i; v < i + 3; v++) {
+        const { x, y, z } = point.fromArray(positions, v * 3).add(wall.position).project(camera);
+        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) < 1) throw Error("a face in view was left out");
       }
     }
   }
-  expect([...counts].sort()).toEqual([["0,1,2", 7334], ["3,4,5", 7334], ["6,7,8", 7334]]);
-  expect(geometry.index.getX(3)).toBe(3);
+
+  // blended surfaces depend on the order of their faces.
+  geometry.setIndex([...original]);
   const glass = new Mesh(geometry, new MeshBasicMaterial({ transparent: true }));
+  const { onBeforeRender } = glass;
   partitionScenery(glass);
-  expect(glass.geometry).toBe(geometry);
-  expect(glass.children).toHaveLength(0);
+  expect(glass.onBeforeRender).toBe(onBeforeRender);
+  expect(geometry.index.array).toEqual(original);
+});
+
+test("a distant block uses its coarser copy, and the sun never does", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(27), 3));
+  // two blocks of two faces. only the first has a copy worth drawing.
+  geometry.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7, 0, 1, 3]);
+  geometry.userData.blocks = {
+    boxes: [[-10, 0, -10, 10, 10, 10], [20, 0, -10, 40, 10, 10]],
+    counts: [[6, 6], [3, -1]], errors: [0, 1],
+  };
+  const mesh = new Mesh(geometry, new MeshBasicMaterial());
+  showDetail(geometry);
+  expect(geometry.drawRange).toEqual({ start: 0, count: 12 });
+  partitionScenery(mesh);
+  const near = ["0,1,2", "2,1,3", "4,5,6", "6,5,7"];
+  // a metre covers 500 / 2 / tan(25 degrees) / distance pixels.
+  expect(draw(mesh, looking([15, 5, 500], [15, 5, 0])).sort()).toEqual(near);
+  expect(draw(mesh, looking([15, 5, 560], [15, 5, 0])).sort()).toEqual(["0,1,3", "4,5,6", "6,5,7"]);
+  expect(draw(mesh, looking([15, 5, 560], [15, 5, 0]), { height: 1000 }).sort()).toEqual(near);
+  expect(draw(mesh, looking([15, 5, -500], [15, 5, -900]))).toEqual([]);
+  const sun = new OrthographicCamera(-80, 80, 80, -80, 1, 2900);
+  expect(draw(mesh, looking([15, 2500, 1], [15, 0, 0], sun), { shadow: true }).sort()).toEqual(near);
 });

@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GLTFLoader } from "../deck/three.js";
+import { GLTFLoader, MeshoptDecoder } from "../deck/three.js";
+import { addLevels } from "./scenery-levels.mjs";
 import { packScenery } from "./spatial-pack.mjs";
 import { stageScenery } from "./stage-scenery.mjs";
 
 let deck;
 const staged = name => Bun.file(join(deck, "scenery", name));
-const load = async file => (await new GLTFLoader().parseAsync(await file.arrayBuffer(), "")).scene;
+const load = async file => (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await file.arrayBuffer(), "")).scene;
 const permanent = ["grass", "path", "lake", "asphalt", "green", "cnTower", "facade", "newLandmark"];
 
 beforeEach(async () => {
@@ -29,7 +30,7 @@ function fixture(edit = () => {}) {
   ]);
   const count = positions.length / 3;
   const normals = Int16Array.from({ length: count * 4 }, (_, i) => i % 4 === (i < 28 ? 1 : 2) ? 32767 : 0);
-  const uv = Float32Array.from({ length: count * 2 }, (_, i) => i / 7);
+  const uv = Float32Array.from({ length: count * 2 }, (_, i) => i / 8);
   const indices = new Uint32Array([
     0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 6, 8, 9, 10, 11, 12, 13, 14, 12, 14, 15, 16, 17, 18,
   ]);
@@ -70,19 +71,17 @@ function fixture(edit = () => {}) {
   return Buffer.concat([Buffer.from(header.buffer), Buffer.from(padded), Buffer.from(bin.buffer), binary]);
 }
 
-// compare complete oriented triangles, independent of vertex renumbering.
+// compare complete oriented triangles. the packer numbers the vertices again, and
+// may start a triangle from another corner.
 function triangles(scene) {
   const records = [];
   for (const { material, geometry } of scene.children) {
     const { index, attributes: { position, normal, uv } } = geometry;
     for (let i = 0; i < index.count; i += 3) {
-      const triangle = [material.name];
-      for (const id of index.array.subarray(i, i + 3)) {
-        for (const a of [position, normal, uv]) {
-          for (let k = 0; k < a.itemSize; k++) triangle.push(a.getComponent(id, k));
-        }
-      }
-      records.push(JSON.stringify(triangle));
+      const corners = [...index.array.subarray(i, i + 3)].map(id => JSON.stringify(
+        [position, normal, uv].flatMap(a => Array.from({ length: a.itemSize }, (_, k) => a.getComponent(id, k)))));
+      const first = corners.indexOf(corners.toSorted()[0]);
+      records.push([material.name, ...corners.slice(first), ...corners.slice(0, first)].join());
     }
   }
   return records.sort();
@@ -99,7 +98,6 @@ test("a staged build provides independent compressed files without the monolith"
   for (const item of [{ file: index.core }, ...index.tiles]) {
     expect(item.file).toMatch(/\.[a-f0-9]{20}\.glb\.gz$/);
     const bytes = Bun.gunzipSync(await staged(item.file).bytes());
-    if (item.bytes) expect(bytes.length).toBe(item.bytes);
     after.push(...triangles(await load(new Blob([bytes]))));
   }
   expect(after.sort()).toEqual(before);
@@ -121,8 +119,8 @@ test("the game loader sees the same triangles, material names and lookup geometr
   for (const name of permanent) {
     const expected = before.getObjectByName(name).geometry;
     const actual = core.getObjectByName(name).geometry;
-    expect(actual.index.array).toEqual(expected.index.array);
-    expect(actual.attributes.position.array).toEqual(expected.attributes.position.array);
+    expect(actual.index.count).toBe(expected.index.count);
+    expect(actual.attributes.position.count).toBe(expected.attributes.position.count);
   }
   expect(core.getObjectByName("stone").geometry.index.count).toBe(9);
   expect(core.getObjectByName("white").geometry.index.count).toBe(6);
@@ -130,8 +128,11 @@ test("the game loader sees the same triangles, material names and lookup geometr
   const all = triangles(core);
   for (const { x, z, file, bytes } of index.tiles) {
     expect(file).toBe(x + "_" + z + ".glb");
-    expect(staged(file).size).toBe(bytes);
     const tile = await load(staged(file));
+    // the streaming budget counts what a tile takes up once it is unpacked.
+    const buffers = tile.children.flatMap(({ geometry: g }) => [g.index, ...Object.values(g.attributes)]
+      .map(a => Math.ceil((a.data?.array ?? a.array).byteLength / 4) * 4));
+    expect(buffers.reduce((sum, n) => sum + n, 0)).toBe(bytes);
     for (const { geometry, material } of tile.children) {
       expect(permanent).not.toContain(material.name);
       expect(geometry.index.array).toBeInstanceOf(Uint16Array);
@@ -148,6 +149,95 @@ test("the game loader sees the same triangles, material names and lookup geometr
     all.push(...triangles(tile));
   }
   expect(all.sort()).toEqual(triangles(before));
+});
+
+// a street of small towers. each has four walls of its own and a flat top.
+function street(material) {
+  const positions = [], normals = [], uv = [], indices = [];
+  function quad(corners, [x, y, z]) {
+    const first = positions.length / 3;
+    for (const [i, corner] of corners.entries()) {
+      positions.push(...corner);
+      normals.push(x * 32767, y * 32767, z * 32767, 0);
+      uv.push(i === 1 || i === 2 ? 1 : 0, i > 1 ? 1 : 0);
+    }
+    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  for (let i = 0; i < 400; i++) {
+    const x = (i % 20) * 30, z = Math.floor(i / 20) * 30, w = 0.4 + i % 3 * 6, h = 1 + i % 7 * 9;
+    const ring = [[x, z], [x, z + w], [x + w, z + w], [x + w, z]];
+    ring.forEach(([a, b], k) => {
+      const [c, d] = ring[(k + 1) % 4], n = [[-1, 0, 0], [0, 0, 1], [1, 0, 0], [0, 0, -1]][k];
+      quad([[a, 0, b], [c, 0, d], [c, h, d], [a, h, b]], n);
+    });
+    quad(ring.map(([a, b]) => [a, h, b]), [0, 1, 0]);
+  }
+  return addLevels({
+    positions: Float32Array.from(positions), normals: Int16Array.from(normals),
+    uv: Float32Array.from(uv), indices: Uint16Array.from(indices),
+  }, material);
+}
+
+test("distant copies of a block only leave things out within their stated error", () => {
+  const { positions: p, normals, indices, blocks: { boxes, counts, errors } } = street("rowhouse");
+  const sum = list => list.reduce((total, n) => total + Math.max(0, n), 0);
+  expect(boxes.length).toBeGreaterThan(1);
+  expect(counts.every(level => level.length === boxes.length)).toBe(true);
+  expect(sum(counts[0])).toBe(400 * 30);
+  expect(sum(counts.flat())).toBe(indices.length);
+  expect(errors).toEqual([0, 0.6, 1.5, 4]);
+  // every copy of a block is smaller than the last one, or is not stored.
+  boxes.forEach((_, i) => counts.reduce((last, level) => {
+    if (level[i] < 0) return last;
+    expect(level[i]).toBeLessThan(last * 0.85);
+    return level[i];
+  }, Infinity));
+  expect(sum(counts[3])).toBeLessThan(sum(counts[0]) / 2);
+  let start = 0;
+  for (const [level, error] of errors.entries()) for (const [i, count] of counts[level].entries()) {
+    const box = boxes[i];
+    for (let k = start; k < start + Math.max(0, count); k++) {
+      const v = indices[k] * 3;
+      for (let axis = 0; axis < 3; axis++) {
+        expect(p[v + axis]).toBeGreaterThanOrEqual(box[axis]);
+        expect(p[v + axis]).toBeLessThanOrEqual(box[axis + 3]);
+      }
+    }
+    // corners may be cut, but almost no surface may turn away from its own light.
+    let area = 0, turned = 0;
+    for (let k = start; k < start + Math.max(0, count); k += 3) {
+      const [a, b, c] = indices.slice(k, k + 3);
+      const u = [0, 1, 2].map(n => p[b * 3 + n] - p[a * 3 + n]), w = [0, 1, 2].map(n => p[c * 3 + n] - p[a * 3 + n]);
+      const face = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      area += Math.hypot(...face);
+      if (face.reduce((total, n, axis) => total + n * normals[a * 4 + axis], 0) < 0) turned += Math.hypot(...face);
+    }
+    expect(turned).toBeLessThanOrEqual(area * (error && 0.03));
+    start += Math.max(0, count);
+  }
+  // a tower wider and taller than the error keeps its full height.
+  const starts = counts.map((level, k) => level.map((_, i) => sum(counts.slice(0, k).flat()) + sum(level.slice(0, i))));
+  for (const [coarsest, error] of errors.entries()) {
+    const tops = new Float32Array(400);
+    boxes.forEach((_, i) => {
+      let level = coarsest;
+      while (counts[level][i] < 0) level--;
+      for (const v of indices.subarray(starts[level][i], starts[level][i] + counts[level][i])) {
+        const tower = Math.floor(v / 20);
+        tops[tower] = Math.max(tops[tower], p[v * 3 + 1]);
+      }
+    });
+    tops.forEach((top, i) => {
+      if (i % 3 && i % 7) expect([error, i, top]).toEqual([error, i, 1 + i % 7 * 9]);
+    });
+  }
+});
+
+test("landmarks keep every triangle at any distance", () => {
+  const { indices, blocks } = street("cnTower");
+  expect(indices).toHaveLength(400 * 30);
+  expect(blocks.counts).toHaveLength(1);
+  expect(blocks.errors).toEqual([0]);
 });
 
 test("invalid or transformed exports cannot publish a partial manifest", async () => {

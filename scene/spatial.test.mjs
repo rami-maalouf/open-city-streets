@@ -74,6 +74,18 @@ test("indexed curb heights match downward rays on overlapping and sloped paths",
         expect(sample(x, z, top)).toBeCloseTo(expected, 6);
       }
   }
+
+  // the coarser copies in a hosted model are only for drawing.
+  const packed = path.clone();
+  packed.geometry = geometry.clone();
+  packed.geometry.setIndex([0, 1, 2, ...(geometry.index?.array ?? [])]);
+  packed.geometry.setDrawRange(0, 3);
+  const first = surfaceHeight(new T.Scene().add(packed));
+  packed.geometry = geometry.clone();
+  packed.geometry.setIndex([0, 1, 2]);
+  const alone = surfaceHeight(new T.Scene().add(packed));
+  for (let x = -20.21; x < 25; x += 1.2)
+    for (let z = -23.11; z < 23; z += 1.8) expect(first(x, z, 0.25)).toBe(alone(x, z, 0.25));
 });
 
 test("non-indexed sidewalk tiles preserve heights across negative cells and coarse hash aliases", () => {

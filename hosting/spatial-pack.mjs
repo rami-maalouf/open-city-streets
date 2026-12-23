@@ -1,8 +1,15 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { MeshoptEncoder } from "meshoptimizer";
+import { addLevels } from "./scenery-levels.mjs";
+
+await MeshoptEncoder.ready;
 
 const cellSize = 512;
 const quantized = "KHR_mesh_quantization";
+const compressed = "EXT_meshopt_compression";
+// a mesh with fewer corners than this is cheaper to draw than to manage.
+const smallest = 3000;
 
 // scene/build.py extrudes whole buildings, then adds storefronts, balcony trim,
 // street furniture and road markings. stream only known detail batches. new
@@ -121,32 +128,35 @@ function partition(mesh, core, tiles) {
   }
 }
 
-// preserve indices at uv seams and hard edges. the same spatial position may
-// intentionally have different normals or texture coordinates on either side.
-function subset(mesh, faces) {
+// drop the tail of each float. a millimetre, or an eighth of a texel, is far
+// below what a screen can show and the zeros compress away.
+const trim = (n, steps) => Math.round(n * steps) / steps;
+
+// number the vertices in the order the triangles use them, and leave out the
+// rest. neighbours in the city are then neighbours in memory and in the file.
+// a seam or a hard edge keeps its separate vertices.
+function gather(mesh, source) {
   const vertices = new Map();
-  const indices = new Uint32Array(faces.length * 3);
-  let next = 0;
-  for (const face of faces) {
-    for (let i = face; i < face + 3; ++i) {
-      const source = mesh.indices[i];
-      if (!vertices.has(source)) vertices.set(source, vertices.size);
-      indices[next++] = vertices.get(source);
-    }
-  }
+  const indices = new Uint32Array(source.length);
+  source.forEach((v, i) => {
+    if (!vertices.has(v)) vertices.set(v, vertices.size);
+    indices[i] = vertices.get(v);
+  });
   const positions = new Float32Array(vertices.size * 3);
   const normals = new Int16Array(vertices.size * 4);
   const uv = new Float32Array(vertices.size * 2);
-  for (const [source, dest] of vertices) {
+  for (const [from, to] of vertices) {
     for (let k = 0; k < 3; k++) {
-      positions[dest * 3 + k] = mesh.positions[source * 3 + k];
-      normals[dest * 4 + k] = mesh.normals[source * 4 + k];
+      positions[to * 3 + k] = trim(mesh.positions[from * 3 + k], 512);
+      normals[to * 4 + k] = mesh.normals[from * 4 + k];
     }
-    uv[dest * 2] = mesh.uv[source * 2];
-    uv[dest * 2 + 1] = mesh.uv[source * 2 + 1];
+    for (let k = 0; k < 2; k++) uv[to * 2 + k] = trim(mesh.uv[from * 2 + k], 4096);
   }
   return { positions, normals, uv, indices: vertices.size <= 65535 ? new Uint16Array(indices) : indices };
 }
+
+const corners = (mesh, faces) => Uint32Array.from({ length: faces.length * 3 },
+  (_, i) => mesh.indices[faces[Math.floor(i / 3)] + i % 3]);
 
 function bounds(positions) {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -160,27 +170,30 @@ function bounds(positions) {
   return { min, max };
 }
 
+// far fewer bytes to download, and a phone unpacks them faster than it can read
+// them from its storage. deck/three.js carries the decoder.
 function encode(parts) {
   const nodes = [], meshes = [], materials = [], accessors = [], bufferViews = [], buffers = [];
-  let size = 0;
+  let size = 0, decoded = 0;
   function append(array, type, count, range) {
     const componentType = array instanceof Float32Array ? 5126 : array instanceof Uint16Array ? 5123
       : array instanceof Int16Array ? 5122 : 5125;
-    const target = type === "SCALAR" ? 34963 : 34962;
+    const mode = type === "SCALAR" ? "TRIANGLES" : "ATTRIBUTES";
+    const byteStride = array.byteLength / count;
+    const packed = MeshoptEncoder.encodeGltfBuffer(new Uint8Array(array.buffer), count, byteStride, mode);
     const bufferView = bufferViews.length;
-    const stride = componentType === 5122 && { byteStride: 8 };
-    bufferViews.push({ buffer: 0, byteOffset: size, byteLength: array.byteLength, ...stride, target });
-    buffers.push(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
-    size += array.byteLength;
-    if (size % 4) {
-      const pad = 4 - size % 4;
-      buffers.push(Buffer.alloc(pad));
-      size += pad;
-    }
+    bufferViews.push({
+      buffer: 1, byteOffset: decoded, byteLength: array.byteLength,
+      ...(componentType === 5122 && { byteStride }), target: type === "SCALAR" ? 34963 : 34962,
+      extensions: { [compressed]: { buffer: 0, byteOffset: size, byteLength: packed.length, byteStride, count, mode } },
+    });
+    decoded += Math.ceil(array.byteLength / 4) * 4;
+    const pad = -packed.length & 3;
+    buffers.push(Buffer.from(packed), Buffer.alloc(pad));
+    size += packed.length + pad;
     return accessors.push({ bufferView, type, componentType, count, ...range }) - 1;
   }
-  for (const { mesh, faces } of parts) {
-    const { positions, normals, uv, indices } = faces ? subset(mesh, faces) : mesh;
+  for (const { mesh, blocks, positions, normals, uv, indices } of parts) {
     const count = positions.length / 3;
     const attributes = {
       POSITION: append(positions, "VEC3", count, bounds(positions)),
@@ -188,14 +201,15 @@ function encode(parts) {
       TEXCOORD_0: append(uv, "VEC2", count),
     };
     const primitive = { attributes, indices: append(indices, "SCALAR", indices.length), material: materials.length };
+    if (blocks) primitive.extras = { blocks };
     materials.push(mesh.material);
     nodes.push({ ...mesh.node, mesh: meshes.length });
     meshes.push({ name: mesh.node.name, primitives: [primitive] });
   }
   const json = Buffer.from(JSON.stringify({
-    asset: { version: "2.0" }, extensionsUsed: [quantized], extensionsRequired: [quantized],
+    asset: { version: "2.0" }, extensionsUsed: [quantized, compressed], extensionsRequired: [quantized, compressed],
     scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }],
-    nodes, meshes, materials, accessors, bufferViews, buffers: [{ byteLength: size }],
+    nodes, meshes, materials, accessors, bufferViews, buffers: [{ byteLength: size }, { byteLength: decoded, extensions: { [compressed]: { fallback: true } } }],
   }));
   const padded = Math.ceil(json.length / 4) * 4;
   const header = Buffer.alloc(28 + padded, 32);
@@ -207,8 +221,18 @@ function encode(parts) {
   json.copy(header, 20);
   header.writeUInt32LE(size, 20 + padded);
   header.write("BIN\0", 24 + padded);
-  return Buffer.concat([header, ...buffers]);
+  return { file: Buffer.concat([header, ...buffers]), decoded };
 }
+
+// the core stays in memory for the whole city, so its larger meshes get coarser
+// copies. a tile only ever shows up close.
+const whole = ({ mesh, faces }) => {
+  const near = gather(mesh, faces ? corners(mesh, faces) : mesh.indices);
+  if (near.indices.length < smallest) return { mesh, ...near };
+  const { indices, blocks } = addLevels(near, mesh.node.name);
+  return { mesh, blocks, ...gather(near, indices) };
+};
+const part = ({ mesh, faces }) => ({ mesh, ...gather(mesh, corners(mesh, faces)) });
 
 // only stage into a fresh directory. the source glb remains available to the
 // caller until the entire pack succeeds and its manifest has been written.
@@ -220,11 +244,11 @@ export async function packScenery(deckDir) {
   const directory = join(deckDir, "scenery");
   await mkdir(directory);
   const manifest = { version: 1, cellSize, core: "core.glb", tiles: [] };
-  await writeFile(join(directory, manifest.core), encode(core));
+  await writeFile(join(directory, manifest.core), encode(core.map(whole)).file);
   for (const { x, z, file, parts } of [...tiles.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
-    const data = encode(parts);
+    const { file: data, decoded } = encode(parts.map(part));
     await writeFile(join(directory, file), data);
-    manifest.tiles.push({ x, z, file, bytes: data.length });
+    manifest.tiles.push({ x, z, file, bytes: decoded });
   }
   await writeFile(join(directory, "index.json"), JSON.stringify(manifest));
   return manifest;

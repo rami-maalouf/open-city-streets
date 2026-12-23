@@ -133,6 +133,7 @@ export function surfaceHeight(scene) {
   const {
     index,
     attributes: { position: p },
+    drawRange,
   } = path.geometry;
   // Store triangle offsets at 128 m resolution to avoid expanding each
   // diagonal face into potentially thousands of 16 m cells at startup.
@@ -141,7 +142,8 @@ export function surfaceHeight(scene) {
   const cells = new Array(128 * 128);
   const bucket = (i, j) => (i & 127) * 128 + (j & 127);
   const vertex = (i) => (index ? index.getX(i) : i);
-  for (let n = 0; n < (index?.count ?? p.count); n += 3) {
+  const count = Math.min(index?.count ?? p.count, drawRange.count);
+  for (let n = 0; n < count; n += 3) {
     const a = vertex(n), b = vertex(n + 1), c = vertex(n + 2);
     if (p.getY(a) <= 0 && p.getY(b) <= 0 && p.getY(c) <= 0) continue;
     const x = p.getX(a), z = p.getZ(a);
