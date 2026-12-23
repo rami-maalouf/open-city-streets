@@ -31,6 +31,8 @@ test("snow grooves follow the lane count, curve and tyre spacing", () => {
   expect(wheelPaths({ ...road, width: 9 })).toHaveLength(4);
 });
 
+const empty = { dress() {} };
+
 // record the actual paths passed to the browser without a graphics context.
 function withCanvas(run) {
   const previous = globalThis.document;
@@ -141,7 +143,7 @@ test("rain wets the road within half a minute, and the road dries over some minu
 test("night flights climb out of storms and descend back into them even without 3d clouds", () => {
   withCanvas(() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera();
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, empty);
     const precipitation = scene.getObjectByName("precipitation");
     const cover = (y, kind) => {
       camera.position.y = y;
@@ -179,8 +181,12 @@ test("changing weather leaves the lamps to the clock, composes with streetlamps 
     };
     road.onBeforeCompile = lamp;
     const street = new T.Mesh(new T.PlaneGeometry(3, 30), road);
-    scene.add(sun, street);
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
+    scene.add(sun);
+    // the street arrives with its cell, long after the weather.
+    let dress;
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, { dress: (add) => (dress = add) });
+    dress(street);
+    dress(street);
     const precipitation = scene.getObjectByName("precipitation");
     const shader = {
       uniforms: {},
@@ -231,7 +237,7 @@ test("a climb clears precipitation without drying the roads and descending resto
     compile() {},
     render() { draws++; },
   };
-  withCanvas(() => { weather = createWeather(scene, renderer, { roads: [] }); });
+  withCanvas(() => { weather = createWeather(scene, renderer, { roads: [] }, empty); });
   const rain = scene.getObjectByName("precipitation");
   const frame = (y, kind = "rain", dt = 1 / 60) => {
     camera.position.y = y;

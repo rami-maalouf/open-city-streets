@@ -1,25 +1,20 @@
 import { vehicleFiles } from "../deck/vehicle-options.js";
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
+import { rooflinesOf } from "../deck/cell-file.js";
+import { cityRooflines } from "../deck/rooflines.js";
 import * as T from "../deck/three.js";
 import { carLoader, motor } from "../deck/vector.js";
 import { skylineProfile, vehicleReflections } from "../deck/vehicle-reflections.js";
 import { vehicleShadow } from "../deck/vehicle-shadow.js";
+import { packModel, shape } from "./pack/model.mjs";
 
-test("the skyline wraps at north, keeps the highest roof and follows the driver", () => {
-  const scene = new T.Scene();
-  function wall(x, y, indexed) {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute([x, 0, -5, x, 0, 5, x, y, 5, x, y, -5], 3));
-    geometry.setIndex([0, 1, 2, 2, 0, 3]);
-    scene.add(
-      new T.Mesh(indexed ? geometry : geometry.toNonIndexed(), new T.MeshStandardMaterial({ name: "facade" })),
-    );
-  }
-  wall(5, 4, false);
-  wall(10, 11, true);
-  wall(250, 300, true);
-  const { texture, update } = skylineProfile(scene);
+test("the skyline wraps at north, keeps the highest roof and follows the driver", async () => {
+  const walls = shape("facade"), rooflines = cityRooflines();
+  for (const [x, y] of [[5, 4], [10, 11], [250, 300]]) walls.face([[x, 0, -5], [x, 0, 5], [x, y, 5], [x, y, -5]], [1, 0, 0]);
+  const files = await packModel([walls]);
+  for (const { x, z, cell, metres } of files) rooflines.add(x, z, rooflinesOf(cell, metres, x, z));
+  const { texture, update } = skylineProfile(rooflines);
   const eye = new T.Vector3();
   update(eye);
   const { data, width } = texture.image;
@@ -36,6 +31,12 @@ test("the skyline wraps at north, keeps the highest roof and follows the driver"
   expect(data[0]).toBe(0);
   expect(data[width * 2]).toBeGreaterThan(0);
   update(eye.set(20, 15, 0));
+  expect(data.every((v) => v === 0)).toBe(true);
+  // the streets behind a parked car may leave the memory.
+  update(eye.set(20, 0, 0));
+  expect(data[width * 2]).toBeGreaterThan(0);
+  for (const { x, z } of files) rooflines.remove(x, z);
+  update(eye);
   expect(data.every((v) => v === 0)).toBe(true);
 });
 
@@ -86,7 +87,7 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
     lamps.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 9, 0));
     lamps.setColorAt(i, new T.Color(0xffcc77));
   }
-  const update = vehicleReflections(scene, lamps);
+  const update = vehicleReflections(cityRooflines(), lamps);
   paint.onBeforeCompile = (shader) => (shader.uniforms.lampPool = { value: 1 });
   const position = new T.Vector3();
   update(body, position, false);

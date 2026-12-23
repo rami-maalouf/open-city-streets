@@ -97,7 +97,7 @@ const inside = {
 
 export function createPlaces(view, scene, camera, cars, controls) {
   if (!site && place.key !== "toronto-drive") return;
-  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, airfield } =
+  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, city, held, shown, airfield } =
     controls;
   const world = view.parentNode;
   const css = document.createElement("link");
@@ -270,6 +270,10 @@ export function createPlaces(view, scene, camera, cars, controls) {
       camera.far = site?.roofRange ?? 8500;
       camera.updateProjectionMatrix();
     }
+    // the terrace and the ferry look over the whole city. it already comes while you wait for the lift.
+    const [, u, v, w] = levels[outdoor ? room : "roof"];
+    city.follow(room === "garage" ? null : { x: u, y: v, z: w, open: true });
+    if (outdoor && held()) return true;
     foot?.update(driver, dt, hour, rig.showPlayer && !crossing, false, group, origin);
     const eye = { ...driver, x: camera.position.x, y: camera.position.y, z: camera.position.z };
     lighting.update(eye, hour, null, broken.textContent);
@@ -278,6 +282,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
     rig.cabin?.(driver, hour, "clear", dt);
     picture.draw(scene, camera);
     if (daylight) daylight();
+    shown();
     return true;
   }
   return {

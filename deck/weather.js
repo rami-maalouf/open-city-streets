@@ -234,7 +234,7 @@ function coat(shader, kind) {
     ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
-export function createWeather(scene, renderer, district) {
+export function createWeather(scene, renderer, district, city) {
   const compact = renderer.domElement.clientWidth < 700;
   const tracks = snowTracks(district.roads, compact ? 512 : 768);
   const uniforms = {
@@ -268,6 +268,7 @@ export function createWeather(scene, renderer, district) {
     m.needsUpdate = true;
   }
   scene.traverse(prepare);
+  city.dress(prepare);
   let airports = false,
     active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.
