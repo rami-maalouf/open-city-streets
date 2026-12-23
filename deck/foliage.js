@@ -97,8 +97,13 @@ const near = {
       vec3 world = standing(clamp(${range.full.toFixed(1)} / far, .1, 1.));
       gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
       at = vec3(uv, build.w);
+      // a spray is flat, but its leaves are not. they face away from the crown as much as they
+      // follow the spray, so a mass of leaves has one bright side and not a hundred.
+      vec3 n = turned(face.xyz), t = turned(across.xyz), away = turned(soft.xyz);
+      n = normalize(n + leaf * (dot(n, away) < 0. ? -away : away));
+      t = normalize(t - n * dot(n, t));
       // the fragments compare everything in the frame of their picture.
-      vec3 n = turned(face.xyz), t = turned(across.xyz), b = cross(n, t) * across.w;
+      vec3 b = cross(n, t) * across.w;
       vec3 eyeWay = normalize(cameraPosition - world);
       toSun = vec3(dot(sun, t), dot(sun, b), dot(sun, n));
       toEye = vec3(dot(eyeWay, t), dot(eyeWay, b), dot(eyeWay, n));
@@ -143,8 +148,8 @@ const near = {
       texel.rgb /= max(texel.a, .004);
       bool leaf = texel.b > .25;
       float tone = leaf ? (texel.b - .25) / .75 : texel.b * 4.;
-      vec3 n = vec3(texel.rg * 2. - 1., 0.);
-      n.z = sqrt(max(.05, 1. - dot(n.xy, n.xy)));
+      vec3 n = vec3((texel.rg * 2. - 1.) * (leaf ? 1.5 : 1.), 0.);
+      n.z = sqrt(max(.03, 1. - dot(n.xy, n.xy)));
       n *= toEye.z < 0. ? -1. : 1.;
       float slope = dot(n, toSun);
       vec2 lit = vec2(max(slope, 0.), max(-slope, 0.));
@@ -157,8 +162,9 @@ const near = {
         // a leaf stands in the sun or in the shade of another one, never between. the crown
         // knows how many of its leaves the sun reaches here, and the tone, which counts the
         // leaves above, tells which ones they are.
-        float first = toSun.z * toEye.z > 0. ? tone : 1. - tone, turn = .7 * smoothstep(.2, .95, first) + .3 * glow.w;
-        float blur = mix(.5, .1, single), reached = smoothstep(-blur, blur, mean.w + turn - 1.);
+        // even in the open some lie behind another one.
+        float first = toSun.z * toEye.z > 0. ? tone : 1. - tone, turn = .8 * smoothstep(.3, .95, first) + .2 * glow.w;
+        float blur = mix(.5, .1, single), reached = smoothstep(-blur, blur, .88 * mean.w + turn - 1.);
         vec3 colour = mix((toEye.z > 0. ? upper.rgb : lower) + wax, snow, white), sunny = sunPart * reached;
         shine = colour * (sunny * lit.x + skyPart * mix(.3, 1.2, tone)) + glow.rgb * (1. - white) * (sunny * lit.y + skyPart * .3 * tone);
         shine += sunny * single * .16 * pow(max(0., dot(n, normalize(normalize(toSun) + normalize(toEye)))), 18.);

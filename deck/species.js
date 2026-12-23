@@ -19,7 +19,7 @@ export const species = {
     leaves: { count: 860, size: 0.98, droop: 0.2, fold: 0.16, sky: 1.2, wild: 0.8 },
     spray: { way: "simple", leaf: "maple", long: 0.15, apart: 0.085, opposite: true, sides: 8, stalk: 0.5 },
     bark: { mix: [1, 0, 0, 0], grain: [17, 2.6], deep: 1 },
-    colour: { bark: [0x35302b, 0x8f877a], leaf: [0x485a2b, 0x617146], through: 0x627a28 },
+    colour: { bark: [0x35302b, 0x8f877a], leaf: [0x506431, 0x6c7d4e], through: 0x6a7b4a },
   },
   // tall and open. its limbs rise from a low fork and the tips hang over again.
   silverMaple: {
@@ -30,7 +30,7 @@ export const species = {
     leaves: { count: 1000, size: 1.15, droop: 0.55, fold: 0.16, sky: 0.8, wild: 1.1 },
     spray: { way: "simple", leaf: "silver", long: 0.14, apart: 0.075, opposite: true, sides: 9, stalk: 0.55 },
     bark: { mix: [0.55, 0.45, 0, 0], grain: [10, 1.5], deep: 0.9 },
-    colour: { bark: [0x3b3631, 0x8c857a], leaf: [0x556034, 0x7d8262], through: 0x7a8a3a },
+    colour: { bark: [0x3b3631, 0x8c857a], leaf: [0x5f6b3a, 0x8b906d], through: 0x818c5a },
   },
   // open and light. the sun falls through its feathers.
   honeyLocust: {
@@ -41,7 +41,7 @@ export const species = {
     leaves: { count: 720, size: 1, droop: 0.3, fold: 0.16, sky: 1.1, wild: 1 },
     spray: { way: "feather", long: 0.034, pairs: 11, frond: 0.2, apart: 0.055, sides: 10 },
     bark: { mix: [0.35, 0.65, 0, 0], grain: [9, 1.8], deep: 0.8 },
-    colour: { bark: [0x332d26, 0x857a68], leaf: [0x56642f, 0x6c7848], through: 0x7b8a32 },
+    colour: { bark: [0x332d26, 0x857a68], leaf: [0x606f35, 0x788550], through: 0x818c57 },
   },
   // an even egg of small hearts.
   linden: {
@@ -52,7 +52,7 @@ export const species = {
     leaves: { count: 820, size: 0.9, droop: 0.4, fold: 0.18, sky: 0.9, wild: 1 },
     spray: { way: "simple", leaf: "heart", long: 0.09, apart: 0.042, sides: 10, stalk: 0.5 },
     bark: { mix: [1, 0, 0, 0], grain: [21, 2.2], deep: 0.8 },
-    colour: { bark: [0x332f2a, 0x857e73], leaf: [0x435528, 0x737d56], through: 0x68802a },
+    colour: { bark: [0x332f2a, 0x857e73], leaf: [0x4b5f2d, 0x808b60], through: 0x70814d },
   },
   // strong level limbs with tufts of lobed leaves.
   oak: {
@@ -63,7 +63,7 @@ export const species = {
     leaves: { count: 880, size: 1.02, droop: 0.1, fold: 0.16, sky: 0.9, wild: 1.1 },
     spray: { way: "simple", leaf: "oak", long: 0.18, apart: 0.05, sides: 9, stalk: 0.2, spray: 0.8 },
     bark: { mix: [0.8, 0.2, 0, 0], grain: [12, 2], deep: 1 },
-    colour: { bark: [0x2f2b28, 0x7f776d], leaf: [0x455526, 0x687446], through: 0x637a2a },
+    colour: { bark: [0x2f2b28, 0x7f776d], leaf: [0x4d5f2b, 0x73814e], through: 0x6b7b4a },
   },
   // few stiff limbs, each a rope of fans.
   ginkgo: {
@@ -73,7 +73,7 @@ export const species = {
     leaves: { count: 620, size: 0.8, bare: 0.12, spread: 0.95, droop: 0, fold: 0.18, sky: 0.7, wild: 1.4 },
     spray: { way: "spur", leaf: "ginkgo", long: 0.075, bunch: 6, apart: 0.065, sides: 6 },
     bark: { mix: [0.9, 0.1, 0, 0], grain: [12, 2], deep: 0.8 },
-    colour: { bark: [0x3b352e, 0x928a7c], leaf: [0x556430, 0x677744], through: 0x7a8c32 },
+    colour: { bark: [0x3b352e, 0x928a7c], leaf: [0x5f6f36, 0x72844c], through: 0x818e57 },
   },
   // blue rows of stiff arms down to the ground.
   spruce: {
@@ -83,7 +83,7 @@ export const species = {
     leaves: { count: 720, size: 0.95, spread: 0.6, droop: 0.16, fold: 0.22, sky: 1.5, wild: 0.5 },
     spray: { way: "needle", long: 0.05, density: 150, sides: 19, reach: 0.5, open: 1, thick: 2.6, spray: 0.9 },
     bark: { mix: [0.1, 0.5, 0, 0.1], grain: [34, 26], deep: 0.7 },
-    colour: { bark: [0x3a3531, 0x837b72], leaf: [0x3d5148, 0x52665c], through: 0x26332e },
+    colour: { bark: [0x3a3531, 0x837b72], leaf: [0x445a50, 0x5b7166], through: 0x2b3430 },
   },
   // the great street tree of new york, with bark like camouflage.
   londonPlane: {
@@ -94,7 +94,7 @@ export const species = {
     leaves: { count: 1000, size: 1.15, droop: 0.3, fold: 0.16, sky: 0.9, wild: 1 },
     spray: { way: "simple", leaf: "plane", long: 0.18, apart: 0.085, sides: 8, stalk: 0.35 },
     bark: { mix: [0, 0, 1, 0], grain: [10, 3], deep: 0.5 },
-    colour: { bark: [0x57533e, 0xb8b094], leaf: [0x556130, 0x747c4e], through: 0x758432 },
+    colour: { bark: [0x57533e, 0xb8b094], leaf: [0x5f6c36, 0x818957], through: 0x7b8654 },
   },
   // a glossy drop on a short stem.
   calleryPear: {
@@ -105,7 +105,7 @@ export const species = {
     leaves: { count: 470, size: 0.8, droop: 0, fold: 0.18, sky: 0.7, wild: 1.3 },
     spray: { way: "simple", leaf: "round", long: 0.075, apart: 0.034, sides: 11, stalk: 0.45 },
     bark: { mix: [0.6, 0.4, 0, 0], grain: [20, 5], deep: 0.7 },
-    colour: { bark: [0x332e2a, 0x7d776e], leaf: [0x3f5023, 0x647044], through: 0x587026 },
+    colour: { bark: [0x332e2a, 0x7d776e], leaf: [0x475928, 0x6f7c4c], through: 0x607144 },
   },
   // a vase: everything rises from one fork and falls over at the rim.
   elm: {
@@ -116,7 +116,7 @@ export const species = {
     leaves: { count: 1000, size: 1.1, droop: 0.6, fold: 0.16, sky: 1, wild: 0.8 },
     spray: { way: "simple", leaf: "elm", long: 0.115, apart: 0.038, sides: 11, stalk: 0.1 },
     bark: { mix: [1, 0, 0, 0], grain: [13, 1.9], deep: 1.1 },
-    colour: { bark: [0x37322d, 0x8a8172], leaf: [0x445427, 0x677446], through: 0x667a2c },
+    colour: { bark: [0x37322d, 0x8a8172], leaf: [0x4c5e2c, 0x72814e], through: 0x6d7b4c },
   },
   // the common street tree of the prairie.
   ash: {
@@ -127,7 +127,7 @@ export const species = {
     leaves: { count: 720, size: 1, droop: 0.25, fold: 0.16, sky: 0.8, wild: 1.1 },
     spray: { way: "feather", long: 0.1, pairs: 3, frond: 0.25, apart: 0.075, sides: 8, spray: 0.85 },
     bark: { mix: [1, 0, 0, 0], grain: [15, 3.4], deep: 1.1 },
-    colour: { bark: [0x3a352e, 0x8f8574], leaf: [0x53612c, 0x6c7a4a], through: 0x778632 },
+    colour: { bark: [0x3a352e, 0x8f8574], leaf: [0x5c6c32, 0x788753], through: 0x7d8855 },
   },
   // tall, with leaves that never rest.
   poplar: {
@@ -138,7 +138,7 @@ export const species = {
     leaves: { count: 980, size: 1.08, droop: 0.3, fold: 0.18, sky: 0.6, wild: 1.3 },
     spray: { way: "simple", leaf: "heart", long: 0.1, apart: 0.044, sides: 10, stalk: 0.6 },
     bark: { mix: [1, 0, 0, 0], grain: [11, 1.6], deep: 1.2 },
-    colour: { bark: [0x3b362e, 0x958c7c], leaf: [0x556334, 0x768053], through: 0x758438 },
+    colour: { bark: [0x3b362e, 0x958c7c], leaf: [0x5f6e3a, 0x838e5c], through: 0x7b8657 },
   },
   // white stems with black eyes.
   aspen: {
@@ -149,7 +149,7 @@ export const species = {
     leaves: { count: 560, size: 0.78, droop: 0.25, fold: 0.18, sky: 0.6, wild: 1.5 },
     spray: { way: "simple", leaf: "round", long: 0.055, apart: 0.028, sides: 11, stalk: 0.9 },
     bark: { mix: [0, 0.12, 0.35, 0.5], grain: [6, 5], deep: 0.25 },
-    colour: { bark: [0x38372f, 0xc6c4b2], leaf: [0x586a36, 0x7a875a], through: 0x839044 },
+    colour: { bark: [0x38372f, 0xc6c4b2], leaf: [0x62763d, 0x879664], through: 0x899362 },
   },
   // dark shelves that the wind of the ocean has pressed flat.
   montereyCypress: {
@@ -160,7 +160,7 @@ export const species = {
     leaves: { count: 900, size: 1.1, droop: -0.1, fold: 0.22, sky: 2.4, wild: 0.6 },
     spray: { way: "needle", long: 0.07, density: 170, sides: 21, reach: 0.52, open: 0.95, thick: 3.4 },
     bark: { mix: [0.9, 0.1, 0, 0], grain: [15, 1.2], deep: 0.9 },
-    colour: { bark: [0x463d36, 0x9a9186], leaf: [0x364123, 0x3f4c2b], through: 0x364026 },
+    colour: { bark: [0x463d36, 0x9a9186], leaf: [0x3d4928, 0x475531], through: 0x3a4130 },
   },
   // very tall, pale stems and clumps of hanging sickles.
   eucalyptus: {
@@ -171,7 +171,7 @@ export const species = {
     leaves: { count: 880, size: 1.2, droop: 1.3, fold: 0.18, sky: 0.2, wild: 1.5 },
     spray: { way: "simple", leaf: "blade", long: 0.2, apart: 0.034, sides: 9, stalk: 0.15, spray: 0.55 },
     bark: { mix: [0.12, 0, 0.75, 0], grain: [7, 0.6], deep: 0.35 },
-    colour: { bark: [0x64543f, 0xc3b6a0], leaf: [0x4c5c44, 0x5c6b50], through: 0x56663a },
+    colour: { bark: [0x64543f, 0xc3b6a0], leaf: [0x55664c, 0x667759], through: 0x5c684a },
   },
   // an upright glossy egg over red bark. it stands for all the evergreen laurels too.
   brisbaneBox: {
@@ -182,7 +182,7 @@ export const species = {
     leaves: { count: 640, size: 0.8, droop: 0.1, fold: 0.18, sky: 0.7, wild: 1.2 },
     spray: { way: "simple", leaf: "oval", long: 0.12, apart: 0.032, sides: 9, stalk: 0.2, spray: 0.8 },
     bark: { mix: [0.1, 0, 0.6, 0], grain: [9, 1], deep: 0.4 },
-    colour: { bark: [0x513527, 0xae7f66], leaf: [0x435525, 0x667444], through: 0x5f7428 },
+    colour: { bark: [0x513527, 0xae7f66], leaf: [0x4b5f2a, 0x71814c], through: 0x667547 },
   },
   // a dense dark dome on pale smooth limbs.
   ficus: {
@@ -193,7 +193,7 @@ export const species = {
     leaves: { count: 980, size: 0.82, droop: 0.15, fold: 0.18, sky: 0.8, wild: 0.9 },
     spray: { way: "simple", leaf: "oval", long: 0.085, apart: 0.024, sides: 11, stalk: 0.15 },
     bark: { mix: [0.12, 0, 0.3, 0], grain: [9, 1.4], deep: 0.35 },
-    colour: { bark: [0x57524a, 0x98938a], leaf: [0x33461d, 0x5b693c], through: 0x506824 },
+    colour: { bark: [0x57524a, 0x98938a], leaf: [0x394e21, 0x657543], through: 0x58693f },
   },
   // a cloud of blue flowers at the start of summer.
   jacaranda: {
@@ -204,7 +204,7 @@ export const species = {
     leaves: { count: 640, size: 0.95, droop: 0.05, fold: 0.16, sky: 0.8, wild: 1.2 },
     spray: { way: "bloom", long: 0.042, wide: 0.1, bunch: 22, clusters: 3, sides: 8 },
     bark: { mix: [0.3, 0.7, 0, 0], grain: [22, 14], deep: 0.6 },
-    colour: { bark: [0x38332d, 0x7b7366], leaf: [0x6a5f9e, 0x7a70a6], through: 0x6a5ca0 },
+    colour: { bark: [0x38332d, 0x7b7366], leaf: [0x766aaf, 0x877cb8], through: 0x6e6497 },
   },
   // the umbrella of the mediterranean: a flat dome on a long bare stem.
   umbrellaPine: {
@@ -215,7 +215,7 @@ export const species = {
     leaves: { count: 820, size: 0.95, droop: -0.6, fold: 0.22, sky: 0.7, wild: 0.9 },
     spray: { way: "brush", long: 0.19, bunch: 40, brushes: 3, sides: 6 },
     bark: { mix: [0.05, 0.95, 0, 0], grain: [15, 7], deep: 1.1 },
-    colour: { bark: [0x3f3029, 0x8f7263], leaf: [0x455021, 0x4a5827], through: 0x444c26 },
+    colour: { bark: [0x3f3029, 0x8f7263], leaf: [0x4d5926, 0x53622c], through: 0x484d35 },
   },
   // straight and dark, with brushes at the end of its arms.
   pine: {
@@ -225,7 +225,7 @@ export const species = {
     leaves: { count: 560, size: 0.95, bare: 0.35, spread: 0.7, droop: -0.2, fold: 0.22, sky: 0.9, wild: 0.9 },
     spray: { way: "brush", long: 0.17, bunch: 36, brushes: 3, sides: 6 },
     bark: { mix: [0.1, 0.9, 0, 0], grain: [24, 12], deep: 0.9 },
-    colour: { bark: [0x3b3028, 0x86705f], leaf: [0x3c481f, 0x415026], through: 0x3b4624 },
+    colour: { bark: [0x3b3028, 0x86705f], leaf: [0x435023, 0x49592b], through: 0x3f4731 },
   },
   // small, round and purple from spring to autumn.
   plum: {
@@ -236,7 +236,7 @@ export const species = {
     leaves: { count: 420, size: 0.75, droop: 0.1, fold: 0.18, sky: 0.8, wild: 1.2 },
     spray: { way: "simple", leaf: "oval", long: 0.075, apart: 0.026, sides: 11, stalk: 0.2 },
     bark: { mix: [0.2, 0.2, 0, 0.5], grain: [12, 16], deep: 0.5 },
-    colour: { bark: [0x332b28, 0x6f635a], leaf: [0x3e2029, 0x54323c], through: 0x5e1a34 },
+    colour: { bark: [0x332b28, 0x6f635a], leaf: [0x45242e, 0x5e3843], through: 0x582737 },
   },
   // the tree of the desert, grey and fine, with a hanging skirt.
   ghaf: {
@@ -247,7 +247,7 @@ export const species = {
     leaves: { count: 700, size: 0.95, droop: 1.1, fold: 0.18, sky: 0.3, wild: 1.2 },
     spray: { way: "feather", long: 0.022, pairs: 8, frond: 0.11, apart: 0.034, sides: 12 },
     bark: { mix: [0.8, 0.2, 0, 0], grain: [15, 3], deep: 1 },
-    colour: { bark: [0x463c32, 0x948873], leaf: [0x556448, 0x667458], through: 0x5c6a46 },
+    colour: { bark: [0x463c32, 0x948873], leaf: [0x5f6f50, 0x718162], through: 0x626c53 },
   },
   // a dense green screen beside the roads of the gulf.
   damas: {
@@ -258,7 +258,7 @@ export const species = {
     leaves: { count: 680, size: 0.8, droop: 0.2, fold: 0.18, sky: 0.6, wild: 1.2 },
     spray: { way: "simple", leaf: "leaflet", long: 0.1, apart: 0.022, sides: 11, stalk: 0.1, spray: 0.7 },
     bark: { mix: [0.9, 0.1, 0, 0], grain: [18, 3], deep: 0.8 },
-    colour: { bark: [0x433a31, 0x8a7f70], leaf: [0x485a29, 0x617042], through: 0x63782a },
+    colour: { bark: [0x433a31, 0x8a7f70], leaf: [0x50642e, 0x6c7c4a], through: 0x6a794a },
   },
   // a flat red parasol in early summer.
   poinciana: {
@@ -269,7 +269,7 @@ export const species = {
     leaves: { count: 700, size: 1, droop: 0, fold: 0.16, sky: 1.2, wild: 0.9 },
     spray: { way: "bloom", long: 0.055, wide: 0.12, bunch: 18, clusters: 3, sides: 8 },
     bark: { mix: [0.15, 0, 0.3, 0], grain: [9, 2], deep: 0.4 },
-    colour: { bark: [0x574e43, 0x9c917f], leaf: [0x84301a, 0x55602e], through: 0x8a3426 },
+    colour: { bark: [0x574e43, 0x9c917f], leaf: [0x92361e, 0x5f6b34], through: 0x81423b },
   },
   // grey green feathers over a stem of old leaf stubs: a tuft that points up and a ring
   // that hangs.
@@ -279,7 +279,7 @@ export const species = {
     leaves: { count: 52, size: 3.7, wide: 0.26, young: 0.12, old: 2.25, head: 0.6, wild: 1.1, parts: 5, arch: 1, fold: 0.5 },
     spray: { way: "frond", blade: 0.42, pairs: 60, wood: 0.045 },
     bark: { mix: [0, 0.75, 0, 0.35], grain: [13, 11], deep: 1.4 },
-    colour: { bark: [0x3c3025, 0x8f7e64], leaf: [0x566648, 0x5c6c50], through: 0x4e5c36 },
+    colour: { bark: [0x3c3025, 0x8f7e64], leaf: [0x607150, 0x667859], through: 0x535e44 },
   },
   // the heavy one of the promenades, a full green ball on a thick stem.
   canaryPalm: {
@@ -288,7 +288,7 @@ export const species = {
     leaves: { count: 92, size: 4.5, wide: 0.24, young: 0.1, old: 2.35, head: 1, wild: 0.9, parts: 5, arch: 0.95, fold: 0.5 },
     spray: { way: "frond", blade: 0.46, pairs: 74, wood: 0.05 },
     bark: { mix: [0, 0.8, 0, 0.3], grain: [10, 8], deep: 1.4 },
-    colour: { bark: [0x3d322b, 0x8d7d68], leaf: [0x455627, 0x506234], through: 0x4f6426 },
+    colour: { bark: [0x3d322b, 0x8d7d68], leaf: [0x4d602c, 0x596d3a], through: 0x56653e },
   },
   // a very tall grey stem with a round head of fans. their tips hang, and a few old ones
   // lie dead against the stem.
@@ -298,7 +298,7 @@ export const species = {
     leaves: { count: 86, size: 2.1, wide: 0.86, young: 0.12, old: 2.75, head: 0.5, wild: 1.1, parts: 3, arch: 0.95, fold: 0.3, dead: 0.12 },
     spray: { way: "fan", rays: 38, wood: 0.012 },
     bark: { mix: [0.15, 0, 0, 0.8], grain: [16, 14], deep: 0.6 },
-    colour: { bark: [0x5a5248, 0xa39a8a], leaf: [0x5a6840, 0x69764e], through: 0x6c7c38 },
+    colour: { bark: [0x5a5248, 0xa39a8a], leaf: [0x647348, 0x758357], through: 0x727e53 },
   },
 };
 
