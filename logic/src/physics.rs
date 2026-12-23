@@ -1326,12 +1326,13 @@ mod tests {
 
     #[test]
     fn walking_and_low_speed_taps_cannot_knock_down_a_lamp() {
-        // a lamp with nothing else beside it.
+        // a driver knows the streets around the start. take a lamp there with room for a car.
         let free = Driver::default();
         let Prop { at: lamp, radius: r, .. } = furniture(1.)
-            .find(|lamp| {
-                let car = lamp.at + Vec2::Y * (AXLE + CAR_RADIUS + lamp.radius + 0.001);
-                free.body_contact(car, 0., None).is_none()
+            .find(|Prop { at, .. }| {
+                [2., 3., 4.].iter().all(|away| {
+                    free.body_contact(*at + Vec2::Y * (AXLE + away), 0., None).is_none()
+                })
             })
             .unwrap();
         for walking in [false, true] {
@@ -1350,8 +1351,7 @@ mod tests {
             d.step(Vec2::Y, Brake::Released, false, 1. / 60.);
             assert!(d.knocked_down.is_empty());
             assert!(d.broken.is_empty());
-            // two numbers are half a millimetre apart at the northern edge of the map.
-            assert!(d.position.distance(lamp) > radius + r - 1e-3);
+            assert!(d.position.distance(lamp) >= radius + r);
         }
     }
 
