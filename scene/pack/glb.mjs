@@ -68,9 +68,9 @@ export function readScene(bytes) {
     check(indices.length % 3 === 0, "incomplete triangle");
     for (const index of indices) check(index < count, "index outside vertex array");
     // the walls and roofs of the ordinary buildings say which building they belong to, and
-    // what kind of wall they are. see scene/architecture.py.
+    // what kind of wall they are. see scene/architecture.py and buildingOf in scene/pack/cells.mjs.
     const pairs = p.attributes._BUILDING !== undefined && attribute(p.attributes._BUILDING, "VEC3", count);
-    const houses = pairs && Uint32Array.from({ length: count }, (_, i) => pairs[i * 3] | pairs[i * 3 + 1] << 16);
+    const houses = pairs && Float64Array.from({ length: count }, (_, i) => pairs[i * 3] * 65536 + pairs[i * 3 + 1]);
     return { node, material, positions, normals, uv, indices, ...(houses && { houses }) };
   });
 }

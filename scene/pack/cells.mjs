@@ -13,7 +13,10 @@ const fine = new Set([
 // what stands on the ordinary roofs counts as fine work too: louvres, iron and tanks, but not
 // the barrels that make a skyline. the numbers come from scene/architecture.py.
 const louvre = 2, timber = 4;
-const loose = ({ node, houses }, v) => node.name === "roofing" && houses[v] >>> 16 >= louvre && houses[v] >>> 16 !== timber;
+// a corner of an ordinary building keeps one number: the row of its building in the table of the
+// whole city, and the sixteen bits that say what kind of wall or roof it is.
+export const buildingOf = house => Math.floor(house / 65536), kindOf = house => house % 65536;
+const loose = ({ node, houses }, v) => node.name === "roofing" && kindOf(houses[v]) >= louvre && kindOf(houses[v]) !== timber;
 // metres. a taller or wider piece shows from beyond the reach of the fine work.
 const tall = 16, wide = 64;
 // roads, lawns and the lake are drawn in long flat triangles.
@@ -136,7 +139,7 @@ export function gather(pieces) {
     }
   }
   const positions = new Float32Array(order.length * 3), normals = new Int16Array(order.length * 4);
-  const uv = new Float32Array(order.length * 2), houses = pieces[0].mesh.houses && new Uint32Array(order.length);
+  const uv = new Float32Array(order.length * 2), houses = pieces[0].mesh.houses && new Float64Array(order.length);
   order.forEach(([mesh, v], i) => {
     for (let k = 0; k < 3; k++) {
       positions[i * 3 + k] = trim(mesh.positions[v * 3 + k], houses ? houseSteps : placeSteps);

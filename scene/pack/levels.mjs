@@ -6,6 +6,7 @@
 // deck/blocks.js draws a copy once that distance is less than a pixel.
 import { MeshoptSimplifier } from "meshoptimizer";
 import { sortBlocks } from "../../deck/blocks.js";
+import { buildingOf } from "./cells.mjs";
 import { parapet, walls } from "./sides.mjs";
 
 await MeshoptSimplifier.ready;
@@ -46,7 +47,7 @@ function detach({ positions, normals, uv, houses }, faces) {
     shape.set([positions[v * 3], layered(positions[v * 3 + 1]), positions[v * 3 + 2]], i * 3);
     look.set([0, 1, 2].map(k => normals[v * 4 + k] / 32767), i * 6);
     look.set(uv.subarray(v * 2, v * 2 + 2), i * 6 + 3);
-    if (houses) look[i * 6 + 5] = houses[v] & 65535;
+    if (houses) look[i * 6 + 5] = buildingOf(houses[v]);
   });
   return { vertices, shape, look, faces: faces.map(v => local.get(v)) };
 }

@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { MeshoptEncoder } from "meshoptimizer";
 import { cellSize } from "../../deck/cells.js";
-import { placeSteps, textureSteps } from "./cells.mjs";
+import { buildingOf, kindOf, placeSteps, textureSteps } from "./cells.mjs";
 import { packTables } from "./life.mjs";
 
 await MeshoptEncoder.ready;
@@ -36,9 +36,9 @@ export function encodeCell(parts, x, z, { lamps = [], ways, buildings } = {}) {
   const corner = [x * cellSize, 0, z * cellSize], rows = new Map();
   // the buildings of a cell get numbers of their own.
   const local = house => {
-    const row = house & 65535;
+    const row = buildingOf(house);
     if (!rows.has(row)) rows.set(row, rows.size);
-    return rows.get(row) | house & -65536;
+    return rows.get(row) | kindOf(house) << 16;
   };
   const step = metres => Math.max(0, Math.min(65535, Math.round(metres * 64)));
   let first = 0, start = 0;
