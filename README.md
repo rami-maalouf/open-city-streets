@@ -417,6 +417,9 @@ bun scene/check-aerial-scenery.mjs
 bun scene/check-flight-speed.mjs
 TOUCH=1 bun scene/check-flight-speed.mjs http://127.0.0.1:8785/
 bun scene/check-handling.mjs
+# the two knocks of a seam, against the toronto game and against the new york game
+bun scene/check-seam.mjs
+bun scene/check-seam.mjs http://127.0.0.1:8785/
 bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
