@@ -13,7 +13,7 @@ import { follow } from "./motion.js";
 import { buildAircraft } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
 import { depthMaterial, jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
-import { createWake } from "./airliner-wake.js";
+import { createThreads, createWake } from "./airliner-wake.js";
 import { createPropellerDisc } from "./propeller-disc.js";
 
 const tau = 2 * Math.PI;
@@ -84,10 +84,15 @@ function build(profile) {
   const type = typeOf(profile), { spec, joints, ranges, geometry } = type, { jet } = profile;
   const mesh = part(type, dress(profile, spec), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;
   mesh.name = profile.name + " " + profile.model;
+  // vapour leaves the wing at its outermost point, or at the outer end of the flaps.
+  const { position } = geometry.attributes, [out] = spec.flaps.at(-1).slice(1), row = spec.wing.find(([x]) => x >= out);
+  let tip = 0;
+  for (let i = 0; i < position.count; i++) if (position.getX(i) > position.getX(tip)) tip = i;
+  const ends = [new T.Vector3().fromBufferAttribute(position, tip), new T.Vector3(out, row[3] - 0.15, row[2])];
   const list = lampsOf(spec, jet), lamps = createLamps(uniforms, list), of = (name) => list.filter(({ by }) => by === name);
   mesh.add(lamps.mesh);
   const model = {
-    spec, jet, profile, mesh, joints, ranges, uniforms,
+    spec, jet, profile, mesh, joints, ranges, uniforms, ends,
     // what moves along: the aircraft to the back of the wing, and its tail.
     boxes: [[min.z - 0.3, spec.length * 0.22], [spec.length * 0.22, max.z + 0.3]].map(([from, to]) => ({
       low: Math.min(...spec.body.filter(([z]) => z >= from && z <= to).map((row) => row[4])) + 0.12, high: max.y + 0.4, from, to, wide: max.x + 0.3,
@@ -148,13 +153,13 @@ function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
 }
 
 export function makeAirframe(scene, parent = scene, renderer) {
-  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake();
-  parent.add(plane, wake.mesh);
-  const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3();
+  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads();
+  parent.add(plane, wake.mesh, threads);
+  const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3(), wingEnds = [new T.Vector3(), new T.Vector3()];
   let active, time = 0, extension = 1, wasAirborne = false, moved = "";
   function hide() {
     if (active) active.mesh.visible = false;
-    wake.mesh.visible = false;
+    wake.mesh.visible = threads.visible = false;
     flyer.flyerThere.value = 0;
     active = null;
     plane.visible = false;
@@ -289,6 +294,16 @@ export function makeAirframe(scene, parent = scene, renderer) {
       }
     }
     wake.update(dt);
+    // damp air shows its threads behind every slow wing, dry air only in a hard pull.
+    const moist = clamp(light.wetness.value + 0.75 * light.overcast.value + Number(mist.mistFar.value > 0)), work = load * ((jet ? 74 : 64) / Math.max(speed, 30)) ** 2;
+    const least = 1.9 - 1.25 * moist, [bent, per, rise] = uniforms.bend.value;
+    for (const [i, end] of wingEnds.entries()) {
+      end.copy(active.ends[0]).lerp(active.ends[1], smooth(0.12, 0.3, now.flap));
+      end.y += rise * (Math.max(0, end.x - bent) * per) ** 2;
+      end.x *= i ? 1 : -1;
+      end.applyMatrix4(plane.matrix);
+    }
+    threads.follow(wingEnds, airborne ? smooth(least, least + 0.5, work) : 0, dt);
     return spec;
   }
   return { plane, update, hide };
