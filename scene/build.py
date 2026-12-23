@@ -15,6 +15,7 @@ import bpy
 import district as city
 import mapbox_earcut
 import numpy as np
+from area import FIRST
 from compact import compact
 from district import ROOT, add_obstacle, features, parts, pose
 from mathutils import Vector
@@ -23,6 +24,7 @@ from shapely import (
     MultiLineString,
     Point,
     Polygon,
+    STRtree,
     line_merge,
     union_all,
 )
@@ -1387,6 +1389,41 @@ signs = {
 }
 
 
+# how a street plate writes the end of a name.
+short = {
+    "Avenue": "Ave",
+    "Boulevard": "Blvd",
+    "Court": "Ct",
+    "Crescent": "Cres",
+    "Drive": "Dr",
+    "Gardens": "Gdns",
+    "Lane": "Ln",
+    "Parkway": "Pkwy",
+    "Place": "Pl",
+    "Road": "Rd",
+    "Street": "St",
+    "Terrace": "Terr",
+    "North": "N",
+    "South": "S",
+    "East": "E",
+    "West": "W",
+}
+lights = STRtree([Point(p) for p in city.data.get("lights", [])])
+
+
+def plate(street):
+    """the name on the plate of a street, or its key when deck/surfaces.js writes the plate."""
+    first, *rest = street.split()
+    return signs.get(street) or " ".join([first.rstrip("."), *(short.get(w, w) for w in rest)])
+
+
+def has_lights(xy, street):
+    """around the first map the traffic lights stand where the city has them."""
+    if city.midtown or FIRST[0] <= xy[0] <= FIRST[2] and FIRST[1] <= xy[1] <= FIRST[3]:
+        return street in signs
+    return lights.query(Point(xy), "dwithin", 26).size > 0
+
+
 def paint(line, offset, width, mat, height, dashed=False):
     # take the offset once so the two ends of adjoining curve sections coincide
     centre = line.offset_curve(-offset, join_style="bevel") if offset else line
@@ -1416,9 +1453,9 @@ def crossings(name, width, one, line):
         street = max(others, key=others.get)
         centre = line.project(Point(xy))
         radius = others[street] / 2 + 3.4
-        gaps.append((centre - radius, centre + radius, street))
-    for i, (a, b, street) in enumerate(gaps):
-        if street not in signs:
+        gaps.append((centre - radius, centre + radius, street, xy))
+    for i, (a, b, street, xy) in enumerate(gaps):
+        if not has_lights(xy, street):
             continue
         prev = gaps[i - 1][1] if i else -10
         next_start = gaps[i + 1][0] if i + 1 < len(gaps) else line.length + 10
@@ -1431,7 +1468,7 @@ def crossings(name, width, one, line):
             p, angle = pose(line, s)
             angle += turn
             signals(
-                point(p) + radial(angle) * (width / 2 + 1.02), angle, signs[street]
+                point(p) + radial(angle) * (width / 2 + 1.02), angle, plate(street)
             )
 
 
@@ -1483,7 +1520,7 @@ def streets():
 def waterfront():
     # the street base must end where the shore survey ends. beyond it the
     # regional map already supplies land, open water and the toronto islands.
-    ground = rectangle(-4800, city.shore[0][1], 2100, city.shore[-1][1])
+    ground = rectangle(city.area.bounds[0] - 1170, city.shore[0][1], 2100, city.shore[-1][1])
     surface("path", ground.difference(city.lake), -0.055, 3.5)
     surface("lake", ground.intersection(city.lake), -1.22)
     quay = LineString(city.shore).intersection(city.extent.buffer(60))
@@ -1651,7 +1688,7 @@ def tree_positions():
     for x, z, r in keep_clear:
         occupied[key(x, z)].append((x, z, r + 0.35))
 
-    def plant(p, spacing):
+    def plant(p, spacing, *looks):
         if not city.clear(p, 0.55) or not track_clear(p):
             return
         x, z = city.local(p)
@@ -1662,11 +1699,14 @@ def tree_positions():
                     if math.hypot(x - u, z - v) < (r or spacing):
                         return
         occupied[(a, b)].append((x, z, None))
-        trees.append([x, z])
+        trees.append([x, z, *looks])
         add_obstacle(p, 0.22)
 
     for p in city.data["trees"]:
         if city.midtown and math.hypot(*p) < 150:
+            continue
+        # around the first map the lists of the city know more trees than this one.
+        if not city.midtown and p[0] < FIRST[0]:
             continue
         plant(p, 3.8)
     if city.midtown:
@@ -1676,6 +1716,9 @@ def tree_positions():
     destinations.trees(plant)
     for s in range(156, 567, 9):
         plant(at(s, 9.1), 5)
+    listed = json.loads((ROOT / "scene/trees.json").read_text())
+    for x, y, kind, height in listed["trees"]:
+        plant((x, y), 2.4, listed["kinds"][kind], height)
     return trees
 
 
