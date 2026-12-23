@@ -25,12 +25,18 @@ function habits(p) {
   p.stand = stands[(p.style >>> 7) % stands.length];
 }
 
+// of a group one person talks for a while, the others listen, and now and then they laugh.
+function converse({ talk: { size, seed }, place, seen }) {
+  const beat = Math.floor(seen / 6.5) + seed, dice = Math.imul(beat, 0x9e3779b1) >>> 16;
+  return dice % size === place ? (beat % 2 ? "talk" : "chat") : dice % 5 ? "listen" : "laugh";
+}
+
 // the move of a person and how far they are in it. a step covers the ground that they cover,
 // so no foot slides. a new move takes over within a moment.
 export function act(p, dt) {
   const { kind, size } = bodies[cast[p.clothes.who]];
   if (!p.walk) habits(p);
-  const name = p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.stand;
+  const name = p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.talk ? converse(p) : p.stand;
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;
@@ -43,7 +49,7 @@ export function act(p, dt) {
   p.lastZ = p.z;
   // whoever comes back into the street has not walked there from where they were seen last.
   const ahead = reach ? (covered < 0.5 ? covered / (reach * size * p.scale) : 0) : dt / long;
-  p.gait = (p.gait + ahead * tau) % tau;
+  p.gait = (p.gait + (p.back ? tau - ahead * tau : ahead * tau)) % tau;
   p.row = first + (p.gait / tau) * (count - 1);
 }
 
@@ -68,10 +74,11 @@ export function pose(p) {
 export function createPeople(scene, renderer, simulate) {
   const crowd = crowdIn(scene, renderer), list = crowd.join(pose);
   let people = [], count = 0, seconds = 0;
-  function update(pose, dt, flight, hour, closedRoad) {
+  // lights is the clock of the traffic lights.
+  function update(pose, dt, flight, hour, closedRoad, lights) {
     seconds += dt;
     if (closedRoad && count) simulate.reset?.();
-    people = closedRoad ? [] : simulate(pose, dt, flight, hour);
+    people = closedRoad ? [] : simulate(pose, dt, flight, hour, lights);
     count = people.length;
     for (const p of people) {
       p.clothes ??= dress(p.style);
