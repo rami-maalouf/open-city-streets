@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
-  BufferGeometry, Float32BufferAttribute, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3,
+  BufferGeometry, DoubleSide, Float32BufferAttribute, FrontSide, Mesh, MeshBasicMaterial, OrthographicCamera,
+  PerspectiveCamera, Vector3,
 } from "../deck/three.js";
 import { showDetail } from "../deck/blocks.js";
 import { loadScenery, partitionScenery, streamTiles } from "../deck/scenery.js";
@@ -97,14 +98,16 @@ test("the standalone exact build still uses the original model", async () => {
 // a view of the city and a stand-in renderer that records which faces it draws.
 function draw(mesh, camera, { shadow, multi = true, height = 500 } = {}) {
   const { geometry } = mesh, faces = [], before = { ...geometry.drawRange };
+  let culling = false;
   const add = (start, count) => {
     expect(start % 3 + count % 3).toBe(0);
-    for (let i = start; i < start + count; i += 3) faces.push(geometry.index.array.subarray(i, i + 3).join());
+    for (let i = start; i < start + count; i += 3) faces.push(geometry.index.array.subarray(i, i + 3).join() + (culling ? " front" : ""));
   };
   const bytes = geometry.index.array.BYTES_PER_ELEMENT;
   const renderer = {
     getRenderTarget: () => null, domElement: { height }, info: { update() {} },
-    getContext: () => ({ drawElements: (mode, count, type, offset) => add(offset / bytes, count) }),
+    state: { enable: name => { culling = name === "cull"; }, disable: () => { culling = false; } },
+    getContext: () => ({ CULL_FACE: "cull", drawElements: (mode, count, type, offset) => add(offset / bytes, count) }),
     extensions: { get: () => !multi ? null : {
       multiDrawElementsWEBGL(mode, counts, a, type, offsets, b, length) {
         for (let i = 0; i < length; i++) add(offsets[b + i] / bytes, counts[a + i]);
@@ -118,6 +121,7 @@ function draw(mesh, camera, { shadow, multi = true, height = 500 } = {}) {
   add(geometry.drawRange.start, geometry.drawRange.count);
   mesh[shadow ? "onAfterShadow" : "onAfterRender"](renderer);
   expect(geometry.drawRange).toEqual(before);
+  expect(culling).toBe(false);
   return faces;
 }
 
@@ -201,4 +205,26 @@ test("a distant block uses its coarser copy, and the sun never does", () => {
   expect(draw(mesh, looking([15, 5, -500], [15, 5, -900]))).toEqual([]);
   const sun = new OrthographicCamera(-80, 80, 80, -80, 1, 2900);
   expect(draw(mesh, looking([15, 2500, 1], [15, 0, 0], sun), { shadow: true }).sort()).toEqual(near);
+});
+
+test("only walls that face outward hide their inner side, and only once a parapet is too small to see", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(new Float32Array(27), 3));
+  geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const box = [-10, 0, -10, 10, 10, 10];
+  geometry.userData.blocks = { boxes: [box, box, box], counts: [[3, 3, 3]], errors: [0], parapet: 1, outward: 2 };
+  const wall = side => {
+    const mesh = new Mesh(geometry, new MeshBasicMaterial({ side }));
+    partitionScenery(mesh);
+    return mesh;
+  };
+  const both = wall(DoubleSide), near = ["0,1,2", "3,4,5", "6,7,8"];
+  for (const multi of [true, false]) {
+    expect(draw(both, looking([0, 5, 500], [0, 5, 0]), { multi })).toEqual(near);
+    expect(draw(both, looking([0, 5, 560], [0, 5, 0]), { multi })).toEqual(["6,7,8", "0,1,2 front", "3,4,5 front"]);
+  }
+  // a surface with one side needs no switch, and must keep its own.
+  expect(draw(wall(FrontSide), looking([0, 5, 560], [0, 5, 0]))).toEqual(near);
+  const sun = new OrthographicCamera(-80, 80, 80, -80, 1, 2900);
+  expect(draw(both, looking([0, 2500, 1], [0, 0, 0], sun), { shadow: true })).toEqual(near);
 });

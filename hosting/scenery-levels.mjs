@@ -6,6 +6,7 @@
 // deck/blocks.js draws a copy once that distance is less than a pixel.
 import { MeshoptSimplifier } from "meshoptimizer";
 import { sortBlocks } from "../deck/blocks.js";
+import { parapet, walls } from "./scenery-sides.mjs";
 
 await MeshoptSimplifier.ready;
 
@@ -14,7 +15,6 @@ const errors = [0.6, 1.5, 4];
 // streets, roofs and ordinary buildings make up nearly all of a distant view. a
 // landmark is known by its thin parts, so it always keeps them.
 const ground = new Set(["asphalt", "concrete", "grass", "gutter", "path"]);
-const shells = new Set(["balcony", "brick", "facade", "rowhouse", "sand", "slate"]);
 const roofs = new Set(["rooftop", "stone"]);
 // a kerb, a lawn and the road lie within centimetres of each other. keep them
 // apart by treating every height below one metre as twenty times taller.
@@ -51,12 +51,19 @@ function detach({ positions, normals, uv }, faces) {
 }
 
 export function addLevels(mesh, name) {
-  const { index, ...blocks } = sortBlocks(mesh.positions, Uint32Array.from(mesh.indices));
+  // walls that may show either side go into blocks of their own.
+  const { outward = 0 } = mesh, all = Uint32Array.from(mesh.indices);
+  const [sure, rest] = [all.slice(0, outward), all.slice(outward)].map(part => sortBlocks(mesh.positions, part));
+  const index = Uint32Array.from([...sure.index, ...rest.index]);
+  const blocks = {
+    boxes: [...sure.boxes, ...rest.boxes], counts: [[...sure.counts[0], ...rest.counts[0]]], errors: [0],
+    ...(outward && { parapet, outward: sure.boxes.length }),
+  };
   // whole metres around each block are close enough to decide what is in view.
   blocks.boxes = blocks.boxes.map(box => box.map((n, k) => k < 3 ? Math.floor(n) : Math.ceil(n)));
-  if (!ground.has(name) && !shells.has(name) && !roofs.has(name)) return { ...mesh, indices: index, blocks };
+  if (!ground.has(name) && !walls.has(name) && !roofs.has(name)) return { ...mesh, indices: index, blocks };
   // a wall meets the next one at a hard edge. let both give way together there.
-  const flags = ["ErrorAbsolute", "Prune", ...(shells.has(name) ? ["Permissive"] : [])];
+  const flags = ["ErrorAbsolute", "Prune", ...(walls.has(name) ? ["Permissive"] : [])];
   const metres = tile(mesh);
   const weights = [turn, turn, turn, metres, metres].map(w => w / Math.SQRT2);
   const levels = [[index], ...errors.map(() => [])];

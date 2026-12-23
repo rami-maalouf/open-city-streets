@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { MeshoptEncoder } from "meshoptimizer";
 import { addLevels } from "./scenery-levels.mjs";
+import { faceOutward, roofHeights, walls } from "./scenery-sides.mjs";
 
 await MeshoptEncoder.ready;
 
@@ -229,7 +230,7 @@ function encode(parts) {
 const whole = ({ mesh, faces }) => {
   const near = gather(mesh, faces ? corners(mesh, faces) : mesh.indices);
   if (near.indices.length < smallest) return { mesh, ...near };
-  const { indices, blocks } = addLevels(near, mesh.node.name);
+  const { indices, blocks } = addLevels({ ...near, outward: mesh.outward }, mesh.node.name);
   return { mesh, blocks, ...gather(near, indices) };
 };
 const part = ({ mesh, faces }) => ({ mesh, ...gather(mesh, corners(mesh, faces)) });
@@ -240,7 +241,8 @@ export async function packScenery(deckDir) {
   const source = await Bun.file(join(deckDir, "bremner.glb")).arrayBuffer();
   const meshes = readScene(Buffer.from(source));
   const core = [], tiles = new Map();
-  for (const mesh of meshes) partition(mesh, core, tiles);
+  const heights = roofHeights(meshes);
+  for (const mesh of meshes) partition(walls.has(mesh.node.name) ? faceOutward(mesh, heights) : mesh, core, tiles);
   const directory = join(deckDir, "scenery");
   await mkdir(directory);
   const manifest = { version: 1, cellSize, core: "core.glb", tiles: [] };

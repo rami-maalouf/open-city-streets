@@ -7,7 +7,7 @@
 // hosted build adds coarser copies of every block to the same index buffer. each
 // copy knows how far its surface may stray, and is drawn when that is less than
 // a pixel. see hosting/scenery-levels.mjs.
-import { Matrix4 } from "./three.js";
+import { DoubleSide, Matrix4 } from "./three.js";
 
 export const blockSize = 256;
 
@@ -60,10 +60,24 @@ export function showDetail(geometry) {
 
 const clip = new Matrix4();
 
+const list = size => ({ starts: new Int32Array(size), counts: new Int32Array(size), length: 0 });
+
+// blocks next to each other in the index buffer become one range.
+function add(ranges, start, count) {
+  const last = ranges.length - 1;
+  if (last >= 0 && ranges.starts[last] + ranges.counts[last] === start) ranges.counts[last] += count;
+  else {
+    ranges.starts[ranges.length] = start;
+    ranges.counts[ranges.length++] = count;
+  }
+}
+
 // a block is out of sight when its box lies outside one side of the view. its
-// nearest depth gives the size of a pixel there.
-export function visibleRanges({ box, starts, counts, errors }, m, scale, ranges) {
-  let n = 0;
+// nearest depth gives the size of a pixel there. the first blocks hold walls that
+// face outward. where a parapet is smaller than a pixel, nothing shows their inner
+// side, so those go into the far ranges.
+export function visibleRanges({ box, starts, counts, errors, parapet, outward }, m, scale, near, far) {
+  near.length = far.length = 0;
   for (let i = 0, b = 0; i < starts[0].length; i++, b += 6) {
     let seen = true, depth = m[15];
     for (let k = 0; k < 3; k++) depth += Math.min(m[4 * k + 3] * box[b + k], m[4 * k + 3] * box[b + k + 3]);
@@ -80,46 +94,38 @@ export function visibleRanges({ box, starts, counts, errors }, m, scale, ranges)
     let level = errors.length - 1;
     // minus one stands for a level that would save too little.
     while (level && (errors[level] * scale > depth || counts[level][i] < 0)) level--;
-    const start = starts[level][i], count = counts[level][i];
-    if (!count) continue;
-    if (n && ranges.starts[n - 1] + ranges.counts[n - 1] === start) ranges.counts[n - 1] += count;
-    else {
-      ranges.starts[n] = start;
-      ranges.counts[n++] = count;
-    }
+    if (counts[level][i]) add(i < outward && parapet * scale < depth ? far : near, starts[level][i], counts[level][i]);
   }
-  ranges.length = n;
-  return ranges;
 }
 
-// three.js draws the first range itself. the rest follow with the same program,
-// buffers and uniforms still bound, so they cost next to nothing.
-function drawRest(renderer, geometry, { starts, counts, length }) {
-  if (length < 2) return;
+function drawRanges(renderer, geometry, { starts, counts, length }, first) {
+  if (length <= first) return;
   const gl = renderer.getContext(), bytes = geometry.index.array.BYTES_PER_ELEMENT;
   const type = bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
   const many = renderer.extensions.get("WEBGL_multi_draw");
   let total = 0;
-  for (let i = 1; i < length; i++) {
+  for (let i = first; i < length; i++) {
     total += counts[i];
     starts[i] *= bytes;
     if (!many) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
   }
-  many?.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, length - 1);
+  many?.multiDrawElementsWEBGL(gl.TRIANGLES, counts, first, type, starts, first, length - first);
   renderer.info.update(total, gl.TRIANGLES, 1);
 }
 
-export function drawBlocks(mesh, { boxes, counts, errors }) {
-  const { geometry } = mesh;
+export function drawBlocks(mesh, { boxes, counts, errors, parapet = 0, outward = 0 }) {
+  const { geometry, material } = mesh;
   const { start: first, count: all } = geometry.drawRange;
   let start = 0;
   const starts = counts.map(level => level.map(count => (start += Math.max(0, count)) - count));
-  const blocks = { box: new Float32Array(boxes.flat()), starts, counts, errors };
-  const ranges = { starts: new Int32Array(boxes.length), counts: new Int32Array(boxes.length), length: 0 };
+  const blocks = { box: new Float32Array(boxes.flat()), starts, counts, errors, parapet, outward };
+  // any other material already leaves one side out.
+  if (material.side !== DoubleSide) blocks.outward = 0;
+  const near = list(boxes.length), far = list(boxes.length);
   function choose(camera, scale) {
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-    visibleRanges(blocks, clip.elements, scale, ranges);
-    geometry.setDrawRange(ranges.length && ranges.starts[0], ranges.length && ranges.counts[0]);
+    visibleRanges(blocks, clip.elements, scale, near, far);
+    geometry.setDrawRange(near.length && near.starts[0], near.length && near.counts[0]);
   }
   mesh.onBeforeRender = (renderer, scene, camera) => {
     const target = renderer.getRenderTarget();
@@ -128,8 +134,16 @@ export function drawBlocks(mesh, { boxes, counts, errors }) {
   };
   // the sun only reaches a few streets around the player. keep them exact.
   mesh.onBeforeShadow = (renderer, object, camera, sun) => choose(sun, Infinity);
+  // three.js draws the first range itself. the rest follow with the same program,
+  // buffers and uniforms still bound, so they cost next to nothing.
   mesh.onAfterRender = mesh.onAfterShadow = renderer => {
-    drawRest(renderer, geometry, ranges);
+    drawRanges(renderer, geometry, near, 1);
+    if (far.length) {
+      const { CULL_FACE } = renderer.getContext();
+      renderer.state.enable(CULL_FACE);
+      drawRanges(renderer, geometry, far, 0);
+      renderer.state.disable(CULL_FACE);
+    }
     geometry.setDrawRange(first, all);
   };
 }

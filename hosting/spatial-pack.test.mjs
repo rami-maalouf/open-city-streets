@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GLTFLoader, MeshoptDecoder } from "../deck/three.js";
 import { addLevels } from "./scenery-levels.mjs";
+import { faceOutward, roofHeights } from "./scenery-sides.mjs";
 import { packScenery } from "./spatial-pack.mjs";
 import { stageScenery } from "./stage-scenery.mjs";
 
@@ -231,6 +232,44 @@ test("distant copies of a block only leave things out within their stated error"
       if (i % 3 && i % 7) expect([error, i, top]).toEqual([error, i, 1 + i % 7 * 9]);
     });
   }
+});
+
+test("a wall that faces its own roof is turned to the street, and a doubtful one is left alone", () => {
+  // the corners of a wall along x, and the direction its winding gives it.
+  const wall = (z, top, flip) => {
+    const ring = [[0, 0, z], [20, 0, z], [20, top, z], [0, top, z]], order = flip ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    return { corners: order.map(i => ring[i]), normal: [0, 0, flip ? -1 : 1] };
+  };
+  const roof = (from, to, y) => ({ corners: [[0, y, to], [20, y, to], [20, y, from], [0, y, from]], normal: [0, 1, 0] });
+  const mesh = (name, quads) => ({
+    node: { name },
+    positions: Float32Array.from(quads.flatMap(q => q.corners.flat())),
+    normals: Int16Array.from(quads.flatMap(q => q.corners.flatMap(() => [...q.normal.map(n => n * 32767), 0]))),
+    uv: Float32Array.from(quads.flatMap(() => [0, 0, 1, 0, 1, 1, 0, 1])),
+    indices: Uint16Array.from(quads.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map(v => v + i * 4))),
+  });
+  // a roof from z 0 to 10 lies a parapet below its walls. a slab juts out beside one.
+  const roofs = mesh("rooftop", [roof(0, 10, 19.1)]), slab = mesh("dark", [roof(10, 12, 19.7)]);
+  const right = wall(10, 20), wrong = wall(0, 20), alone = wall(40, 20), low = wall(10, 9);
+  const walls = mesh("slate", [alone, right, wrong, low]);
+  const turned = faceOutward(walls, roofHeights([roofs, slab, walls]));
+  const describe = i => {
+    const ids = [...turned.indices.subarray(i, i + 3)];
+    const [a, b, c] = ids.map(v => [...turned.positions.subarray(v * 3, v * 3 + 3)]);
+    const face = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return [a[2], Math.max(a[1], b[1], c[1]), Math.sign(face), ...ids.map(v => Math.sign(turned.normals[v * 4 + 2]))].join();
+  };
+  // sure walls come first: the right one as it was, the wrong one with its light turned too.
+  expect(turned.outward).toBe(12);
+  expect([0, 3, 6, 9].map(describe)).toEqual(["10,20,1,1,1,1", "10,20,1,1,1,1", "0,20,-1,-1,-1,-1", "0,20,-1,-1,-1,-1"]);
+  expect([12, 15, 18, 21].map(describe)).toEqual(["40,20,1,1,1,1", "40,20,1,1,1,1", "10,9,1,1,1,1", "10,9,1,1,1,1"]);
+  expect(turned.indices).toHaveLength(walls.indices.length);
+  expect(turned.uv).toHaveLength(turned.positions.length / 3 * 2);
+
+  const { blocks } = addLevels(turned, "slate");
+  expect(blocks).toMatchObject({ outward: 1, parapet: 1 });
+  expect(blocks.counts[0]).toEqual([12, 12]);
+  expect(addLevels(walls, "cnTower").blocks.outward).toBeUndefined();
 });
 
 test("landmarks keep every triangle at any distance", () => {
