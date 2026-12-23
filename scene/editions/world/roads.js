@@ -192,6 +192,17 @@ export function roadIndex(data, height) {
 export function createRoads(scene, data, height, index, maps) {
   const { chunks, gap, rise } = index;
   const raise = farHouses(maps, height);
+  // shops open beside a wide street.
+  const trades = ({ refs }) => (x, z, deep) => {
+    for (let a = 0; a < refs.length; a += 2) {
+      const [, width, layer, , p] = data.roads[refs[a]], k = refs[a + 1];
+      if (layer || width < 9 || width > 24) continue;
+      const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+      const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz || 1));
+      if (Math.hypot(x - p[k] - t * dx, z - p[k + 1] - t * dz) < (width + deep) / 2 + 16) return true;
+    }
+    return false;
+  };
   const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
   asphalt.onBeforeCompile = regionRoad;
   const paint = new T.MeshBasicMaterial({
@@ -368,7 +379,7 @@ export function createRoads(scene, data, height, index, maps) {
             streets.set(id, ribbons(chunk));
           }
           if (chunk.blocks.length && !buildings.has(id)) {
-            const houses = raise(chunk.blocks);
+            const houses = raise(chunk.blocks, trades(chunk));
             scene.add(houses);
             buildings.set(id, houses);
           }

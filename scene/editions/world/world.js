@@ -64,7 +64,7 @@ export async function loadWorld(signal) {
     const scenery = await place.scenery?.({ scene, signal, data, roads, height, terrain });
     const highways = await place.highways?.({ scene, data, height, roads, signal });
     roads.highways = highways;
-    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, schedule });
+    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule });
     roads.neighborhoods = neighborhoods;
     const landscape = createRoads(scene, data, height, roads, context.maps);
     const streetLights = createStreetLights({ scene, data, roads, height, asphalt: landscape.asphalt });

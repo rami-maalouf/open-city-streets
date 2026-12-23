@@ -221,6 +221,30 @@ const farVertex = `
   farNormal.xz = turned * farNormal.xz;
 `;
 
+// a house with a shape of its own. each face says which part of a bay covers it, and how large
+// that part is: pane holds metres from the lower left corner, then the slot and the width, then
+// a die and the height. slots: paint, boards, blocks or tiles, a garage, four doors, eight windows.
+const cutVertex = `
+  int slot = int(pane.z / 64.);
+  vec4 cut = slot == 3 ? vec4(.053, .675, 0., .692) : slot < 8 ? vec4(.75, .922, .262, .76) : vec4(.3333, .6667, .3, .8167);
+  vec2 whole = slot < 3 ? vec2(1.) : mod(pane.zw, 64.) / (cut.yw - cut.xz);
+  wallSpot = vec4(pane.xy, float(slot), whole.x);
+  if (slot > 2) wallSpot.xy = vec2(cut.x + pane.x / whole.x, cut.z * whole.y + pane.y);
+  else if (slot == 2 && normal.y > .3) wallSpot.z = -2.;
+  wallTone = vec4(color * .72, floor(pane.w / 64.));
+  wallTrim = vec4(wallTone.rgb, 0.);
+  wallAccent = vec4(slot == 4 ? vec3(.12, .05, .04) : slot == 5 ? vec3(.02, .055, .08) : slot == 6 ? vec3(.055, .12, .075) : vec3(.2, .035, .03), 0.);
+  wallFloor = vec4(0., whole.y, 1., 9999.);
+  wallAge = vec3(.35, .5, 0.);
+`;
+const cutChoice = (module) => `
+  int slot = int(max(0., wallSpot.z) + .5), which = slot < 3 ? -1 : slot < 8 ? ${module("entry")} : ${module("single")};
+  int bay = slot, storey = 0;
+  vec2 at = vec2(wallSpot.x, high / tall), size = vec2(wide, tall);
+  vec4 finish = vec4(0., 0., slot == 1 ? 4. : slot == 2 ? 2. : 0., .1), hangs = vec4(-1.), luck = vec4(1.);
+  bool shop = false;
+`;
+
 // four dice for a bay of a floor. facade-parts.js throws the same ones.
 const throwing = `
   vec4 dice(int bay, int storey, int seed) {
@@ -243,7 +267,8 @@ const covering = `
       vec2 place = at / 5.5, mine = floor(place);
       vec4 die = dice(int(mine.x) & 63, int(mine.y) & 63, seed);
       vec2 away = abs((fract(place) - .5) * 5.5 + (die.zw - .5) * 1.8) - vec2(.45 + 1.2 * die.x, .4 + .8 * die.y);
-      float edge = max(away.x, away.y), here = step(.5, fract(die.z * 9.)) * (1. - smoothstep(.8, 2.6, pixel));
+      float crowd = dice(int(mine.x) >> 2 & 63, int(mine.y) >> 2 & 63, seed + 7).x;
+      float edge = max(away.x, away.y), here = step(fract(die.z * 9.), crowd * crowd * .7) * (1. - smoothstep(.8, 2.6, pixel));
       paint *= 1. - here * .5 * (1. - smoothstep(0., .9, edge));
       paint = mix(paint, vec3(.36, .36, .35) * (fract(die.w * 5.) < .3 ? .2 : .6 + .6 * die.w), here * clamp(-edge / pixel + .5, 0., 1.));
     } else if (kind == 1) {
@@ -317,7 +342,7 @@ const wallShared = `
   }
 `;
 
-const wallMain = `
+const wallFrame = `
   #include <map_fragment>
   // where the pixel lies, in metres along the wall, up and out of it.
   vec3 wallOut = (gl_FrontFacing ? 1. : -1.) * normalize(vNormal) * mat3(viewMatrix);
@@ -328,15 +353,18 @@ const wallMain = `
   vec3 rayWay = vec3(dot(wallRay, wallAlong), wallRay.y, -dot(wallRay, wallOut));
   float wide = wallSpot.w, high = wallSpot.y;
   float foot = wallFloor.x, tall = wallFloor.y, top = wallFloor.w, head = foot + tall * floor(wallFloor.z + .5);
-  // the inner side of a parapet is plain.
-  int bays = gl_FrontFacing ? int(wallSpot.z + .5) : 0, seed = int(wallTone.w + .5), mixed = int(wallAccent.w + .5), sort = mixed & 3;
+  int seed = int(wallTone.w + .5), mixed = int(wallAccent.w + .5);
   vec2 stepX = vec2(dFdx(wallSpot.x) * wide, dFdx(high)), stepY = vec2(dFdy(wallSpot.x) * wide, dFdy(high));
   // metres of wall in a pixel. depth and rooms fade before a bay gets too small for them.
   float pixel = max(length(stepX), length(stepY));
   float close = 1. - smoothstep(.05, .14, pixel), clear = 1. - smoothstep(.12, .32, pixel);
   float parts = 1. - smoothstep(partReach * .8, partReach, distance(cameraPosition, wallPoint));
+`;
 
-  // which bay stands here. at counts from its lower left corner, size is in metres.
+// which bay stands here. at counts from its lower left corner, size is in metres.
+const wallChoice = `
+  // the inner side of a parapet is plain.
+  int bays = gl_FrontFacing ? int(wallSpot.z + .5) : 0, sort = mixed & 3;
   int style = int(wallTrim.w + .5), which = -1;
   vec4 front = booked(style, 0), finish = booked(style, 1), hangs = booked(style, 2), ends = booked(style, 3);
   if (wallAge.z > .5) finish.y = hangs.w;
@@ -345,7 +373,7 @@ const wallMain = `
   float crownHigh = booked(BAYS + crown, 1).w;
   bool shop = false;
   vec4 luck = dice(bay, storey, seed);
-  if (gl_FrontFacing && top - high < crownHigh && high > head - .05) {
+  if (gl_FrontFacing && top - high < crownHigh && high > head - .05 && high < top + .06) {
     which = crown;
     at.y = 1. - (top - high) / crownHigh;
     size.y = crownHigh;
@@ -390,6 +418,9 @@ const wallMain = `
     }
   }
 
+`;
+
+const wallLooks = `
   // the shares of trim, accent, glass and metal. then the turn of the surface, and its shade.
   vec4 mask = vec4(0.), shape = vec4(.5, .5, 1., 1.);
   vec3 wallTurn = vec3(0., 0., 1.), paneSpot = vec3(0.);
@@ -506,7 +537,7 @@ const wallMain = `
     // the means of the photographs of the rooms and the goods, and of all curtains.
     vec3 inside = vec3(.36, .30, .24);
     vec4 goods = shop ? vec4(.11, .09, .07, .4) : vec4(0.);
-    vec2 drawn = open ? vec2(0.) : vec2(.3, .9);
+    vec2 drawn = open ? vec2(0.) : vec2(mix(home.y > .6 ? .62 : .08, .28, smoothstep(.6, 1.6, pixel)), .9);
     if (clear > 0.) {
       vec3 spot = vec3(paneSpot.xy, .02), box = vec3(size, office ? 9. : open ? 6.6 : 4.6);
       if (office) {
@@ -582,24 +613,38 @@ const uniformsOf = (maps, buildings) => ({
   partReach: { value: reach },
 });
 
-// without a table of buildings every wall is a part of an instance, a house beyond the survey.
-export function wallMaterial(maps, buildings) {
-  const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
-  if (!buildings) uniforms.partReach = { value: 0.001 };
+// the same wall on three kinds of houses.
+const kinds = {
+  // a corner of the survey names its house in the table of buildings.
+  survey: { attributes: "attribute uvec2 house;", place: wallVertex, choice: () => wallChoice },
+  // an instance is a whole house beyond the survey, see deck/far-houses.js.
+  far: {
+    attributes: "attribute vec4 spot, size;\nattribute uvec4 row;", place: farVertex, choice: () => wallChoice,
+    normal: "farNormal", position: "farPlace",
+  },
+  // a house with a shape of its own, see scene/sf/deck/houses.js.
+  shaped: { attributes: "attribute vec4 pane;\nattribute vec3 color;", place: cutVertex, choice: cutChoice },
+};
+
+export function wallMaterial(maps, kind, buildings) {
+  const { list } = maps.facades, known = reads(list), uniforms = uniformsOf(maps, buildings);
+  // only the streets of the survey have real parts before their walls.
+  if (kind !== "survey") uniforms.partReach = { value: 0.001 };
+  const { attributes, place, choice, normal, position } = kinds[kind];
+  const chosen = choice((name) => list.modules.findIndex((module) => module.name === name));
   return {
+    customProgramCacheKey: () => "wall-" + kind,
     onBeforeCompile(shader) {
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = buildings ? shader.vertexShader
-        .replace("#include <common>", `#include <common>\nattribute uvec2 house;\n${reading}${wallPassed}`)
-        .replace("#include <uv_vertex>", `#include <uv_vertex>\n${wallVertex}`)
-        : shader.vertexShader
-          .replace("#include <common>", `#include <common>\nattribute vec4 spot, size;\nattribute uvec4 row;\n${reading}${known}${wallPassed}`)
-          .replace("#include <uv_vertex>", `#include <uv_vertex>\n${farVertex}`)
-          .replace("#include <beginnormal_vertex>", "vec3 objectNormal = farNormal;")
-          .replace("#include <begin_vertex>", "vec3 transformed = farPlace;");
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", `#include <common>\n${attributes}\n${reading}${known}${wallPassed}`)
+        .replace("#include <uv_vertex>", `#include <uv_vertex>\n${place}`);
+      if (position) shader.vertexShader = shader.vertexShader
+        .replace("#include <beginnormal_vertex>", `vec3 objectNormal = ${normal};`)
+        .replace("#include <begin_vertex>", `vec3 transformed = ${position};`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${lettering}${wallPassed}${wallShared}`)
-        .replace("#include <map_fragment>", wallMain)
+        .replace("#include <map_fragment>", wallFrame + chosen + wallLooks)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(.93, .5, mask.a), .08, pane);")
         .replace("#include <normal_fragment_maps>", wallNormal)
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += behind;")
