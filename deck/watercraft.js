@@ -107,7 +107,7 @@ export function embark(kind, controls) {
       model.userData.animate?.(pose.steer, pose.pace, pose.time, darkness);
       weather.update(camera, dt, conditions.kind, null, eye, conditions.wind);
       city.follow({ ...eye, open: true });
-      trees.follow(eye);
+      trees.follow(camera, dt, conditions);
       landing.userData.animate(pose.time, darkness);
       wake.userData.update(pose, dt, darkness);
       hud.update();

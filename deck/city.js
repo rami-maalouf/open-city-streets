@@ -26,7 +26,7 @@ import { facadeDetail } from "./facades.js";
 import { streets, underShoe } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
-import { plantTrees } from "./trees.js";
+import { growTrees, plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
 import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
@@ -95,7 +95,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -367,7 +367,7 @@ function mount(world) {
     // a race waits for its streets too.
     if (!station && held()) return;
     if (laying(eye.x, eye.z)) schedule();
-    trees.follow(flight || eye);
+    if (trees.follow(camera, dt, conditions)) renderer.shadowMap.needsUpdate = true;
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
@@ -866,6 +866,7 @@ function mount(world) {
     raccoons?.dispose();
     lighting?.dispose();
     city?.dispose();
+    nursery?.dispose();
     // include cached, detached flight objects in the final disposal pass.
     if (airspace && !airspace.parent) scene.add(airspace);
     picture?.dispose();
@@ -898,6 +899,7 @@ function mount(world) {
     picture.prepare(warmup.pass);
     view.prepend(renderer.domElement);
     let surfaces, directions, arrived = false;
+    const growing = growTrees(renderer, signal);
     const sign = place.citySigns ? null : squareSign();
     const pictures = textures(renderer, signal), { maps } = pictures;
     const settled = Promise.all([loadScenery(signal), pictures.known]).then(([scenery]) => {
@@ -935,9 +937,10 @@ function mount(world) {
       weather = createWeather(scene, renderer, city);
       detail = facadeDetail(city, maps);
       city.foresee();
+      growing.then((garden) => warmup.add(garden.samples()), () => {}); // who leaves early needs no trees.
       return readText(file("courses"), signal).then(readCourses);
     });
-    const [regionalAssets, routes, cars, transitAssets, pace, gt] =
+    const [regionalAssets, routes, cars, transitAssets, pace, gt, garden] =
       await Promise.all([
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
@@ -951,6 +954,7 @@ function mount(world) {
               .catch(() => ({}))
           : {},
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
+        growing,
         pictures.loaded,
       ]);
     if (signal.aborted) return;
@@ -958,14 +962,14 @@ function mount(world) {
     const { life } = city;
     bounds = city.bounds;
     laying = streets(city.ways);
-    trees = plantTrees(scene, life, maps);
+    trees = plantTrees(scene, life, (nursery = garden));
     parking = parkCars(scene, life, cars);
     props = createProps(scene, life, renderer);
     // one of everything that a street brings later. the lights, the weather and the shaders
     // are ready for it then.
     const samples = new T.Group();
     samples.visible = false;
-    scene.add(samples.add(trees.samples(), parking.samples(), props.samples(city.furniture)));
+    scene.add(samples.add(parking.samples(), props.samples(city.furniture)));
     races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
       bay: parking.bay,
@@ -1261,6 +1265,7 @@ function mount(world) {
       weather,
       conditions,
       maps,
+      nursery,
       city,
       held,
       shown,
