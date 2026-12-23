@@ -428,6 +428,11 @@ export function createTime(scene, renderer, city, changed) {
   sun.castShadow = true;
   const resolution = mobile ? 1536 : innerWidth < 700 ? 2048 : 4096;
   sun.shadow.mapSize.set(resolution, resolution);
+  // only its depth is read. the picture that three.js adds has four bytes for each place of the
+  // map, so give it one that has a single byte.
+  const depthTexture = new T.DepthTexture(resolution, resolution, T.UnsignedIntType);
+  Object.assign(depthTexture, { compareFunction: T.LessEqualCompare, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  sun.shadow.map = new T.WebGLRenderTarget(resolution, resolution, { format: T.RedFormat, depthTexture });
   Object.assign(sun.shadow.camera, { left: -213, right: 213, bottom: -191, top: 191, near: 1, far: 1000 });
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
