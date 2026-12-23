@@ -79,7 +79,7 @@ function atmosphere(scene) {
       varying highp vec3 vDirection;
       void main() {
         highp vec3 ray = normalize(vDirection);
-        vec4 sky = wholeSky(ray, max(cameraPosition.y, 2.));
+        vec4 sky = wholeSky(ray, max(cameraPosition.y, 2.), ${mobile ? 6 : 12}, grain(gl_FragCoord.xy));
         // the sun itself, and across from it a full moon, where the clouds leave them open.
         float day = smoothstep(.0052, .0044, distance(ray, sun)), night = smoothstep(.0052, .0044, distance(ray, -sun));
         vec3 discs = min(sunlight * 300., vec3(300.)) * day + vec3(14., 13.5, 12.) * night * lamplight * (1. - overcast);
@@ -565,8 +565,7 @@ function cityLights(scene, district) {
   };
 }
 
-// clouds is a photograph of the whole sky. it only lends the clouds their shape.
-export function createTime(scene, renderer, clouds, district) {
+export function createTime(scene, renderer, district) {
   // the lamp of three.js that stands for the sun. a white wall that faces it sends back
   // light.sunlight, so its strength is always the same.
   const sun = new T.DirectionalLight(0xffffff, Math.PI);
@@ -584,11 +583,9 @@ export function createTime(scene, renderer, clouds, district) {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  light.cloudPicture.value = clouds;
   const sky = createSky(renderer);
   atmosphere(scene).addEventListener("dispose", () => {
     sky.dispose();
-    clouds.dispose();
   });
   const lights = cityLights(scene, district);
   // the exported city shares one parent. read its roofs before anything moves.

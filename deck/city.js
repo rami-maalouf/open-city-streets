@@ -40,14 +40,6 @@ import { createPicture } from "./picture.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 
-// the shape of the clouds comes from a photograph of a whole sky.
-async function cloudPicture() {
-  const file = new URL("materials/kloofendal_48d_partly_cloudy_puresky_hdri.hdr", import.meta.url);
-  const image = await new T.HDRLoader().loadAsync(file.href);
-  image.mapping = T.EquirectangularReflectionMapping;
-  return image;
-}
-
 function mount(world) {
   const params = new URLSearchParams(location.search);
   const startId = params.get("start");
@@ -865,14 +857,13 @@ function mount(world) {
     picture = createPicture(renderer);
     warmup = shaderWarmup(renderer, signal);
     view.prepend(renderer.domElement);
-    const [regionalAssets, asset, maps, clouds, cars, district, activity, footways, transitAssets, pace, gt] =
+    const [regionalAssets, asset, maps, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
         loadScenery(carLoader(), hosted, signal),
         textures(),
-        cloudPicture(),
         loadCars(),
         fetch(new URL("district.json", import.meta.url), { signal }).then((response) => response.json()),
         place.surveys
@@ -1176,7 +1167,7 @@ function mount(world) {
         streetClearance(district, { parking, radius: 0.24 }));
       raccoons = createRaccoons(scene);
     }
-    lighting = createTime(scene, renderer, clouds, district);
+    lighting = createTime(scene, renderer, district);
     partitionScenery(asset.scene);
     weather = createWeather(scene, renderer, district);
     places = createPlaces(view, scene, camera, cars, {

@@ -10,6 +10,7 @@
 // lengths are metres. up to createSky the sun above the air counts as one.
 import * as T from "./three.js";
 import { columns, hazeHeight, light, mistHeight, rows } from "./air.js";
+import { cloudDepth, createClouds } from "./clouds.js";
 import { place } from "./location.js";
 
 const ground = 6360000, top = 6460000;
@@ -186,43 +187,100 @@ export const dome = `
       + high.y * (low.x * textureLod(skyTable, vec2(m.x, n.y), 0.) + high.x * textureLod(skyTable, n, 0.));
   }
 
-  // the clouds have their shape from a photograph and their light from the hour. its own
-  // sun is covered with clouds from beside it.
-  vec2 cloudAlong(vec3 ray) {
-    vec2 at = panorama(ray);
-    vec3 photo = min(textureLod(cloudPicture, at, 0.).rgb, vec3(2.));
-    float patched = 1. - smoothstep(.035, .12, length((at - vec2(.595, .767)) * vec2(1.4, 1.)));
-    if (patched > 0.) photo = mix(photo, min(textureLod(cloudPicture, at - vec2(.13, 0.), 0.).rgb, vec3(2.)), patched);
-    return vec2(smoothstep(.09, .8, photo.r), photo.g);
+  // where a ray meets a layer over the round earth. near the horizon that is far away, but
+  // never without an end.
+  highp float layerAlong(float rise, highp float high) { return 2. * high / (rise + sqrt(rise * rise + high * 3.1e-7)); }
+
+  // walk through the layer of clouds. each one is flat below and round above, and thin where
+  // it frays. rgb is its light, alpha what it hides.
+  vec4 cloudsAlong(vec3 ray, highp float eye, int steps, float jitter) {
+    highp float start = layerAlong(ray.y, max(cloudHigh - eye, 40.));
+    float length = min(layerAlong(ray.y, max(cloudHigh - eye, 40.) + ${cloudDepth}.) - start, 5200.), stride = length / float(steps);
+    float level = clamp(log2(start / 9000.), 0., 4.), facing = dot(ray, sun);
+    // light goes on through a thin cloud, and a thick one sends it back.
+    float ahead = .16 + 1.5 * pow(max(0., facing), 9.) + .3 * pow(max(0., facing), 2.);
+    vec3 sum = vec3(0.);
+    float left = 1.;
+    for (int i = 0; i < steps && left > .02; i++) {
+      highp float t = start + stride * (float(i) + jitter);
+      highp vec2 p = cameraPosition.xz + ray.xz * t;
+      float h = clamp((float(i) + jitter) / float(steps) * length / (layerAlong(ray.y, max(cloudHigh - eye, 40.) + ${cloudDepth}.) - start), 0., 1.);
+      float need = .5 * h * h + .2 * (1. - smoothstep(0., .1, h));
+      float body = cloudBody(p, level) - need;
+      if (body <= 0.) continue;
+      // bumps and frays, other ones at each height.
+      highp vec2 q = (p + cloudDrift) / 9600.;
+      vec2 fine = vec2(textureLod(cloudShape, q * 2.3 + h * vec2(.17, .11), level).g, textureLod(cloudShape, q * 5.1 - h * vec2(.13, .19), level).b);
+      float thick = clamp((body - .16 * (1. - fine.x) - .10 * (1. - fine.y)) * 7., 0., 1.);
+      if (thick <= 0.) continue;
+      // how much cloud lies towards the sun.
+      float deep = 0.;
+      for (int k = 0; k < 2; k++) {
+        float away = k == 0 ? 110. : 330.;
+        float up = h + sun.y * away / ${cloudDepth}.;
+        deep += clamp((cloudBody(p + sun.xz * away, level + 1.) - .5 * up * up) * 5., 0., 1.) * (k == 0 ? 160. : 300.) * step(up, 1.);
+      }
+      float reach = .72 * exp(-deep * .011) + .28 * exp(-deep * .0022);
+      float gone = 1. - exp(-thick * stride * .016);
+      vec3 lit = cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h);
+      sum += left * gone * lit;
+      left *= 1. - gone;
+    }
+    float alpha = 1. - left;
+    if (alpha <= 0.) return vec4(0.);
+    // far clouds melt into the air in front of them.
+    vec3 through = passes(start, eye, cloudHigh);
+    vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, max(ray.y * .6, .01), ray.z)), 0.);
+    vec3 veil = edge.rgb + edge.a * glowAround(facing) * sunGlow;
+    return vec4(sum * through + veil * alpha * (1. - through), alpha);
+  }
+
+  // one star in some cells of a cube around the eye, most of them faint.
+  vec3 starsAlong(vec3 ray) {
+    vec3 a = abs(ray);
+    float most = max(a.x, max(a.y, a.z));
+    vec2 q = (a.x == most ? ray.yz + 3. : a.y == most ? ray.xz + 7. : ray.xy + 11.) * 70. / most;
+    vec2 cell = floor(q);
+    vec3 dice = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.547);
+    if (dice.x > .16) return vec3(0.);
+    float size = max(.045, .8 * length(fwidth(ray)) * 70.);
+    float shine = pow(dice.x * 6.2, 7.) * .5 + .035;
+    return shine * smoothstep(size, 0., distance(fract(q), .3 + .4 * dice.yz)) * mix(vec3(1., .82, .66), vec3(.75, .87, 1.), dice.y);
   }
 
   // height is how far the eye stands above the ground.
-  vec4 wholeSky(vec3 ray, float height) {
+  vec4 wholeSky(vec3 ray, highp float height, int steps, float jitter) {
     vec4 s = softTable(skySpot(ray));
-    float facing = dot(ray, sun);
+    float facing = dot(ray, sun), hidden = 0.;
     vec3 sky = s.rgb + s.a * glowAround(facing) * sunGlow;
-    // from a street the foot of the sky lies behind the mist.
-    float mist = exp(-airLow * ${mistHeight}. * exp(-height / ${mistHeight}.) / max(ray.y, .001));
-    if (mist < .98) {
-      vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
-      sky = mix(edge.rgb + edge.a * glowAround(facing) * sunGlow, sky, mist);
-    }
-    float cloud = 0.;
     if (ray.y > 0.) {
-      vec2 found = cloudAlong(ray);
-      cloud = found.x * smoothstep(0., .05, ray.y) * mist;
-      // thin edges glow when the sun stands behind them.
-      float forward = pow(max(0., facing), 8.);
-      vec3 lit = cloudShade * (.7 + .5 * found.y) + cloudSun * (.16 + .5 * smoothstep(.1, 1.3, found.y) + .9 * forward * (1. - .7 * cloud));
-      sky = mix(sky, mix(sky, lit, exp(-.06 / max(ray.y, .02))), cloud * .9 * (1. - overcast));
+      highp vec2 above = cameraPosition.xz + ray.xz * layerAlong(ray.y, cloudHigh + 900.) + cloudDrift * .6;
+      vec4 far = textureLod(cloudShape, above / 14000., 1.), wide = textureLod(cloudShape, above / 31000., 0.);
+      // thin streaks high above the others, bent by the wind and only in a part of the sky.
+      float streaks = textureLod(cloudShape, (above * .3 + 2600. * wide.rg) / 9600. + .2, 0.).a;
+      streaks *= smoothstep(.42, .72, wide.g) * .8 + .2 * textureLod(cloudShape, above.yx / 2700., 1.).a;
+      sky += smoothstep(.3, .85, streaks) * smoothstep(.03, .25, ray.y) * (1. - overcast) * (cloudSun * (.06 + .4 * pow(max(0., facing), 8.)) + .16 * cloudShade);
       // a closed sky still shows its layers.
-      sky *= 1. + overcast * (found.x - .5) * .22;
+      sky *= 1. + overcast * ((far.r + .6 * wide.r) * .62 - .36);
+      // the stars that the lamps of the city leave over.
+      if (lamplight > .5 && steps > 6) sky += starsAlong(ray) * (lamplight * 2. - 1.) * smoothstep(.05, .5, ray.y);
+      if (cloudAmount > 0. && ray.y > .012) {
+        vec4 cloud = cloudsAlong(ray, height, steps, jitter) * smoothstep(.012, .04, ray.y) * (1. - smoothstep(.4, .9, overcast));
+        sky = sky * (1. - cloud.a) + cloud.rgb;
+        hidden = cloud.a;
+      }
+      // from a street the foot of the sky lies behind the mist.
+      float mist = exp(-airLow * ${mistHeight}. * exp(-height / ${mistHeight}.) / max(ray.y, .001));
+      if (mist < .98) {
+        vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
+        sky = mix(edge.rgb + edge.a * glowAround(facing) * sunGlow, sky, mist);
+      }
     } else {
       // whatever lies beyond the last piece of land.
       highp float far = height / max(-ray.y, 1e-4);
       sky = mix(sky, skyBelow * vec3(.8, .95, .9), passes(far, height, 0.));
     }
-    return vec4(sky, cloud);
+    return vec4(sky, max(hidden, overcast));
   }
 `;
 
@@ -234,6 +292,8 @@ const weight = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const mix = (a, b, t) => a + (b - a) * t;
 
 export function createSky(renderer) {
+  const shape = createClouds(renderer);
+  light.cloudHigh.value = place.cloudHigh ?? 1500;
   const values = new Float32Array(columns * rows * 4), halves = new Uint16Array(values.length);
   const table = new T.DataTexture(halves, columns, rows, undefined, T.HalfFloatType);
   table.magFilter = table.minFilter = T.LinearFilter;
@@ -254,7 +314,7 @@ export function createSky(renderer) {
       varying vec2 at;
       void main() {
         float turn = (at.x - .5) * 6.2831853, high = (at.y - .5) * 3.1415927;
-        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2.).rgb, vec3(60.)), 1.);
+        gl_FragColor = vec4(min(wholeSky(vec3(cos(high) * cos(turn), sin(high), cos(high) * sin(turn)), 2., 6, .5).rgb, vec3(60.)), 1.);
       }`,
   }));
   paint.frustumCulled = false;
@@ -327,7 +387,7 @@ export function createSky(renderer) {
     // the eye follows the light of the hour, but not all the way.
     const flatSun = sqrt(max(0, 1 - high * high)), level = PI * (weight(up) + 0.5 * weight(beam) * (max(0, high) + (high > 0 ? flatSun : 0)));
     // a dull day looks duller than the numbers of a camera.
-    const key = min(brightest, (0.65 / level) ** 0.85 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key;
+    const key = min(brightest, (0.62 / level) ** 0.78 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key;
     // lamps gain on the day as fast as the eye opens.
     const night = sqrt(key / brightest);
 
@@ -362,6 +422,7 @@ export function createSky(renderer) {
     // mornings and evenings are misty.
     const damp = 1 + 0.7 * exp(-(((high - 0.04) / 0.15) ** 2));
     light.airLow.value = mix((place.mist ?? 2.5e-4) * damp, mix(mix(3e-4, 5e-4, rain), 7e-4, snow), cover);
+    light.cloudAmount.value = (place.clouds ?? 0.42) * clear + 0.9 * (cover > 0.4 ? cover : 0);
     light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
 
     const target = renderer.getRenderTarget();
@@ -374,6 +435,7 @@ export function createSky(renderer) {
     dispose() {
       table.dispose();
       picture.dispose();
+      shape.dispose();
       triangle.dispose();
       paint.material.dispose();
     },
