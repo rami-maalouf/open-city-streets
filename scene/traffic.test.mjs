@@ -82,14 +82,18 @@ test("cross traffic shares signal phases, including amber and all-red clearance"
 
 function signalScene(poles) {
   const scene = new T.Scene(), life = openLife({ district: { props: poles } });
-  const previous = globalThis.document;
-  globalThis.document = { createElement: () => ({
-    getContext: () => ({ clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, measureText: () => ({ width: 1 }) }),
-  }) };
+  // what is written at each place of the picture with the names.
+  const written = new Map(), previous = globalThis.document;
+  let text;
+  const pen = {
+    clearRect() {}, strokeRect() {}, measureText: () => ({ width: 1 }), fillRect() { text = ""; }, fillText(part) { text += part; },
+  };
+  const copyTextureToTexture = ({ image }, map, part, at) => written.set(at.x / image.width + at.y / image.height * 2, text);
+  globalThis.document = { createElement: () => ({ getContext: () => pen }) };
   try {
-    const props = createProps(scene, life, { copyTextureToTexture() {}, domElement: { clientWidth: 390 } });
+    const props = createProps(scene, life, { copyTextureToTexture, domElement: { clientWidth: 390 } });
     life.work();
-    return { scene, life, props };
+    return { scene, life, props, written };
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
@@ -163,6 +167,30 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
   expect(sign()).toEqual(before);
   expect(props.broken.size).toBe(0);
   expect(stop()).toBeLessThan(20);
+});
+
+test("a sign has its name as long as a driver can read it, however many streets a city has", () => {
+  const poles = Array.from({ length: 120 }, (_, i) => ({ kind: "signal", sign: "s" + i, x: 0, z: i * 30, angle: 0 }));
+  const { props, scene, written } = signalScene(poles);
+  const meshes = scene.children.filter(({ name }) => name === "street-names"), place = new T.Matrix4();
+  const slots = () => meshes.flatMap((mesh) => [...mesh.geometry.attributes.slot.array].map((slot, i) => {
+    mesh.getMatrixAt(i, place);
+    return { slot, name: mesh.userData.names[i], z: place.elements[14] };
+  }));
+  expect(slots().every(({ slot }) => slot === -1)).toBe(true);
+  let most = 0;
+  // to the end of the road and back at 100 metres in a second.
+  for (let i = 0; i < 4320; i++) {
+    const z = 3600 - Math.abs(i / 0.6 - 3600);
+    props.update({ x: 3, z }, 1 / 60);
+    if (i % 60 || i < 10) continue;
+    const named = slots().filter(({ slot }) => slot >= 0);
+    most = Math.max(most, named.length);
+    expect(slots().filter((sign) => Math.abs(sign.z - z) < 200 && sign.slot < 0)).toEqual([]);
+    expect(named.filter(({ slot, name }) => written.get(slot) !== name)).toEqual([]);
+  }
+  expect(most).toBeGreaterThan(14);
+  expect(most).toBeLessThanOrEqual(32);
 });
 
 test("traffic in the curb lane waits behind opening streetcar doors, then continues", () => {
