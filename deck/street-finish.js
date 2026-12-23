@@ -174,6 +174,20 @@ export function roadPaint(shader) {
       diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
 }
 
+// asphalt that belongs to no street, like a runway. its colour is the one of its mesh.
+function tarmac(shader) {
+  Object.assign(shader.uniforms, street);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nuniform sampler2D streetWorn, streetWear;")
+    .replace("#include <map_fragment>", `
+      vec2 ground = ${worldPoint}.xz;
+      float stones = texture2D(streetWorn, ground / 2.3).b * 2.;
+      vec3 wear = texture2D(streetWear, ground / 7.3).rgb, years = texture2D(streetWear, ground.yx / 61.).rgb;
+      diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * smoothstep(.45, .9, wear.g)) * (1. - .6 * wear.r * years.g);`);
+}
+// what an airport takes from the street.
+export const airside = { asphalt: tarmac, white: roadPaint, yellow: roadPaint };
+
 // continuous shifts in the age of the finish break up the repeating scans.
 export const variation = `
   float streetNoise(vec2 p) {
