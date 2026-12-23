@@ -91,7 +91,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     for (const cell of life.over(x - u, z - v, x + u, z + v)) paintCell(ctx, cell, X, Y, scale);
     ctx.restore();
   }
-  function draw(pose, nav, dt) {
+  function draw(pose, nav, dt, pin) {
     const full = button.getAttribute("aria-expanded") === "true";
     if (last?.full !== full || !signal) {
       w = canvas.clientWidth;
@@ -130,6 +130,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       last.route === nav.route &&
       last.pins === nav.pins &&
       last.sight === nav.sight &&
+      last.pin === pin &&
       last.selected === nav.selected &&
       !nav.rivals &&
       !last.rivals &&
@@ -157,6 +158,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       sight: nav.sight,
       selected: nav.selected,
       rivals: nav.rivals,
+      pin,
     };
     if (full && nav.selected) {
       const route = nav.selected.route;
@@ -389,6 +391,13 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       ctx.stroke();
     }
     for (const rival of nav.rivals || []) circle(X(rival.z), Y(rival.x), 4.5, rival.color);
+    if (pin) {
+      // a call from outside the corner map waits at its edge.
+      const u = X(pin.z) - w / 2,
+        v = Y(pin.x) - h / 2,
+        far = full ? 1 : Math.max(1, Math.abs(u) / (w / 2 - 10), Math.abs(v) / (h / 2 - 10));
+      circle(w / 2 + u / far, h / 2 + v / far, full ? 8 : 6, "#ffb02e");
+    }
     if (pose.walking) {
       const px = X(pose.carZ),
         py = Y(pose.carX);
