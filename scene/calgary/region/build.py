@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from buildings import buildings, survey
-from coordinates import BOUNDS, local
+from coordinates import BOUNDS, CITY, local
 from shapely import MultiLineString, Point, line_merge
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -23,6 +23,7 @@ from editions.network import connected, flat, road_segments
 
 ROCKIES = "Rockies · Trans-Canada Highway"
 FOOTHILLS = "Foothills · Highway 1A"
+CREST = "Scott Lake Hill"
 AIRPORT = "Calgary International"
 PLACES = {
     ROCKIES: (51.088727, -114.33586),
@@ -54,9 +55,21 @@ PLACES = {
     "Saddletowne": (51.12524, -113.94834),
     "CrossIron Mills": (51.20258, -113.99445),
     "Chestermere": (51.05273, -113.82525),
+    "Cochrane": (51.18905, -114.46705),
+    "Bragg Creek": (50.95196, -114.56447),
+    # the highest place of the highway. the bow valley and its mountains open behind it.
+    CREST: (51.1464, -114.7319),
+    "Morley": (51.16165, -114.85215),
+    "Kananaskis": (51.0887, -115.0212),
+    "Exshaw": (51.06165, -115.16135),
+    "Lac des Arcs": (51.0513, -115.1569),
+    "Canmore": (51.08935, -115.3591),
     AIRPORT: (51.13069, -114.00803),
 }
 TARGETS = {key: local(*p) for key, p in PLACES.items()}
+# west of the city these towns have all their streets. between them only the roads that lead somewhere are kept.
+TOWNS = [TARGETS[name] for name in ("Cochrane", "Bragg Creek", "Morley", "Exshaw", "Canmore")]
+LOCAL = ("residential", "unclassified", "living_street", "service")
 
 
 def yyc(cache, places):
@@ -144,12 +157,17 @@ def westbound(roads, places, pin, road):
     raise ValueError("mountain viewpoint has lost its westbound road")
 
 
+def leads(kind, path):
+    beyond = all(z > CITY[3] for _, z in path)
+    return not beyond or kind not in LOCAL or any(dist(path[0], town) < 4500 for town in TOWNS)
+
+
 def build(cache):
     roads, rails = [], {}
     with (cache / "features.jsonl").open() as file:
         for row in file:
             ident, tags, path = json.loads(row)
-            if "highway" in tags:
+            if "highway" in tags and leads(tags["highway"], path):
                 if "name" in tags:
                     tags.setdefault("name:en", tags["name"])
                 roads.extend(road_segments(tags, path, BOUNDS, TARGETS))
@@ -183,12 +201,14 @@ def build(cache):
             "Cascade Hall": [-3188.5, 5134.2, -1.77],
             "University Station": [-3586.5, 4231.9, -1.37],
             ROCKIES: westbound(roads, places, ROCKIES, "Trans-Canada Highway"),
+            CREST: westbound(roads, places, CREST, "Trans-Canada Highway"),
             FOOTHILLS: westbound(roads, places, FOOTHILLS, "Highway 1A"),
         },
         "flyoverHeadings": {
             **{name: pi for name in STOPS},
             ROCKIES: pi,
             FOOTHILLS: pi,
+            CREST: pi,
             "Scotsman’s Hill": downtown("Scotsman’s Hill"),
             "Crescent Heights": downtown("Crescent Heights"),
             "Calgary Zoo": downtown("Calgary Zoo"),
