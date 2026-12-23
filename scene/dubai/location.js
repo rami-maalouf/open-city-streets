@@ -15,6 +15,7 @@ export const place = {
   timeZone: "Asia/Dubai",
   startHour: 17.5,
   haze: 1.3e-4,
+  mist: 5e-4,
   routeLabel: "Burj Khalifa",
   intro: [0.018, 0.413],
   tower: [-2.27, 24.65, 828],

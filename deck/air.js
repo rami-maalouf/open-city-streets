@@ -8,7 +8,7 @@
 // light is linear and may be brighter than one. one is about a white matte wall in the sun.
 // picture.js sets the exposure and makes colours for the screen, so a shader writes plain
 // light and does nothing else. lengths are metres. sky.js works the values out.
-import { Color, ShaderChunk, UniformsUtils, Vector2, Vector3 } from "./three.js";
+import { Color, Matrix4, ShaderChunk, UniformsUtils, Vector2, Vector3 } from "./three.js";
 
 export const light = {
   // towards the sun, its bearing alone, and what a white matte surface that faces it sends back.
@@ -40,10 +40,11 @@ export const light = {
   wetness: { value: 0 },
   snowfall: { value: 0 },
   indoors: { value: 0 },
-  // how much light a metre of clean air and of haze takes away at the ground, and how far
-  // the world is drawn.
+  // how much light a metre of clean air, of haze and of the mist near the ground takes away
+  // at the height of the sea, and how far the world is drawn.
   airThin: { value: new Vector3(5.8e-6, 13.6e-6, 33.1e-6) },
   airThick: { value: 1e-4 },
+  airLow: { value: 3e-4 },
   airEnd: { value: 1900 },
   // daylight.js draws this map of the city: up to which height a place stands in shade,
   // and how high the roofs around it are. it counts from reachOrigin for one span. the
@@ -59,10 +60,14 @@ export const light = {
   skyShade: { value: 0 },
   // counts the frames that add up to one picture, for noise that has to average out.
   turn: { value: 0 },
+  // the last picture in linear light, small and in many levels. its alpha is how far away
+  // each thing stands. lastLens brings a place in the world onto it.
+  lastPicture: { value: null },
+  lastLens: { value: new Matrix4().multiplyScalar(0) },
 };
 
-// the size of the table in sky.js, and the height over which haze thins out.
-export const columns = 48, rows = 40, hazeHeight = 1200;
+// the size of the table in sky.js, and the heights over which haze and mist thin out.
+export const columns = 48, rows = 40, hazeHeight = 1200, mistHeight = 130;
 
 ShaderChunk.light = `
 #ifndef LIGHT
@@ -71,11 +76,12 @@ ShaderChunk.light = `
   uniform highp vec2 sunFlat;
   uniform vec3 sunlight, skyAbove, skyBelow, skySide, skyTilt, streetLight, sunGlow, cloudSun, cloudShade;
   uniform float daylight, twilight, lamplight, overcast, wetness, snowfall, indoors, turn;
-  uniform highp float airThick, airEnd;
+  uniform highp float airThick, airLow, airEnd;
   uniform float reachBeyond, reachStrength, skyShade;
   uniform highp vec2 reachOrigin, reachStart, reachSpan, reachCentre;
   uniform highp sampler2D skyTable, reachMap;
-  uniform sampler2D skyPicture, cloudPicture;
+  uniform sampler2D skyPicture, cloudPicture, lastPicture;
+  uniform highp mat4 lastLens;
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }
@@ -156,16 +162,22 @@ ShaderChunk.light = `
   vec3 ambient(vec3 normal, float hidden) { return mix(ambient(normal), streetLight, hidden); }
   vec3 ambient(vec3 normal, vec3 world) { return ambient(normal, enclosed(world)); }
 
+  // the share of light that passes the air between two heights. haze thins out slowly, and
+  // mist lies on the ground: a street closes softly, and a mountain stands clear above it.
+  vec3 passes(highp float far, highp float from, highp float to) {
+    const highp vec2 thin = 1. / vec2(${hazeHeight}., ${mistHeight}.);
+    highp vec2 low = exp(-max(from, 0.) * thin), high = exp(-max(to, 0.) * thin), span = (max(to, 0.) - max(from, 0.)) * thin;
+    highp vec2 mean = mix((low - high) / span, .5 * (low + high), lessThan(abs(span), vec2(.02)));
+    return exp(-far * (airThin + dot(vec2(airThick, airLow), mean)));
+  }
+
   // the air between the eye and a place lets a part of its light through and adds its own.
   struct Air { vec3 through, added; };
   Air airTo(vec3 world) {
     highp vec3 way = world - cameraPosition;
     highp float far = max(length(way), .001);
     vec3 ray = way / far;
-    // haze lies low. take its mean between both heights.
-    highp vec2 high = max(vec2(cameraPosition.y, world.y), 0.) / ${hazeHeight}., part = exp(-high);
-    float low = abs(high.y - high.x) > .02 ? (part.x - part.y) / (high.y - high.x) : .5 * (part.x + part.y);
-    vec3 through = exp(-far * (airThin + airThick * low));
+    vec3 through = passes(far, cameraPosition.y, world.y);
     vec4 edge = indoors > .5 ? vec4(.1 * skyBelow, 0.) : textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
     return Air(through, (1. - through) * (edge.rgb + edge.a * glowAround(dot(ray, sun)) * sunGlow));
   }
@@ -181,6 +193,56 @@ ShaderChunk.light = `
     Air between = airTo(world);
     melt(between, world);
     return colour * between.through + between.added;
+  }
+#endif
+`;
+
+// a mirror for fragment shaders: what the last picture shows along a ray that leaves a
+// surface, and how sure that is. it knows only what stood on the screen, so the sky and the
+// walls of `mirrored` have to fill the rest. a rough surface draws every light out into a
+// streak that points at the eye.
+ShaderChunk.seen = `
+#ifndef SEEN
+#define SEEN
+  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness) {
+    highp vec4 from = lastLens * vec4(world, 1.), way = lastLens * vec4(ray, 0.);
+    // a ray that comes back to the eye would see the far side of things.
+    float sure = smoothstep(-.35, .1, way.w);
+    if (sure <= 0. || from.w <= 0.) return vec4(0.);
+    float noise = grain(gl_FragCoord.xy), before = 0., off = 0., t = 0.;
+    highp vec3 spot = vec3(0.);
+    bool met = false;
+    for (int i = 0; i < 20 && !met; i++) {
+      t = .22 * exp2(.45 * (float(i) + noise));
+      highp vec4 p = from + way * t;
+      vec3 next = vec3(p.xy / p.w * .5 + .5, p.w);
+      if (p.w < .2 || any(greaterThan(abs(next.xy - .5), vec2(.5)))) break;
+      float behind = p.w - textureLod(lastPicture, next.xy, 0.).a;
+      spot = next;
+      if (behind > 0. && behind < (t - before) * (.6 + abs(way.w)) + .25) {
+        met = true;
+        t = mix(before, t, off / (off + behind));
+        p = from + way * t;
+        spot = vec3(p.xy / p.w * .5 + .5, p.w);
+      } else {
+        off = max(-behind, .001);
+        before = t;
+      }
+    }
+    if (spot.z <= 0.) return vec4(0.);
+    // the light of far things is still right when the ray never met one.
+    vec2 edge = smoothstep(vec2(0.), vec2(.07, .1), min(spot.xy, 1. - spot.xy));
+    sure *= edge.x * edge.y * (met ? 1. : smoothstep(20., 60., before));
+    if (sure <= 0.) return vec4(0.);
+    float size = float(textureSize(lastPicture, 0).y), wide = min(1.2 * roughness * roughness * t / spot.z, .3), total = 0.;
+    float level = log2(1. + wide * size * .3);
+    vec3 sum = vec3(0.);
+    for (int k = -3; k <= 3; k++) {
+      float w = exp(-.22 * float(k * k));
+      sum += w * textureLod(lastPicture, vec2(spot.x, clamp(spot.y + wide * float(k) / 3., .002, .998)), level).rgb;
+      total += w;
+    }
+    return vec4(sum / total, sure);
   }
 #endif
 `;
@@ -328,6 +390,16 @@ change("lights_fragment_maps", [
 	radiance += ( 1. - .6 * pow4( material.roughness ) ) * ( material.roughness < .6
 		? mirrored( openPoint, inverseTransformDirection( facing, viewMatrix ), material.roughness )
 		: mix( skyLight( inverseTransformDirection( facing, viewMatrix ), material.roughness ), streetLight, hidden ) );
+	#ifdef WET
+
+		if ( wetness > 0. && material.roughness < .6 ) {
+
+			vec4 seen = seenAlong( herePoint, inverseTransformDirection( facing, viewMatrix ), material.roughness );
+			radiance = mix( radiance, seen.rgb, seen.a );
+
+		}
+
+	#endif
 
 	#ifdef USE_CLEARCOAT
 

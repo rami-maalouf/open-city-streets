@@ -309,7 +309,7 @@ function streetLamps(scene, district) {
         float core=1.-smoothstep(.052,.137,length(p*vec2(.55,1.6)));
         float glow=pow(max(0.,1.-r),3.)*.64;
         glow+=.28*max(0.,1.-abs(p.x))*exp(-26.*abs(p.y));
-        gl_FragColor=vec4(bulb,(core*9.+pow(glow,2.2)*1.4)*fade*brightness);
+        gl_FragColor=vec4(bulb,(core*24.+pow(glow,2.2)*1.4)*fade*brightness);
       }
     `,
     }),
@@ -411,7 +411,8 @@ function streetShader(material, uniforms) {
           vec3 glints = texture2D(lightAtlas,clamp(hit,0.,1.)).rgb;
           float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
           float cool = min(1.,glints.b / max(.02,glints.r)) * (1.-deck);
-          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine;
+          // the wet road has a real mirror.
+          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
         }
         if (range < -1.8 && range > -6. && abs(height) < .3) {
           float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));

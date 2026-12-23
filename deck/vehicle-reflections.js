@@ -135,9 +135,12 @@ const reflection = `
   // clear layer catches much sharper roof edges and passing light fixtures.
   radiance *= carIndoors ? .08 : .97;
   vec3 surroundings = mix(asphalt,street,above);
+  // what stands ahead of the car shows on its roof and its windows as it is.
+  vec4 seen = seenAlong(point, ray, .05);
+  surroundings = mix(surroundings, seen.rgb, seen.a);
   radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings,.86) + lamps;
+    clearcoatRadiance = carIndoors ? mix(street, seen.rgb, seen.a) : mix(clearcoatRadiance,surroundings,mix(.86,1.,seen.a)) + lamps * (1. - seen.a);
   #endif
 `;
 
@@ -155,7 +158,7 @@ function polish(material, uniforms) {
       uniform vec3 profileCentre, carLamps[4], carLampTints[4];
       uniform bool carIndoors;
     ` +
-      shader.fragmentShader
+      shader.fragmentShader.replace("void main() {", "#include <seen>\nvoid main() {")
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + reflection);
   };
   material.clearcoat = 1;

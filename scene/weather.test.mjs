@@ -108,6 +108,36 @@ test("fresh tracks stop at teleports, stay put at rest and disappear after thaw"
   });
 });
 
+// the weather arrives slowly. after ten minutes all of it is there.
+const later = 600;
+
+test("rain wets the road within half a minute, and the road dries over some minutes", () => {
+  withCanvas(() => {
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera();
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
+    const wait = (kind, seconds) => {
+      let most = 0;
+      for (let i = 0; i < seconds * 60; i++) {
+        const before = [light.wetness.value, light.overcast.value];
+        weather.update(camera, 1 / 60, kind, null, null);
+        most = Math.max(most, Math.abs(light.wetness.value - before[0]), Math.abs(light.overcast.value - before[1]));
+      }
+      // nothing jumps while somebody looks.
+      expect(most).toBeLessThan(0.02);
+      return light.wetness.value;
+    };
+    // a visit that starts in the rain finds wet roads.
+    weather.update(camera, 1 / 60, "rain", null, null);
+    expect(light.wetness.value).toBe(1);
+    expect(wait("clear", 60)).toBeGreaterThan(0.3);
+    expect(light.overcast.value).toBe(0);
+    expect(wait("clear", 540)).toBe(0);
+    expect(wait("rain", 3)).toBeLessThan(0.5);
+    expect(wait("rain", 27)).toBeGreaterThan(0.9);
+    weather.dispose();
+  });
+});
+
 test("night flights climb out of storms and descend back into them even without 3d clouds", () => {
   withCanvas(() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera();
@@ -115,7 +145,7 @@ test("night flights climb out of storms and descend back into them even without 
     const precipitation = scene.getObjectByName("precipitation");
     const cover = (y, kind) => {
       camera.position.y = y;
-      weather.update(camera, 1 / 60, kind, { y }, null);
+      weather.update(camera, later, kind, { y }, null);
       return light.overcast.value;
     };
     try {
@@ -161,7 +191,7 @@ test("changing weather leaves the lamps to the clock, composes with streetlamps 
     expect(shader.uniforms.lamp.value).toBe(1);
     const camera = new T.PerspectiveCamera();
     const change = (kind) => {
-      const falls = weather.update(camera, 1 / 60, kind, null, null);
+      const falls = weather.update(camera, later, kind, null, null);
       return { falls, shared: [light.wetness.value, light.snowfall.value] };
     };
     expect(change("snow")).toEqual({ falls: true, shared: [0, 1] });
@@ -203,9 +233,9 @@ test("a climb clears precipitation without drying the roads and descending resto
   };
   withCanvas(() => { weather = createWeather(scene, renderer, { roads: [] }); });
   const rain = scene.getObjectByName("precipitation");
-  const frame = (y, kind = "rain") => {
+  const frame = (y, kind = "rain", dt = 1 / 60) => {
     camera.position.y = y;
-    weather.update(camera, 1 / 60, kind, { x: 0, y, z: 0 }, null);
+    weather.update(camera, dt, kind, { x: 0, y, z: 0 }, null);
   };
   const originalFetch = globalThis.fetch;
   let requests = 0;
@@ -216,7 +246,7 @@ test("a climb clears precipitation without drying the roads and descending resto
   try {
     for (let i = 0; i < 60; i++) frame(400, "clear");
     expect(requests).toBe(0);
-    frame(0);
+    frame(0, "rain", later);
     const storm = light.overcast.value;
     const count = rain.count;
     for (let i = 0; i < 100 && !scene.getObjectByName("flight-clouds"); i++) {

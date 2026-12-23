@@ -15,6 +15,7 @@ export const place = {
   timeZone: "America/Los_Angeles",
   startHour: 16.5,
   haze: .5e-4,
+  mist: 2.5e-4,
   routeLabel: "Ferry Building",
   intro: [0.31, 0.119],
   tower: [-157, -300, 74],

@@ -11,6 +11,8 @@ import { capacity, moving } from "./motion.js";
 // the scene has this share of the width and height of the screen. every picture looks at
 // another point between its samples, and `rounds` of them fill the gaps.
 const share = mobile ? 0.75 : 0.67, rounds = 16;
+// an eye needs about this many seconds for most of the way into the light and into the dark.
+const blinded = 0.25, opened = 0.8;
 
 // light of any strength between nought and one, so that one very bright sample cannot
 // outweigh its neighbours.
@@ -141,16 +143,19 @@ const gather = `
 
 const develop = `
   uniform sampler2D picture, glare;
-  uniform float turn;
+  uniform float turn, lamplight;
   varying vec2 at;
   ${squeeze}
   // a soft curve like the one of a camera: the middle stays, the shade keeps its drawing and
-  // bright light bends into white. very bright colours lose their colour on the way there.
+  // bright light bends into white. a bright colour loses a part of its colour on the way, but
+  // the evening sun on a wall stays golden.
   vec3 film(vec3 c) {
     const vec3 seen = vec3(.2126, .7152, .0722);
-    c = pow(mix(vec3(dot(c, seen)), c, .86), vec3(1.4));
-    c /= c + .39;
-    return clamp(1.04 * mix(vec3(dot(c, seen)), c, 1.32), 0., 1.);
+    float bright = max(dot(c, seen), 1e-5), curved = pow(bright, 1.4);
+    vec3 own = pow(mix(vec3(bright), c, .86), vec3(1.4));
+    own /= own + .39;
+    own = mix(vec3(dot(own, seen)), own, 1.32);
+    return clamp(1.04 * mix(own, c * curved / ((curved + .39) * bright), .35 * smoothstep(.3, 1.5, bright)), 0., 1.);
   }
   float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
   // the picture was put together from fewer samples than pixels. raise what stands out
@@ -167,8 +172,11 @@ const develop = `
   }
   void main() {
     vec3 c = free(crisp(ivec2(gl_FragCoord.xy)));
-    c = mix(c, textureLod(glare, at, 0.).rgb, .035);
-    c = film(c);
+    vec4 glow = textureLod(glare, at, 0.);
+    c = mix(c, glow.rgb, .035);
+    // open up in a deep street or a tunnel and close a little before a bright wall, but not
+    // all the way: a dark place has to stay darker than a bright one.
+    c = film(c * exp2(clamp(.55 * (mix(-2.6, -4.6, lamplight) - glow.a), -.5, 1.3)));
     c = mix(1.055 * pow(c, vec3(1. / 2.4)) - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308))));
     // half a step of grain hides the steps of a slow gradient.
     float grain = noise(gl_FragCoord.xy + 5.588238 * turn);
@@ -214,19 +222,25 @@ const corners = `
 // bright things glow a little in the eye and in a lens.
 const first = `
   uniform sampler2D picture;
+  uniform highp sampler2D depth;
+  uniform highp vec4 frame;
+  uniform highp float near, far;
   varying vec2 at;
   ${squeeze}
   void main() {
     vec2 texel = 1. / vec2(textureSize(picture, 0));
     vec3 c = vec3(0.);
     for (int i = 0; i < 4; i++) c += textureLod(picture, at + texel * (vec2(i & 1, i >> 1) * 2. - 1.), 0.).rgb;
-    gl_FragColor = vec4(min(free(c * .25), vec3(40.)), 1.);
+    // the wet road and the car mirror this picture, and have to know how far away things are.
+    highp float z = texelFetch(depth, ivec2(at * frame.xy + frame.zw), 0).r;
+    gl_FragColor = vec4(min(free(c * .25), vec3(40.)), min(near * far / (far - z * (far - near)), 60000.));
   }`;
 // the same picture ever smaller lies in the levels of its texture. add them up, each one
 // through a wide and soft filter, because it has few pixels.
 const spreadOut = `
   uniform sampler2D picture;
   varying vec2 at;
+  flat varying highp float met;
   vec3 wide(int level) {
     vec2 size = vec2(textureSize(picture, level)), p = at * size - .5, c = floor(p), f = p - c, g = 1. - f;
     vec2 a = g * g * g / 6., d = f * f * f / 6., b = 2. / 3. - f * f * (1. - .5 * f), s = a + b, u = 1. - s;
@@ -237,7 +251,27 @@ const spreadOut = `
   }
   void main() {
     vec3 c = .5 * textureLod(picture, at, 0.).rgb + .25 * wide(1) + .125 * wide(2) + .0625 * (wide(3) + wide(4));
-    gl_FragColor = vec4(c, 1.);
+    gl_FragColor = vec4(c, met);
+  }`;
+// how bright the view is, for the eye. a mean of logarithms, so that one lamp or a piece of
+// sky does not blind it. the road ahead counts most. the alpha of the glow remembers it.
+const measure = `
+  uniform sampler2D picture, last;
+  uniform highp vec2 pace;
+  varying vec2 at;
+  flat varying highp float met;
+  void main() {
+    at = position.xy * .5 + .5;
+    gl_Position = vec4(position.xy, 0., 1.);
+    float sum = 0., total = 0.;
+    for (int i = 0; i < 70; i++) {
+      vec2 p = (vec2(i % 10, i / 10) + .5) / vec2(10., 7.), d = (p - vec2(.5, .4)) / vec2(.42, .3);
+      float w = exp(-dot(d, d));
+      sum += w * log2(max(dot(textureLod(picture, p, 4.).rgb, vec3(.2126, .7152, .0722)), .002));
+      total += w;
+    }
+    highp float was = texelFetch(last, ivec2(0), 0).a, now = sum / total;
+    met = mix(was, now, now > was ? pace.x : pace.y);
   }`;
 
 // a point between the samples, evenly spread over a few frames.
@@ -252,10 +286,10 @@ export function createPicture(renderer) {
   triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const flat = new T.Camera();
   const passes = [];
-  function pass(uniforms, fragmentShader) {
-    const vertexShader = `
-      varying vec2 at;
-      void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
+  const plain = `
+    varying vec2 at;
+    void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
+  function pass(uniforms, fragmentShader, vertexShader = plain) {
     const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false });
     const mesh = new T.Mesh(triangle, material);
     mesh.frustumCulled = false;
@@ -275,7 +309,8 @@ export function createPicture(renderer) {
   const history = [buffer(T.LinearFilter), buffer(T.LinearFilter)];
   const motion = buffer(T.NearestFilter);
   const shade = buffer(T.LinearFilter, { type: T.UnsignedByteType, format: T.RedFormat });
-  const bright = buffer(T.LinearFilter, { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true }), glow = buffer(T.LinearFilter);
+  const bright = buffer(T.LinearFilter, { minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true }), glows = [buffer(T.LinearFilter), buffer(T.LinearFilter)];
+  light.lastPicture.value = bright.texture;
 
   const shared = {
     depth: { value: drawn.depthTexture }, frame: { value: new Float32Array(4) },
@@ -289,11 +324,12 @@ export function createPicture(renderer) {
   const add = pass(given, gather);
   const seen = { ...shared, lens: { value: new Float32Array(4) }, near: { value: 0 }, far: { value: 0 } };
   const darken = pass(seen, corners);
-  const shown = { picture: { value: null }, glare: { value: glow.texture }, turn: light.turn };
+  const shown = { picture: { value: null }, glare: { value: null }, turn: light.turn, lamplight: light.lamplight };
   const finish = pass(shown, develop);
-  const source = { picture: { value: null } };
+  const source = { ...shared, near: seen.near, far: seen.far, picture: { value: null } };
   const start = pass(source, first);
-  const spread = pass({ picture: { value: bright.texture } }, spreadOut);
+  const eye = { picture: { value: bright.texture }, last: { value: null }, pace: { value: new T.Vector2() } };
+  const spread = pass(eye, spreadOut, measure);
 
   // the boxes of the things that move.
   const boxes = new T.InstancedBufferGeometry().copy(new T.BoxGeometry(2, 2, 2));
@@ -308,14 +344,14 @@ export function createPicture(renderer) {
   rides.frustumCulled = false;
   passes.push(rides);
 
-  let turn = 0, width = 0, height = 0, scale = 1, size = 0, from, still = 0, moved = false;
+  let turn = 0, width = 0, height = 0, scale = 1, size = 0, from, still = 0, moved = false, clock = 0;
   function resize() {
     const { width: w, height: h } = renderer.domElement;
     if (w !== width || h !== height) {
       width = w;
       height = h;
       for (const target of history) target.setSize(w, h);
-      for (const target of [bright, glow]) target.setSize(w >> 2, h >> 2);
+      for (const target of [bright, ...glows]) target.setSize(w >> 2, h >> 2);
       from = null;
     }
     size = share * scale;
@@ -331,9 +367,10 @@ export function createPicture(renderer) {
     scale(value) {
       scale = value;
     },
-    // whether the last pictures still add up. a scene at rest has to be drawn until then.
+    // whether the last pictures still add up and the eye still adapts. a scene at rest has
+    // to be drawn until then.
     get settling() {
-      return still < rounds;
+      return still < 6 * rounds;
     },
     draw(scene, camera, busy = true) {
       if (share * scale !== size || renderer.domElement.width !== width || renderer.domElement.height !== height) resize();
@@ -350,6 +387,9 @@ export function createPicture(renderer) {
       shared.frame.value.set([w, h, x, y]);
       elements[8] -= (2 * x) / w;
       elements[9] -= (2 * y) / h;
+      // what mirrors the last picture must not see one of another place.
+      if (from === scene) light.lastLens.value.copy(lens.last);
+      else light.lastLens.value.multiplyScalar(0);
       renderer.setRenderTarget(drawn);
       renderer.render(scene, camera);
       elements[8] += (2 * x) / w;
@@ -374,7 +414,8 @@ export function createPicture(renderer) {
 
       given.back.value.multiplyMatrices(lens.last, lens.inverse);
       given.past.value = history[1 - k].texture;
-      if (from !== scene) {
+      const fresh = from !== scene;
+      if (fresh) {
         renderer.setRenderTarget(history[1 - k]);
         renderer.setClearColor(0, 0);
         renderer.clear();
@@ -384,7 +425,13 @@ export function createPicture(renderer) {
 
       source.picture.value = shown.picture.value = history[k].texture;
       start(bright);
-      spread(glow);
+      const now = performance.now(), passed = Math.min(0.1, (now - clock) / 1000);
+      clock = now;
+      if (fresh) eye.pace.value.set(1, 1);
+      else eye.pace.value.set(1 - Math.exp(-passed / blinded), 1 - Math.exp(-passed / opened));
+      eye.last.value = glows[1 - k].texture;
+      shown.glare.value = glows[k].texture;
+      spread(glows[k]);
       finish(null);
     },
     dispose() {

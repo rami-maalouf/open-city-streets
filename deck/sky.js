@@ -9,7 +9,7 @@
 //
 // lengths are metres. up to createSky the sun above the air counts as one.
 import * as T from "./three.js";
-import { columns, hazeHeight, light, rows } from "./air.js";
+import { columns, hazeHeight, light, mistHeight, rows } from "./air.js";
 import { place } from "./location.js";
 
 const ground = 6360000, top = 6460000;
@@ -201,10 +201,16 @@ export const dome = `
     vec4 s = softTable(skySpot(ray));
     float facing = dot(ray, sun);
     vec3 sky = s.rgb + s.a * glowAround(facing) * sunGlow;
+    // from a street the foot of the sky lies behind the mist.
+    float mist = exp(-airLow * ${mistHeight}. * exp(-height / ${mistHeight}.) / max(ray.y, .001));
+    if (mist < .98) {
+      vec4 edge = textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
+      sky = mix(edge.rgb + edge.a * glowAround(facing) * sunGlow, sky, mist);
+    }
     float cloud = 0.;
     if (ray.y > 0.) {
       vec2 found = cloudAlong(ray);
-      cloud = found.x * smoothstep(0., .05, ray.y);
+      cloud = found.x * smoothstep(0., .05, ray.y) * mist;
       // thin edges glow when the sun stands behind them.
       float forward = pow(max(0., facing), 8.);
       vec3 lit = cloudShade * (.7 + .5 * found.y) + cloudSun * (.16 + .5 * smoothstep(.1, 1.3, found.y) + .9 * forward * (1. - .7 * cloud));
@@ -214,8 +220,7 @@ export const dome = `
     } else {
       // whatever lies beyond the last piece of land.
       highp float far = height / max(-ray.y, 1e-4);
-      vec3 through = exp(-far * (airThin + airThick * exp(-.5 * height / ${hazeHeight}.)));
-      sky = mix(sky, skyBelow * vec3(.8, .95, .9), through);
+      sky = mix(sky, skyBelow * vec3(.8, .95, .9), passes(far, height, 0.));
     }
     return vec4(sky, cloud);
   }
@@ -327,6 +332,9 @@ export function createSky(renderer) {
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
     light.lamplight.value = night * min(1, max(0, (0.12 - high) / 0.1));
+    // mornings and evenings are misty.
+    const damp = 1 + 0.7 * exp(-(((high - 0.04) / 0.15) ** 2));
+    light.airLow.value = mix((place.mist ?? 2.5e-4) * damp, mix(mix(3e-4, 5e-4, rain), 7e-4, snow), cover);
     light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
 
     const target = renderer.getRenderTarget();
