@@ -449,7 +449,7 @@ function cityLights(scene, district, city) {
   const player = scene.getObjectByName("player-car");
   const lenses = player && playerLenses(player);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(city.rooflines, lamps.halo);
+  const reflections = player && vehicleReflections(city.rooflines, lamps.halo, player);
   let lastRig, body;
   const uniforms = {
     lightAtlas: { value: lamps.map },
