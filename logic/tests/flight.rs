@@ -583,3 +583,53 @@ fn manual_pitch_handover_from_assisted_climb_has_no_vertical_jump() {
         "handover jumped: before={before:?} after={after:?}"
     );
 }
+
+// one number for every published state of a flight, in the order of its ticks.
+fn trace(g: &mut Game, sum: &mut u64, ms: f32) {
+    for _ in 0..(ms / 20.) as usize {
+        g.run(20.);
+        for byte in published(g, "flight").bytes() {
+            *sum = (*sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+}
+
+// the wind is an option. without it nobody may feel that it exists: these numbers come from
+// the flight as it was before there was any wind.
+#[test]
+fn calm_air_keeps_every_tick_as_it_was() {
+    let mut sums = Vec::new();
+    for (airport, weather) in [("KeyY", ""), ("KeyP", ""), ("KeyY", "rain")] {
+        let mut g: Game = Sim::new(Options {
+            weather: weather.into(),
+            ..Options::default()
+        })
+        .unwrap();
+        let mut sum = 0xcbf2_9ce4_8422_2325;
+        // a departure with turns, a climb and a dive.
+        tap(&mut g, airport);
+        for (key, ms) in [("KeyW", 30000.), ("KeyA", 3000.), ("ArrowUp", 2000.), ("Period", 1500.), ("KeyD", 5000.), ("ArrowDown", 2500.), ("KeyV", 1500.)] {
+            g.key_down(key);
+            trace(&mut g, &mut sum, ms);
+            g.key_up(key);
+            trace(&mut g, &mut sum, 1000.);
+        }
+        // an approach by hand, and one with the glide of the brake down to the stop.
+        for hold in ["KeyA", "Space"] {
+            tap(&mut g, "KeyL");
+            g.key_down(hold);
+            trace(&mut g, &mut sum, if hold == "Space" { 60000. } else { 1200. });
+            g.key_up(hold);
+            trace(&mut g, &mut sum, 4000.);
+        }
+        sums.push(sum);
+    }
+    assert_eq!(
+        sums,
+        [
+            1_123_772_230_782_659_532,
+            2_919_933_712_068_327_225,
+            17_537_592_246_628_925_426
+        ]
+    );
+}
