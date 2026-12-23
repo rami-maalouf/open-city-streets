@@ -23,12 +23,26 @@ gemmayze = { shops = 0.62, slab = 1.5, flats = 3, house = 5, tower = 1 }
 downtown = { shops = 0.7, stone = 6, office = 1, tower = 2 }
 south = { shops = 0.55, slab = 4, flats = 5, office = 0.4, house = 0.5, tower = 0.6 }
 
+[names]
+# invented names. a bar parts two languages on one board.
+shops = [
+  "صيدلية الزيتون | Pharmacie de l'Olivier", "فرن الياسمين | Boulangerie Jasmin", "مكتبة القمر | Librairie de la Lune", "عصير الليمون | Citron Frais",
+  "مطعم البحر | Le Grand Bleu", "حلويات الورد", "أزياء ليلى | Layla Mode", "Salon Élégance | صالون الأناقة",
+  "بصريات النور | Optique Lumière", "محمصة البن", "Café du Phare | قهوة المنارة", "ألبسة السلام",
+  "مجوهرات الشمس | Bijoux Soleil", "Le Jardin Market | سوبرماركت", "Électro Cèdre | كهرباء الأرز", "Boucherie du Village | لحمة الضيعة",
+  "Atelier Grenade", "زهور الربيع | Fleurs de Printemps", "La Rue Bleue", "كتب وقرطاسية", "Papeterie Moderne", "Meubles d'Orient | مفروشات الشرق",
+  "Copy & Print", "صرافة | Exchange", "Chaussures Ville | أحذية المدينة", "دكان الحي | Mini Market", "Cordonnerie", "مناقيش عالصاج",
+  "فلافل | Falafel", "شاورما | Shawarma", "Jus & Cocktails | عصير", "Téléphones & Accessoires", "هواتف وخدمات", "حلاق | Coiffeur pour Hommes",
+  "خياط | Couture", "ستوديو تصوير | Photo Studio", "Voyages Horizon | سفريات الأفق", "Livres & Jouets | كتب وألعاب", "La Petite Épicerie", "Maison du Café",
+  "بن ومكسرات", "Antiquités | أنتيكا", "Galerie des Arts", "تنظيف ثياب | Pressing Express", "Quincaillerie | عدة وخرضوات", "Fleur d'Oranger", "ملحمة ومشاوي", "Dentelle & Soie",
+]
+
 [streets]
-# canvas hangs over some of the shops.
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
-shops = { wide = ["souk-shop", "souk-closed", "souk-market", "souk-boutique"], narrow = ["souk-small", "souk-small", "souk-small", "entrance"], door = "entrance", hang = ["awning", 0.4] }
+# canvas hangs over some of the shops. goods are what they sell, see scene/modules/goods.py.
+shops = { wide = ["souk-shop", "souk-closed", "souk-market", "souk-boutique"], narrow = ["souk-small", "souk-small", "souk-small", "entrance"], door = "entrance", hang = ["awning", 0.4], goods = ["dresses", "fruit", "books", "bags", "cakes", "radios", "watches", "care"], names = "shops" }
 home = { wide = ["grille", "grille", "grille", "grille"], narrow = ["grille", "grille", "garage", "grille"], door = "entrance", single = true }
-lobby = { wide = ["souk-boutique", "souk-boutique", "souk-boutique", "souk-boutique"], narrow = ["glazed", "glazed", "glazed", "glazed"], door = "entrance" }
+lobby = { wide = ["souk-boutique", "souk-boutique", "souk-boutique", "souk-boutique"], narrow = ["glazed", "glazed", "glazed", "glazed"], door = "entrance", goods = ["furniture", "bags", "cafe", "watches", "dresses", "plants", "antiques", "sale"], names = "shops" }
 
 [style.slab]
 glass = 0.06
@@ -43,7 +57,7 @@ front = ["loggia", "drawn", 0.3]
 side = "service"
 hang = ["cooler", 0.3]
 coat = "render"
-walls = ["cbbfa5", "c9c0ab", "c2b291", "d2cbbb", "bfae8c", "c7b6a0", "b9b1a2"]
+walls = ["d9cdb3", "d7ceb9", "d0bf9c", "e0dacb", "cdbb96", "d5c4ad", "c7beae"]
 trims = ["d6d1c6", "cfc8b8", "bdb6a8"]
 accents = ["7f8f7c", "b9ac8a", "9b6b4a", "57736b", "a8a39a", "8c9aa6"]
 roofs = ["a39d92", "918c83", "b0aa9e"]
@@ -62,7 +76,7 @@ front = ["balcony", "window", 0.4]
 side = "service"
 hang = ["cooler", 0.5]
 coat = "render"
-walls = ["cdbf9f", "c4b08a", "d3cab4", "c9b7a4", "bca47c", "cfc6b2", "c3a98f"]
+walls = ["dbcdac", "d3bd94", "e1d8c4", "d7c5b1", "cbb184", "ddd4c1", "d1b69a"]
 trims = ["d9d6cd", "cfcabd", "c4bca9"]
 accents = ["3f6b5c", "5d7f73", "6b4a35", "7d8f98", "9d9786", "2f5560"]
 roofs = ["a39d92", "918c83", "a6846e"]
@@ -81,7 +95,7 @@ front = ["fins"]
 side = "service"
 hang = ["cooler", 0.75]
 coat = "concrete"
-walls = ["c6bda8", "bcb4a4", "cfc7b5", "b3aa98"]
+walls = ["d4cbb6", "cac1b1", "ddd5c4", "c0b7a3"]
 trims = ["b9b9b4", "a8a79f", "8d8a82"]
 accents = ["7f8f7c", "a8a39a"]
 roofs = ["a39d92", "918c83"]
@@ -100,7 +114,7 @@ front = ["tall"]
 middle = "arches"
 side = "tall"
 coat = "render"
-walls = ["d0b47e", "c9a76f", "d8c9a4", "c98f72", "cbb89a", "b9a184", "c7b48c"]
+walls = ["dfc188", "d9b476", "e6d7b3", "d9997a", "d9c6a7", "c7ad8d", "d6c197"]
 trims = ["ddd8cc", "d5cbb6"]
 accents = ["3e6a58", "2f5f73", "7a4a38", "7f9a86", "d2ccbd"]
 roofs = ["a85a3c", "9c4f36", "b06748"]
@@ -119,7 +133,7 @@ top = ["moulding", 1.0]
 front = ["tall"]
 side = "tall"
 coat = "ashlar"
-walls = ["cdb488", "c8ae82", "d2bd96", "c3a678"]
+walls = ["dcc193", "d7bb8c", "e0cba3", "d3b380"]
 trims = ["d6c7a6", "cfbd97"]
 accents = ["d0c8b8", "5f6f62", "6d5a48"]
 roofs = ["a39d92", "a85a3c"]
@@ -138,7 +152,7 @@ front = ["glazed"]
 side = "glazed"
 street = "lobby"
 coat = "render"
-walls = ["d8d5cd", "cfcac0", "c9bfae"]
+walls = ["e1ded6", "ddd9d0", "d7cdbc"]
 trims = ["dedcd6", "cbc6bb", "bdb09a"]
 accents = ["8c8f8e", "6f6a62"]
 roofs = ["a39d92", "b9b6ae"]
@@ -156,7 +170,7 @@ top = ["parapet", 0.5]
 front = ["frame"]
 side = "frame"
 coat = "concrete"
-walls = ["a8a196", "9d968a", "b0a99c"]
+walls = ["b5ada1", "a9a194", "bdb6a8"]
 trims = ["a8a196"]
 accents = ["7a6f60"]
 roofs = ["918c83"]

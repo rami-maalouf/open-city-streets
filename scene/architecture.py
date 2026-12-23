@@ -25,6 +25,8 @@ up = Vector((0, 0, 1))
 front, side, rear, plain = range(4)
 field, slope, upstand = range(3)
 rooftop = "stair", "tanks", "dishes", "plant"
+# a wall without bays still counts in steps of three metres, for its grain and its stains.
+blind, stride = 9, 1.2 * 1.11**9
 
 
 def point(xy, h=0):
@@ -99,11 +101,15 @@ class Look:
         self.words = styles.names.index(name) | pick.randrange(512) << 7
         self.dirt = min(7, max(0, style["dirt"] + pick.choice((-1, 0, 0, 1))))
         self.lit = pick.randrange(8)
-        # a tenth of a metre for the foot and two centimetres for a floor, rounded down.
+        # whole floors fill the height between the foot and the crown. a low house gives up
+        # some of its foot for a floor, or lets the foot grow when there is no room for one.
         crown = style["top"][1] if high > 7 else 0.4
-        self.ground = round(10 * max(2.4, min(style["ground"], high - crown)))
-        rest = high - crown - self.ground / 10
-        count = round(rest / style["floor"])
+        room, foot, least = high - crown, style["ground"], 2.6
+        count = round((room - min(foot, room)) / style["floor"])
+        foot = min(foot, room - count * least) if count and room - count * least >= least else min(room, foot * 1.25)
+        # a tenth of a metre for the foot and two centimetres for a floor, rounded down.
+        self.ground = round(10 * max(2.4, foot))
+        rest = room - self.ground / 10
         self.step = min(255, max(20, int((rest / count - 2) / 0.02))) if count > 0 else 55
         self.crown = crown
         self.rows = {}
@@ -126,10 +132,9 @@ class Look:
     def bays(self, kind, length):
         """how many bays fit, and a code for the width of one: a step is eleven percent."""
         count = 0 if kind == plain else round(length / self.style["bay"])
-        if length < 0.62 * self.style["bay"]:
-            count = 0
-        width = length / max(1, count)
-        return count, min(15, max(0, round(math.log(width / 1.2, 1.11))))
+        if not count or length < 0.62 * self.style["bay"]:
+            return 0, blind
+        return count, min(15, max(0, round(math.log(length / count / 1.2, 1.11))))
 
 
 def beside(walls, tree, eaves):
@@ -222,7 +227,7 @@ def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
         bays = count // pieces
         number = row, pack(kind, look.street, bays, code)
         if eaves > low + 0.05:
-            span = max(1, bays)
+            span = bays or (q - p).length / stride
             corners = [point(p, low), point(q, low), point(q, eaves), point(p, eaves)]
             g.face("wall", corners, [(0, low), (span, low), (span, eaves), (0, eaves)], number)
             if kind in (front, rear) and bays:
@@ -233,9 +238,10 @@ def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
     if max(tops) > eaves + 0.05:
         # a gable has no windows of its own.
         corners = [point(a, eaves), point(b, eaves), point(b, tops[1]), point(a, tops[0])]
-        uv = [(0, eaves), (1, eaves), (1, tops[1]), (0, tops[0])]
+        far = length / stride
+        uv = [(0, eaves), (far, eaves), (far, tops[1]), (0, tops[0])]
         keep = [i for i in range(4) if i < 2 or tops[3 - i] > eaves + 0.02]
-        g.face("wall", [corners[i] for i in keep], [uv[i] for i in keep], (row, pack(plain, look.street, 0, code)))
+        g.face("wall", [corners[i] for i in keep], [uv[i] for i in keep], (row, pack(plain, look.street, 0, blind)))
     if not roof.ridge and look.roof == "flat" and roof.high - roof.eaves > 0.2 and length > 0.5:
         # the inner side of the parapet.
         corners = [point(b, roof.eaves), point(a, roof.eaves), point(a, roof.high), point(b, roof.high)]

@@ -25,30 +25,41 @@ function sheet(numbers, wide, format, type, internal) {
   return map;
 }
 
-// the pictures of the bays, one layer each, from a sheet that holds several in a row.
-async function layers(renderer, name, size, columns, count) {
-  const response = await fetch(new URL(`facade-${name}.webp`, import.meta.url));
-  if (!response.ok) throw Error(`facade-${name}.webp returned ${response.status}`);
+async function picture(path) {
+  const response = await fetch(new URL(path, import.meta.url));
+  if (!response.ok) throw Error(`${path} returned ${response.status}`);
   // the fourth channel is a measurement, not a transparency.
-  const picture = await createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const from = new T.Texture(picture);
-  from.flipY = false;
-  const map = new T.DataArrayTexture(null, size, size, count);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
+  return createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+}
+
+function filtered(map) {
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.anisotropy = mobile ? 4 : 8;
   map.generateMipmaps = true;
   map.needsUpdate = true;
+  return map;
+}
+
+// cut sheets of square pictures, four in a row, into the layers of one texture.
+async function layers(renderer, size, ...sheets) {
+  const pictures = await Promise.all(sheets.map(([path]) => picture(path)));
+  const count = sheets.reduce((sum, [, many]) => sum + many, 0);
+  const map = filtered(new T.DataArrayTexture(null, size, size, count));
+  map.wrapS = map.wrapT = T.RepeatWrapping;
   renderer.initTexture(map);
   const part = new T.Box2(), layer = new T.Vector3();
-  for (let i = 0; i < count; i++) {
-    part.min.set((i % columns) * size, Math.floor(i / columns) * size);
-    part.max.copy(part.min).addScalar(size);
-    map.generateMipmaps = i === count - 1;
-    renderer.copyTextureToTexture(from, map, part, layer.setZ(i));
-  }
-  picture.close();
+  sheets.forEach(([, many], k) => {
+    const from = new T.Texture(pictures[k]);
+    from.flipY = false;
+    for (let i = 0; i < many; i++, layer.z++) {
+      part.min.set((i % 4) * size, Math.floor(i / 4) * size);
+      part.max.copy(part.min).addScalar(size);
+      map.generateMipmaps = layer.z === count - 1;
+      renderer.copyTextureToTexture(from, map, part, layer);
+    }
+    pictures[k].close();
+  });
   return map;
 }
 
@@ -59,10 +70,10 @@ function book({ styles, streets, modules, boards }) {
   const rows = [];
   const row = (...numbers) => rows.push(...numbers, ...Array(32 - numbers.length).fill(0));
   for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang);
-  for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang);
+  for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
-      rooms.indexOf(m.room), m.lining ?? 0, ...(m.rail ?? [0, 0, 0, 0, 0, 0]), m.width, 0, ...(m.spot ?? [-1, 0, 0, 0]));
+      rooms.indexOf(m.room), m.lining ?? 0, ...(m.rail ?? [0, 0, 0, 0, 0, 0]), m.width, 0, ...(m.spot ?? [-1, 0, 0, 0]), ...(m.board ?? [0, 0]));
   }
   for (let i = 0; i < boards.length; i += 8) {
     row(...boards.slice(i, i + 8).flatMap((code) => [...new T.Color("#" + code).toArray(), 0]));
@@ -73,12 +84,20 @@ function book({ styles, streets, modules, boards }) {
 
 export async function loadFacades(renderer) {
   const list = await (await fetch(new URL("facades.json", import.meta.url))).json();
-  const { size, columns, modules } = list;
-  const [face, form] = await Promise.all([
-    layers(renderer, "face", size, columns, modules.length),
-    layers(renderer, "form", size / 2, columns, modules.length),
+  const { size, modules } = list;
+  const [face, form, inside, words] = await Promise.all([
+    layers(renderer, size, ["facade-face.webp", modules.length]),
+    layers(renderer, size / 2, ["facade-form.webp", modules.length]),
+    // two rooms share a layer. the goods of the shops come after them.
+    layers(renderer, 512, ["materials/rooms.webp", 8], ["materials/goods.webp", 16]),
+    picture("facade-names.webp"),
   ]);
-  return { list, face, form, book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F") };
+  const names = filtered(new T.Texture(words));
+  names.format = T.RedFormat;
+  names.flipY = false;
+  renderer.initTexture(names);
+  words.close();
+  return { list, face, form, inside, names, book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F") };
 }
 
 // what a corner reads about its building. scene/architecture.py packs the row.
@@ -92,7 +111,7 @@ const reading = `
 `;
 
 // where the rows of the book begin, and the things that every shader here reads from it.
-function reads({ styles, streets, modules, boards }) {
+function reads({ styles, streets, modules, boards, names }) {
   const bays = styles.length + streets.length, shops = bays + modules.length;
   return `
   #define STREETS ${styles.length}
@@ -100,6 +119,7 @@ function reads({ styles, streets, modules, boards }) {
   #define SHOPS ${shops}
   #define SHOP_COUNT ${boards.length}
   #define PARTS ${shops + Math.ceil(boards.length / 8)}
+  #define NAME_ROWS ${Math.ceil(names / 2)}.
   uniform highp sampler2D facadeBook;
   vec4 booked(int row, int part) { return texelFetch(facadeBook, ivec2(part, row), 0); }
   vec3 shopBoard(float die) {
@@ -108,6 +128,31 @@ function reads({ styles, streets, modules, boards }) {
   }
 `;
 }
+
+// the name over a shop, from the distance to the edge of its letters. at is in metres from
+// the middle of the board, and stepX and stepY are the metres in a pixel.
+const lettering = `
+  uniform sampler2D facadeNames;
+  int nameOf(int street, float die) {
+    vec2 group = booked(STREETS + street, 3).xy;
+    return int(group.x) + int(die * 255. + .5) % int(group.y);
+  }
+  float letters(vec2 at, vec2 board, int name, vec2 stepX, vec2 stepY) {
+    vec2 line = vec2(8., 1.) * min(board.y, board.x / 8.);
+    vec2 cell = at / line + .5;
+    if (cell != clamp(cell, 0., 1.)) return 0.;
+    vec2 many = vec2(2., NAME_ROWS), flip = vec2(1., -1.) / line / many;
+    float far = textureGrad(facadeNames, (vec2(name & 1, name >> 1) + vec2(cell.x, 1. - cell.y)) / many, stepX * flip, stepY * flip).r - .5;
+    float soft = clamp(sqrt(length(stepX) * length(stepY)) / line.y * 3., .03, .5);
+    return smoothstep(-soft, soft, far);
+  }
+  // white, cream or gold letters on a dark board, dark or red ones on a pale board.
+  vec3 inkOn(vec3 board, float die) {
+    float turn = fract(die * 7.);
+    return dot(board, vec3(.3, .6, .1)) > .22 ? mix(vec3(.02, .02, .03), vec3(.33, .02, .02), step(.6, turn))
+      : turn < .5 ? vec3(.72, .70, .64) : turn < .8 ? vec3(.70, .58, .36) : vec3(.62, .42, .12);
+  }
+`;
 
 const wallPassed = `
   varying vec4 wallSpot, wallTone, wallTrim, wallAccent, wallFloor;
@@ -127,7 +172,7 @@ const wallVertex = `
 
 const wallShared = `
   precision highp sampler2DArray;
-  uniform sampler2DArray facadeFace, facadeForm;
+  uniform sampler2DArray facadeFace, facadeForm, facadeInside;
   uniform sampler2D coatPlain, coatPlainNormal, coatBrick, coatBrickNormal;
   uniform float partReach;
 
@@ -150,27 +195,22 @@ const wallShared = `
   // the sun, the way up and the way out of the wall, seen from the side: as a share of a right angle.
   float sunRise(vec3 way) { return atan(max(0., way.y), max(.001, way.z)) * .63661977; }
 
-  // a room behind the glass: where a ray through the pane ends, and what stands there.
-  // spot and way are metres along the wall, up from the floor, and into the house.
-  vec3 insideOf(vec3 spot, vec3 way, vec3 room, vec4 luck, float kind, out float lamp) {
-    vec3 far = (step(0., way) * room - spot) / (way + mix(vec3(-1e-4), vec3(1e-4), step(0., way)));
-    float reached = min(far.x, min(far.y, far.z));
-    vec3 end = spot + way * reached;
-    vec3 paint = mix(vec3(.62, .55, .44), mix(vec3(.42, .48, .47), vec3(.56, .40, .33), luck.y), luck.x * .7);
-    if (reached == far.y) paint = way.y < 0. ? vec3(.24, .17, .12) : vec3(.68);
-    else {
-      vec2 on = reached == far.z ? end.xy : end.zy;
-      // furniture stands along the walls, goods fill the shelves of a shop.
-      if (kind > 2.5 && kind < 3.5) {
-        vec2 shelf = on / vec2(.31, .43), part = fract(shelf);
-        vec4 thing = dice(int(floor(shelf.x)), int(floor(shelf.y)), int(luck.z * 255.));
-        float full = step(part.y, .3 + .55 * thing.w) * step(.07, part.y) * step(.05, part.x) * step(part.x, .95) * step(on.y, 2.4);
-        paint = mix(paint * .55, thing.rgb * thing.rgb * .8 + .04, full);
-      } else paint *= 1. - .72 * step(on.y, dice(int(floor(on.x / .9)), 3, int(luck.w * 255.)).x * 2.1 - .3);
-    }
-    lamp = .3 + .7 * exp(-2.2 * length((end - room * vec3(.5, 1., .4)) / room));
-    // daylight comes through the window and fades towards the back.
-    return paint * mix(.02, .22, exp(-end.z * .62));
+  // a room behind the glass is the photograph of a real one, laid out as the inside of a
+  // box: the wall opposite in the middle, the sides around it. spot and way are metres
+  // along the wall, up from the floor, and into the house. see scene/modules/rooms.py.
+  vec3 roomBehind(vec3 spot, vec3 way, vec3 box, int room, float pixel) {
+    vec3 far = (step(0., way) * box - spot) / (way + mix(vec3(-1e-4), vec3(1e-4), step(0., way)));
+    vec3 end = (spot + way * min(far.x, min(far.y, far.z))) / box;
+    vec2 at = (end.xy * 2. - 1.) / (1. + .6 * end.z) * vec2(.496, -.492) + .5;
+    vec3 c = textureLod(facadeInside, vec3(at.x, (at.y + float(room >> 2 & 1)) * .5, room / 8 * 4 + (room & 3)), log2(max(1., pixel * 512. / box.x))).rgb;
+    return c * c;
+  }
+  // the goods stand close behind the glass, one window beside the other. see scene/modules/goods.py.
+  vec4 goodsBehind(vec3 spot, vec3 way, vec2 size, int what, float pixel) {
+    vec2 at = spot.xy + way.xy * .5 / max(.04, way.z);
+    if (at.x < 0. || at.x > size.x || at.y < 0. || at.y > 2.97) return vec4(0.);
+    vec4 c = textureLod(facadeInside, vec3(at.x / size.x * max(1., floor(size.x / 2.9)), at.y / 3., 8 + what), log2(max(1., pixel * 160.)));
+    return vec4(c.rgb * c.rgb, c.a);
   }
 `;
 
@@ -282,8 +322,9 @@ const wallMain = `
         if (sunk < depth - 1e-4) {
           lining = 1.;
           wallTurn = room.x < room.y ? vec3(-sign(slip.x), 0., 0.) : vec3(0., -sign(slip.y), 0.);
-          wallSky = mix(.85, .3, sunk / depth) * (wallTurn.y < 0. ? .6 : 1.);
-          mask = vec4(arch.w, 0., 0., 1.);
+          // a ceiling is painted white.
+          wallSky = mix(.9, .35, sunk / depth);
+          mask = vec4(max(arch.w, .7 * step(wallTurn.y, -.5)), 0., 0., 1.);
         }
         // the sun comes in through the same opening.
         vec2 leave = spot + sunWay.xy / max(.02, sunWay.z) * sunk;
@@ -327,19 +368,40 @@ const wallMain = `
   float bare = max(0., 1. - mask.r - mask.g - mask.b - shape.w);
   vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * shape.w;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
+  vec3 behind = vec3(0.);
+  if (shop && mask.g > .5 && which >= 0) {
+    vec2 board = booked(BAYS + which, 6).xy;
+    vec2 on = (fract(at) - vec2(.5, (board.x + board.y) * .5)) * size;
+    float ink = letters(on, vec2(size.x - .3, (board.y - board.x) * size.y), nameOf(mixed >> 2, luck.y), stepX, stepY);
+    vec3 colour = inkOn(accent, luck.y);
+    paint = mix(paint, colour, ink);
+    // some names are tubes and boxes of light, the others stand in the light of a lamp.
+    behind = mix(accent * .3, colour * mix(.5, 2.2, step(.4, luck.y)), ink) * lamplight;
+  }
 
   // the glass, and what stands behind it.
   float pane = mask.b;
-  vec3 behind = vec3(0.);
   if (pane > .01) {
-    vec4 home = dice(bay + 31, storey, seed);
-    bool open = paneRoom > 2.5;
-    float lamp = .5, drawn = 0.;
-    float on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.12, .5, pixel));
-    vec3 inside = vec3(.05);
+    bool open = paneRoom > 2.5, office = paneRoom == 2.;
+    // three bays of an office look into the same hall.
+    int unit = office ? bay / 3 : bay;
+    vec4 home = dice(unit + 31, storey, seed);
+    float drawn = 0., on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.12, .5, pixel));
+    vec3 inside = vec3(.06);
+    vec4 goods = vec4(0.);
     if (close > 0.) {
-      vec3 seen = insideOf(vec3(paneSpot.xy, .02), rayWay, vec3(size, open ? 7. : 4.6), home, paneRoom, lamp);
-      inside = mix(inside, seen, close);
+      vec3 spot = vec3(paneSpot.xy, .02), box = vec3(size, office ? 9. : open ? 6.6 : 4.6);
+      if (office) {
+        spot.x += float(bay - unit * 3) * size.x;
+        box.x *= 3.;
+      }
+      // the rooms of the sheet: six homes, two offices, six shops, two halls.
+      int room = open ? shop ? 8 + int(home.x * 5.99) : 14 + int(home.x * 1.99) : office ? 6 + int(home.x * 1.99) : int(home.x * 5.99);
+      if (home.y > .5) {
+        spot.x = box.x - spot.x;
+        inside = roomBehind(spot, rayWay * vec3(-1., 1., 1.), box, room, pixel);
+      } else inside = roomBehind(spot, rayWay, box, room, pixel);
+      if (shop) goods = goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, int(booked(STREETS + (mixed >> 2), luck.z < .5 ? 4 : 5)[int(fract(luck.z * 2.) * 3.99)]), pixel);
       // curtains and blinds. a shop has none.
       if (!open && home.y > .12) {
         vec2 share = paneSpot.xy / size;
@@ -348,12 +410,13 @@ const wallMain = `
           step(blind, share.y) * (.82 + .18 * step(.3, fract(paneSpot.y * 17.))));
       }
       drawn *= close;
-      lamp = mix(.5, lamp, close);
+      goods *= close;
+      inside = mix(vec3(.06), inside, close);
     }
-    paint += pane * drawn * vec3(.34, .32, .28);
-    vec3 bulb = mix(vec3(1., .62, .30), vec3(1., .90, .76), step(.7, home.z)) * (.5 + .6 * home.y);
-    behind = pane * ((1. - step(.01, drawn)) * inside * skyAbove
-      + bulb * on * lamp * mix(1., .5, step(.01, drawn)) * max(lamplight, open ? .16 : 0.) * (open ? 1.2 : .8));
+    paint = mix(paint, vec3(0.), pane) + pane * (drawn * vec3(.34, .32, .28) + goods.rgb * .5);
+    vec3 bulb = mix(vec3(1., .66, .36), vec3(1., .90, .76), step(open ? .3 : .7, home.z)) * (.5 + .6 * home.y);
+    float lamps = on * (open ? max(lamplight * 2.6, .5) : lamplight * 1.7);
+    behind += pane * mix((1. - step(.01, drawn)) * inside * (skyAbove * .22 + bulb * lamps) + drawn * bulb * lamps * .09, goods.rgb * bulb * lamps * .8, goods.a);
   }
   diffuseColor.rgb = paint;
 `;
@@ -372,7 +435,8 @@ const wallNormal = `
 const wallPane = `
   reflectedLight.directDiffuse *= wallSun;
   reflectedLight.directSpecular *= wallSun;
-  reflectedLight.indirectDiffuse *= wallSky;
+  // pale walls throw the light on to each other, so a deep room stays brighter and warmer.
+  reflectedLight.indirectDiffuse *= wallSky / (1. - diffuseColor.rgb * .9 * (1. - wallSky));
   reflectedLight.indirectSpecular *= wallSky;
   if (pane > .002) {
     vec4 hang = dice(bay * 3 + int(paneSpot.x * .9), storey * 2 + int(paneSpot.y * .7), seed);
@@ -390,6 +454,8 @@ const uniformsOf = (maps, tables) => ({
   facadeFace: { value: maps.facades.face },
   facadeForm: { value: maps.facades.form },
   facadeBook: { value: maps.facades.book },
+  facadeInside: { value: maps.facades.inside },
+  facadeNames: { value: maps.facades.names },
   coatPlain: { value: maps.concrete },
   coatPlainNormal: { value: maps.concreteNormal },
   coatBrick: { value: maps.brick },
@@ -407,7 +473,7 @@ export function wallMaterial(maps, tables) {
         .replace("#include <common>", `#include <common>\nattribute uint building;\n${reading}${wallPassed}`)
         .replace("#include <uv_vertex>", `#include <uv_vertex>\n${wallVertex}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${wallPassed}${wallShared}`)
+        .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${lettering}${wallPassed}${wallShared}`)
         .replace("#include <map_fragment>", wallMain)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(.93, .5, shape.w), .08, pane);")
         .replace("#include <normal_fragment_maps>", wallNormal)
@@ -461,7 +527,7 @@ const partVertex = `
   attribute vec2 way;
   attribute uvec2 code;
   uniform float partReach;
-  varying vec4 partWall, partTrim, partAccent, partAt;
+  varying vec4 partWall, partTrim, partAccent, partAt, partSign;
 `;
 const partPlace = `
   int piece = PARTS + int(code.y & 1023u);
@@ -482,6 +548,10 @@ const partColours = `
   partTrim = vec4(reflectance(row.y & 65535u), finish);
   partAccent = vec4(shop ? shopBoard(die) : reflectance(row.z & 65535u), normal.z);
   partAt = vec4(on, position.xy * vec2(edge.y - edge.x, edge.w - edge.z) * vec2(wide, cellHigh));
+  // the board over a shop: its size, its name, and the die for the colour of the letters.
+  partSign = vec4(0.);
+  if (finish == 2. && more.w == 0. && booked(BAYS + int(partWall.w), 6).y > 0.)
+    partSign = vec4(vec2(edge.y - edge.x, edge.w - edge.z) * vec2(wide, cellHigh), die, float(code.x >> 18u & 15u));
 `;
 const partMain = `
   #include <map_fragment>
@@ -494,12 +564,20 @@ const partMain = `
   float metal = mix(float(finish == 3.), shape.w, isFront), bare = max(0., 1. - mask.r - mask.g - mask.b - metal);
   float grime = 1. - .18 * smoothstep(0., 1.6, texture2D(coatPlain, partAt.zw * .31 + partWall.r * 9.).g / .0171 - 10.);
   diffuseColor.rgb = (partWall.rgb * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (metal + mask.b)) * grime;
+  vec3 partGlow = vec3(0.);
+  if (partSign.x > 0. && isFront > .5) {
+    vec2 stepX = dFdx(partAt.zw), stepY = dFdy(partAt.zw);
+    float die = partSign.z, ink = letters(partAt.zw - partSign.xy * .5, partSign.xy - vec2(.18, .16), nameOf(int(partSign.w + .5), die), stepX, stepY);
+    vec3 colour = inkOn(partAccent.rgb, die);
+    diffuseColor.rgb = mix(diffuseColor.rgb, colour, ink);
+    partGlow = mix(partAccent.rgb * .3, colour * mix(.5, 2.2, step(.4, die)), ink) * lamplight;
+  }
 `;
 
 function partsMaterial(maps, tables) {
   const material = new T.MeshStandardMaterial({ name: "parts", roughness: 0.85 });
   const known = reads(maps.facades.list), uniforms = uniformsOf(maps, tables);
-  const passed = "varying vec4 partWall, partTrim, partAccent, partAt;";
+  const passed = "varying vec4 partWall, partTrim, partAccent, partAt, partSign;";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -511,12 +589,14 @@ function partsMaterial(maps, tables) {
       .replace("#include <common>", `#include <common>\n#include <light>\n${passed}
         precision highp sampler2DArray;
         uniform sampler2DArray facadeFace, facadeForm;
-        uniform sampler2D coatPlain;`)
+        uniform sampler2D coatPlain;
+        ${known}${lettering}`)
       .replace("#include <map_fragment>", partMain)
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += partGlow;")
       .replace("#include <aomap_fragment>", `
         reflectedLight.directDiffuse *= partSun;
         reflectedLight.directSpecular *= partSun;
-        reflectedLight.indirectDiffuse *= partSky;
+        reflectedLight.indirectDiffuse *= partSky / (1. - diffuseColor.rgb * .9 * (1. - partSky));
         reflectedLight.indirectSpecular *= partSky;
         #include <aomap_fragment>`);
   };

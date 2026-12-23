@@ -71,6 +71,23 @@ def facts(module):
     return short(out)
 
 
+# the shop windows of scene/modules/goods.py, in the order of its sheet.
+goods = [
+    *("fruit", "greens", "cans", "dresses", "suits", "bags", "books", "antiques"),
+    *("cakes", "radios", "plants", "cafe", "sale", "care", "furniture", "watches"),
+]
+
+
+def trade(street, names):
+    """what the shops of a street sell, and which names stand over them."""
+    first = 0
+    for group, list_ in names.items():
+        if group == street.get("names"):
+            return {"goods": [goods.index(g) for g in street["goods"]], "names": [first, len(list_)]}
+        first += len(list_)
+    return {"goods": [0] * 8, "names": [0, 1]}
+
+
 def odds(share):
     """a share that falls between two sides of the dice, so that no rounding decides."""
     return round((round(share * 255) - 0.5) / 255, 4)
@@ -145,8 +162,10 @@ def main(city, keep):
         "streets": [
             {"wide": [names.index(n) for n in s["wide"]], "narrow": [names.index(n) for n in s["narrow"]]}
             | {"door": names.index(s["door"]), "single": int(s.get("single", False)), "hang": hung(s, names)}
+            | trade(s, table["names"])
             for s in table["streets"].values()
         ],
+        "names": sum(map(len, table["names"].values())),
         "boards": table.get("boards", []),
     }
     text = json.dumps(data, separators=(",", ":"))
