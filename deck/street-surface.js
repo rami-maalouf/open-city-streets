@@ -1,12 +1,13 @@
-// what a road is made of, and what the years did to it.
+// what a road and its pavement are made of, and what the years did to them.
 //
 // one list of numbers for each city. the pixels draw it and the wheels roll over it, so
-// you see, hear and feel the same seam. lengths are metres and heights millimetres.
+// you see, hear and feel the same seam. lengths are metres, heights millimetres, and
+// colours the share of the light that comes back.
 import { dice } from "./street-map.js";
 
-// what can lie under a wheel. the first four can be a whole road, and their number is
-// the kind that street-map.js keeps for each piece.
-export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel"];
+// what can lie under a wheel or a foot. the first four can be a whole road, and their
+// number is the kind that street-map.js keeps for each piece.
+export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags"];
 export const ground = Object.fromEntries(grounds.map((name, i) => [name, i]));
 
 // asphalt goes down in sections of this length, and each one ages by itself.
@@ -14,40 +15,132 @@ export const section = 61;
 
 // a work lies somewhere in its own stretch of a lane, and a share of the stretches has
 // one. `long` and `wide` give its smallest and its largest size. without `wide` it
-// crosses the whole road, `wander` bends it, and with a `radius` it is round. a later
-// one lies on top.
+// crosses the whole road, `wander` bends it, and with a `radius` it is round. one with
+// `kerb` keeps that distance from the kerb, in the gutter or, below nought, on the
+// pavement. a later one lies on top.
+//
+// `kinds` names the roads that are not asphalt. `dash` is the length of a line and the
+// distance to the next one, `quiet` the width of a road that has no lines, `bars` the
+// width of a bar of a crossing and the distance to the next one, and `rails` the two
+// lines that close it.
+const cover = (every, share, high, radius = 0.36) => ({ ground: "iron", every, share, radius, high });
+const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.6], wide: [0.36, 0.36], kerb: 0.3, high: [-14, -6] });
 export const cities = {
-  "midtown-drive": {
-    slab: 6.1,
+  "toronto-drive": {
+    old: [0.118, 0.118, 0.117], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
+    dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
+    kerb: { wide: 0.17, tone: [0.33, 0.325, 0.31] },
+    flags: { size: [1.52, 1.6], tone: [0.325, 0.32, 0.305], swing: 0.16 },
+    tactile: [0.2, 0.19, 0.18],
     works: [
+      { ground: "seal", every: 17, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-4, 2] },
+      { ground: "patch", every: 37, share: 0.5, long: [3, 14], wide: [1.4, 3.4], high: [-5, 7] },
+      { ground: "patch", every: 83, share: 0.6, long: [0.9, 1.7], high: [-13, -4] },
+      { ground: "patch", every: 21, share: 0.3, long: [0.8, 2.2], wide: [0.7, 1.6], high: [2, 9] },
+      drain(52, 0.8),
+      cover(43, 0.72, [-16, -5], 0.34),
+    ],
+  },
+  "midtown-drive": {
+    old: [0.111, 0.112, 0.113], grit: 0.85, polish: 0.1, cracks: 0.6, slab: 6.1,
+    dash: [3.05, 12.2], quiet: 9.5, bars: [0.5, 1.1], yellow: [0.62, 0.36, 0.045],
+    kerb: { wide: 0.16, tone: [0.22, 0.215, 0.205] },
+    flags: { size: [1.52, 1.52], tone: [0.31, 0.305, 0.292], swing: 0.24 },
+    tactile: [0.5, 0.34, 0.07],
+    works: [
+      { ground: "concrete", every: 173, share: 0.4, long: [14, 24], wide: [3, 3.3], high: [-4, 5] },
       { ground: "seal", every: 13, share: 0.55, long: [0.03, 0.07], wander: 0.16, high: [-3, 2] },
       { ground: "patch", every: 41, share: 0.5, long: [2.5, 13], wide: [1.3, 3.3], high: [-4, 7] },
       { ground: "patch", every: 97, share: 0.6, long: [0.8, 1.5], high: [-9, -3] },
       { ground: "patch", every: 23, share: 0.34, long: [0.9, 2.4], wide: [0.8, 1.7], high: [2, 9] },
-      { ground: "iron", every: 47, share: 0.7, radius: 0.38, high: [-13, -5] },
+      drain(61, 0.8),
+      cover(47, 0.7, [-13, -5], 0.38),
       { ground: "steel", every: 230, share: 0.3, long: [1.5, 1.5], wide: [2.4, 3], high: [22, 25] },
+      { ground: "grate", every: 67, share: 0.4, long: [5, 14], wide: [1.3, 1.6], kerb: -1.35, high: [-2, 0] },
+      { ground: "steel", every: 31, share: 0.3, long: [1.4, 1.8], wide: [1.3, 1.5], kerb: -3.4, high: [2, 6] },
+    ],
+  },
+  "beirut-drive": {
+    old: [0.152, 0.145, 0.133], grit: 0.45, polish: 0.22, cracks: 0.75, slab: 4,
+    kinds: { Monot: "setts" },
+    dash: [3, 9], quiet: 9.5, bars: [0.5, 1], yellow: [0.6, 0.4, 0.09],
+    kerb: { wide: 0.2, tone: [0.37, 0.34, 0.285] },
+    flags: { size: [0.6, 0.4], shift: 0.5, tone: [0.385, 0.352, 0.292], swing: 0.24 },
+    works: [
+      { ground: "patch", every: 47, share: 0.5, long: [14, 30], wide: [0.5, 0.7], high: [-12, 4] },
+      { ground: "patch", every: 19, share: 0.5, long: [1.2, 7], wide: [0.8, 2.6], high: [-13, 11] },
+      { ground: "patch", every: 53, share: 0.7, long: [0.5, 0.9], high: [-20, -6] },
+      { ground: "iron", every: 31, share: 0.7, long: [0.62, 0.62], wide: [0.62, 0.62], high: [-26, -8] },
+      { ground: "iron", every: 17, share: 0.3, long: [0.5, 0.5], wide: [0.5, 0.5], kerb: -1, high: [-3, 2] },
+    ],
+  },
+  "dubai-drive": {
+    old: [0.092, 0.089, 0.083], grit: 0.5, polish: 0.34, cracks: 0.1, slab: 5, sand: 2.6,
+    dash: [3, 9], quiet: 0, bars: [0.6, 1.2], yellow: [0.66, 0.42, 0.05], yellowEdge: true,
+    kerb: { wide: 0.16, tone: [0.6, 0.585, 0.55], turns: [0.05, 0.05, 0.05], block: 1 },
+    flags: { herringbone: 0.1, tone: [0.44, 0.36, 0.265], other: [0.38, 0.235, 0.18], swing: 0.3 },
+    tactile: [0.6, 0.43, 0.08],
+    works: [
+      { ground: "patch", every: 71, share: 0.4, long: [2.4, 6], wide: [2, 3.6], high: [-3, 3] },
+      drain(64, 0.7),
+      cover(59, 0.7, [-6, -1], 0.35),
+    ],
+  },
+  "sf-drive": {
+    old: [0.111, 0.111, 0.111], grit: 0.8, polish: 0.14, cracks: 0.5, slab: 4.6,
+    kinds: { "California Street": "concrete", "Powell Street": "concrete", "Hyde Street": "concrete", "Lombard Street": "concrete" },
+    dash: [2, 9], quiet: 8, bars: [0.6, 1.5], rails: true, yellow: [0.64, 0.4, 0.05],
+    gutter: 0.6,
+    kerb: { wide: 0.15, tone: [0.32, 0.31, 0.285] },
+    flags: { size: [0.91, 0.91], tone: [0.31, 0.302, 0.28], swing: 0.16 },
+    tactile: [0.6, 0.42, 0.07],
+    works: [
+      { ground: "seal", every: 29, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-3, 2] },
+      { ground: "patch", every: 47, share: 0.45, long: [2.5, 12], wide: [1.2, 3.1], high: [-4, 6] },
+      { ground: "patch", every: 71, share: 0.5, long: [0.8, 1.6], high: [-10, -3] },
+      drain(58, 0.7),
+      cover(39, 0.7, [-12, -3], 0.33),
+    ],
+  },
+  "calgary-drive": {
+    old: [0.105, 0.106, 0.107], grit: 1.15, polish: 0.12, cracks: 1, slab: 5,
+    dash: [3, 9], quiet: 9.5, bars: [0.6, 1.2], yellow: [0.63, 0.34, 0.035],
+    gutter: 0.5,
+    kerb: { wide: 0.16, tone: [0.34, 0.335, 0.32] },
+    flags: { size: [1.5, 1.5], tone: [0.31, 0.306, 0.294], swing: 0.14 },
+    works: [
+      { ground: "seal", every: 9, share: 0.7, long: [0.03, 0.07], wander: 0.22, high: [-5, 3] },
+      { ground: "seal", every: 34, share: 0.6, long: [9, 26], wide: [0.04, 0.08], high: [-3, 2] },
+      { ground: "patch", every: 57, share: 0.4, long: [2, 9], wide: [1.2, 3], high: [-4, 8] },
+      { ground: "patch", every: 91, share: 0.4, radius: 0.32, high: [-24, -12] },
+      drain(63, 0.7),
+      cover(61, 0.65, [-15, -4], 0.34),
     ],
   },
 };
+export const kindOf = ({ kinds = {} }) => ({ name }) => ground[kinds[name]] ?? ground.asphalt;
 
-// five numbers from one throw: how likely, and four places from nought to one.
+// places from nought to one out of one throw.
 const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
   const half = row[at + 5], code = row[at + 7], lanes = (code >> 3) & 15;
   return { half, lanes, laneWide: (2 * half) / lanes, number: row[at + 6], kind: code >> 7 };
 };
+// a work at the kerb counts the two sides of the road, a wide one its lanes.
+const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
 
 // where work k lies in one stretch of a lane: its middle and half its size, along the
 // road and across it. work() in the shader below throws the same dice.
 const box = { s: 0, d: 0, long: 0, wide: 0, roll: 0 };
-function place({ every, share, long, wide, radius }, k, road, stretch, lane) {
+function placeOf({ every, share, long, wide, radius, kerb }, k, road, stretch, lane) {
   const roll = dice(road.number + k * 0x100000, stretch * 16 + (wide || radius ? lane : 15));
   if (roll >>> 24 >= share * 256) return null;
   box.roll = roll;
   box.long = radius ?? (long[0] + (long[1] - long[0]) * spread(roll, 0)) / 2;
   box.wide = radius ?? (wide ? Math.min(wide[0] + (wide[1] - wide[0]) * spread(roll, 6), road.laneWide) / 2 : road.half);
   box.s = (stretch + 0.5) * every + (spread(roll, 12) - 0.5) * (every - 2 * box.long);
-  box.d = wide || radius ? (lane + 0.5) * road.laneWide - road.half + (spread(roll, 18) - 0.5) * (road.laneWide - 2 * box.wide) : 0;
+  box.d = kerb ? (lane * 2 - 1) * (road.half - kerb)
+    : wide || radius ? (lane + 0.5) * road.laneWide - road.half + (spread(roll, 18) - 0.5) * (road.laneWide - 2 * box.wide) : 0;
   return box;
 }
 const bend = (d, roll) => Math.sin(d * 1.7 + (roll & 63)) + 0.5 * Math.sin(d * 5.3 + (roll & 511));
@@ -59,8 +152,8 @@ export const touch = ({ works }) => (row, mark) => {
   works.forEach((work, k) => {
     const reach = rim + 1.5 * (work.wander ?? 0);
     for (let stretch = Math.floor(start / work.every); stretch * work.every < start + length; stretch++)
-      for (let lane = 0; lane < (work.wide || work.radius ? road.lanes : 1); lane++) {
-        const at = place(work, k, road, stretch, lane);
+      for (let lane = 0; lane < rowsOf(work, road); lane++) {
+        const at = placeOf(work, k, road, stretch, lane);
         if (!at) continue;
         const from = Math.max(at.s - at.long - reach, start) - start, to = Math.min(at.s + at.long + reach, start + length) - start;
         for (let s = from; s < to + 1; s++)
@@ -72,19 +165,24 @@ export const touch = ({ works }) => (row, mark) => {
   });
 };
 
-// what lies under a wheel: the ground, how high it stands in millimetres, and a number
-// that changes with every edge that the wheel passes.
-export function surfaceAt({ works, slab }, rows, spot, out) {
-  const road = lanesOf(rows, spot.row), { along, aside } = spot;
+// what lies under a wheel or a foot: the ground, how high it stands in millimetres, and
+// a number that changes with every edge that a wheel passes.
+export function surfaceAt({ works, slab, flags }, rows, spot, out) {
+  const road = lanesOf(rows, spot.row), { along, aside, kerb } = spot;
   const lane = Math.min(Math.max(Math.floor((aside + road.half) / road.laneWide), 0), road.lanes - 1);
   for (let k = works.length - 1; k >= 0; k--) {
     if (!((spot.works >> k) & 1)) continue;
     const { every, radius, wander, high } = works[k], stretch = Math.floor(along / every);
-    const at = place(works[k], k, road, stretch, lane);
+    const side = works[k].kerb ? +(aside > 0) : lane, at = placeOf(works[k], k, road, stretch, side);
     if (!at) continue;
     const s = along - at.s - (wander ? wander * bend(aside, at.roll) : 0), d = aside - at.d;
     if (radius ? Math.hypot(s, d) > radius : Math.abs(s) > at.long || Math.abs(d) > at.wide) continue;
-    return found(out, ground[works[k].ground], k * 0x10000 + stretch * 16 + lane + 0x1000000, high, at.roll);
+    return found(out, ground[works[k].ground], k * 0x10000 + stretch * 16 + side + 0x1000000, high, at.roll);
+  }
+  if (kerb < 0) {
+    const [long, wide] = flags.size ?? [flags.herringbone * 2, flags.herringbone];
+    const piece = Math.floor(along / long) * 256 + Math.floor(-kerb / wide);
+    return found(out, ground.flags, piece + 0x2000000, [-1, 1], dice(road.number, piece));
   }
   const concrete = road.kind === ground.concrete, part = Math.floor(along / (concrete ? slab : section)) * 16 + (concrete ? lane : 15);
   return found(out, road.kind, part, [-2, 2], dice(road.number, part));
@@ -96,31 +194,35 @@ function found(out, ground, piece, [low, high], roll) {
   return out;
 }
 
-const n = (x) => (Number.isInteger(x) ? x + "." : String(x));
-const pair = ([a, b]) => `vec2(${n(a)}, ${n(b)})`;
+// numbers in the language of the shader.
+export const num = (x) => (Number.isInteger(x) ? x + "." : String(x));
+export const vec = (list) => `vec${list.length}(${list.map(num).join(", ")})`;
 
-// the same for a pixel. work() returns the metres inside, along and across, and half the
-// size, and leaves its dice in roll. each work of the city becomes one call, in the order
-// of the list, for the squares that it touches.
+// the same for a pixel. work() returns how far the pixel lies from the middle, along the
+// road and across it, and half the size, and leaves its dice in roll. each work of the
+// city becomes one call, in the order of the list, for the squares that it touches.
 export const workCode = `
   uint roll;
   float rolled(int shift) { return float(roll >> shift & 63u) / 63.; }
-  vec4 work(Street street, int lane, float laneWide, int k, float every, float share, vec2 lengths, vec2 widths, float wander) {
+  vec4 work(Street street, int lane, float laneWide, int k, float every, float share, vec2 lengths, vec2 widths, float kerb) {
     float stretch = floor(street.along / every);
     roll = dice(street.number + (k << 20), int(stretch) * 16 + (widths.y > 0. ? lane : 15));
-    if (float(roll >> 24) >= share * 256.) return vec4(-1e3, -1e3, 1., 1.);
+    if (float(roll >> 24) >= share * 256.) return vec4(1e3, 1e3, 1., 1.);
     vec2 size = vec2(mix(lengths.x, lengths.y, rolled(0)),
       widths.y > 0. ? min(mix(widths.x, widths.y, rolled(6)), laneWide) : 2. * street.wide) * .5;
-    float s = street.along - (stretch + .5) * every - (rolled(12) - .5) * (every - 2. * size.x);
-    if (wander > 0.) s -= wander * (sin(street.aside * 1.7 + float(roll & 63u)) + .5 * sin(street.aside * 5.3 + float(roll & 511u)));
-    float d = street.aside - (widths.y > 0. ? (float(lane) + .5) * laneWide - street.wide + (rolled(18) - .5) * (laneWide - 2. * size.y) : 0.);
-    return vec4(size - abs(vec2(s, d)), size);
+    vec2 off = vec2(street.along - (stretch + .5) * every - (rolled(12) - .5) * (every - 2. * size.x), street.aside);
+    if (kerb != 0.) off.y -= float(lane * 2 - 1) * (street.wide - kerb);
+    else if (widths.y > 0.) off.y -= (float(lane) + .5) * laneWide - street.wide + (rolled(18) - .5) * (laneWide - 2. * size.y);
+    return vec4(off, size);
   }
+  float bend(float aside) { return sin(aside * 1.7 + float(roll & 63u)) + .5 * sin(aside * 5.3 + float(roll & 511u)); }
 `;
-export const eachWork = ({ works }, draw) => works.map(({ ground, every, share, long, wide, radius, wander = 0 }, k) => {
-  const size = radius ? [radius * 2, radius * 2] : null;
+export const eachWork = ({ works }, onRoad, draw) => works.map((work, k) => {
+  const { every, share, long, wide, radius, kerb = 0, wander } = work, size = radius && [radius * 2, radius * 2];
+  if (kerb >= 0 !== onRoad) return "";
   return `if ((street.works >> ${k} & 1) == 1) {
-      vec4 at = work(street, lane, laneWide, ${k}, ${n(every)}, ${n(share)}, ${pair(size ?? long)}, ${pair(size ?? wide ?? [0, 0])}, ${n(wander)});
-      ${draw(ground)}
+      vec4 at = work(street, ${kerb ? "street.aside > 0. ? 1 : 0" : "lane"}, laneWide, ${k}, ${num(every)}, ${num(share)}, ${vec(size ?? long)}, ${vec(size ?? wide ?? [0, 0])}, ${num(kerb)});
+      ${wander ? `at.x -= ${num(wander)} * bend(street.aside);` : ""}
+      ${draw[work.ground](work)}
     }`;
 }).join("\n");

@@ -1,0 +1,320 @@
+// how a road and its pavement look, written for one city from the numbers in
+// street-surface.js. a pixel far away covers more ground than a joint is wide, so every
+// edge and every line says which share of the pixel it fills. it thins out by itself and
+// never flickers.
+import { eachWork, num, section, vec } from "./street-surface.js";
+
+export const lookCode = `
+  uniform sampler2D streetWorn, streetSmooth, streetConcrete, streetWear;
+
+  float cover(float inside, float size, float px) { return clamp(inside + px * .5, 0., min(size, px)) / px; }
+  float stripe(float off, float wide, float px) { return cover(wide * .5 - abs(off), wide, px); }
+  float painted(float x, float every, float wide) { float e = x / every; return floor(e) * wide + min(fract(e) * every, wide); }
+  float stripes(float x, float every, float wide, float px) {
+    return (painted(x + px * .5, every, wide) - painted(x - px * .5, every, wide)) / px;
+  }
+  // a line every so many metres.
+  float joints(float x, float every, float wide, float px) { return stripe((fract(x / every + .5) - .5) * every, wide, px); }
+
+  // the size of a pixel on the ground, along the road and across it.
+  vec2 pixelOn(vec2 way, vec2 gx, vec2 gy) {
+    return vec2(abs(dot(gx, way)) + abs(dot(gy, way)), abs(dot(gx, way.yx * vec2(-1., 1.))) + abs(dot(gy, way.yx * vec2(-1., 1.)))) + 1e-4;
+  }
+
+  // rows of stones. returns the metres to the joints and leaves the number of the stone.
+  ivec2 stone;
+  vec2 laid(vec2 at, vec2 size, float shift) {
+    float row = floor(at.y / size.y), across = at.x / size.x + shift * row;
+    stone = ivec2(floor(across), row);
+    return (.5 - abs(fract(vec2(across, at.y / size.y)) - .5)) * size;
+  }
+  // stones twice as long as wide that lean on each other in steps.
+  vec2 herringbone(vec2 at, float wide) {
+    vec2 cell = floor(at / wide), in_ = at / wide - cell;
+    int turn = int(cell.x - cell.y) & 3;
+    bool lying = turn < 2;
+    stone = ivec2(cell) - (lying ? ivec2(turn, 0) : ivec2(0, 3 - turn));
+    vec2 inside = lying ? vec2(in_.x + float(turn), in_.y) : vec2(in_.y + float(3 - turn), in_.x);
+    vec2 gap = min(inside, vec2(2., 1.) - inside) * wide;
+    return lying ? gap : gap.yx;
+  }
+
+  struct Look { vec3 colour; float rough, metal; vec2 lean; };
+`;
+
+// the metal in a road is the same in its pavement.
+const iron = `
+      vec2 stud = abs(fract(at.xy / .075) - .5);
+      float raised = smoothstep(.12, .2, max(stud.x, stud.y));
+      colour = mix(colour, vec3(.125, .115, .103) * mix(.8, .45 + .75 * raised, near), whole);
+      metal = mix(metal, .55, whole);
+      rough = mix(rough, .52, whole);
+      plain = max(plain, whole);`;
+const steel = `
+      colour = mix(colour, mix(vec3(.15, .147, .142), vec3(.17, .125, .09), wear.g * .8) * (.7 + .6 * wear.b), whole);
+      metal = mix(metal, .7, whole);
+      rough = mix(rough, .5, whole);
+      plain = max(plain, whole);`;
+const square = `
+      vec2 inner = at.zw - abs(at.xy);
+      float whole = cover(inner.x, at.z * 2., px.x) * cover(inner.y, at.w * 2., px.y);`;
+const grate = () => `${square}
+      if (whole > 0.) {
+        float bars = max(1. - stripes(at.x + 60., .05, .032, px.x), max(joints(at.x + at.z, 1.5, .1, px.x), stripe(inner.y, .08, px.y)));
+        colour = mix(colour, vec3(.15, .14, .125) * bars + .006, whole);
+        metal = mix(metal, .6 * bars, whole);
+        rough = mix(rough, .5, whole);
+        plain = max(plain, whole);
+      }`;
+
+const roadWorks = {
+  patch: ({ radius }) => `
+      vec2 inner = ${radius ? "vec2(at.z - length(at.xy))" : "at.zw - abs(at.xy)"} + ragged;
+      float whole = cover(inner.x, at.z * 2., px.x) * cover(inner.y, at.w * 2., px.y);
+      if (whole > 0.) {
+        float seal = 1. - smoothstep(.015, .04 + max(px.x, px.y), min(inner.x, inner.y));
+        colour = mix(colour, vec3(.056, .056, .058) * (.75 + 1.1 * rolled(8)) * (.86 + .28 * years.b) * (1. - .4 * seal), whole);
+        rough = mix(rough, .8, whole);
+        fresh = mix(fresh, 1., whole);
+        pale *= 1. - whole;
+        crack *= 1. - whole;
+      }`,
+  seal: () => `
+      vec2 inner = at.zw - abs(at.xy);
+      float whole = cover(inner.x + (wear.g - .5) * .03, at.z * 2., px.x) * cover(inner.y, at.w * 2., px.y);
+      colour = mix(colour, vec3(.03), whole * .85);
+      rough = mix(rough, .5, whole);
+      fresh = max(fresh, whole);`,
+  concrete: () => `${square}
+      if (whole > 0.) {
+        float gap = max(joints(at.x + at.z, 4.5, .03, px.x), stripe(min(inner.x, inner.y), .05, max(px.x, px.y)));
+        colour = mix(colour, vec3(.262, .254, .236) * (.82 + .3 * rolled(8)) * (.82 + .36 * years.b) * (1. - .6 * gap), whole);
+        fresh *= 1. - whole;
+        crack *= 1. - whole;
+        pale = max(pale, whole);
+      }`,
+  // a ring of fresh asphalt holds the cover.
+  iron: ({ radius }) => `
+      float wide = max(px.x, px.y), inner = ${radius ? "at.z - length(at.xy)" : "min(at.z - abs(at.x), at.w - abs(at.y))"};
+      float whole = cover(inner, at.z * 2., wide), collar = cover(inner + .2, at.z * 2.4, wide);
+      if (collar > 0.) {
+        colour = mix(colour, vec3(.066, .066, .067), collar * .75);
+        fresh = mix(fresh, 1., collar);
+        ${iron}
+        colour *= 1. - .6 * stripe(inner, .03, wide);
+      }`,
+  steel: () => `${square}
+      float ramp = cover(inner.x + .3 + ragged, at.z * 2.6, px.x) * cover(inner.y + .3 + ragged, at.w * 2.6, px.y);
+      if (ramp > 0.) {
+        colour = mix(colour, vec3(.05), ramp);
+        fresh = mix(fresh, 1., ramp);
+        ${steel}
+      }`,
+  grate,
+};
+const walkWorks = {
+  iron: () => `${square}
+      if (whole > 0.) {${iron}
+        colour *= 1. - .6 * stripe(min(inner.x, inner.y), .03, max(px.x, px.y));
+      }`,
+  // two leaves over the stairs to a cellar.
+  steel: () => `${square}
+      if (whole > 0.) {${steel}
+        colour *= 1. - .7 * max(stripe(at.x, .025, px.x), stripe(min(inner.x, inner.y), .05, max(px.x, px.y)));
+      }`,
+  grate,
+};
+
+const concreteRoad = ({ slab }) => `
+    if (street.kind == 1) {
+      uint poured = dice(street.number, int(floor(street.along / ${num(slab)})) * 16 + lane);
+      colour = vec3(.27, .262, .242) * (.84 + .3 * float(poured & 255u) / 255.);
+      fresh = 0.;
+      pale = 1.;
+      joint = max(joints(street.along, ${num(slab)}, .022, px.x), stripe(abs(off) - laneWide * .5, .022, px.y));
+    }`;
+const settsRoad = `
+    if (street.kind == 2) {
+      vec2 gap = laid(vec2(street.aside, street.along), vec2(.16, .11), .5);
+      float one = float(dice(street.number + stone.y, stone.x) & 255u) / 255.;
+      colour = vec3(.165, .16, .15) * mix(1., .55 + .9 * one, near);
+      joint = max(stripe(gap.x, .02, px.y), stripe(gap.y, .02, px.x));
+      round = near * (.5 - smoothstep(.0, .045, gap.yx)) * sign(fract(vec2(street.along / .11, street.aside / .16 + .5 * float(stone.y))) - .5);
+      rough = .62;
+      fresh = 0.;
+      plain = 1.;
+    }`;
+
+export function roadLook(city) {
+  const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter } = city;
+  const has = (name) => Object.values(kinds).includes(name);
+  return `
+  Look roadAt(vec3 world) {
+    vec2 at = world.xz, gx = dFdx(at), gy = dFdy(at);
+    // the expressway passes over the streets.
+    Street street = streetAt(world.y > 5. ? vec2(1e6) : at);
+    vec2 px = pixelOn(street.way, gx, gy);
+    float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
+
+    float laneWide = 2. * street.wide / float(street.lanes);
+    float edge = street.aside + street.wide;
+    int lane = clamp(int(floor(edge / laneWide)), 0, street.lanes - 1);
+    float off = edge - (float(lane) + .5) * laneWide;
+    float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
+
+    vec3 wear = texture2D(streetWear, at / 5.3).rgb, years = texture2D(streetWear, at.yx / 37.).rgb;
+    vec3 grain = texture2D(streetWorn, at / 1.7).rgb;
+    float ragged = (grain.b - .5) * .06 + (wear.g - .5) * .06;
+
+    // each section went down in its own year.
+    float stage = street.along / ${num(section)};
+    uint past = dice(street.number, int(floor(stage)) * 16 + 15);
+    float age = float(past & 255u) / 255., fresh = smoothstep(.8, .82, age);
+    vec3 colour = mix(${vec(old)} * (.86 + .3 * fract(age * 7.)), vec3(.06, .06, .062), fresh);
+    // how much of the pixel is concrete, and how much shows no stones at all.
+    float rough = mix(.86, .78, fresh), metal = 0., pale = 0., plain = 0.;
+    vec2 round = vec2(0.);
+    // the joints between two lanes and two sections open with the years.
+    float joint = stripe((fract(stage + .5) - .5) * ${num(section)}, .04, px.x);
+    if (street.lanes > 1 && abs(street.aside) < street.wide - .5)
+      joint = max(joint, stripe(abs(off + .14) - laneWide * .5, .025, px.y) * smoothstep(.2, .5, years.b + .5 * (wear.b - .5)));
+    ${has("concrete") ? concreteRoad(city) : ""}
+    ${has("setts") ? settsRoad : ""}
+    colour *= .94 + .12 * float(dice(street.number, lane + 77) & 255u) / 255.;
+    colour *= .8 + .4 * years.b;
+    colour *= 1. - .3 * smoothstep(.5, .95, wear.g) * smoothstep(.3, .7, years.g);
+
+    // tyres polish two bands and drop their oil between them, most of all where they wait.
+    float queue = float(street.marks >> 2 & 1) * smoothstep(26., 0., street.lines.y - street.along);
+    float bands = exp(-pow((abs(off) - .82) / .3, 2.)) * open, oil = exp(-pow(off / .42, 2.)) * open;
+    colour *= 1. + ${num(polish)} * bands - (.12 + .25 * queue) * oil * (.5 + wear.g);
+    rough -= ${num(polish)} * 1.4 * bands + .08 * oil;
+
+    // fine cracks open where a section is old and tired.
+    float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
+    float crack = smoothstep(.34, .5, wear.r) * tired * ${num(cracks)};
+    colour *= 1. - .8 * crack;
+    colour *= 1. - .5 * joint;
+
+    // the works, from the oldest to the newest. their edges follow the stones.
+    ${eachWork(city, true, roadWorks)}
+    ${gutter ? `
+    // a pan of concrete carries the water to the drains.
+    float pan = cover(${num(gutter)} - street.kerb, ${num(gutter)}, px.y) * step(-1., street.kerb);
+    if (pan > 0.) {
+      float gap = max(joints(street.along, 3., .015, px.x), stripe(street.kerb - ${num(gutter)}, .03, px.y));
+      colour = mix(colour, vec3(.3, .294, .275) * (.78 + .4 * years.b) * (1. - .55 * gap), pan * (1. - plain));
+      fresh *= 1. - pan;
+      pale = max(pale, pan);
+    }` : ""}
+
+    // dust and grit gather where no wheel passes, and dirt in the corner of the kerb.
+    float dust = smoothstep(${num(sand ?? 1.3)}, .1, street.kerb) * step(-3., street.kerb);
+    colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
+    colour *= 1. - .45 * smoothstep(.12, .0, street.kerb) * step(-1., street.kerb);
+
+    // the stones and their gaps.
+    if (near > 0. && fresh > 0.) grain = mix(grain, textureGrad(streetSmooth, at / 1.7, gx / 1.7, gy / 1.7).rgb, fresh);
+    if (near > 0. && pale > 0.) grain = mix(grain, textureGrad(streetConcrete, at / 1.9, gx / 1.9, gy / 1.9).rgb, pale);
+    float flakes = grain.b * grain.b * 4.;
+    vec2 lean = (grain.rg * 2. - 1.) * near * (1. - plain) + round;
+    colour *= mix(1., flakes, .8 * near * (1. - plain) * min(1., ${num(grit)}));
+    ${grit > 1 ? `lean *= ${num(grit)};` : ""}
+
+    // paint wears off the high stones first, and where the wheels pass.
+    float line = 0.;
+    vec3 ink = vec3(.66, .65, .61);
+    if (street.kerb > 0. && street.wide > 1.) {
+      if (open > 0. && street.wide > ${num(quiet / 2)}) {
+        bool both = (street.marks & 1) == 0;
+        if (both) line = stripe(abs(street.aside) - .11, .105, px.y) * open;
+        ${yellowEdge ? `line = max(line, stripe(street.kerb - .4, .12, px.y) * open);` : ""}
+        if (line > 0.) ink = ${vec(yellow)};
+        // the middle of a road with two directions has its own line.
+        if (street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < street.wide - .6)
+          line = max(line, stripe(abs(off) - laneWide * .5, .12, px.y) * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x) * open);
+      }
+      // the crossings, and the bar where the cars stop.
+      for (int end = 0; end < 2; end++) {
+        if ((street.marks >> (1 + end) & 1) == 0) continue;
+        float past = end == 0 ? street.lines.x - 4.2 - street.along : street.along - street.lines.y - 4.2;
+        float walk = cover(1.85 - abs(past), 3.7, px.x);
+        if (walk > 0.) line = max(line, walk * stripes(street.aside + 60.25, ${num(bars[1])}, ${num(bars[0])}, px.y));
+        ${rails ? `line = max(line, stripe(abs(past) - 1.78, .15, px.x));` : ""}
+        float held = end == 1 ? street.aside : -street.aside;
+        float from = (street.marks & 1) == 1 ? -street.wide : 0.;
+        if (end == 1 || (street.marks & 1) == 0)
+          line = max(line, stripe(past + 2.77, .46, px.x) * cover(min(held - from, street.wide - held) - .17, 9., px.y));
+      }
+    }
+    if (line > 0.) {
+      float hold = .78 + .5 * (years.b - .5) - .3 * bands - .5 * crack + .3 * (flakes - 1.) * near - .35 * smoothstep(.45, .9, wear.g);
+      line *= (.12 + .88 * smoothstep(.18, .62, hold)) * (1. - plain);
+      colour = mix(colour, ink, line);
+      rough = mix(rough, .62, line);
+      lean *= 1. - .6 * line;
+    }
+    return Look(colour, rough, metal, lean);
+  }
+`;
+}
+
+// a pavement belongs to its road: the flags count from the kerb, and turn with it.
+export function walkLook(city) {
+  const { kerb, flags, tactile } = city, block = kerb.block ?? 3;
+  const size = flags.size ?? [flags.herringbone * 2, flags.herringbone];
+  return `
+  Look walkAt(vec3 world) {
+    vec2 at = world.xz, gx = dFdx(at), gy = dFdy(at);
+    Street street = streetAt(at);
+    float out_ = -street.kerb;
+    // away from the roads the paving follows the map.
+    bool square = out_ > 7.;
+    if (square) street.way = vec2(1., 0.);
+    vec2 px = pixelOn(street.way, gx, gy), grid = square ? at : vec2(street.along, out_ - ${num(kerb.wide)});
+    float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
+    vec3 wear = texture2D(streetWear, at / 5.3).rgb, years = texture2D(streetWear, at.yx / 37.).rgb;
+    vec3 grain = texture2D(streetConcrete, at / 1.9).rgb;
+
+    vec2 gap = ${flags.herringbone ? `herringbone(grid, ${num(flags.herringbone)})` : `laid(grid, ${vec(size)}, ${num(flags.shift ?? 0)})`};
+    uint cut = dice(street.number + stone.y * 2 + (street.aside > 0. ? 1 : 0), stone.x);
+    float one = float(cut & 255u) / 255., apart = clamp(${num(Math.min(...size))} / max(px.x, px.y) - .5, 0., 1.);
+    vec3 colour = ${flags.other ? `mix(${vec(flags.tone)}, ${vec(flags.other)}, mix(.45, step(.55, fract(one * 7.)), apart))` : vec(flags.tone)};
+    colour *= 1. + ${num(flags.swing)} * (one - .5) * apart;
+    colour *= .82 + .36 * years.b;
+    // what people dropped, and what the rain left.
+    colour *= 1. - .2 * smoothstep(.5, .95, wear.g);
+    colour *= 1. - .5 * max(stripe(gap.x, .014, px.x), stripe(gap.y, .014, px.y));
+    float rough = .84, metal = 0., plain = 0.;
+
+    if (!square) {
+      float laneWide = 1.;
+      ${eachWork(city, false, walkWorks)}
+      ${tactile ? `
+      // a plate with studs says where to cross.
+      for (int end = 0; end < 2; end++) {
+        if ((street.marks >> (1 + end) & 1) == 0) continue;
+        float past = end == 0 ? street.lines.x - 4.2 - street.along : street.along - street.lines.y - 4.2;
+        float plate = cover(1.2 - abs(past), 2.4, px.x) * cover(min(out_ - .35, .95 - out_), .6, px.y);
+        if (plate > 0.) {
+          float stud = 1. - smoothstep(.2, .3, length(fract(vec2(street.along, out_) / .06) - .5));
+          colour = mix(colour, ${vec(tactile)} * (.8 + .3 * wear.b) * mix(1., .8 + .7 * stud, near), plate);
+        }
+      }` : ""}
+      // the kerb, with its joints and the dirt at its foot.
+      float edge = cover(${num(kerb.wide)} - out_, 1., px.y);
+      if (edge > 0.) {
+        vec3 rim = ${kerb.turns ? `mix(${vec(kerb.turns)}, ${vec(kerb.tone)}, stripes(street.along + 90., ${num(block * 2)}, ${num(block)}, px.x))` : vec(kerb.tone)};
+        rim *= (.78 + .44 * years.b) * (1. - .4 * smoothstep(.45, .9, wear.g)) * (1. - .5 * joints(street.along, ${num(block)}, .016, px.x));
+        rim *= .55 + .45 * smoothstep(-.02, .1, world.y);
+        colour = mix(colour, rim, edge);
+        colour *= 1. - .4 * stripe(out_ - ${num(kerb.wide)}, .016, px.y);
+        metal *= 1. - edge;
+      }
+    }
+    float flakes = grain.b * grain.b * 4.;
+    colour *= mix(1., flakes, .55 * near * (1. - plain));
+    return Look(colour, rough, metal, (grain.rg * 2. - 1.) * .7 * near * (1. - plain));
+  }
+`;
+}

@@ -416,12 +416,12 @@ export async function textures() {
   const loader = new T.TextureLoader();
   const entries = {};
   const pending = [];
-  function add(name, file, colour) {
+  function add(name, file, colour, anisotropy = 8) {
     pending.push(
       loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
         map.wrapS = map.wrapT = T.RepeatWrapping;
         map.flipY = false;
-        map.anisotropy = 8;
+        map.anisotropy = anisotropy;
         if (colour) map.colorSpace = T.SRGBColorSpace;
         entries[name] = map;
       }),
@@ -436,7 +436,7 @@ export async function textures() {
     add(key, name + "_Diffuse", true);
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
-  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false);
+  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false, kind === "Wear" ? 2 : 4);
   add("leaves", "tree_small_02_leaves_diff", true);
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
@@ -481,7 +481,7 @@ export function applyMaterials(model, maps, citySigns) {
     concrete: surface("concrete", 0xe7dfd1),
     cnTower: { color: 0xffffff },
     tower: surface("concrete", 0xe9e4da, 0.16),
-    path: { ...surface("paving", 0xd6dadd), onBeforeCompile: paving },
+    path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
     grass: { map: maps.grass, color: 0x92ab6f },
@@ -563,10 +563,7 @@ export function applyMaterials(model, maps, citySigns) {
     settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
     settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
     settings.masonry = { map: masonry(), roughness: 0.74 };
-    settings.path.onBeforeCompile = (shader) => {
-      paving(shader);
-      yards(shader, maps.ground, maps.grass);
-    };
+    settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
     settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
     settings.rowhouse = { map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 };
     settings.rooftop = { map: flatRoof(canvasMap, randomStream, mobile), roughness: 0.94, onBeforeCompile: roofTones };
