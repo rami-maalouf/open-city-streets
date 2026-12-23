@@ -17,8 +17,9 @@ const size = (side, texel) => ({
 export const streetSize = size(4, 4), trackSize = size(2, 2);
 // the pavement beside a road belongs to it too.
 const beside = 7;
-// the kerb turns the corner between two streets with this radius.
-const corner = 2.3;
+// the kerb turns the corner between two streets with this radius. two pieces whose ways
+// differ less than this, as a cosine, go on from each other and make no corner.
+export const corner = 2.3, straight = 0.9;
 // a tree stands in a hole of its pavement. a square knows the trees whose holes reach into
 // it, in small steps from its corner. nought is no tree.
 const hole = { reach: 1.8, step: 0.125 };
@@ -40,6 +41,8 @@ export function dice(a, b) {
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
   return (h ^ (h >>> 16)) >>> 0;
 }
+// one number for a point where roads meet.
+export const pointKey = (x, z) => Math.round(x * 100) * 0x1000000 + Math.round(z * 100);
 export const numberOf = ([[x, z]]) => dice(Math.round(x * 10), Math.round(z * 10)) >>> 12;
 
 const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map(([x, z]) => {
@@ -52,8 +55,9 @@ const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map((
 // between two junctions start and end. two roads meet where they share a point, and the
 // widest street that crosses there sets the gap, as it does for scene/build.py. nobody
 // stops on a highway. a part of a longer road brings its number and the metres before it.
+// the kind of a road can change from block to block: kindOf(road, from, to).
 export function roadRows(roads, kindOf = () => 0) {
-  const met = new Map(), key = ([x, z]) => Math.round(x * 100) * 0x1000000 + Math.round(z * 100);
+  const met = new Map(), key = ([x, z]) => pointKey(x, z);
   roads.forEach((road) => road.points.forEach((point, i) => {
     const at = key(point), here = met.get(at);
     if (here) here.push([road, i]);
@@ -94,7 +98,8 @@ export function roadRows(roads, kindOf = () => 0) {
       }
       const { from } = gaps[n] ?? {}, last = gaps[n - 1]?.to ?? before - 10;
       const ahead = (from >= before + 3.2 && from - last > 9) * marks.crossingAhead;
-      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kindOf(road) + 1024 * (road.deck ?? 0),
+      const kind = kindOf(road, points[gaps[n - 1]?.i ?? 0], points[gaps[n]?.i ?? points.length - 1]);
+      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kind + 2048 * (road.deck ?? 0),
         start, from === undefined ? length : from - 4.2, 0, 0]);
     }
   }
@@ -146,25 +151,29 @@ export function byCell(rows, beside_ = beside) {
 // bend the closer piece of that road. a piece that ends short of the place comes last.
 // streetAt in the shader below must say the same.
 function choose(rows, base, list, from, count, x, z, out, deck) {
-  let rank = -1, inside = -1e9, number = -1, other = -1e9, row = -1;
+  let rank = -1, inside = -1e9, number = -1, other = -1e9, row = -1, u1 = 0, v1 = 0, before = false;
   for (let i = from; i < from + count; i++) {
     const at = base + ((list[i] & rowLimit) - 1) * rowWidth, own = rows[at + 6];
-    if (rows[at + 7] >> 10 !== deck) continue;
+    if (rows[at + 7] >> 11 !== deck) continue;
     const dx = rows[at + 2] - rows[at], dz = rows[at + 3] - rows[at + 1], length = Math.sqrt(dx * dx + dz * dz);
     const u = x - rows[at], v = z - rows[at + 1], along = (u * dx + v * dz) / length;
     const over = Math.max(0, -along, along - length);
     let aside = (v * dx - u * dz) / length;
     if (over > 0) aside = Math.sqrt(aside * aside + over * over) * (aside < 0 ? -1 : 1);
     const deep = rows[at + 5] - Math.abs(aside), level = deep < 0 ? 0 : over > 0 ? 1 : 2;
+    const turns = Math.abs(dx * u1 + dz * v1) < straight * length;
     if (level > rank || (level === rank && (level === 0 || own === number) && deep > inside)) {
-      if (own !== number) other = Math.max(other, inside);
+      if (turns && before) other = Math.max(other, inside);
       rank = level;
+      u1 = dx / length;
+      v1 = dz / length;
+      before = !over;
       inside = deep;
       number = own;
       row = at;
       out.along = rows[at + 4] + Math.min(Math.max(along, 0), length);
       out.aside = aside;
-    } else if (own !== number) other = Math.max(other, deep);
+    } else if (turns && !over) other = Math.max(other, deep);
   }
   out.row = row;
   out.kerb = Math.hypot(Math.max(corner + inside, 0), Math.max(corner + other, 0)) - Math.max(corner, -Math.max(inside, other));
@@ -383,6 +392,7 @@ export const streetCode = `
     uvec4 list = texelFetch(streetIndex, ivec3(square & ${texels - 1}, layer), 0);
     if (list.z >> ${nameBits} != 0u) fromTree = world - vec2(square * ${texel}) - (vec2(list.zw >> ${nameBits}) - 1.) * ${hole.step} + ${hole.reach};
     float inside = -1e9, other = -1e9;
+    bool before = false;
     ivec3 row = ivec3(-1);
     for (int i = 0; i < 4; i++) {
       int n = int(list[i] & ${rowLimit}u) - 1;
@@ -390,7 +400,7 @@ export const streetCode = `
       ivec3 at = ivec3((n & ${rowsAcross - 1}) * ${rowWidth / 4}, n / ${rowsAcross}, layer);
       vec4 ends = texelFetch(streetRows, at, 0), about = texelFetch(streetRows, at + ivec3(1, 0, 0), 0);
       int code = int(about.w);
-      if (code >> 10 != deck) continue;
+      if (code >> 11 != deck) continue;
       vec2 way = ends.zw - ends.xy, from = world - ends.xy;
       float size = length(way);
       way /= size;
@@ -399,14 +409,16 @@ export const streetCode = `
       if (over > 0.) aside = length(vec2(aside, over)) * (aside < 0. ? -1. : 1.);
       float deep = about.y - abs(aside);
       int level = deep < 0. ? 0 : over > 0. ? 1 : 2, own = int(about.z);
+      bool turns = abs(dot(way, street.way)) < ${straight};
       if (level > rank || (level == rank && (level == 0 || own == number) && deep > inside)) {
-        if (own != number) other = max(other, inside);
+        if (turns && before) other = max(other, inside);
+        before = over == 0.;
         rank = level;
         inside = deep;
         number = own;
         row = at;
-        street = Street(way, about.x + clamp(along, 0., size), aside, about.y, 0., vec2(0.), own, code & 15, code >> 4 & 15, code >> 8 & 3, 0);
-      } else if (own != number) other = max(other, deep);
+        street = Street(way, about.x + clamp(along, 0., size), aside, about.y, 0., vec2(0.), own, code & 15, code >> 4 & 15, code >> 8 & 7, 0);
+      } else if (turns && over == 0.) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));
     street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits});

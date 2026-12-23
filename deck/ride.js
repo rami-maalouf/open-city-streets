@@ -11,9 +11,9 @@ const stride = 0.04;
 // a tyre stands on this much road, so two edges that are closer make one knock.
 const contact = 0.22;
 // a tyre also feels the gap at an edge, in millimetres.
-const gaps = { asphalt: 1, concrete: 2, setts: 3, brick: 3, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3, rail: 9, soil: 1 };
+const gaps = { asphalt: 1, concrete: 2, setts: 3, brick: 3, grooved: 2, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3, rail: 9, soil: 1 };
 // small stones shake the car all the time, in millimetres.
-const shakes = { setts: 0.9, brick: 0.6 };
+const shakes = { setts: 0.9, brick: 0.6, grooved: 0.35 };
 const gapOf = grounds.map((name) => gaps[name]), shakeOf = grounds.map((name) => shakes[name] ?? 0);
 // the body follows its wheels a little more than a real one, so that it shows.
 const body = { rate: 13, damping: 0.32, share: 1.7 }, seat = { rate: 74, damping: 0.2 };

@@ -5,13 +5,15 @@
 // colours the share of the light that comes back.
 import { dice, laneOf, marks } from "./street-map.js";
 
-// what can lie under a wheel or a foot. the first four can be a whole road, and their
+// what can lie under a wheel or a foot. the first five can be a whole road, and their
 // number is the kind that street-map.js keeps for each piece.
-export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail", "water", "soil"];
+export const grounds = ["asphalt", "concrete", "setts", "brick", "grooved", "patch", "seal", "iron", "steel", "grate", "flags", "rail", "water", "soil"];
 export const ground = Object.fromEntries(grounds.map((name, i) => [name, i]));
 
 // asphalt goes down in sections of this length, and each one ages by itself.
 export const section = 61;
+// from one groove of a steep street to the next.
+export const groove = 0.17;
 
 // a work lies somewhere in its own stretch of a lane, and a share of the stretches has
 // one. `long` and `wide` give its smallest and its largest size. without `wide` it
@@ -19,7 +21,8 @@ export const section = 61;
 // `kerb` keeps that distance from the kerb, in the gutter or, below nought, on the
 // pavement. a later one lies on top.
 //
-// `kinds` names the roads that are not asphalt. `dash` is the length of a line and the
+// `kinds` names the roads that are not asphalt. asphalt slides while it is laid on a hill,
+// so a block that climbs more than `steep` is concrete with grooves for the tyres. `dash` is the length of a line and the
 // distance to the next one, `quiet` the width of a road that has no lines, `bars` the
 // width of a bar of a crossing and the distance to the next one, and `rails` the two
 // lines that close it. `tracks` has the gauge of the rails and half the width of the
@@ -99,7 +102,7 @@ export const cities = {
   },
   "sf-drive": {
     old: [0.117, 0.111, 0.102], grit: 0.8, polish: 0.14, cracks: 0.5, slab: 4.6,
-    kinds: { "California Street": "concrete", "Powell Street": "concrete", "Hyde Street": "concrete", "Lombard Street": "concrete" },
+    kinds: { "California Street": "concrete", "Powell Street": "concrete", "Hyde Street": "asphalt" }, steep: 0.14,
     dash: [2, 9], quiet: 8, bars: [0.6, 1.5], rails: true, yellow: [0.64, 0.4, 0.05],
     gutter: 0.6,
     kerb: {
@@ -109,7 +112,7 @@ export const cities = {
     },
     flags: { size: [0.91, 0.91], tone: [0.262, 0.25, 0.225], swing: 0.24, broken: 0.16 },
     tactile: [0.6, 0.42, 0.07], pit: { size: [1.2, 0.95], rim: [0.2, 0.09, 0.06] }, gum: 0.55, leaf: [0.18, 0.13, 0.05],
-    tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.1 }, slab: 2.4 },
+    tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.35 }, slab: 2.4 },
     works: [
       { ground: "seal", every: 29, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-3, 2] },
       { ground: "patch", every: 47, share: 0.45, long: [2.5, 12], wide: [1.2, 3.1], high: [-4, 6] },
@@ -138,14 +141,18 @@ export const cities = {
     ],
   },
 };
-export const kindOf = ({ kinds = {} }) => ({ name }) => ground[kinds[name]] ?? ground.asphalt;
+// only the roads around the core have hills. height(x, z) is their ground.
+export const kindOf = ({ kinds = {}, steep }, height) => ({ name, kind }, from, to) => {
+  const climbs = () => steep && height && Math.abs(height(...from) - height(...to)) > steep * Math.hypot(from[0] - to[0], from[1] - to[1]);
+  return ground[kind ?? kinds[name] ?? (climbs() ? "grooved" : "asphalt")];
+};
 
 // places from nought to one out of one throw.
 const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
   const half = row[at + 5], code = row[at + 7], lanes = (code >> 4) & 15;
   const laneWide = laneOf(2 * half, lanes, code & marks.highway), paved = (laneWide * lanes) / 2;
-  return { half, lanes, laneWide, paved, number: row[at + 6], kind: (code >> 8) & 3, from: row[at + 8], to: row[at + 9] };
+  return { half, lanes, laneWide, paved, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
 };
 // a work at the kerb counts the two sides of the road, a wide one its lanes.
 const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
@@ -212,7 +219,7 @@ export function surfaceAt({ works, slab, flags, pit }, rows, spot, out) {
     const piece = Math.floor(along / long) * 256 + Math.floor(-kerb / wide);
     return found(out, ground.flags, piece + 0x2000000, [-1, 1], dice(road.number, piece));
   }
-  const concrete = road.kind === ground.concrete, part = Math.floor(along / (concrete ? slab : section)) * 16 + (concrete ? lane : 15);
+  const concrete = road.kind === ground.concrete || road.kind === ground.grooved, part = Math.floor(along / (concrete ? slab : section)) * 16 + (concrete ? lane : 15);
   return found(out, road.kind, part, [-2, 2], dice(road.number, part));
 }
 // a tree has a hole in its pavement, which lies like the flags around it.
