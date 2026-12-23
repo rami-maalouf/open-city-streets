@@ -10,6 +10,8 @@ const CEILING: f32 = if location::REGIONAL { 8000. } else { 1600. };
 const GLIDE: f32 = 0.05236;
 const FINAL_SECONDS: f32 = 20.;
 const AIM_POINT: f32 = 220.;
+// the steady wind of the landing practice, in metres a second across the strip.
+const CROSSWIND: f32 = 6.;
 const DEG_TO_RAD: f32 = std::f32::consts::PI / 180.;
 const GRAVITY: f32 = 9.80665;
 const VERTICAL_SPEED_RESPONSE: f32 = 1.65;
@@ -409,6 +411,10 @@ pub(super) struct Flight {
     return_turn: f32,
     manual_gear: Option<bool>,
     rate_index: u8,
+    // the way the air moves in the landing practice. an ordinary flight has none.
+    wind: Option<Vec2>,
+    // how far the nose still points away from the strip after a touchdown in that wind.
+    crab: f32,
 }
 
 // the last journey that was made or refused, and the place of one that waits for its map: the
@@ -544,6 +550,19 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             driver.heading = wh;
             Flight::default()
         }
+        // the landing practice: the same approach in calm air, or with a wind from one side.
+        ("crosswind", &[push]) if [-1., 0., 1.].contains(&push) => {
+            let flight = w.resource::<Flight>();
+            if !flight.active {
+                return false;
+            }
+            let [_, arrival] = preferred_runways(flight.runway);
+            let along = Runway::at(arrival).direction;
+            Flight {
+                wind: Some(Vec2::new(-along.y, along.x) * (push * CROSSWIND)),
+                ..Flight::final_approach(flight.jet, arrival)
+            }
+        }
         _ if !location::REGIONAL => return false,
         ("drive" | "walk", &[x, z, h]) if inside(Vec2::new(x, z)) => {
             disembark(
@@ -592,6 +611,7 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
     };
     w.resource_mut::<super::Driver>().stop();
     w.publish("flight", next.pose(false));
+    w.publish("wind", next.wind());
     *w.resource_mut::<Flight>() = next;
     true
 }
@@ -646,7 +666,10 @@ pub(super) fn tick(
     } else if input.pressed("relaunch") {
         *flight = Flight::spawn(flight.jet, departure);
     } else if input.pressed("approach") {
-        *flight = Flight::final_approach(flight.jet, arrival);
+        *flight = Flight {
+            wind: flight.wind,
+            ..Flight::final_approach(flight.jet, arrival)
+        };
     } else {
         if flight.phase == Phase::Crashed {
             return true;
@@ -727,8 +750,9 @@ pub(super) fn tick(
             flight.manual_gear = None;
         }
     }
-    let pose = flight.pose(brake);
+    let (pose, wind) = (flight.pose(brake), flight.wind());
     w.publish("flight", pose);
+    w.publish("wind", wind);
     true
 }
 
@@ -822,7 +846,7 @@ impl Flight {
             self.position.x,
             self.altitude,
             self.position.y,
-            self.heading,
+            self.heading + self.crab,
             self.pitch,
             self.bank,
             self.speed,
@@ -840,6 +864,12 @@ impl Flight {
             self.rudder,
             self.g_load,
         )
+    }
+
+    fn wind(&self) -> String {
+        self.wind
+            .map(|wind| format!("{:.2},{:.2}", wind.x, wind.y))
+            .unwrap_or_default()
     }
 
     fn gear(&self) -> f32 {
@@ -918,6 +948,7 @@ impl Flight {
         self.speed = (self.speed + acceleration * dt).max(0.);
         self.heading = wrap_angle(self.heading + steer * (self.speed * 0.009).min(0.16) * dt);
         self.track_heading = self.heading;
+        self.crab = damp(self.crab, 0., 5., dt);
         self.position += self.forward() * self.speed * dt;
         let nose_up = if self.throttle > 0.55 {
             (self.speed / model.rotate - 0.90).clamp(0., 0.1)
@@ -1198,6 +1229,10 @@ impl Flight {
             .sqrt();
         let travel = Vec2::new(math::sin(travel_heading), -math::cos(travel_heading));
         self.position += travel * (horizontal * dt);
+        // the aircraft flies in the air, and a wind carries that air along.
+        if let Some(wind) = self.wind {
+            self.position += wind * dt;
+        }
         if self.altitude > CEILING {
             self.altitude = CEILING;
             if self.vertical > 0. {
@@ -1231,12 +1266,17 @@ impl Flight {
                 {
                     self.phase = Phase::Landed;
                     self.runway = i as u8;
+                    let nose = self.heading;
                     self.heading = math::atan2(strip.direction.x, -strip.direction.y)
                         + if alignment < 0. {
                             std::f32::consts::PI
                         } else {
                             0.
                         };
+                    // a nose that points into the wind swings around when the wheels hold.
+                    if self.wind.is_some_and(|wind| wind != Vec2::ZERO) {
+                        self.crab = wrap_angle(nose - self.heading);
+                    }
                     self.track_heading = self.heading;
                     self.throttle = 0.;
                     self.vertical = 0.;

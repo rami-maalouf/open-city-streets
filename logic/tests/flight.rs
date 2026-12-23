@@ -1,4 +1,4 @@
-use exact_game::Sim;
+use exact_game::{Args, Sim};
 use toronto_drive_logic::{Options, TorontoDrive};
 
 type Game = Sim<TorontoDrive>;
@@ -632,4 +632,99 @@ fn calm_air_keeps_every_tick_as_it_was() {
             17_537_592_246_628_925_426
         ]
     );
+}
+
+const WIND: f32 = 6.;
+
+// the landing practice with the wind that pushes to one side: right is 1, left is -1.
+fn practice(serial: u32, push: i8) -> Game {
+    let mut g = game();
+    tap(&mut g, "KeyY");
+    let options = Options {
+        journey: format!("{serial},crosswind,{push}"),
+        ..Options::default()
+    };
+    g.bind(&options.values(), None).unwrap();
+    g.run(20.);
+    g
+}
+
+// metres to the right of the middle line of the runway, and metres beyond its threshold.
+fn off_course(g: &Game) -> [f32; 2] {
+    let mut start = game();
+    tap(&mut start, "KeyY");
+    let (at, p) = (flight(&start), flight(g));
+    let (sin, cos) = at[3].sin_cos();
+    let (x, z) = (p[0] - at[0], p[2] - at[2]);
+    [x * cos + z * sin, x * sin - z * cos]
+}
+
+#[test]
+fn the_other_wind_drifts_to_the_other_side_and_calm_air_not_at_all() {
+    let [right, calm, left] = [1, 0, -1].map(|push| {
+        let mut g = practice(1, push);
+        g.run(10000.);
+        off_course(&g)[0]
+    });
+    assert!((right - 10. * WIND).abs() < 1., "{right}");
+    assert!((right + left).abs() < 0.2, "{right} {left}");
+    assert!(calm.abs() < 0.1, "{calm}");
+}
+
+#[test]
+fn calm_practice_is_the_ordinary_approach_and_a_new_flight_has_no_wind() {
+    let mut ordinary = game();
+    tap(&mut ordinary, "KeyY");
+    ordinary.tap("KeyL");
+    ordinary.run(20.);
+    let mut calm = practice(1, 0);
+    assert!(published(&calm, "wind").split(',').all(|v| v.parse() == Ok(0_f32)));
+    for g in [&mut ordinary, &mut calm] {
+        g.key_down("Space");
+    }
+    for _ in 0..3000 {
+        assert_eq!(published(&ordinary, "flight"), published(&calm, "flight"));
+        ordinary.run(20.);
+        calm.run(20.);
+    }
+    assert_eq!(flight(&calm)[9], 4.);
+    // the same wind again in the next try, and none in a new flight.
+    let mut windy = practice(2, -1);
+    let wind = published(&windy, "wind");
+    tap(&mut windy, "KeyL");
+    assert_eq!(published(&windy, "wind"), wind);
+    for key in ["KeyX", "KeyY", "KeyP", "KeyF"] {
+        let mut g = practice(3, 1);
+        tap(&mut g, key);
+        assert_eq!(published(&g, "wind"), "", "{key}");
+    }
+}
+
+#[test]
+fn a_nose_that_points_into_the_wind_lands_and_then_swings_onto_the_runway() {
+    for push in [1, -1] {
+        let mut g = practice(1, push);
+        let strip = flight(&g)[3];
+        let mut nose = 0.;
+        g.key_down("Space");
+        while flight(&g)[9] == 2. {
+            let p = flight(&g);
+            nose = p[3] - strip;
+            // turn until the way over the ground leads back to the middle line.
+            let back = (off_course(&g)[0] * -0.25).clamp(-8., 8.) - WIND * f32::from(push);
+            let more = ((back / p[6] - nose) * 3.).clamp(-0.3, 0.3) - p[5];
+            if more.abs() > 0.04 {
+                let key = if more > 0. { "KeyD" } else { "KeyA" };
+                g.key_down(key);
+                g.run(100.);
+                g.key_up(key);
+            }
+            g.run(100.);
+        }
+        assert_eq!(flight(&g)[9], 4., "{:?}", off_course(&g));
+        assert!(off_course(&g)[0].abs() < 8., "{:?}", off_course(&g));
+        assert!(nose * f32::from(push) < -0.07, "{nose}");
+        g.run(1500.);
+        assert!((flight(&g)[3] - strip).abs() < 0.002);
+    }
 }
