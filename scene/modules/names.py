@@ -31,6 +31,7 @@ fonts = {
         "pacifico/Pacifico-Regular", "abrilfatface/AbrilFatface-Regular", "righteous/Righteous-Regular", "josefinsans/JosefinSans[wght]", "cairo/Cairo[slnt,wght]",
     ],
     "arabic": ["cairo/Cairo[slnt,wght]", "lalezar/Lalezar-Regular", "arefruqaa/ArefRuqaa-Bold", "reemkufi/ReemKufi[wght]", "tajawal/Tajawal-ExtraBold", "amiri/Amiri-Bold"],
+    "korean": ["notosanskr/NotoSansKR[wght]", "blackhansans/BlackHanSans-Regular"],
     "chinese": ["notosanstc/NotoSansTC[wght]", "notoseriftc/NotoSerifTC[wght]", "lxgwwenkaitc/LXGWWenKaiTC-Bold"],
 }
 
@@ -77,6 +78,8 @@ def line(text, path, size):
 def script(text):
     if any("\u0600" <= c <= "\u06ff" for c in text):
         return "arabic"
+    if any("\uac00" <= c <= "\ud7a3" for c in text):
+        return "korean"
     return "chinese" if any("\u4e00" <= c <= "\u9fff" for c in text) else "latin"
 
 

@@ -24,4 +24,16 @@ def awning():
     return m
 
 
-modules = [cooler, awning]
+def mirror():
+    # a tower that is all glass, with joints as thin as a finger.
+    m = Module("mirror", 3.0, 3.9, room="office")
+    m.opening(rect((0, 3.0), (0, 3.9)), 0.05)
+    m.face("glass", [(p, -0.03, q) for p, q in rect((0, 3.0), (0, 3.9))])
+    for x in (0, 1.5, 3.0):
+        m.box("metal", (x - 0.018, x + 0.018), (0, 3.9), (-0.03, 0.0), 0.003)
+    for z in (0.0, 0.95, 3.9):
+        m.box("metal", (0, 3.0), (z - 0.018, z + 0.018), (-0.03, 0.0), 0.003)
+    return m
+
+
+modules = [cooler, awning, mirror]

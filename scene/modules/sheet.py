@@ -66,8 +66,9 @@ def facts(module):
         x, z, *room = spot
         out["spot"] = [x / w, z / h, *([room[0] / w, room[1] / h] if room else [0, 0])]
     if module.parts:
-        slant = module.facts.get("slant", 0) / h
-        out["parts"] = [[x[0] / w, x[1] / w, z[0] / h, z[1] / h, *y, finishes.index(f), slant] for f, x, z, y in module.parts]
+        # a slant lets the far edge fall, like an awning. below zero the right end climbs, like a stair.
+        slant = module.facts.get("slant", 0)
+        out["parts"] = [[x[0] / w, x[1] / w, z[0] / h, z[1] / h, *y, finishes.index(f), (own or [slant])[0] / h] for f, x, z, y, *own in module.parts]
     out["width"] = w
     return short(out)
 

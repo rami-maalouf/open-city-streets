@@ -3,6 +3,7 @@
 import json
 import random
 import tomllib
+from pathlib import Path
 
 # the finishes of a wall, in the order of the layers of the detail map. see scene/modules/coats.py.
 coats = "render", "concrete", "ashlar", "brick", "siding", "metal"
@@ -21,6 +22,9 @@ def reflect(code):
 class Styles:
     def __init__(self, folder):
         self.table = tomllib.loads((folder / "styles.toml").read_text())
+        # many towers and sheds look the same all over the world: a style may begin as one of toronto's.
+        pattern = tomllib.loads((Path(__file__).parent / "styles.toml").read_text())["style"]
+        self.table["style"] = {name: pattern.get(style.pop("like", None), {}) | style for name, style in self.table["style"].items()}
         facts = folder / "facts.json"
         self.facts = json.loads(facts.read_text()) if facts.exists() else {"districts": [], "buildings": {}}
         self.names = list(self.table["style"])

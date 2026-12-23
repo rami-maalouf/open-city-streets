@@ -542,7 +542,7 @@ const partPlace = `
   float fold = 1. - smoothstep(partReach * .8, partReach * .97, distance(cameraPosition, spot));
   vec2 on = mix(edge.xz, edge.yw, position.xy);
   vec3 transformed = spot + along * on.x * wide + out_ * mix(more.x, more.y, position.z) * fold;
-  transformed.y += (on.y - more.w * position.z) * cellHigh;
+  transformed.y += (on.y - (more.w < 0. ? more.w * position.x : more.w * position.z)) * cellHigh;
 `;
 const partColours = `
   uvec4 row = buildingRow(code.x);

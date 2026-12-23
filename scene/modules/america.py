@@ -159,6 +159,30 @@ def window():
     return m
 
 
+def tenement(name="tenement"):
+    # two windows of an old house of flats, under lintels of painted stone.
+    m = Module(name, 3.8, 3.1, room="home", spot=(0.5, 0.75))
+    for a, b in ((0.42, 1.32), (2.48, 3.38)):
+        m.opening(rect((a, b), (0.74, 2.44)), 0.2)
+        sash(m, (a, b), (0.74, 2.44), -0.1, finish="accent")
+        m.box("trim", (a - 0.14, b + 0.14), (2.44, 2.7), (0, 0.06), 0.012)
+        m.box("trim", (a - 0.2, b + 0.2), (2.7, 2.8), (0, 0.15), 0.025)
+        m.box("trim", (a - 0.14, b + 0.14), (0.6, 0.74), (0, 0.12), 0.015)
+    m.box("wall", (0, 3.8), (0.1, 0.2), (0, 0.03), 0.01)
+    m.close()
+    return m
+
+
+def escape():
+    # the same windows behind a fire escape: a landing on every floor, and a stair down to the next one.
+    m = tenement("escape")
+    m.part("metal", (0.2, 3.6), (0.0, 0.07), (0, 1.0), 0.01)
+    m.plate("metal", [(0.95, 0.07), (1.2, 0.07), (2.95, 3.1), (2.7, 3.1)], (0.45, 0.9))
+    m.parts.append(("metal", (0.95, 2.95), (0.0, 0.16), (0.45, 0.9), -3.0))
+    railing(m, (0.22, 3.58), (0.07, 0.98), 0.96, 0.15)
+    return m
+
+
 def flats():
     # a slab of the sixties: brick, a wide window, and a concrete balcony with a painted railing.
     m = Module("flats", 3.7, 2.75, room="home", spot=(2.62, 0.12))
@@ -380,6 +404,6 @@ def gate():
 
 
 modules = [
-    pane, inset, terrace, band, grid, curtain, piers, punched, ribbon, loft, row, window, flats, wide, gable, porch, coping, cornice, eaves,
+    pane, inset, terrace, band, grid, curtain, piers, punched, ribbon, loft, row, window, tenement, escape, flats, wide, gable, porch, coping, cornice, eaves,
     louvres, store, cafe, kiosk, lobby, foot, dock, parlour, corner, stall, booth, stairs, basement, gate,
 ]

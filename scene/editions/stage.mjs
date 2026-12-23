@@ -38,7 +38,7 @@ area = box(*data["bounds"])
 core = box(-1250, -3200, 1100, 1600)
 extent = area.buffer(95, join_style="mitre")
 landmarks = set()
-tables = SOURCE
+tables = SOURCE / "geography"
 
 
 def parts(`,
@@ -65,9 +65,9 @@ def parts(`,
     replace(await read("scene/nyc/layout.py"), 'not name.endswith("Street")', "not name or width < 6"),
   );
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
-  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "styles.py"])
+  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "styles.py", "styles.toml"])
     await put("scene/" + file, await read("scene/" + file));
-  for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/" + file);
+  for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/geography/" + file);
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
   if (await Bun.file(source("landmarks.py")).exists())

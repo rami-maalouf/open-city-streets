@@ -1,0 +1,208 @@
+# what the north east of san francisco is built of. scene/styles.py reads this table and picks a style for each building.
+# scene/beirut/styles.toml explains the words. like takes a style of scene/styles.toml as a start.
+
+boards = ["7c1f1d", "1d3b2a", "b08a2e", "14181a", "1b3357", "d4cfc2", "8a2f22", "33251c"]
+
+[districts]
+china = "Chinatown"
+north = "North Beach, Telegraph Hill, Russian Hill, Nob Hill"
+bank = "Financial District, Downtown / Union Square"
+south = "South of Market, Rincon Hill, South Beach, Mission Bay"
+port = "*"
+
+[mix]
+china = { shops = 0.85, street = "china", china = 7, brick = 2, flats = 2, painted = 0.6, office = 0.5, stone = 0.6 }
+north = { shops = 0.35, painted = 5, marina = 3, flats = 5, brick = 1, office = 0.5, condo = 0.4, slab = 0.5 }
+bank = { shops = 0.4, stone = 5, white = 3, glass = 3, tower = 3, brick = 1.5, office = 1.2, condo = 0.4 }
+south = { shops = 0.4, warehouse = 4, glass = 3, white = 1.5, condo = 4, office = 2, stone = 1.5 }
+port = { shops = 0.4, brick = 3, warehouse = 4, office = 2, slab = 1.5, marina = 0.6, condo = 0.8, painted = 0.5 }
+
+[names]
+# invented names. a bar parts two languages on one board.
+shops = [
+  "Fog City Books", "Columbus Espresso", "Trattoria Luna", "Caffè del Porto", "Bay Leaf Kitchen", "Cable Car Clothiers", "Sourdough & Sons", "Golden Hour Wines",
+  "Lombard Laundry", "Jackson Square Antiques", "Seabright Fish & Chips", "Pacific Hardware", "Little Lisbon", "Hillcrest Pharmacy", "Panificio Rosa", "Beacon Records",
+  "Harbor Light Diner", "Two Bridges Coffee", "Salumeria Nonna", "Telegraph Flowers", "Union Street Barbers", "Redwood Outfitters", "Mission Burrito House", "Sunset Cyclery",
+]
+china = [
+  "金門餐廳 | Golden Gate Kitchen", "福星餅家 | Lucky Star Bakery", "天祥參茸 | Tin Cheung Herbs", "東風書店 | East Wind Books", "麗都酒樓", "和興雜貨 | Wo Hing Grocery",
+  "玉蘭珠寶 | Magnolia Jewelry", "長安茶莊 | Eternal Tea", "錦繡絲綢 | Silk Palace", "平安旅行社", "大利禮品 | Tai Lee Gifts", "嶺南小館 | Lingnan Cafe",
+  "風箏店 | The Kite House", "海鮮市場 | Seafood Market", "萬壽堂藥行", "紅門燒臘 | Red Gate Barbecue",
+]
+
+[streets]
+shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], goods = ["cafe", "books", "cakes", "antiques", "plants", "dresses", "bags", "furniture"], names = "shops" }
+china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "antiques", "cakes", "watches", "care", "dresses", "bags"], names = "china" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "suits", "care", "bags", "furniture", "watches", "books", "cans"], names = "shops" }
+lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
+bank = { wide = ["vault", "vault", "vault", "vault"], narrow = ["vault", "vault", "vault", "vault"], door = "lobby", single = true }
+flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "entry", "basement", "entry"], door = "gate", single = true }
+home = { wide = ["entry", "entry", "entry", "entry"], narrow = ["entry", "entry", "entry", "entry"], door = "entry", single = true }
+works = { wide = ["dock", "dock", "dock", "dock"], narrow = ["dock", "basement", "dock", "basement"], door = "gate", single = true }
+
+[style.china]
+about = "grant avenue: stucco and brick in cream, rose and jade, balconies between red columns, a skirt of green tiles."
+use = ["shops", "flats", "hotel", "office", "civic"]
+made = ["brick", "render"]
+floors = [2, 6]
+bay = 3.6
+floor = 3.4
+ground = 4.0
+top = ["tiles", 1.7]
+front = ["lane", "gallery", 0.42]
+middle = "gallery"
+side = "single"
+street = "flats"
+hang = ["cooler", 0.06]
+coat = "render"
+walls = ["c9b98f", "d2c7ab", "a9594a", "c8a07c", "8fa68e", "b98a5a", "9a5a48", "cfc4a4", "b7b39a"]
+trims = ["d8ceb0", "c2a14c", "cfc8b4", "8a2a22"]
+accents = ["9a2a20", "1f5a40", "a8321f", "2a6b4a", "8a2a22"]
+roofs = ["6f6c67", "7f7c76"]
+rooftop = ["stair", "tanks"]
+dirt = 4
+
+[style.painted]
+about = "wooden houses with a bay window on every floor, in the colours of sweets."
+use = ["house", "flats"]
+made = ["wood", "render"]
+floors = [2, 5]
+years = [1870, 1935]
+bay = 4.4
+floor = 3.2
+ground = 3.4
+top = ["cornice", 1.1]
+front = ["oriel"]
+side = "single"
+street = "home"
+coat = "siding"
+walls = ["b9c2b4", "d2c7a8", "a8b8c4", "c9a294", "8fa3a8", "d8d2c0", "c4b27c", "9c8f9c", "b5a48c", "7f9488"]
+trims = ["dcd8cc", "e0dccf", "cfc6ae"]
+accents = ["3a4a5c", "6d2f2a", "2f4a3c", "5a4632", "4a3a50"]
+roofs = ["6f6c67", "5f5a55"]
+rooftop = ["stair"]
+dirt = 2
+
+[style.marina]
+about = "houses of the twenties and thirties: pale stucco, a wide window with an iron rail, a garage below."
+use = ["house", "flats"]
+made = ["render", "concrete"]
+floors = [2, 4]
+years = [1918, 1965]
+bay = 5.0
+floor = 3.1
+ground = 3.3
+top = ["cornice", 0.9]
+front = ["marina"]
+side = "single"
+street = "home"
+coat = "render"
+walls = ["d2c7b0", "cdb79c", "b9c0b8", "d8d0be", "c4a48c", "c9c4b4", "d0b88c"]
+trims = ["ddd8cb", "cfc6b2", "b89a78"]
+accents = ["3f3a34", "5a3a2c", "2f3f3a"]
+roofs = ["6f6c67", "8a5a44"]
+rooftop = ["stair"]
+dirt = 2
+
+[style.flats]
+about = "north beach: three or four floors of flats over cafes, carved hoods over the windows, a fire escape."
+use = ["flats", "shops", "hotel"]
+made = ["wood", "render", "brick"]
+floors = [3, 8]
+years = [1895, 1945]
+bay = 3.4
+floor = 3.2
+ground = 3.9
+top = ["cornice", 1.2]
+front = ["hood", "escape", 0.2]
+side = "single"
+street = "flats"
+coat = "render"
+walls = ["cdc0a4", "b9a68a", "d4ccba", "a8a898", "c4a88c", "9aa3a0", "8a6a58"]
+trims = ["d8d3c5", "c9c0aa", "e0dccf"]
+accents = ["3a332c", "2f4038", "5a2f28", "33424d"]
+roofs = ["6f6c67", "7f7c76"]
+rooftop = ["stair", "tanks"]
+dirt = 4
+
+[style.brick]
+about = "jackson square: the brick warehouses that stood through the fire, with arched windows."
+use = ["office", "shops", "works"]
+made = ["brick"]
+floors = [1, 5]
+years = [1850, 1930]
+bay = 2.9
+floor = 3.5
+ground = 4.2
+top = ["cornice", 1.1]
+front = ["row"]
+side = "single"
+street = "shops"
+shops = "shops"
+coat = "brick"
+walls = ["84594a", "93705c", "74503f", "a58b72", "8a6a58", "b7a88f"]
+trims = ["c4b79e", "b0a48c", "d0c8b8"]
+accents = ["1f3a30", "2c2f30", "47382c"]
+roofs = ["6f6c67"]
+rooftop = ["stair", "plant"]
+dirt = 4
+
+[style.white]
+about = "towers of white concrete with deep and narrow windows."
+use = ["office", "hotel"]
+made = ["concrete", "stone"]
+floors = [9, 60]
+years = [1955, 1995]
+bay = 3.0
+floor = 3.6
+ground = 6.4
+top = ["louvres", 4.0]
+edge = "coping"
+front = ["slot"]
+side = "slot"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["cfcabd", "c4bdae", "d6d2c6", "b5ab99"]
+trims = ["bcb8ac", "a9a69e"]
+accents = ["3a3835", "2f3133"]
+roofs = ["8f8d88"]
+rooftop = ["plant"]
+dirt = 1
+
+[style.stone]
+like = "stone"
+about = "the old banks of montgomery street: pale stone and terracotta over a hall with tall arches."
+years = [1885, 1948]
+ground = 7.4
+street = "bank"
+walls = ["c4baa4", "b9ae97", "cfc7b4", "a99c86"]
+
+[style.glass]
+like = "glass"
+accents = ["2e3234", "46565c", "5d6b6c", "4a4036"]
+
+[style.tower]
+like = "tower"
+walls = ["5f4a40", "a39c91", "b7ae9e", "7a5a4c", "cfcbc2"]
+
+[style.condo]
+like = "condo"
+
+[style.slab]
+like = "slab"
+walls = ["b9ab92", "a89a84", "c4bba8", "9b948a"]
+
+[style.office]
+like = "office"
+
+[style.warehouse]
+like = "warehouse"
+walls = ["84594a", "93705c", "a58b72", "c4bba8", "b7a88f"]
+
+[style.shed]
+like = "shed"
+
+[style.hall]
+like = "hall"
+walls = ["c4baa4", "b9ae97", "9a7a62", "cfc7b4"]
