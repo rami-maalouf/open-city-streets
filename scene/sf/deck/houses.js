@@ -51,8 +51,9 @@ export function house(shell, parts, height, lot, near, open) {
       put(face, a, b, v0, v1, to, tint);
       face(spot(a, v0, from), spot(a, v0, to), spot(a, v1, to), spot(a, v1, from), tint);
       face(spot(b, v0, to), spot(b, v0, from), spot(b, v1, from), spot(b, v1, to), tint);
-      face(spot(a, v1, to), spot(b, v1, to), spot(b, v1, from), spot(a, v1, from), tint);
-      face(spot(a, v0, from), spot(b, v0, from), spot(b, v0, to), spot(a, v0, to), tint, 0, 0.5, 0.5);
+      // nobody sees the top of what is high above the street, or the underside of what is low.
+      if (v1 < 3.6) face(spot(a, v1, to), spot(b, v1, to), spot(b, v1, from), spot(a, v1, from), tint);
+      if (v0 > 1.2) face(spot(a, v0, from), spot(b, v0, from), spot(b, v0, to), spot(a, v0, to), tint, 0, 0.5, 0.5);
     };
     // an opening goes back into the house, and gets darker where less of the sky comes in.
     const recess = (a, b, v0, v1, deep, tint, slot) => {
