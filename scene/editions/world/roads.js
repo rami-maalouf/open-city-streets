@@ -4,7 +4,7 @@ import * as T from "./three.js";
 import { attachNightWindows } from "./night-windows.js";
 import { place } from "./location.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
-import { byCell, cellSize, numberOf, roadRows } from "./street-map.js";
+import { byCell, cellSize, deckOf, numberOf, roadRows } from "./street-map.js";
 
 const tile = 560;
 const cell = (n) => Math.floor(n / tile);
@@ -180,11 +180,12 @@ export function roadIndex(data, height) {
         }
       }
     const parts = [...near].map(([r, [from, to]]) => {
-      const [name, width, , one, p] = roads[r], points = [];
+      const [name, width, layer, one, p] = roads[r], points = [];
       let start = 0;
       for (let k = 2; k <= from; k += 2) start += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
       for (let k = from; k <= to + 2; k += 2) points.push([p[k], p[k + 1]]);
-      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway: isFreeway(name) };
+      const highway = !!one && layer >= 0 && isFreeway(name);
+      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer) };
     });
     const rows = roadRows(parts, kinds()).filter(([a, b, c, d]) => gap((a + c) / 2, (b + d) / 2) >= -1);
     return byCell(rows).get(i + "," + j) ?? [];
@@ -270,10 +271,7 @@ export function createRoads(scene, data, height, index) {
     const points = [],
       shades = [];
     const tone = (hex) => new T.Color(hex).toArray();
-    // the shader draws the road and its lines where a vertex is black.
-    const road = [0, 0, 0],
-      grey = tone(0x999790),
-      gold = tone(0xf7c951),
+    const gold = tone(0xf7c951),
       wall = tone(0x76787c),
       gravel = tone(0x756d5e),
       steel = tone(0x899093),
@@ -320,7 +318,9 @@ export function createRoads(scene, data, height, index) {
         }
         const ext = m === 0 || m === count - 1 ? Math.min(0.12, 0.38 / length) : 0;
         const apron = t < paintStart || u > paintEnd ? w + 0.68 : w;
-        strip(-apron, apron, 0.12, road, 0.12, ext);
+        // the shader draws the road and its lines where a vertex has neither red nor green.
+        const deck = deckOf(layer) / 2;
+        strip(-apron, apron, 0.12, [0, 0, deck], 0.12, ext);
         // ramp splays share pavement with the mainline until the fork.
         // a second pair of shoulders here would paint over the through lane.
         if (ramp && !layer) continue;
@@ -354,7 +354,7 @@ export function createRoads(scene, data, height, index) {
         u = Math.min(u, paintEnd);
         if (t >= u) continue;
         for (const side of [-1, 1]) {
-          strip(side * w, side * (w + 0.68), 0.13, grey);
+          strip(side * w, side * (w + 0.68), 0.13, [0, 1, deck]);
           if (layer > 0) strip(side * w, side * w, 0.12, wall, -0.62);
           if (layer < 0) strip(side * (w + 0.6), side * (w + 0.6), 0.1, wall, 5.6);
         }

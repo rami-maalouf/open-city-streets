@@ -1,6 +1,6 @@
 # /// script
 # requires-python = "==3.13.*"
-# dependencies = ["numpy==2.3.5", "pillow==12.0.0"]
+# dependencies = ["numpy==2.3.5", "pillow==12.0.0", "scikit-image==0.26.0", "scipy==1.16.3"]
 # ///
 """make the four pictures that every street in every city shares.
 
@@ -18,6 +18,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import distance_transform_edt
+from skimage.morphology import remove_small_objects, skeletonize
 
 ROOT = Path(__file__).resolve().parent.parent
 scans = Path(sys.argv[1])
@@ -79,14 +81,25 @@ def cloud(seed, power):
     return field.argsort(axis=None).argsort().reshape(field.shape) / field.size
 
 
+def cracks(height, rim=64):
+    """a thin line along the middle of every long crack. as wide as the scan has them,
+    they would look like chips of tar."""
+    deep = np.clip((soft(height, 22) - soft(height, 1.2)) / 0.34, 0, 1)
+    deep = np.pad(soft(deep, 1), rim, mode="wrap")
+    line = skeletonize(remove_small_objects(deep > 0.12, max_size=220))
+    line = remove_small_objects(line, max_size=80, connectivity=2)
+    wide = 0.9 + 2.2 * deep
+    drawn = np.clip(1.5 - distance_transform_edt(~line) / wide, 0, 1) * np.clip(0.35 + 1.6 * deep, 0, 1)
+    return drawn[rim:-rim, rim:-rim]
+
+
 def wear():
-    """red: how deep a crack is. green: stains. blue: hollows that fill with water."""
+    """red: cracks. green: stains. blue: hollows that fill with water."""
     height = values(ambient("Asphalt026A", "Displacement"))[..., 0]
-    deep = np.clip((soft(height, 22) - soft(height, 0.7)) / 0.34, 0, 1)
     tone = linear(values(haven("asphalt_04", "diff"))).mean(2)
     stain = soft(tone, 3)
     stain = (stain - stain.mean()) / stain.std() * 0.16 + 0.35 * cloud(11, 1.6) + 0.33
-    return np.dstack([deep, np.clip(stain, 0, 1), cloud(5, 2.1)])
+    return np.dstack([cracks(height), np.clip(stain, 0, 1), cloud(5, 2.1)])
 
 
 scans.mkdir(parents=True, exist_ok=True)

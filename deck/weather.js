@@ -88,12 +88,12 @@ const grain = `
 `;
 
 const finish = `
-  #if defined(WHEEL_SNOW) && !defined(PAINT_SNOW)
-    // flecks in the existing aggregate map catch highlights. no extra texture lookup.
-    float stone = clamp((diffuseColor.g - .055) * 5., -.24, .26);
-    roughnessFactor = clamp(roughnessFactor - stone * .42, .4, .85);
-  #endif
+  // the street draws its own water.
+  #ifdef STREET
+  if (snow>.5) {
+  #else
   if (snow>.5 || rain>.5) {
+  #endif
     float up = max(0.,dot(normal,viewMatrix[1].xyz));
     vec3 weatherWorld = ${worldPoint};
     vec2 surface = weatherWorld.xz;
@@ -140,21 +140,8 @@ const finish = `
       metalnessFactor *= 1.-cover;
     } else {
       float damp = smoothstep(.35,.9,up);
-      #ifdef WHEEL_SNOW
-        float puddle = smoothstep(-.18,.19,lumps);
-        float wave = sin(weatherTime*5.+surface.x*35.+surface.y*28.) * .012;
-        normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.79) + viewMatrix[2].xyz*wave);
-        roughnessFactor = mix(roughnessFactor,mix(.31,.082,puddle),damp);
-        metalnessFactor = .1+.22*puddle;
-        #ifdef PAINT_SNOW
-          diffuseColor.rgb *= .81;
-        #else
-          diffuseColor.rgb *= .64;
-        #endif
-      #else
-        diffuseColor.rgb *= 1.-.32*damp;
-        roughnessFactor = mix(roughnessFactor,.38,damp);
-      #endif
+      diffuseColor.rgb *= 1.-.32*damp;
+      roughnessFactor = mix(roughnessFactor,.38,damp);
     }
   }
 `;
@@ -188,10 +175,10 @@ function surfaceKind(node) {
 function coat(shader, kind) {
   const flags = {
     tree: "#define TREE_SNOW",
-    path: "#define PATH_SNOW",
+    path: "#define PATH_SNOW\n#define STREET",
     lawn: "#define LAWN_SNOW",
     runway: "#define RUNWAY_SNOW",
-    road: "#define WHEEL_SNOW",
+    road: "#define WHEEL_SNOW\n#define STREET",
     paint: "#define WHEEL_SNOW\n#define PAINT_SNOW",
     cap: "",
   };

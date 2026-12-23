@@ -40,6 +40,16 @@ export const lookCode = `
   }
 
   struct Look { vec3 colour; float rough, metal; vec2 lean; };
+
+  // rain darkens what drinks it and smooths the rest. where it stands, only water shows.
+  Look soaked(Look look, float drinks, float pool) {
+    float film = smoothstep(0., .5, wetness), water = pool * smoothstep(.3, 1., wetness);
+    look.colour *= (1. - drinks * film) * (1. - .4 * water);
+    look.rough = mix(mix(look.rough, min(look.rough, .34), film), .05, water);
+    look.metal *= 1. - water;
+    look.lean *= (1. - .5 * film) * (1. - water);
+    return look;
+  }
 `;
 
 // the metal in a road is the same in its pavement.
@@ -146,14 +156,15 @@ const settsRoad = `
     }`;
 
 // steel worn bright by the wheels, the groove inside it, and slabs of concrete around.
-const trackLook = ({ slab, cable }) => `
+// the pavement shows only the tracks that have a way of their own.
+const trackLook = ({ slab, cable }, here) => `
     Track track = trackAt(at);
-    if (track.bed > -.2 && street.kerb > 0.) {
+    if (track.bed > -.2 && ${here}) {
       vec2 fine = pixelOn(track.way, gx, gy);
       float whole = cover(track.bed, 3.5, max(px.x, px.y)) * track.near;
-      uint cast = dice(track.number, int(floor(track.along / ${num(slab)})));
+      uint block = dice(track.number, int(floor(track.along / ${num(slab)})));
       float gap = max(joints(track.along, ${num(slab)}, .022, fine.x), stripe(track.bed, .05, fine.y));
-      vec3 slabs = vec3(.27, .258, .232) * (.84 + .3 * float(cast & 255u) / 255.) * (.8 + .4 * years.b) * (1. - .3 * smoothstep(.4, .9, wear.g));
+      vec3 slabs = vec3(.27, .258, .232) * (.84 + .3 * float(block & 255u) / 255.) * (.8 + .4 * years.b) * (1. - .3 * smoothstep(.4, .9, wear.g));
       // steel dust and oil darken the middle of the way.
       slabs *= 1. - .22 * exp(-pow(track.off / .45, 2.));
       colour = mix(colour, slabs * (1. - .6 * gap), whole);
@@ -171,25 +182,25 @@ const trackLook = ({ slab, cable }) => `
       }` : ""}
       groove *= track.near;
       steel *= track.near;
-      colour = mix(colour * (1. - .85 * groove), vec3(.47, .45, .42), steel);
+      colour = mix(colour * (1. - .85 * groove), vec3(.57, .55, .52), steel);
       metal = mix(metal, 1., steel);
       rough = mix(rough, .3, steel);
       plain = max(plain, steel);
     }`;
 
 export function roadLook(city) {
-  const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter, tracks, expressway } = city;
+  const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter, tracks } = city;
   const has = (name) => Object.values(kinds).includes(name);
   return `
-  Look roadAt(vec3 world) {
+  // px is the size of the pixel along the road and across it.
+  Look roadOn(Street street, vec2 px, vec3 world) {
     vec2 at = world.xz, gx = dFdx(at), gy = dFdy(at);
-    ${expressway ? `// the expressway passes over the streets.
-    Street street = streetAt(world.y > 5. ? vec2(1e6) : at);` : "Street street = streetAt(at);"}
-    vec2 px = pixelOn(street.way, gx, gy);
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
 
+    bool highway = (street.marks & 8) != 0;
     float laneWide = 2. * street.wide / float(street.lanes);
-    float edge = street.aside + street.wide;
+    if (highway) laneWide = min(3.6, (2. * street.wide - .45) / float(street.lanes));
+    float paved = .5 * laneWide * float(street.lanes), edge = street.aside + paved;
     int lane = clamp(int(floor(edge / laneWide)), 0, street.lanes - 1);
     float off = edge - (float(lane) + .5) * laneWide;
     float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
@@ -224,7 +235,7 @@ export function roadLook(city) {
 
     // fine cracks open where a section is old and tired.
     float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
-    float crack = smoothstep(.34, .5, wear.r) * tired * ${num(cracks)};
+    float crack = wear.r * tired * ${num(cracks)};
     colour *= 1. - .8 * crack;
     colour *= 1. - .5 * joint;
 
@@ -232,7 +243,7 @@ export function roadLook(city) {
     ${eachWork(city, true, roadWorks)}
     ${gutter ? `
     // a pan of concrete carries the water to the drains.
-    float pan = cover(${num(gutter)} - street.kerb, ${num(gutter)}, px.y) * step(-1., street.kerb);
+    float pan = highway ? 0. : cover(${num(gutter)} - street.kerb, ${num(gutter)}, px.y) * step(-1., street.kerb);
     if (pan > 0.) {
       float gap = max(joints(street.along, 3., .015, px.x), stripe(street.kerb - ${num(gutter)}, .03, px.y));
       colour = mix(colour, vec3(.3, .294, .275) * (.78 + .4 * years.b) * (1. - .55 * gap), pan * (1. - plain));
@@ -245,7 +256,7 @@ export function roadLook(city) {
     colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
     colour *= 1. - .45 * smoothstep(.12, .0, street.kerb) * step(-1., street.kerb);
 
-    ${tracks ? trackLook(tracks) : ""}
+    ${tracks ? trackLook(tracks, "street.kerb > 0.") : ""}
 
     // the stones and their gaps.
     if (near > 0. && fresh > 0.) grain = mix(grain, textureGrad(streetSmooth, at / 1.7, gx / 1.7, gy / 1.7).rgb, fresh);
@@ -259,17 +270,17 @@ export function roadLook(city) {
     float line = 0.;
     vec3 ink = vec3(.66, .65, .61);
     if (street.kerb > 0. && street.wide > 1.) {
-      if (open > 0. && street.wide > ${num(quiet / 2)}) {
+      if (open > 0. && (highway || street.wide > ${num(quiet / 2)})) {
         bool both = (street.marks & 1) == 0;
         if (both) line = stripe(abs(street.aside) - .11, .105, px.y) * open;
         ${yellowEdge ? `line = max(line, stripe(street.kerb - .4, .12, px.y) * open);` : ""}
-        // a highway has a line at each edge, and the left one of a single direction is yellow.
-        bool highway = (street.marks & 8) != 0;
-        if (highway && !both && street.aside < 0.) line = max(line, stripe(street.kerb - .5, .14, px.y));
+        // a highway has a line at each edge, and the left one is yellow.
+        float side = highway ? stripe(abs(street.aside) - paved, .14, px.y) * open : 0.;
+        if (street.aside < 0.) line = max(line, side);
         if (line > 0.) ink = ${vec(yellow)};
-        else if (highway) line = stripe(street.kerb - .5, .14, px.y);
+        else line = side;
         // the middle of a road with two directions has its own line.
-        if (street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < street.wide - .6)
+        if (street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < paved - .6)
           line = max(line, stripe(abs(off) - laneWide * .5, .12, px.y) * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x) * open);
       }
       // the crossings, and the bar where the cars stop.
@@ -288,27 +299,41 @@ export function roadLook(city) {
     if (line > 0.) {
       float hold = .78 + .5 * (years.b - .5) - .3 * bands - .5 * crack + .3 * (flakes - 1.) * near - .35 * smoothstep(.45, .9, wear.g);
       line *= (.12 + .88 * smoothstep(.18, .62, hold)) * (1. - plain);
-      colour = mix(colour, ink, line);
+      colour = mix(colour, ink * (.86 + .28 * wear.b) * mix(1., flakes, .4 * near), line);
       rough = mix(rough, .62, line);
       lean *= 1. - .6 * line;
     }
-    return Look(colour, rough, metal, lean);
+    Look look = Look(colour, rough, metal, lean);
+    // water runs to the kerb, and stands there, in the ruts and in the hollows.
+    if (wetness > 0.) {
+      float deep = pooled(street.kerb, bands, years.b) + (flakes - 1.) * .12 * near;
+      look = soaked(look, mix(.5, .4, pale) * (1. - metal) * (1. - .5 * line), smoothstep(0., .16, deep));
+    }
+    return look;
+  }
+  Look roadAt(vec3 world, int deck) {
+    Street street = streetAt(world.xz, deck);
+    return roadOn(street, pixelOn(street.way, dFdx(world.xz), dFdy(world.xz)), world);
   }
 `;
 }
 
 // a pavement belongs to its road: the flags count from the kerb, and turn with it.
 export function walkLook(city) {
-  const { kerb, flags, tactile } = city, block = kerb.block ?? 3;
+  const { kerb, flags, tactile, tracks } = city, block = kerb.block ?? 3;
   const size = flags.size ?? [flags.herringbone * 2, flags.herringbone];
   return `
   Look walkAt(vec3 world) {
-    vec2 at = world.xz, gx = dFdx(at), gy = dFdy(at);
-    Street street = streetAt(at);
+    vec2 at = world.xz;
+    vec3 dx = dFdx(world), dy = dFdy(world);
+    Street street = streetAt(at, 0);
     float out_ = -street.kerb;
     // away from the roads the paving follows the map.
     bool square = out_ > 7.;
     if (square) street.way = vec2(1., 0.);
+    // the grain runs on down the face of the kerb.
+    vec2 down = street.way.yx * vec2(-1., 1.) * (street.aside > 0. ? -1. : 1.), gx = dx.xz + down * dx.y, gy = dy.xz + down * dy.y;
+    at += down * world.y;
     vec2 px = pixelOn(street.way, gx, gy), grid = square ? at : vec2(street.along, out_ - ${num(kerb.wide)});
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
     vec3 wear = texture2D(streetWear, at / 5.3).rgb, years = texture2D(streetWear, at.yx / 37.).rgb;
@@ -323,7 +348,7 @@ export function walkLook(city) {
     // what people dropped, and what the rain left.
     colour *= 1. - .2 * smoothstep(.5, .95, wear.g);
     colour *= 1. - .5 * max(stripe(gap.x, .014, px.x), stripe(gap.y, .014, px.y));
-    float rough = .84, metal = 0., plain = 0.;
+    float rough = .84, metal = 0., plain = 0.${tracks ? ", fresh = 0., crack = 0., pale = 0." : ""};
 
     if (!square) {
       float laneWide = 1.;
@@ -350,9 +375,12 @@ export function walkLook(city) {
         metal *= 1. - edge;
       }
     }
+    ${tracks ? trackLook(tracks, "track.apart == 1") : ""}
     float flakes = grain.b * grain.b * 4.;
     colour *= mix(1., flakes, .55 * near * (1. - plain));
-    return Look(colour, rough, metal, (grain.rg * 2. - 1.) * .7 * near * (1. - plain));
+    Look look = Look(colour, rough, metal, (grain.rg * 2. - 1.) * .7 * near * (1. - plain));
+    if (wetness > 0.) look = soaked(look, .42 * (1. - metal), smoothstep(.2, .34, pooled(9., 0., years.b)));
+    return look;
   }
 `;
 }

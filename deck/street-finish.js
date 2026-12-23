@@ -7,7 +7,7 @@ import { worldPoint } from "./lean.js";
 import { place } from "./location.js";
 import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, roadLook, walkLook } from "./street-look.js";
-import { cities, groundAt, kindOf, touch, workCode } from "./street-surface.js";
+import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
 
@@ -24,27 +24,36 @@ function pictured(table, { texels, across, down, layers }) {
   const index = picture(table.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
   const rows = picture(table.rows, across, down, T.RGBAFormat, T.FloatType);
   const corner = new T.Vector2(1e6, 1e6), { side } = table;
-  let queue = [];
+  let queue = [], parts = null, urgent = 0;
   const renew = () => corner.set(1e6, 1e6);
   function send(layer) {
     if (layer < 0) return;
     index.addLayerUpdate(layer);
     index.needsUpdate = true;
   }
-  // fill as many cells as the budget allows, the nearest first, and say if more wait.
-  function follow(rowsOf, touch, x, z, budget) {
+  // fill the cells around a place, the nearest first, and say if more wait. two
+  // milliseconds in a frame are enough, except where nothing is known around the place.
+  function follow(rowsOf, touch, x, z) {
     const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
     if (i !== corner.x || j !== corner.y) {
       for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
       corner.set(i, j);
       const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
       queue = squareOf(corner, side).filter((cell) => !table.holds(...cell)).sort((a, b) => far(a) - far(b));
+      parts = null;
+      urgent = table.holds(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
     }
-    for (; budget > 0 && queue.length; budget--) {
-      const [a, b] = queue.shift(), layer = table.add(a, b, rowsOf(a, b), touch);
+    const start = performance.now();
+    while (queue.length && (urgent > 0 || performance.now() - start < 2)) {
+      parts ??= table.fill(...queue[0], rowsOf(...queue[0]), touch);
+      const { done, value: layer } = parts.next();
+      if (!done) continue;
       send(layer);
       rows.addLayerUpdate(layer);
       rows.needsUpdate = true;
+      parts = null;
+      queue.shift();
+      urgent--;
     }
     return queue.length > 0;
   }
@@ -80,14 +89,16 @@ export function regionStreets(rowsOf) {
 }
 export const kinds = () => kindOf(city());
 
-// keep the map around the player. the first call may fill several cells at once.
+// keep the map around the player.
 export function streets({ roads, tracks = [] }) {
   const roadCells = byCell(roadRows(roads, kinds())), works = touch(city());
   const railCells = byCell(trackRows(tracks, city().tracks), 0);
   const near = (cells) => (i, j) => cells.get(i + "," + j) ?? [];
   const around = (i, j) => [...near(roadCells)(i, j), ...(region?.(i, j) ?? [])];
-  return (x, z, budget = 1) =>
-    streetTable.follow(around, works, x, z, budget) || (tracks.length > 0 && trackTable.follow(near(railCells), null, x, z, budget));
+  return (x, z) => {
+    const waits = tracks.length > 0 && trackTable.follow(near(railCells), null, x, z);
+    return streetTable.follow(around, works, x, z) || waits;
+  };
 }
 // what lies under a wheel or a foot, from the same map.
 export const underfoot = () => groundAt(city(), map, rails);
@@ -105,13 +116,23 @@ function groundShader(shader, code, at) {
     .replace("#include <lights_fragment_maps>", "")
     .replace("#include <lights_fragment_end>", skyOnGround);
 }
-export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot);");
+// an expressway stands on its piers above the streets.
+export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+// a road on a mesh that knows its own measures.
+export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
 // around the core one mesh holds the roads, and in the colours of its vertices the walls,
-// the gravel and the rails beside them. black stands for the road. snow hides them all.
+// the gravel and the rails beside them. without red a vertex belongs to a road, with its
+// deck as half steps of blue, and with green to the pavement, which ends where another
+// road crosses. snow hides them all.
 export const regionRoad = (shader) => {
+  const { tone } = city().flags;
   groundShader(shader, roadLook(city()), `
     #ifdef USE_COLOR
-      if (vColor.r + vColor.g > .001) look = Look(vColor.rgb, .9, 0., vec2(0.)); else look = roadAt(spot);
+      int deck = int(vColor.b * 2. + .5);
+      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.));
+      else if (vColor.g > .5 && streetAt(spot.xz, deck).kerb < .05)
+        look = Look(${vec(tone)} * (.7 + .6 * texture2D(streetWear, spot.zx / 37.).b), .86, 0., vec2(0.));
+      else look = roadAt(spot, deck);
     #else
       look = Look(diffuse, .9, 0., vec2(0.));
     #endif`);
@@ -124,13 +145,14 @@ export function paving(shader, yards) {
 }
 
 // the ground looks straight up, so the light of the sky is one colour for all of it.
-// only steel and water are smooth enough to show what stands around them.
+// only steel and water are smooth enough to show what stands around them, and even the
+// darkest corner of the sky leaves a sheen on them.
 const skyOnGround = `
   vec3 upward = inverseTransformDirection(normal, viewMatrix);
   vec3 open = ambient(upward);
   float grazing = 1. - saturate(dot(normal, geometryViewDir));
   vec3 bright = material.specularColorBlended + max(vec3(0.), 1. - material.roughness - material.specularColorBlended) * pow4(grazing) * grazing;
-  vec3 around = material.roughness < .6 ? getIBLRadiance(geometryViewDir, normal, material.roughness) : open;
+  vec3 around = material.roughness < .6 ? max(open * .7, getIBLRadiance(geometryViewDir, normal, material.roughness)) : open;
   reflectedLight.indirectDiffuse += material.diffuseContribution * open;
   reflectedLight.indirectSpecular += around * bright;
 `;

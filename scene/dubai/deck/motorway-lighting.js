@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { roadway } from "./street-finish.js";
 
 // measure along and across the curved carriageway in its own coordinates.
 // adjacent levels can cross at the same x,z and still get independent light.
@@ -31,17 +32,23 @@ const spill = `
   }
 `;
 
-function lightSurface(material, uniforms) {
-  material.customProgramCacheKey = () => "dubai-road-light";
+// a carriageway tells the road shader how far along and across it a pixel lies, how many
+// lanes it has, below nought where it shares them with another one, and its number.
+const carriageway = `Street(vec2(1., 0.), vAlong, vLamp.y, abs(vLamp.z), abs(vLamp.z) - abs(vLamp.y),
+  vLanes.x > 0. ? vec2(0., 1e6) : vec2(1e6, 0.), int(vLanes.y), 9, int(abs(vLanes.x)), 0, 1)`;
+
+function lightSurface(material, uniforms, road = false) {
+  material.customProgramCacheKey = () => "dubai-road-light" + road;
   material.onBeforeCompile = (shader) => {
+    if (road) roadway(shader, carriageway, "fwidth(vec2(vAlong, vLamp.y)) + 1e-4");
     Object.assign(shader.uniforms, uniforms);
-    const varyings = "varying vec4 vLamp; varying vec3 vRoad;\n";
+    const varyings = `varying vec4 vLamp; varying vec3 vRoad;\n${road ? "varying float vAlong; flat varying vec2 vLanes;\n" : ""}`;
     shader.vertexShader =
       varyings +
-      "attribute vec4 lamp;\n" +
+      `attribute vec4 lamp;\n${road ? "attribute vec3 carriageway;\n" : ""}` +
       shader.vertexShader.replace(
         "#include <project_vertex>",
-        "#include <project_vertex>\n vLamp=lamp; vRoad=transformed;",
+        `#include <project_vertex>\n vLamp=lamp; vRoad=transformed;${road ? " vAlong=carriageway.x; vLanes=carriageway.yz;" : ""}`,
       );
     shader.fragmentShader =
       varyings +
@@ -106,7 +113,7 @@ export function motorwayLighting(asphalt, structures) {
     direction: { value: direction },
     tail: { value: 0 },
   };
-  lightSurface(asphalt, uniforms);
+  lightSurface(asphalt, uniforms, true);
   lightSurface(structures, uniforms);
   const lamps = optics(roadNight);
   return {

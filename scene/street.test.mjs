@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { byCell, cellSize, marks, roadRows, streetMap } from "../deck/street-map.js";
+import { byCell, cellSize, marks, roadRows, streetMap, trackMap, trackRows } from "../deck/street-map.js";
 import { cities, ground, surfaceAt, touch } from "../deck/street-surface.js";
 
-const { roads } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+const { roads, tracks } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
 const road = (name, width, ...points) => ({ name, width, points, one: false });
 const city = cities["midtown-drive"];
 
@@ -97,4 +97,51 @@ test("a square says which works touch it, and forgets none", () => {
       seen.add(marked.ground);
     }
   for (const name of ["asphalt", "patch", "seal", "iron"]) expect(seen.has(ground[name])).toBe(true);
+});
+
+test("a road on a bridge and the road under it keep their own lines", () => {
+  const bridge = { ...road("bridge", 14, [20, 100], [180, 100]), deck: 1 }, below = road("below", 8, [100, 20], [100, 180]);
+  const map = lay([bridge, below]);
+  expect(map.rows[map.at(103, 101).row + 5]).toBe(4);
+  expect(map.rows[map.at(103, 101, {}, 1).row + 5]).toBe(7);
+  expect(map.at(103, 101, {}, 2).row).toBe(-1);
+});
+
+test("nobody stops on a highway, and its lanes leave a shoulder", () => {
+  const [first] = roadRows([{ ...road("highway", 14.5, [0, 0], [100, 0]), one: true, highway: true }, road("ramp", 7, [100, 0], [150, 30])]);
+  expect(first.slice(8, 10)).toEqual([0, 100]);
+  expect(first[7] & (marks.crossingAhead | marks.crossingBehind)).toBe(0);
+  expect((first[7] >> 4) & 15).toBe(4);
+});
+
+test("a repair ends before the middle of a junction", () => {
+  const rows = roadRows([road("a", 12, [10, 100], [250, 100], [490, 100]), road("b", 12, [250, 10], [250, 100], [250, 490])]);
+  const free = streetMap(), found = {};
+  for (const [name, list] of byCell(rows)) free.add(...name.split(",").map(Number), list, touch(city));
+  for (let x = 246; x < 254; x += 0.5) for (let z = 96; z < 104; z += 0.5) expect(surfaceAt(city, free.rows, free.at(x, z), found).ground).toBe(ground.asphalt);
+});
+
+test("the rails stay half a gauge from the middle of a track, also where it bends", () => {
+  const map = trackMap(), curves = tracks.filter(([, points]) => points.length > 5);
+  expect(curves.length).toBeGreaterThan(100);
+  for (const track of curves)
+    for (const [name, rows] of byCell(trackRows([track], cities["toronto-drive"].tracks), 0)) {
+      const [i, j] = name.split(",").map(Number);
+      map.add(i, j, rows, null);
+      for (const [ax, az, bx, bz, , , , code] of rows)
+        for (const t of [0, 0.25, 0.5, 1]) {
+          const x = ax + (bx - ax) * t, z = az + (bz - az) * t, half = (code & 4095) / 1000;
+          if (Math.floor(x / cellSize) !== i || Math.floor(z / cellSize) !== j) continue;
+          const { rail } = map.at(x, z);
+          expect(rail).toBeLessThan(-0.8 * half);
+          expect(rail).toBeGreaterThan(-half - 1e-4);
+        }
+      map.remove(i, j);
+    }
+});
+
+test("no cell of a city has more pieces than its table", () => {
+  const most = (cells) => Math.max(...[...cells.values()].map((rows) => rows.length));
+  expect(most(byCell(roadRows(roads)))).toBeLessThan(1023);
+  expect(most(byCell(trackRows(tracks, cities["toronto-drive"].tracks), 0))).toBeLessThan(1023);
 });

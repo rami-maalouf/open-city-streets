@@ -1908,13 +1908,8 @@ def railway():
         if kind == "tram":
             # the dedicated streetcar corridor is above the surrounding sidewalk
             bed = tracks.buffer(1.62, quad_segs=2).difference(city.asphalt)
-            surface("concrete", bed, 0.153, 2.5)
-            edges("stone", bed, -0.055, 0.153)
-            # the rails in the street belong to its surface, like the lines.
-            for track in parts(tracks.difference(city.asphalt), LineString):
-                for side in [-1, 1]:
-                    paint(track, side * 0.7475, 0.19, "dark", 0.161)
-                    paint(track, side * 0.7475, 0.085, "rim", 0.167)
+            surface("path", bed, 0.153)
+            edges("path", bed, -0.055, 0.153)
             continue
         if kind == "rail":
             surface(

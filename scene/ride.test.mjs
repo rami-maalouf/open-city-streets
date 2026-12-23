@@ -1,37 +1,49 @@
-// the car on seventh avenue: what it hears and feels comes from the seam that it sees.
+// the car on seventh avenue in new york and on queen street in toronto: what it hears and
+// feels comes from the seam and the rail that it sees.
 import { expect, test } from "bun:test";
 import { createRide } from "../deck/ride.js";
-import { byCell, roadRows, streetMap } from "../deck/street-map.js";
+import { byCell, cellSize, roadRows, streetMap, trackMap, trackRows } from "../deck/street-map.js";
 import { cities, ground, groundAt, touch } from "../deck/street-surface.js";
 
-const city = cities["midtown-drive"];
+// the four cells around a place are enough for a short drive.
+function lay(city, [x, z], roads, tracks = []) {
+  const map = streetMap(), rails = trackMap();
+  const fill = (table, cells, works) => cells.forEach((rows, name) => {
+    const [i, j] = name.split(",").map(Number);
+    if (Math.max(Math.abs((i + 0.5) * cellSize - x), Math.abs((j + 0.5) * cellSize - z)) < cellSize) table.add(i, j, rows, works);
+  });
+  fill(map, byCell(roadRows(roads)), touch(city));
+  fill(rails, byCell(trackRows(tracks, city.tracks), 0));
+  return groundAt(city, map, rails);
+}
 const avenue = { name: "7th Avenue", one: true, width: 14.53, points: [[52.42, 38.19], [122.72, 75.81], [207.08, 122.35], [900, 505]] };
-const map = streetMap(), look = groundAt(city, map);
-for (const [name, rows] of byCell(roadRows([avenue]))) map.add(...name.split(",").map(Number), rows, touch(city));
+const seventh = lay(cities["midtown-drive"], [500, 300], [avenue]);
 // the wheels of the sedan, as the model has them: z is ahead and x is left.
 const wheelbase = 2.857, front = 0.501, track = 0.806;
 const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([side, end]) => ({
   position: { x: side * track, z: end > 0 ? wheelbase * (1 - front) : -wheelbase * front },
 }));
 
-const [a, b] = [avenue.points[2], avenue.points[3]], long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-const u = (b[0] - a[0]) / long, v = (b[1] - a[1]) / long, heading = Math.atan2(u, -v);
-const spotOn = (s, d) => [a[0] + u * s - v * d, a[1] + v * s + u * d];
-const under = (s, d) => look(...spotOn(s, d), {});
-
-// drive along the avenue from s at an offset d. speed is metres a second at each time.
-function drive(s, d, metres, speed) {
-  const ride = createRide(look), knocks = [], path = [];
-  let gone = 0;
-  for (let tick = 0; gone < metres && tick < 6000; tick++) {
-    const [x, z] = spotOn(s + gone, d);
-    ride.advance({ x, z, heading, ticks: tick }, wheels, 1 / 60);
-    knocks.push(...ride.knocks);
-    path.push({ tick, gone, heave: ride.heave, pitch: ride.pitch, roll: ride.roll, seat: ride.seat });
-    gone += speed(tick / 60, gone) / 60;
+// a straight line from a to b, s metres along it and d metres to its right.
+function line(look, a, b) {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]), u = (b[0] - a[0]) / long, v = (b[1] - a[1]) / long;
+  const heading = Math.atan2(u, -v), spotOn = (s, d) => [a[0] + u * s - v * d, a[1] + v * s + u * d];
+  // drive from s at an offset d. speed is metres a second at each time.
+  function drive(s, d, metres, speed) {
+    const ride = createRide(look), knocks = [], path = [];
+    let gone = 0;
+    for (let tick = 0; gone < metres && tick < 6000; tick++) {
+      const [x, z] = spotOn(s + gone, d);
+      ride.advance({ x, z, heading, ticks: tick }, wheels, 1 / 60);
+      knocks.push(...ride.knocks);
+      path.push({ tick, gone, heave: ride.heave, pitch: ride.pitch, roll: ride.roll, seat: ride.seat });
+      gone += speed(tick / 60, gone) / 60;
+    }
+    return { knocks, path };
   }
-  return { knocks, path };
+  return { drive, heading, spotOn, under: (s, d) => look(...spotOn(s, d), {}) };
 }
+const { drive, heading, spotOn, under } = line(seventh, avenue.points[2], avenue.points[3]);
 const pieces = (d, from, to) => {
   const list = [];
   for (let s = from, last = under(from, d).piece; s < to; s += 0.02) {
@@ -111,7 +123,7 @@ test("a wheel over a cover moves its own corner of the car", () => {
 });
 
 test("the size of a frame changes nothing", () => {
-  const ride = [createRide(look), createRide(look)];
+  const ride = [createRide(seventh), createRide(seventh)];
   const at = (tick) => {
     const [x, z] = spotOn(start + (tick * 11) / 60, middle);
     return { x, z, heading, ticks: tick };
@@ -126,4 +138,32 @@ test("the size of a frame changes nothing", () => {
   expect(heard[0].filter((knock) => !same(heard[1], knock)).length).toBeLessThan(heard[0].length * 0.05);
   expect(ride[1].heave).toBeCloseTo(ride[0].heave, 3);
   expect(ride[1].pitch).toBeCloseTo(ride[0].pitch, 3);
+});
+
+// the 501 runs in the middle of queen street, here west of spadina avenue.
+const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+const [here, there] = [[-879, 442.2], [-879.95, 438.83]];
+const queen = lay(cities["toronto-drive"], here, district.roads, district.tracks), way = line(queen, here, there);
+const across = line(queen, [here[0] - 8 * Math.cos(way.heading), here[1] - 8 * Math.sin(way.heading)], [here[0] + 8 * Math.cos(way.heading), here[1] + 8 * Math.sin(way.heading)]);
+const onRails = ({ knocks }) => knocks.filter((knock) => knock.ground === ground.rail).sort((p, q) => p.at - q.at);
+
+test("the two axles meet the rails of the 501 one after the other", () => {
+  const gaps = [20, 40].map((kmh) => {
+    const rails = onRails(across.drive(0, 0, 16, () => kmh / 3.6));
+    // two tracks have four rails, and four wheels cross each of them.
+    expect(rails).toHaveLength(16);
+    const left = rails.filter((knock) => knock.left), first = left.find((knock) => knock.front), second = left.find((knock) => !knock.front);
+    expect((second.at - first.at) / 60).toBeCloseTo(wheelbase / (kmh / 3.6), 3);
+    return second.at - first.at;
+  });
+  expect(gaps[0] / gaps[1]).toBeCloseTo(2, 2);
+});
+
+test("a car that stops astride a rail waits for the second knock, and one beside the track hears none", () => {
+  const reach = onRails(across.drive(0, 0, 16, () => 4))[0].at / 60 * 4 + 0.3;
+  let waited = 0;
+  const rails = onRails(across.drive(0, 0, 16, (time, gone) => (gone >= reach && waited++ < 120 ? 0 : 4)));
+  const front = rails.find((knock) => knock.front), rear = rails.find((knock) => !knock.front);
+  expect((rear.at - front.at) / 60).toBeGreaterThan(2);
+  expect(onRails(way.drive(-40, 5.2, 60, () => 9))).toHaveLength(0);
 });
