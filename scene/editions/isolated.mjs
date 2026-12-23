@@ -36,7 +36,7 @@ for (const [port, name] of builds) {
       regional,
     );
   for (const file of [
-    "bremner.glb",
+    "city/index.json",
     "district.json",
     "footways.json",
     "location.js",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import { expectChoices, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
 import { regions } from "./worlds.js";
+import { cityFiles } from "../deck/cell-file.js";
 import { dropPin } from "../scene/check-map.mjs";
 
 const [hub = "http://localhost:9192", game = "http://127.0.0.1:9190", shots] = process.argv.slice(2);
@@ -33,8 +34,7 @@ try {
     page.on("request", request => {
       const url = request.url();
       if (url.startsWith(game + "/_shared/")) shared.add(url);
-      if (url.includes("/deck/scenery/")) scenery.add(url);
-      if (url.endsWith("/deck/bremner.glb")) failures.push("requested monolithic game model");
+      if (url.includes("/deck/city/")) scenery.add(url);
     });
   }
   async function detail(city) {
@@ -42,18 +42,18 @@ try {
       const stats = document.querySelector(".road-view")?.dataset;
       return +stats?.sceneryTiles > 0 && +stats.sceneryPending === 0;
     }, null, { timeout: 60000 });
-    const { sceneryTiles, sceneryBytes, sceneryErrors } = await page.locator(".road-view").evaluate(v => ({ ...v.dataset }));
+    const { sceneryTiles, sceneryErrors } = await page.locator(".road-view").evaluate(v => ({ ...v.dataset }));
     assert.equal(sceneryErrors, "0");
-    assert(+sceneryBytes <= 36 * 1024 * 1024);
-    const prefix = game + (city === "toronto" ? "/" : "/worlds/" + city + "/") + "deck/scenery/";
+    const prefix = game + (city === "toronto" ? "/" : "/worlds/" + city + "/") + "deck/city/";
     assert(scenery.has(prefix + "index.json"));
-    assert([...scenery].some(url => url.startsWith(prefix + "core.")));
-    const index = await (await page.request.get(prefix + "index.json")).json();
-    assert(+sceneryTiles < index.tiles.length);
-    const transferred = await page.evaluate(() => performance.getEntriesByType("resource")
-      .filter(entry => entry.name.includes("/deck/scenery/"))
-      .reduce((total, entry) => total + entry.transferSize, 0));
-    console.log(city, sceneryTiles + "/" + index.tiles.length, "tiles,", sceneryBytes, "decoded detail bytes,", transferred, "map bytes transferred");
+    const files = cityFiles(await (await page.request.get(prefix + "index.json")).json());
+    const names = new Set(files.map(({ name }) => prefix + name));
+    const asked = [...scenery].filter(url => names.has(url));
+    // the start needs the streets around it, not the whole city.
+    assert(asked.length >= +sceneryTiles && +sceneryTiles < files.length);
+    const megabytes = list => (list.reduce((total, { bytes }) => total + bytes, 0) / 1e6).toFixed(1);
+    console.log(city, sceneryTiles + "/" + files.length, "files in memory,", asked.length, "asked for,",
+      megabytes(files.filter(({ name }) => scenery.has(prefix + name))), "of", megabytes(files), "MB");
   }
   page.on("pageerror", e => failures.push(e.message));
   page.on("websocket", s => {
@@ -155,7 +155,7 @@ try {
       return Math.hypot(x - a, z - b) < 30;
     }, road);
     await detail("toronto");
-    assert(scenery.size > before, "teleport did not fetch destination tiles");
+    assert(scenery.size > before, "teleport did not fetch the streets of the destination");
     await snapshot("toronto-arrival");
     assert(shared.size > 0 && validated.size > 0, "expected shared assets to revalidate across cities");
     console.log("verified cross-city 304s for", validated.size, "shared files");

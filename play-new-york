@@ -23,18 +23,19 @@ done
 site="$MIDTOWN_OUTPUT/target/web-dist"
 source scene/phone-launch.sh
 source scene/air-launch.sh
-if [[ "$build" == auto && -f "$site/index.html" && -f "$MIDTOWN_OUTPUT/deck/bremner.glb" ]]; then
+if [[ "$build" == auto && -f "$site/index.html" && -f "$MIDTOWN_OUTPUT/deck/city/index.json" ]]; then
   if [[ ! -f "$site/deck/world.json.gz" ]] || ! phone_build_current "$site" ||
     ! bun scene/editions/runtime.mjs "$site" nyc; then
     build=code
   fi
 fi
-if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/bremner.glb" ]]; then
-  if [[ "$build" != code || ! -f "$MIDTOWN_OUTPUT/deck/footways.json" ]]; then
+if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/city/index.json" ]]; then
+  if [[ "$build" != code || ! -f "$MIDTOWN_OUTPUT/deck/footways.json" || ! -f "$MIDTOWN_OUTPUT/target/city.glb" ]]; then
     mkdir -p "$MIDTOWN_OUTPUT/deck"
     uv run scene/build.py
     uv run scene/footways.py
   fi
+  bun scene/pack/scenery.mjs "$MIDTOWN_OUTPUT/target/city.glb" "$MIDTOWN_OUTPUT/deck/city"
   bun scene/nyc/stage.mjs
   (cd "$MIDTOWN_OUTPUT" && bun scene/collisions.mjs && bun exact.mjs web-build)
 fi

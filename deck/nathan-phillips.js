@@ -26,38 +26,26 @@ function atlas(width, height, draw) {
   return map;
 }
 
-export function nathanPhillipsMaterials(model) {
-  const leds = atlas(12, 1, (ctx) => {
-    colours.forEach((colour, i) => {
-      ctx.fillStyle = colour;
-      ctx.fillRect(i, 0, 1, 1);
-    });
-  });
-
-  // rasterize the actual sign once. the pool can then trace a reflected
-  // camera ray into this plane without a second render of the city.
-  // transparent padding keeps all four edges clear, even at the coarsest
-  // mip used by the ripples. the inner three metres contain the actual sign.
-  const silhouette = atlas(1224, 216, (ctx) => {
-    ctx.translate(612, 108);
-    ctx.scale(36, -36);
-    const length = Math.hypot(7.15, 25.32);
-    model?.traverse((mesh) => {
-      if (mesh.material?.name !== "nathanLights") return;
-      const {
-        index,
-        attributes: { position, uv },
-      } = mesh.geometry;
+// rasterize the actual sign once. the pool can then trace a reflected
+// camera ray into this plane without a second render of the city.
+// transparent padding keeps all four edges clear, even at the coarsest
+// mip used by the ripples. the inner three metres contain the actual sign.
+export function squareSign() {
+  const map = atlas(1224, 216, () => {});
+  return {
+    map,
+    // five numbers for each corner: its place and its colour.
+    draw(corners) {
+      const ctx = map.image.getContext("2d");
+      ctx.setTransform(36, 0, 0, -36, 612, 108);
+      const length = Math.hypot(7.15, 25.32);
       const paths = colours.map(() => new Path2D());
-      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
-        const colour = Math.floor(uv.getX(index ? index.getX(i) : i) * colours.length);
-        const path = paths[colour];
-        for (let j = i; j < i + 3; j++) {
-          const id = index ? index.getX(j) : j;
-          const x = position.getX(id) + 1297.45;
-          const z = position.getZ(id) + 640.4;
+      for (let i = 0; i < corners.length; i += 15) {
+        const path = paths[Math.floor(corners[i + 3] * colours.length)];
+        for (let j = i; j < i + 15; j += 5) {
+          const x = corners[j] + 1297.45, z = corners[j + 2] + 640.4;
           const u = -(7.15 * x + 25.32 * z) / length;
-          const y = position.getY(id) - 1.85;
+          const y = corners[j + 1] - 1.85;
           if (i === j) path.moveTo(u, y);
           else path.lineTo(u, y);
         }
@@ -67,6 +55,16 @@ export function nathanPhillipsMaterials(model) {
         ctx.fillStyle = colours[i];
         ctx.fill(path);
       });
+      map.needsUpdate = true;
+    },
+  };
+}
+
+export function nathanPhillipsMaterials(sign) {
+  const leds = atlas(12, 1, (ctx) => {
+    colours.forEach((colour, i) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(i, 0, 1, 1);
     });
   });
 
@@ -84,7 +82,7 @@ export function nathanPhillipsMaterials(model) {
       roughness: 0.16,
       envMapIntensity: 1.22,
       onBeforeCompile(shader) {
-        shader.uniforms.citySign = { value: silhouette };
+        shader.uniforms.citySign = { value: sign };
         shader.vertexShader =
           "varying vec3 plazaPosition;\n" +
           shader.vertexShader.replace(

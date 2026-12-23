@@ -5,7 +5,7 @@ export const offices = {
   scotiaPlaza: { frame: "#96392f", glass: "#381d2a", side: 2.8, top: 4, end: 19, metalness: 0.16, light: 0xffdec4 },
   tdCentre: { frame: "#101317", glass: "#25303c", side: 0.9, top: 4, end: 22, metalness: 0.44 },
   commerceWest: { frame: "#c5c6be", glass: "#344556", side: 0.55, top: 6, end: 20, metalness: 0.38 },
-  royalBank: { frame: "#664324", glass: "#ffbf38", side: 0.45, top: 1, end: 23, metalness: 0.67, light: 0xffc666 },
+  royalBank: { frame: "#664324", glass: "#6a4a20", side: 0.45, top: 1, end: 23, metalness: 0.67, light: 0xffc666 },
   brookfield: { frame: "#aba298", glass: "#315566", side: 1.6, top: 4, end: 20, metalness: 0.28 },
 };
 

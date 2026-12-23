@@ -24,7 +24,6 @@
 !deck/*.js
 !deck/*.css
 !deck/*.glb
-deck/bremner.glb
 !deck/mobile/*.glb
 !launch/public/media/trailer.vtt
 !scene/package.json

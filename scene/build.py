@@ -1649,7 +1649,9 @@ def export():
             )
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
-    path = ROOT / "deck" / "bremner.glb"
+    # scene/pack/scenery.mjs cuts this into the files that the game loads.
+    path = ROOT / "target" / "city.glb"
+    path.parent.mkdir(exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",

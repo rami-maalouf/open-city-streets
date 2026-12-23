@@ -29,9 +29,7 @@ for (const { name, width, points } of roads) {
 }
 // the scene exporter also stores three collision circles around each parked car.
 // verify and partition them by position before the simulator moves those cars.
-const binary = await readFile(new URL("../deck/bremner.glb", import.meta.url));
-const model = JSON.parse(binary.toString("utf8", 20, 20 + binary.readUInt32LE(12)));
-const cars = JSON.parse(model.nodes.find((n) => n.name === "grass").extras.parking);
+const { parking: cars } = JSON.parse(await readFile(new URL("../deck/city/planted.json", import.meta.url), "utf8"));
 const parkedIds = new Set();
 for (const [x, z, angle] of cars) {
   for (const offset of [-1.27, 0, 1.27]) {

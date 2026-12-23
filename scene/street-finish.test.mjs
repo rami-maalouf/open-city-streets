@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
 import * as T from "../deck/three.js";
-import { applyMaterials } from "../deck/surfaces.js";
+import { citySurfaces } from "../deck/surfaces.js";
 import { createWeather } from "../deck/weather.js";
 
 function compile(material) {
@@ -18,20 +18,17 @@ test("asphalt and paint share a continuous scan across meshes with distinct wear
     paving: new T.DataTexture(),
     pavingNormal: new T.DataTexture(),
   };
-  const meshes = ["asphalt", "white", "yellow", "path"].map(
-    (name) => new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({ name })),
-  );
-  scene.add(...meshes);
   const previous = globalThis.document;
   const ctx = { fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
   let weather;
   try {
-    applyMaterials(scene, maps, () => {});
+    const surfaces = citySurfaces(maps, () => {});
+    const meshes = ["asphalt", "white", "yellow", "path"].map((name) => new T.Mesh(new T.PlaneGeometry(), surfaces(name)));
     const [road, white, yellow, path] = meshes.map((mesh) => mesh.material);
     expect(road.customProgramCacheKey()).not.toBe(white.customProgramCacheKey());
     expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
-    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
+    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, { dress: (add) => meshes.forEach(add) });
     const asphalt = compile(road);
     expect(asphalt.vertexShader).toContain("modelMatrix * vec4(position");
     expect(asphalt.fragmentShader).toContain("#define WHEEL_SNOW");
@@ -56,9 +53,6 @@ test("asphalt and paint share a continuous scan across meshes with distinct wear
 });
 
 test("shop displays move behind fixed frames while the original sign atlas stays in place", () => {
-  const scene = new T.Scene();
-  const shop = new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({ name: "shopfront" }));
-  scene.add(shop);
   const display = new T.DataTexture();
   const previous = globalThis.document;
   const ctx = {
@@ -73,10 +67,9 @@ test("shop displays move behind fixed frames while the original sign atlas stays
   };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
   try {
-    applyMaterials(scene, {}, (materials) => {
+    const material = citySurfaces({}, (materials) => {
       materials.shopfront = { map: display, emissiveMap: display, emissive: 0xffffff };
-    });
-    const { material } = shop;
+    })("shopfront");
     expect(material.map).toBe(display);
     expect(material.emissiveMap).not.toBe(display);
     expect(material.emissiveMap.image.width).toBe(768);

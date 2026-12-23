@@ -6,7 +6,7 @@ import { worldPages } from "./worlds.js";
 
 const decks = ["/deck", ...Array.from(worldPages.keys(), page => page + "deck")];
 
-// run only on disposable staging files, after splitting scenery and before packing media.
+// run only on disposable staging files, before packing media.
 export async function packShared(root) {
   const groups = new Map();
   const aliases = {};
@@ -16,7 +16,7 @@ export async function packShared(root) {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       const url = prefix + "/" + encodeURIComponent(entry.name);
       if (!deck && !decks.some(base => base === url || base.startsWith(url + "/"))) continue;
-      if (entry.name.startsWith(".") || entry.name === "scenery" || entry.name === "bremner.glb") continue;
+      if (entry.name.startsWith(".")) continue;
       const path = join(folder, entry.name);
       if (entry.isDirectory()) {
         await collect(path, url, decks.includes(url) ? url : deck);

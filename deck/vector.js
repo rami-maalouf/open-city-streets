@@ -1,9 +1,9 @@
 import * as T from "./three.js";
+import { MeshoptDecoder } from "./meshopt.js";
 
-// the decoder is bundled with three, including its wasm. the garage makes
-// no decoder request and the same models also work offline.
+// the cars are packed like the cells of the city, see deck/stream-worker.js.
 export function carLoader() {
-  return new T.GLTFLoader().setMeshoptDecoder(T.MeshoptDecoder);
+  return new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 }
 
 // the glb contains one shaded shell and two linked pairs of wheels.

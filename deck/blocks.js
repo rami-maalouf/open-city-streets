@@ -1,13 +1,13 @@
-// draw only the blocks of a large mesh that the camera can see, and give the far
-// ones fewer triangles.
+// draw only the blocks of the city that a view can see, and give the far ones fewer
+// triangles.
 //
-// a city is one mesh per material, and three.js draws or skips a whole mesh. here
-// the index buffer is sorted by city block. each frame picks the ranges to draw,
-// so a material stays a single object with a single shader and vertex buffer. the
-// hosted build adds coarser copies of every block to the same index buffer. each
-// copy knows how far its surface may stray, and is drawn when that is less than
-// a pixel. see hosting/scenery-levels.mjs.
-import { DoubleSide, Matrix4 } from "./three.js";
+// the scenery around the player shares one set of buffers, see deck/arena.js, and three.js
+// draws or skips a whole mesh. here one mesh stands for each material, and a view is a list
+// of ranges in the index buffer. so a material stays a single draw with a single shader. the
+// files also hold coarser copies of every block, see scene/pack/levels.mjs. each copy knows
+// how far its surface may stray, and is drawn when that is less than a pixel.
+import { levelErrors, parapet } from "./cells.js";
+import { Matrix4, Mesh } from "./three.js";
 
 export const blockSize = 256;
 
@@ -51,99 +51,110 @@ export function sortBlocks(p, source) {
   return { index, boxes: sorted.map(b => b.box), counts: [sorted.map(b => b.count)], errors: [0] };
 }
 
-// the original triangles come first. anything else that reads or draws the mesh
-// must stop where they do.
-export function showDetail(geometry) {
-  const { blocks } = geometry.userData;
-  if (blocks) geometry.setDrawRange(0, blocks.counts[0].reduce((sum, n) => sum + n, 0));
-}
-
-const clip = new Matrix4();
-
-const list = size => ({ starts: new Int32Array(size), counts: new Int32Array(size), length: 0 });
+// the starts are places in the index buffer, in bytes.
+export const rangeList = () => ({ starts: new Int32Array(32), counts: new Int32Array(32), length: 0 });
 
 // blocks next to each other in the index buffer become one range.
-function add(ranges, start, count) {
-  const last = ranges.length - 1;
-  if (last >= 0 && ranges.starts[last] + ranges.counts[last] === start) ranges.counts[last] += count;
-  else {
-    ranges.starts[ranges.length] = start;
-    ranges.counts[ranges.length++] = count;
+export function addRange(list, start, count) {
+  const last = list.length - 1;
+  if (last >= 0 && list.starts[last] + list.counts[last] * 4 === start) {
+    list.counts[last] += count;
+    return;
   }
+  if (list.length === list.starts.length) for (const key of ["starts", "counts"]) {
+    const longer = new Int32Array(list.length * 2);
+    longer.set(list[key]);
+    list[key] = longer;
+  }
+  list.starts[list.length] = start;
+  list.counts[list.length++] = count;
 }
 
-// a block is out of sight when its box lies outside one side of the view. its
-// nearest depth gives the size of a pixel there. the first blocks hold walls that
-// face outward. where a parapet is smaller than a pixel, nothing shows their inner
-// side, so those go into the far ranges.
-export function visibleRanges({ box, starts, counts, errors, parapet, outward }, m, scale, near, far) {
-  near.length = far.length = 0;
-  for (let i = 0, b = 0; i < starts[0].length; i++, b += 6) {
-    let seen = true, depth = m[15];
-    for (let k = 0; k < 3; k++) depth += Math.min(m[4 * k + 3] * box[b + k], m[4 * k + 3] * box[b + k + 3]);
-    for (let side = 0; seen && side < 6; side++) {
-      const row = side >> 1, sign = side & 1 ? -1 : 1;
-      let reach = m[15] + sign * m[12 + row];
-      for (let k = 0; k < 3; k++) {
-        const slope = m[4 * k + 3] + sign * m[4 * k + row];
-        reach += slope * box[b + k + (slope > 0 ? 3 : 0)];
-      }
-      seen = reach >= 0;
+// 0 when a box lies outside one side of the view, 2 when it lies inside all of them.
+export function sight(m, box, at) {
+  let whole = 2;
+  for (let side = 0; side < 6; side++) {
+    const row = side >> 1, sign = side & 1 ? -1 : 1;
+    let far = m[15] + sign * m[12 + row], near = far;
+    for (let k = 0; k < 3; k++) {
+      const slope = m[4 * k + 3] + sign * m[4 * k + row];
+      far += slope * box[at + k + (slope > 0 ? 3 : 0)];
+      near += slope * box[at + k + (slope > 0 ? 0 : 3)];
     }
-    if (!seen) continue;
-    let level = errors.length - 1;
+    if (far < 0) return 0;
+    if (near < 0) whole = 1;
+  }
+  return whole;
+}
+
+// the nearest depth of a block gives the size of a pixel there. the first blocks hold walls
+// that face outward. where a parapet is smaller than a pixel, nothing shows their inner side,
+// so those go into the far ranges.
+export function chooseBlocks({ blocks, outward, box, total, first, ranges }, m, scale, whole, near, far) {
+  const levels = total.length / blocks;
+  for (let i = 0, b = 0; i < blocks; i++, b += 6) {
+    if (!whole && !sight(m, box, b)) continue;
+    let depth = m[15], level = levels - 1;
+    for (let k = 0; k < 3; k++) depth += Math.min(m[4 * k + 3] * box[b + k], m[4 * k + 3] * box[b + k + 3]);
     // minus one stands for a level that would save too little.
-    while (level && (errors[level] * scale > depth || counts[level][i] < 0)) level--;
-    if (counts[level][i]) add(i < outward && parapet * scale < depth ? far : near, starts[level][i], counts[level][i]);
+    while (level && (levelErrors[level] * scale > depth || total[level * blocks + i] < 0)) level--;
+    const at = level * blocks + i, list = i < outward && parapet * scale < depth ? far : near;
+    for (let r = first[at]; r < first[at + 1]; r++) addRange(list, ranges[r * 2] * 4, ranges[r * 2 + 1]);
   }
 }
 
-function drawRanges(renderer, geometry, { starts, counts, length }, first) {
+// one way to look at the city: the ranges to draw for each material. files are the resident
+// ones, nearest first, with a version that grows when they change. two materials may share a
+// list, and one without a list is not drawn.
+export function cityView(files, lists) {
+  const clip = new Matrix4(), last = new Float64Array(17).fill(NaN);
+  let version;
+  return (camera, scale) => {
+    const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+    if (version === files.version && last[16] === scale && m.every((n, i) => n === last[i])) return;
+    last.set(m);
+    last[16] = scale;
+    version = files.version;
+    for (const list of lists) if (list) list.near.length = list.far.length = 0;
+    for (const { box, parts } of files.list) {
+      const seen = sight(m, box, 0);
+      if (!seen) continue;
+      for (const part of parts) {
+        const list = lists[part.id];
+        if (list) chooseBlocks(part, m, scale, seen === 2, list.near, list.far);
+      }
+    }
+  };
+}
+
+// three.js draws the first range itself. the rest follow with the same program, buffers and
+// uniforms still bound, so they cost next to nothing.
+export function firstRange(geometry, { starts, counts, length }) {
+  geometry.setDrawRange(length && starts[0] / 4, length && counts[0]);
+}
+export function drawRanges(renderer, { starts, counts, length }, first) {
   if (length <= first) return;
-  const gl = renderer.getContext(), bytes = geometry.index.array.BYTES_PER_ELEMENT;
-  const type = bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-  const many = renderer.extensions.get("WEBGL_multi_draw");
+  const gl = renderer.getContext(), many = renderer.extensions.get("WEBGL_multi_draw");
   let total = 0;
   for (let i = first; i < length; i++) {
     total += counts[i];
-    starts[i] *= bytes;
-    if (!many) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
+    if (!many) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_INT, starts[i]);
   }
-  many?.multiDrawElementsWEBGL(gl.TRIANGLES, counts, first, type, starts, first, length - first);
+  many?.multiDrawElementsWEBGL(gl.TRIANGLES, counts, first, gl.UNSIGNED_INT, starts, first, length - first);
   renderer.info.update(total, gl.TRIANGLES, 1);
 }
 
-export function drawBlocks(mesh, { boxes, counts, errors, parapet = 0, outward = 0 }) {
-  const { geometry, material } = mesh;
-  const { start: first, count: all } = geometry.drawRange;
-  let start = 0;
-  const starts = counts.map(level => level.map(count => (start += Math.max(0, count)) - count));
-  const blocks = { box: new Float32Array(boxes.flat()), starts, counts, errors, parapet, outward };
-  // any other material already leaves one side out.
-  if (material.side !== DoubleSide) blocks.outward = 0;
-  const near = list(boxes.length), far = list(boxes.length);
-  function choose(camera, scale) {
-    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-    visibleRanges(blocks, clip.elements, scale, near, far);
-    geometry.setDrawRange(near.length && near.starts[0], near.length && near.counts[0]);
-  }
+// one draw of the listed ranges. choose fills the list for the camera at hand.
+export function rangeMesh(geometry, material, list, choose) {
+  const mesh = new Mesh(geometry, material);
+  mesh.matrixAutoUpdate = mesh.frustumCulled = false;
   mesh.onBeforeRender = (renderer, scene, camera) => {
-    const target = renderer.getRenderTarget();
-    const height = target ? target.viewport.w : renderer.domElement.height;
-    choose(camera, camera.projectionMatrix.elements[5] * height / 2);
+    choose(camera);
+    firstRange(geometry, list);
   };
-  // the sun only reaches a few streets around the player. keep them exact.
-  mesh.onBeforeShadow = (renderer, object, camera, sun) => choose(sun, Infinity);
-  // three.js draws the first range itself. the rest follow with the same program,
-  // buffers and uniforms still bound, so they cost next to nothing.
-  mesh.onAfterRender = mesh.onAfterShadow = renderer => {
-    drawRanges(renderer, geometry, near, 1);
-    if (far.length) {
-      const { CULL_FACE } = renderer.getContext();
-      renderer.state.enable(CULL_FACE);
-      drawRanges(renderer, geometry, far, 0);
-      renderer.state.disable(CULL_FACE);
-    }
-    geometry.setDrawRange(first, all);
+  mesh.onAfterRender = (renderer) => {
+    drawRanges(renderer, list, 1);
+    geometry.setDrawRange(0, 0);
   };
+  return mesh;
 }

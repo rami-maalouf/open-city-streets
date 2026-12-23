@@ -6,12 +6,9 @@ import { join } from "node:path";
 import { makeCourses } from "../deck/routes.js";
 import { planRacingLine } from "../deck/racing-line.js";
 import district from "../deck/district.json";
+import { parking } from "../deck/city/planted.json";
 
 const { route } = makeCourses(district.roads).courses.find(c => c.id === "quay");
-const file = Bun.file(new URL("../deck/bremner.glb", import.meta.url));
-const size = Buffer.from(await file.slice(12, 16).arrayBuffer()).readUInt32LE();
-const { nodes } = await file.slice(20, 20 + size).json();
-const parking = JSON.parse(nodes.find(n => n.name === "grass").extras.parking);
 const line = planRacingLine(route, district, { parking });
 const browser = await chromium.launch({
   headless: process.env.HEADED !== "1",

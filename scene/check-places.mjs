@@ -42,7 +42,13 @@ try {
   await page.keyboard.down("Space");
   await page.waitForFunction(() => +document.querySelector("[data-testid=speed]").textContent === 0);
   await page.keyboard.up("Space");
-  const parked = (await pose()).slice(3, 6);
+  // the display says zero before the last millimetres are over.
+  let parked, last;
+  do {
+    last = parked;
+    await page.waitForTimeout(200);
+    parked = (await pose()).slice(3, 6);
+  } while (String(parked) !== String(last));
   assert.ok(parked[1] < 14.8);
   await press("e");
   await page.locator('[data-walking="true"] .place-go').waitFor();

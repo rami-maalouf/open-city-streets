@@ -13,7 +13,7 @@ site=target/web-dist
 city_build_current() {
   local file
   bun scene/editions/runtime.mjs "$site" || return 1
-  for file in deck/{bremner.glb,district.json} deck/{radio,ambience}/*.mp3; do
+  for file in deck/{city/index.json,district.json} deck/{radio,ambience}/*.mp3; do
     cmp -s "$file" "$site/$file" || return 1
   done
 }

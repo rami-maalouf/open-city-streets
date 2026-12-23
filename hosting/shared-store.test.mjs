@@ -37,7 +37,7 @@ function serve({ shared, media }, env, path, headers, method = "GET") {
 
 test("only identical assets used in multiple cities move to a single private copy", async () => {
   const common = ["car.glb", "materials/mobile/road tile.jpg", "sky.hdr", "tree.webp", "flags.png", "bell.ogg", "three.js"];
-  const protectedFiles = ["bremner.glb", "scenery/block.glb", "city.js", "assets.json", "page.html", "lib/three.js"];
+  const protectedFiles = ["city/0_0.base.0123456789ab.bin", "city/index.json", "city.js", "assets.json", "page.html", "lib/three.js"];
   for (const deck of decks) {
     for (const name of common) await put(deck + name, name === "three.js" ? "export const x = 1;" : name);
     for (const name of protectedFiles) await put(deck + name, name);
@@ -74,8 +74,8 @@ test("a non-standalone three.js keeps its import base and links cannot escape th
   await expect(packShared(assets)).rejects.toThrow("ordinary deck file");
 });
 
-test("large compressed scenery stays city-specific and uses the media part limit", async () => {
-  const path = "/worlds/beirut/deck/scenery/core.glb.gz";
+test("a large file of one city stays there and uses the media part limit", async () => {
+  const path = "/worlds/beirut/deck/world.json.gz";
   const bytes = new Uint8Array(20 * 1024 * 1024 + 7);
   await put(path, bytes);
   const { shared, media } = await stage();
@@ -167,12 +167,12 @@ test("a bucket release omits duplicate files and preserves parts used outside th
   const [omitted, retained] = media[song].parts;
   media["/media/local.mp3"] = { parts: [retained] };
   await Bun.write(join(root, "media.json"), JSON.stringify(media));
-  await put("/deck/scenery/1.glb.gz", "detail");
+  await put("/deck/city/1_0.detail.0123456789ab.bin", "detail");
   await bucketAssets(root);
   const published = path => Bun.file(join(root, "bucket-assets", path));
   expect(await published(omitted).exists()).toBe(false);
   expect(await published(shared.aliases["/deck/model.glb"]).exists()).toBe(false);
-  expect(await published("/deck/scenery/1.glb.gz").text()).toBe("detail");
+  expect(await published("/deck/city/1_0.detail.0123456789ab.bin").text()).toBe("detail");
   expect(await published(retained).bytes()).toEqual(await file(retained).bytes());
   expect(await file(omitted).exists()).toBe(true);
 });
