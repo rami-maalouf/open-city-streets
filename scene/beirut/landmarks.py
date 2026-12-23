@@ -34,9 +34,10 @@ def shore(b, city, sea, rng):
         ]
     )
     bare = shelf.intersection(washed)
-    b.surface("grass", shelf.difference(washed), -0.015, 5)
-    b.surface("limestone", bare, -0.015, 9)
-    b.surface("stone", bare.intersection(water.buffer(4)), 0.005, 4)
+    # high enough over the ground of the city for the view from a plane.
+    b.surface("grass", shelf.difference(washed), 0.06, 5)
+    b.surface("limestone", bare, 0.06, 9)
+    b.surface("stone", bare.intersection(water.buffer(4)), 0.09, 4)
     prepare(bare)
     west, south, east, north = bare.bounds
     for _ in range(1500):
@@ -44,7 +45,7 @@ def shore(b, city, sea, rng):
         if not bare.contains(p):
             continue
         # plates that the waves have broken up, one on the other.
-        size, top, turn = rng.uniform(2, 8), 0, rng.uniform(0, math.tau)
+        size, top, turn = rng.uniform(2, 8), 0.06, rng.uniform(0, math.tau)
         for _ in range(rng.randint(1, 3)):
             ring = [
                 (p.x + r * math.cos(t), p.y + r * math.sin(t))
@@ -54,7 +55,7 @@ def shore(b, city, sea, rng):
             low, top = top, top + rng.uniform(0.16, 0.46)
             for plate in city.parts(Polygon(ring).buffer(0).intersection(bare)):
                 b.surface("limestone", plate, top, 7)
-                b.edges("stone", plate, low - 0.03, top, 3)
+                b.edges("limestone", plate, low - 0.03, top, 3)
             size *= rng.uniform(0.5, 0.8)
     # broken runs of pale surf on the water side only.
     for line in city.parts(area.intersection(sea.boundary), LineString):
