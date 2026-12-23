@@ -8,6 +8,7 @@ import { aircraftShape } from "./airliner-shapes.js";
 import { flyer, flyerFrom } from "./airliner-ground.js";
 import { createLamps, lampsOf, switches } from "./airliner-lamps.js";
 import { liveryPaint } from "./airliner-paint.js";
+import { mist } from "./mist.js";
 import { follow } from "./motion.js";
 import { buildAircraft } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
@@ -83,7 +84,7 @@ function build(profile) {
   const type = typeOf(profile), { spec, joints, ranges, geometry } = type, { jet } = profile;
   const mesh = part(type, dress(profile, spec), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;
   mesh.name = profile.name + " " + profile.model;
-  const lamps = createLamps(uniforms, lampsOf(spec, jet));
+  const list = lampsOf(spec, jet), lamps = createLamps(uniforms, list), of = (name) => list.filter(({ by }) => by === name);
   mesh.add(lamps.mesh);
   const model = {
     spec, jet, profile, mesh, joints, ranges, uniforms,
@@ -92,6 +93,8 @@ function build(profile) {
       low: Math.min(...spec.body.filter(([z]) => z >= from && z <= to).map((row) => row[4])) + 0.12, high: max.y + 0.4, from, to, wide: max.x + 0.3,
     })),
     lamps: lamps.level,
+    // the lamps that a cloud shows: two flashes, the beacon and the light ahead.
+    glows: [...of("strobe"), of("beacon")[0], { ...of("taxi")[0], by: "landing", size: 9 }],
     state: { aileron: 0, elevator: 0, rudder: 0, flap: 0, spoiler: 0, bend: 0, bendSpeed: 0, dip: 0, dipSpeed: 0, spin: 0, wheel: 0, turn: 0, power: 0 },
   };
   const roof = Math.max(...spec.body.map((row) => row[3])), [reach, front, , high] = spec.tail[0].map((value, i) => value + (spec.tail[1][i] - value) * 0.3);
@@ -115,7 +118,7 @@ function turned(target, at, axis, angle) {
   e[14] = z - (e[2] * x + e[6] * y + e[10] * z);
   return target;
 }
-const plain = new T.Color(1, 1, 1);
+const plain = new T.Color(1, 1, 1), lampPlace = new T.Vector3();
 const [axisX, axisZ] = [new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 1)];
 
 function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
@@ -228,6 +231,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
       look.pitch.value = angle;
       look.phase.value = (look.phase.value + dt * (0.7 + (turns - 14.2) * 0.9)) % tau;
       look.lamp.value.setScalar(0.35 * light.lamplight.value * Number(extension > 0.9));
+      disc.solid(mist.mistFar.value > 0);
       now.turn = (now.turn + (fast ? 0 : turns * tau * dt)) % tau;
     } else now.turn = (now.turn + dt * (7 + now.power * 54) * Number(state !== 5)) % tau;
     moveJoints(active, extension, drop);
@@ -244,6 +248,11 @@ export function makeAirframe(scene, parent = scene, renderer) {
     table[3] = 5 * lamps[switches.beacon];
     table[7] = table[11] = 2.2 * light.lamplight.value;
     uniforms.glow.value[9] = 24 * lamps[switches.beacon];
+    if (mist.mistFar.value > 0) for (const [i, { at, colour, by, size }] of active.glows.entries()) {
+      const { x, y, z } = lampPlace.set(...at).applyMatrix4(plane.matrix), dark = light.lamplight.value;
+      mist.mistLamps.value.set([x, y, z, lamps[switches[by]] * size * (by === "landing" ? dark : 7 - 4 * dark)], i * 4);
+      mist.mistTints.value.set(colour, i * 3);
+    }
 
     towards.copy(light.sun.value).applyQuaternion(plane.quaternion.clone().invert());
     if (towards.y < -0.05 && light.sun.value.y < -0.05) towards.negate();

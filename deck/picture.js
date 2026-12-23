@@ -7,6 +7,7 @@ import * as T from "./three.js";
 import { light } from "./air.js";
 import { beneath, flyer, flyerFrom } from "./airliner-ground.js";
 import { mobile } from "./mobile.js";
+import { findMist, mist, mistTo } from "./mist.js";
 import { capacity, moving } from "./motion.js";
 
 // the scene has this share of the width and height of the screen. every picture looks at
@@ -55,11 +56,12 @@ const followFragment = `
   }`;
 
 const gather = `
+  #include <common>
+  #include <light>
   uniform sampler2D light, past, motion, contact;
   uniform highp sampler2D depth;
   uniform vec4 frame;
-  uniform highp mat4 back;
-  uniform float turn;
+  uniform highp mat4 back, unlens;
   varying vec2 at;
   // how many frames count, how far the past may differ from what stands around the pixel
   // now, how narrow the filter over the new samples is and how sharp the one over the old.
@@ -70,6 +72,7 @@ const gather = `
   vec3 join(vec3 c) { float t = c.x - .5 * c.z; return vec3(t + .5 * c.y, t + c.z, t - .5 * c.y); }
 
   ${beneath}
+  ${mistTo}
 
   // the last picture through a sharp filter, so that moving it does not blur it.
   vec4 remember(vec2 uv) {
@@ -100,7 +103,18 @@ const gather = `
     // the shadow of the own aircraft, whose skin knows its shade already and says so with an
     // alpha of two.
     bool shaded = flyerThere > 0. && beneathReaches(vec3(spot, texelFetch(depth, mid, 0).r));
-    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715))));
+    float noise = grain(gl_FragCoord.xy);
+    // the cloud around the own aircraft.
+    vec4 veil[5];
+    if (mistFar > 0.) {
+      highp vec3 places[5];
+      for (int i = 0; i < 5; i++) {
+        ivec2 p = clamp(mid + around[i], ivec2(0), edge);
+        highp vec4 place = unlens * vec4((vec2(p) + .5 - frame.zw) / frame.xy * 2. - 1., texelFetch(depth, p, 0).r * 2. - 1., 1.);
+        places[i] = place.xyz / place.w;
+      }
+      mistTo(places, noise, veil);
+    }
     vec3 colour = vec3(0.), mean = vec3(0.), square = vec3(0.);
     float total = 0., near = 2., trust = 0., least = 1., most = 0.;
     ivec2 nearest = mid;
@@ -115,7 +129,9 @@ const gather = `
         least = min(least, left.x);
         most = max(most, left.x);
       }
-      vec3 c = split(tame(s.rgb * kept));
+      s.rgb *= kept;
+      if (mistFar > 0.) s.rgb = s.rgb * veil[i].a + veil[i].rgb;
+      vec3 c = split(tame(s.rgb));
       vec2 d = vec2(p) + .5 - here;
       float w = exp(-dot(d, d) * narrow);
       colour += c * w;
@@ -332,11 +348,13 @@ export function createPicture(renderer) {
     depth: { value: drawn.depthTexture }, frame: { value: new Float32Array(4) },
     turn: light.turn,
   };
+  const lens = { now: new T.Matrix4(), last: new T.Matrix4(), inverse: new T.Matrix4() }, flown = new T.Matrix4();
+  const unlens = { value: lens.inverse };
   const given = {
-    ...shared,
+    ...light, ...shared, unlens,
     light: { value: drawn.texture }, past: { value: null }, motion: { value: motion.texture }, contact: { value: shade.texture },
     back: { value: new T.Matrix4() },
-    ...flyer,
+    ...flyer, ...mist,
   };
   const add = pass(given, gather);
   const seen = { ...shared, lens: { value: new Float32Array(4) }, near: { value: 0 }, far: { value: 0 } };
@@ -353,9 +371,8 @@ export function createPicture(renderer) {
   const numbers = new T.InstancedInterleavedBuffer(moving.boxes, 24, 1).setUsage(T.DynamicDrawUsage);
   ["nowA", "nowB", "nowC", "lastA", "lastB", "lastC"].forEach((name, i) =>
     boxes.setAttribute(name, new T.InterleavedBufferAttribute(numbers, 4, i * 4)));
-  const lens = { now: new T.Matrix4(), last: new T.Matrix4(), inverse: new T.Matrix4() }, flown = new T.Matrix4();
   const rides = new T.Mesh(boxes, new T.ShaderMaterial({
-    uniforms: { ...shared, lens: { value: lens.now }, lastLens: { value: lens.last }, unlens: { value: lens.inverse } },
+    uniforms: { ...shared, lens: { value: lens.now }, lastLens: { value: lens.last }, unlens },
     vertexShader: followVertex, fragmentShader: followFragment, side: T.BackSide, depthTest: false, depthWrite: false,
   }));
   rides.frustumCulled = false;
@@ -430,6 +447,7 @@ export function createPicture(renderer) {
       darken(shade);
 
       given.back.value.multiplyMatrices(lens.last, lens.inverse);
+      findMist(camera);
       flyer.flyerLens.value.multiplyMatrices(flyerFrom, lens.inverse);
       flyer.flyerBack.value.multiplyMatrices(lens.last, flown).multiply(flyer.flyerLens.value);
       flown.copy(flyerFrom).invert();

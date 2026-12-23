@@ -21,7 +21,7 @@ export function createPropellerDisc(hubs) {
   geometry.setAttribute("position", new T.Float32BufferAttribute(position, 3));
   geometry.setAttribute("offset", new T.Float32BufferAttribute(offset, 2));
   geometry.setIndex(index);
-  const uniforms = { ...light, pitch: { value: 0.6 }, phase: { value: 0 }, lamp: { value: new T.Vector3() } };
+  const uniforms = { ...light, pitch: { value: 0.6 }, phase: { value: 0 }, lamp: { value: new T.Vector3() }, solid: { value: 0 } };
   const material = new T.ShaderMaterial({
     uniforms,
     side: T.DoubleSide,
@@ -43,7 +43,7 @@ export function createPropellerDisc(hubs) {
     fragmentShader: `
       #include <common>
       #include <light>
-      uniform float pitch, phase;
+      uniform float pitch, phase, solid;
       uniform vec3 lamp;
       varying vec2 at;
       varying vec3 world, toEye, toSun;
@@ -79,10 +79,17 @@ export function createPropellerDisc(hubs) {
         vec3 middle = normalize(eye + toSun);
         float peak = max(0., dot(face, middle)), slope = peak * peak * (.05 - 1.) + 1.;
         colour += sunlight * facing * .05 / (slope * slope) * .07;
-        gl_FragColor = vec4(air(colour, world), min(1., there) * (1. - smoothstep(1. - rim, 1. + rim, share)));
+        float alpha = min(1., there) * (1. - smoothstep(1. - rim, 1. + rim, share));
+        if (alpha <= solid) discard;
+        gl_FragColor = vec4(air(colour, world), alpha);
       }`,
   });
   const mesh = new T.Mesh(geometry, material);
   mesh.renderOrder = 2;
+  // in a cloud the blades need a place in the depth of the picture, or the cloud hides them.
+  mesh.solid = (yes) => {
+    material.depthWrite = yes;
+    uniforms.solid.value = yes ? 0.14 : 0;
+  };
   return mesh;
 }
