@@ -95,7 +95,7 @@ def road_width(r):
         return 8.2
     if r["name"] == "Queens Quay West":
         return 4.2 if r["one"] else 9.5
-    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3}.get(r["lanes"], 8.2)
+    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3, 6: 18.4}.get(r["lanes"], 8.2)
 
 
 def get_roads():
