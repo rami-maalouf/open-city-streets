@@ -60,7 +60,7 @@ function crowd(geometry, material, room, corners = Infinity) {
     send() {
       data.clearUpdateRanges();
       data.addUpdateRange(0, count * width);
-      data.needsUpdate = count > 0;
+      data.needsUpdate = mesh.visible = count > 0;
     },
     show: (yes) => (own.instanceCount = yes ? count : 0),
   };
@@ -143,7 +143,8 @@ export function plantTrees(parent, life, { grown, materials }) {
     full: add(geometry, materials.near, most.full),
     part: add(geometry, materials.near, most.part, part),
   }));
-  for (const level of models.flatMap(Object.values)) level.mesh.onBeforeRender = (renderer, scene, camera) => level.show(camera === main);
+  const near = models.flatMap(Object.values);
+  for (const level of near) level.mesh.onBeforeRender = (renderer, scene, camera) => level.show(camera === main);
   const shades = grown.map(({ geometry, shade }) => {
     const level = add(geometry, materials.near, most.shade, shade), { mesh } = level;
     mesh.castShadow = true;
@@ -158,11 +159,13 @@ export function plantTrees(parent, life, { grown, materials }) {
     materials.far.uniformsNeedUpdate = true;
     cards.show(true);
   };
-  const levels = [...models.flatMap(Object.values), ...shades];
 
+  // the trees that are close enough for a model, and the ball around each.
+  let close = [];
   const at = new T.Vector3(Infinity, 0, 0), crowds = new Uint16Array(range.far + 4), spare = 3;
   function gather() {
-    for (const level of levels) level.clear();
+    close = [];
+    for (const level of shades) level.clear();
     crowds.fill(0);
     const each = (visit) => {
       for (const list of groves.values()) for (let i = 0; i < list.length; i += width) {
@@ -176,11 +179,34 @@ export function plantTrees(parent, life, { grown, materials }) {
     uniforms.near.value = Math.min(edge, uniforms.near.value + 1);
     each((list, i, far) => {
       const kind = list[i + 7];
-      if (far < range.split) models[kind].full.put(list, i);
-      else if (far < edge + spare) models[kind].part.put(list, i);
       if (far < shaded) shades[kind].put(list, i);
+      if (far >= Math.max(range.split, edge + spare)) return;
+      const { wide, high } = grown[kind], half = (high * list[i + 5]) / 2;
+      // the camera may still turn a little before the frame is drawn.
+      const ball = new T.Sphere(new T.Vector3(list[i], list[i + 1] + half, list[i + 2]), Math.hypot(wide * list[i + 4], half) + 1 + 0.06 * far);
+      close.push({ list, i, ball, seen: false, level: models[kind][far < range.split ? "full" : "part"] });
     });
-    for (const level of levels) level.send();
+    for (const level of near) level.stale = true;
+    for (const level of shades) level.send();
+  }
+
+  // the graphics card gets only the models that the camera sees.
+  const lens = new T.Matrix4(), view = new T.Frustum();
+  function aim(camera) {
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const tree of close) {
+      const seen = view.intersectsSphere(tree.ball);
+      tree.level.stale ||= seen !== tree.seen;
+      tree.seen = seen;
+    }
+    const stale = near.filter((level) => level.stale);
+    for (const level of stale) level.clear();
+    for (const { list, i, seen, level } of close) if (seen && level.stale) level.put(list, i);
+    for (const level of stale) {
+      level.send();
+      level.stale = false;
+    }
   }
 
   // trees come and go together: those of a cell, or of a block that another map builds.
@@ -217,6 +243,7 @@ export function plantTrees(parent, life, { grown, materials }) {
         at.copy(camera.position);
         gather();
       }
+      aim(camera);
       const changed = dirty;
       dirty = false;
       return changed;
