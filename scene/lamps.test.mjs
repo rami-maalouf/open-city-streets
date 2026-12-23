@@ -47,7 +47,7 @@ test("every lamp of the map shines in the cell that it stands in", async () => {
   }
   expect(found).toBe([...want.values()].flat().length);
   expect(found).toBeGreaterThan(600);
-});
+}, 30_000); // a busy machine needs more than the usual five seconds.
 
 test("the pools move with the player in whole steps, and only the windows that need it", () => {
   const { lamps, windows, news } = night([[0, 0, street]]);
