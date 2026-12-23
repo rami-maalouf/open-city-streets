@@ -434,6 +434,7 @@ export function createTime(scene, renderer, city, changed) {
   Object.assign(depthTexture, { compareFunction: T.LessEqualCompare, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
   sun.shadow.map = new T.WebGLRenderTarget(resolution, resolution, { format: T.RedFormat, depthTexture });
   Object.assign(sun.shadow.camera, { left: -213, right: 213, bottom: -191, top: 191, near: 1, far: 1000 });
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
