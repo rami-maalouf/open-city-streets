@@ -112,9 +112,9 @@ class Look:
         room, foot, least = high - crown, style["ground"], 2.6
         count = round((room - min(foot, room)) / style["floor"])
         foot = min(foot, room - count * least) if count and room - count * least >= least else min(room, foot * 1.25)
-        # a tenth of a metre for the foot and two centimetres for a floor, rounded down.
-        self.ground = round(10 * max(2.4, foot))
-        rest = room - self.ground / 10
+        # two tenths of a metre for the foot and two centimetres for a floor, rounded down.
+        self.ground = round(5 * max(2.4, foot))
+        rest = room - self.ground / 5
         self.step = min(255, max(20, int((rest / count - 2) / 0.02))) if count > 0 else 55
         self.crown = crown
         self.high = high
@@ -126,7 +126,7 @@ class Look:
         if top not in self.rows:
             # the lower parts of a tower end in a plain edge.
             low = top < self.high - 4
-            floors = int((top - (min(1, self.crown) if low else self.crown) - self.ground / 10) / (2 + self.step * 0.02) + 0.02)
+            floors = int((top - (min(1, self.crown) if low else self.crown) - self.ground / 5) / (2 + self.step * 0.02) + 0.02)
             self.rows[top] = len(table)
             table.append(
                 (

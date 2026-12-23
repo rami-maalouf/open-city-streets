@@ -101,6 +101,39 @@ def punched():
     return m
 
 
+def plinth():
+    # the first floor of the same offices: courses of cut stone, wide windows, and a band above them.
+    m = Module("plinth", 3.2, 3.7, room="office")
+    m.opening(rect((0.45, 2.75), (0.5, 3.0)), 0.36)
+    m.frame("accent", (0.45, 2.75), (0.5, 3.0), -0.24, 0.07, (3, 2), 0.06)
+    for i in range(6):
+        z = 0.05 + i * 0.56
+        for a, b in ((0.0, 0.45), (2.75, 3.2)):
+            m.box("wall", (a, b), (z, z + 0.5), (0, 0.07), 0.03)
+    m.box("trim", (1.4, 1.8), (2.96, 3.36), (0, 0.16), 0.04)
+    m.close()
+    m.part("trim", (0, 3.2), (3.42, 3.66), (0, 0.24), 0.04)
+    return m
+
+
+def attic():
+    # their last floor: three narrow arches between pilasters, under a carved band.
+    m = Module("attic", 3.2, 3.7, room="office")
+    for x in (0.36, 1.28, 2.2):
+        m.opening(arched((x, x + 0.64), (0.75, 2.45), 0.32), 0.3, arch=(0.32, 0))
+        sash(m, (x, x + 0.64), (0.75, 2.5), -0.16)
+        m.plate("glass", arched((x, x + 0.64), (2.42, 2.45), 0.32), (-0.24, -0.21))
+        m.plate("trim", arched((x - 0.1, x + 0.74), (2.35, 2.45), 0.42), (0, 0.06), [arched((x, x + 0.64), (2.2, 2.45), 0.32)], 0.015)
+    for x in (0.18, 1.14, 2.06, 3.02):
+        m.box("trim", (x - 0.09, x + 0.09), (0.7, 2.4), (0, 0.12), 0.03)
+    m.box("trim", (0, 3.2), (0.5, 0.7), (0, 0.16), 0.03)
+    for i in range(8):
+        m.box("trim", (i * 0.4 + 0.08, i * 0.4 + 0.32), (3.12, 3.36), (0, 0.06), 0.03)
+    m.close()
+    m.part("trim", (0, 3.2), (3.44, 3.62), (0, 0.22), 0.04)
+    return m
+
+
 def ribbon():
     # offices of the sixties: a strip of windows between strips of wall.
     m = Module("ribbon", 3.0, 3.6, room="office")
@@ -404,6 +437,6 @@ def gate():
 
 
 modules = [
-    pane, inset, terrace, band, grid, curtain, piers, punched, ribbon, loft, row, window, tenement, escape, flats, wide, gable, porch, coping, cornice, eaves,
+    pane, inset, terrace, band, grid, curtain, piers, punched, plinth, attic, ribbon, loft, row, window, tenement, escape, flats, wide, gable, porch, coping, cornice, eaves,
     louvres, store, cafe, kiosk, lobby, foot, dock, parlour, corner, stall, booth, stairs, basement, gate,
 ]

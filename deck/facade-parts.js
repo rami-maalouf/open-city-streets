@@ -17,8 +17,8 @@ export const kinds = { front: 0, side: 1, rear: 2, plain: 3 };
 
 // the bays of one floor of a wall: calls see(module, first bay, how many bays, dice, hung).
 export function bays(list, wall, storey, see) {
-  const { style, count, kind, seed } = wall;
-  const { front, middle, side, hang, loose } = list.styles[style];
+  const { style, count, kind, seed, floors } = wall;
+  const { front, middle, side, base, cap, hang, loose } = list.styles[style];
   if (storey < 0 && kind === kinds.front) {
     const street = list.streets[wall.street];
     const door = count % 2 ? (count - 1) / 2 : count;
@@ -38,6 +38,8 @@ export function bays(list, wall, storey, see) {
     // the bays above each other are the same in most houses.
     let module = share(loose ? h : dice(bay, 0, seed), 0) < front[2] ? front[1] : front[0];
     if (kind === kinds.side || storey < 0) module = side;
+    else if (cap >= 0 && storey === floors - 1) module = cap;
+    else if (base >= 0 && storey === 0) module = base;
     else if (middle >= 0 && count % 2 && bay === (count - 1) / 2 && kind === kinds.front) module = middle;
     see(module, bay, 1, h, hang);
   }
@@ -48,7 +50,7 @@ export function readBuilding(rows, row) {
   const [a, b, c, d] = rows.subarray(row * 4, row * 4 + 4);
   return {
     style: a & 127, seed: (a >>> 7) & 511, top: ((b >>> 16) & 8191) / 10,
-    floors: (c >>> 16) & 255, low: (c >>> 24) & 1, foot: (c >>> 26) / 10, tall: 2 + ((d >>> 20) & 255) * 0.02,
+    floors: (c >>> 16) & 255, low: (c >>> 24) & 1, foot: (c >>> 26) / 5, tall: 2 + ((d >>> 20) & 255) * 0.02,
   };
 }
 

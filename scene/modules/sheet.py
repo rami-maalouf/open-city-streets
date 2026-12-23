@@ -34,7 +34,7 @@ def used(table):
         yield from style["front"][:2]
         yield from (style[k] for k in ("middle", "side") if k in style)
         yield style["top"][0]
-        yield from (style[k] for k in ("edge",) if k in style)
+        yield from (style[k] for k in ("edge", "base", "cap") if k in style)
         yield from style.get("hang", ())[:1]
     for street in table["streets"].values():
         yield from (*street["wide"], *street["narrow"], street["door"], *street.get("hang", ())[:1])
@@ -110,7 +110,7 @@ def book(table, names):
         first, *second = style["front"]
         yield {
             "front": [find(first), find(second[0]) if second else find(first), odds(second[1]) if second else 0],
-            **{k: find(style.get(k)) for k in ("middle", "side")},
+            **{k: find(style.get(k)) for k in ("middle", "side", "base", "cap")},
             "top": find(style["top"][0]),
             "coat": coats.index(style["coat"]),
             "glass": style.get("glass", 0.1),

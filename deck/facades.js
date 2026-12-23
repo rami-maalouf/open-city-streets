@@ -69,7 +69,7 @@ const rooms = ["", "home", "office", "shop", "lobby"];
 function book({ styles, streets, modules, boards }) {
   const rows = [];
   const row = (...numbers) => rows.push(...numbers, ...Array(32 - numbers.length).fill(0));
-  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge);
+  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge, s.base, s.cap);
   for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
@@ -166,7 +166,7 @@ const wallVertex = `
   wallTone = vec4(reflectance(row.x >> 16u), float((row.x >> 7u & 511u) ^ (number >> 6u)));
   wallTrim = vec4(reflectance(row.y & 65535u), float(row.x & 127u));
   wallAccent = vec4(reflectance(row.z & 65535u), float(number & 63u));
-  wallFloor = vec4(float(row.z >> 26u) * .1, 2. + .02 * float(row.w >> 20u & 255u), float(row.z >> 16u & 255u), float(row.y >> 16u & 8191u) * .1);
+  wallFloor = vec4(float(row.z >> 26u) * .2, 2. + .02 * float(row.w >> 20u & 255u), float(row.z >> 16u & 255u), float(row.y >> 16u & 8191u) * .1);
   wallAge = vec3(float(row.y >> 29u) / 7., float(row.w >> 28u & 7u) / 7., float(row.z >> 24u & 1u));
 `;
 
@@ -189,6 +189,20 @@ const wallShared = `
   vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks) {
     if (bricks) return textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
     return vec3(textureGrad(coatPlain, metres / 3.4, gradX / 3.4, gradY / 3.4).g / .171);
+  }
+  // cut stones: each one a little paler or darker, with a fine joint around it.
+  float ashlar(vec2 metres, float pixel) {
+    vec2 size = vec2(1.12, .56), at = metres / size;
+    at.x += .5 * mod(floor(at.y), 2.);
+    vec2 edge = (.5 - abs(fract(at) - .5)) * size, wide = max(vec2(.007), vec2(pixel));
+    vec2 joint = (1. - smoothstep(wide * .5, wide, edge)) * .007 / wide;
+    float stone = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.5453);
+    return (1. + (stone - .5) * .16 * (1. - smoothstep(.15, .5, pixel))) * (1. - .55 * max(joint.x, joint.y));
+  }
+  // boards that lap over each other. each one throws a thin shade on the next.
+  float siding(float up, float pixel) {
+    float lap = fract(up / .16);
+    return mix(mix(.45, 1.04, smoothstep(0., .13, lap)) * (1.03 - .1 * lap), .93, smoothstep(.05, .13, pixel));
   }
   float stains(vec2 at) { return texture2D(coatPlain, at).g / .0171 - 10.; }
 
@@ -234,7 +248,7 @@ const wallMain = `
 
   // which bay stands here. at counts from its lower left corner, size is in metres.
   int style = int(wallTrim.w + .5), which = -1;
-  vec4 front = booked(style, 0), finish = booked(style, 1), hangs = booked(style, 2);
+  vec4 front = booked(style, 0), finish = booked(style, 1), hangs = booked(style, 2), ends = booked(style, 3);
   if (wallAge.z > .5) finish.y = hangs.w;
   int bay = int(floor(wallSpot.x)), storey = int(floor((high - foot) / tall)), crown = int(finish.y);
   vec2 at = vec2(wallSpot.x, (high - foot) / tall), size = vec2(wide, tall);
@@ -255,11 +269,13 @@ const wallMain = `
       at.y = high / foot;
       size.y = foot;
     }
+    // the first floor over the street and the last one below the crown may have bays of their own.
+    if (storey >= 0 && sort != 1) which = ends.y >= 0. && storey == int(wallFloor.z + .5) - 1 ? int(ends.y) : ends.x >= 0. && storey == 0 ? int(ends.x) : which;
     if (sort == 0) {
       // the way in stands in the middle when the bays are odd.
       int door = (bays & 1) == 1 ? bays / 2 : bays;
       if (storey >= 0) {
-        if (front.w >= 0. && bay == door) which = int(front.w);
+        if (front.w >= 0. && bay == door && !(ends.x >= 0. && storey == 0)) which = int(front.w);
       } else {
         int street = STREETS + (mixed >> 2), from = bay > door ? door + 1 : 0, many = (bay > door ? bays : door) - from;
         vec4 rule = booked(street, 2);
@@ -364,6 +380,8 @@ const wallMain = `
   bool bricks = finish.z == 3.;
   vec2 plane = vec2(dot(wallPoint, wallAlong), wallPoint.y);
   vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks), vec3(1.), smoothstep(.2, .6, pixel));
+  if (finish.z == 2.) grain *= ashlar(plane, pixel);
+  else if (finish.z == 4.) grain *= siding(plane.y, pixel);
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
