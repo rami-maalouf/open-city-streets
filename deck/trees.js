@@ -193,6 +193,7 @@ export function plantTrees(parent, life, { grown, materials }) {
     },
   });
   return {
+    // true when trees came or went, because their shadows must follow.
     follow(camera, dt, { kind, wind }) {
       main = camera;
       blow(dt, wind, kind);
@@ -206,7 +207,9 @@ export function plantTrees(parent, life, { grown, materials }) {
         at.copy(camera.position);
         gather();
       }
+      const changed = dirty;
       dirty = false;
+      return changed;
     },
   };
 }

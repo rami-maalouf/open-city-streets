@@ -216,7 +216,7 @@ const sprays = {
     model.twig([[0, 0], [0, stalk * 0.5], [0, stalk + 0.03]], wood * 2, 0.23);
     for (let i = 0; i < rays; i++) {
       const a = ((i + 0.5) / rays - 0.5) * 4.6, long = 0.54 * (1 - 0.1 * Math.abs(a)) * (0.92 + 0.12 * random());
-      model.leaf("blade", { at: [0, stalk, spread(random, 0.02)], angle: Math.PI / 2 + a, long, roll: i % 2 ? 0.5 : -0.5, tone: 0.8 + spread(random, 0.12) + (i % 2 ? 0.1 : -0.06), fold: 0.5, curl: 0.3 * random(), wide: 0.62 });
+      model.leaf("blade", { at: [0, stalk, spread(random, 0.02)], angle: Math.PI / 2 + a, long, roll: i % 2 ? 0.5 : -0.5, tone: 0.76 + spread(random, 0.2) + (i % 2 ? 0.12 : -0.1), fold: 0.5, curl: 0.3 * random(), wide: 0.5 });
     }
   },
   // long needles in a brush at the end of every shoot.

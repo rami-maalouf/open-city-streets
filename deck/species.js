@@ -290,14 +290,15 @@ export const species = {
     bark: { mix: [0, 0.8, 0, 0.3], grain: [10, 8], deep: 1.4 },
     colour: { bark: [0x3d322b, 0x8d7d68], leaf: [0x455627, 0x506234], through: 0x4f6426 },
   },
-  // a very tall stem with a small head of fans, and a skirt of dead ones.
+  // a very tall grey stem with a round head of fans. their tips hang, and a few old ones
+  // lie dead against the stem.
   fanPalm: {
-    form: "palm", height: 16.5, crown: { base: 13, radius: 1.8 },
-    trunk: { length: 14.6, thick: 0.22, lean: 0.06, wander: 0.04, thin: 0.72, flare: 0.7 },
-    leaves: { count: 44, size: 1.8, wide: 0.85, young: 0.2, old: 2.7, head: 0.9, wild: 0.7, parts: 2, arch: 0.35, fold: 0.22, dead: 0.3 },
-    spray: { way: "fan", rays: 42, wood: 0.013 },
+    form: "palm", height: 14, crown: { base: 10.2, radius: 2.1 },
+    trunk: { length: 12, thick: 0.25, lean: 0.05, wander: 0.04, thin: 0.78, flare: 0.5 },
+    leaves: { count: 86, size: 2.1, wide: 0.86, young: 0.12, old: 2.75, head: 0.5, wild: 1.1, parts: 3, arch: 0.95, fold: 0.3, dead: 0.12 },
+    spray: { way: "fan", rays: 38, wood: 0.012 },
     bark: { mix: [0.15, 0, 0, 0.8], grain: [16, 14], deep: 0.6 },
-    colour: { bark: [0x494036, 0x8f8372], leaf: [0x50622e, 0x5b6c3e], through: 0x667832 },
+    colour: { bark: [0x5a5248, 0xa39a8a], leaf: [0x5a6840, 0x69764e], through: 0x6c7c38 },
   },
 };
 

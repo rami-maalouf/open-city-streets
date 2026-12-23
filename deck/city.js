@@ -365,7 +365,7 @@ function mount(world) {
     // a race waits for its streets too.
     if (!station && held()) return;
     if (laying(eye.x, eye.z)) schedule();
-    trees.follow(camera, dt, conditions);
+    if (trees.follow(camera, dt, conditions)) renderer.shadowMap.needsUpdate = true;
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
@@ -934,7 +934,7 @@ function mount(world) {
       lighting.prepare(warmup.pass);
       weather = createWeather(scene, renderer, city);
       city.foresee();
-      growing.then((garden) => warmup.add(garden.samples()));
+      growing.then((garden) => warmup.add(garden.samples()), () => {}); // who leaves early needs no trees.
       return readText(file("courses"), signal).then(readCourses);
     });
     const [regionalAssets, routes, cars, transitAssets, pace, gt, garden] =
