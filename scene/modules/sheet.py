@@ -23,7 +23,7 @@ sys.path.insert(0, str(SCENE))
 
 from modules import bake
 from modules.kit import finishes
-from styles import Styles, coats
+from styles import Styles, coats, crowns, reflect
 
 size, columns = 512, 4
 
@@ -119,7 +119,26 @@ def book(table, names):
             "glass": style.get("glass", 0.1),
             "edge": find(style.get("edge", style["top"][0])),
             "loose": int(style.get("loose", False)),
+            "bay": style["bay"],
             "hang": hung(style, names),
+        }
+
+
+def beyond(table):
+    """the styles of the houses around the survey, where only the size of a house is known."""
+    styles, streets = list(table["style"]), list(table["streets"])
+    for row in table.get("far", ()):
+        style = table["style"][row["style"]]
+        yield {
+            "style": styles.index(row["style"]),
+            "street": streets.index(row.get("street", style.get("street", "home"))),
+            "roof": crowns.index(row.get("roof", style.get("roof", "flat"))),
+            "ends": int(row.get("ends", False)),
+            "often": row["often"],
+            **{k: row.get(k, [0, 1e6]) for k in ("high", "wide", "over")},
+            **{k: style[k] for k in ("floor", "ground", "dirt")},
+            "crown": style["top"][1],
+            **{k: [reflect(c) for c in style[k]] for k in ("walls", "trims", "accents", "roofs")},
         }
 
 
@@ -186,6 +205,7 @@ def main(city, keep):
             | trade(s, table["names"])
             for s in table["streets"].values()
         ],
+        "far": list(beyond(table)),
         "names": sum(map(len, table["names"].values())),
         "boards": table.get("boards", []),
     }

@@ -1096,6 +1096,7 @@ function mount(world) {
           view,
           signal,
           district,
+          maps,
           camera,
           cars,
           conditions,
@@ -1120,7 +1121,7 @@ function mount(world) {
             flightRegion = models.region;
             airspace = new T.Object3D();
             setAircraft(models, flightRegion.airports);
-            airfield = models.createAirfield(scene, airspace, flightRegion);
+            airfield = models.createAirfield(scene, airspace, flightRegion, maps);
             airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
           },
           releaseChart: drawMap.releaseChart,

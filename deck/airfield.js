@@ -354,7 +354,7 @@ function airportScene(parent, scene, airport, makeLabels) {
   };
 }
 
-export function createAirfield(scene, group, region) {
+export function createAirfield(scene, group, region, maps) {
   const lake = scene.getObjectByName("lake");
   const { airports } = region;
   group.name = "Airports";
@@ -372,7 +372,7 @@ export function createAirfield(scene, group, region) {
       }
       const labels = markingAtlas([...ids]);
       const fields = airports.map((airport) => airportScene(group, scene, airport, labels));
-      const updateHorizon = horizon(group, scene, { region });
+      const updateHorizon = horizon(group, scene, { region, maps });
       animate = (p, t, clock) => {
         const dark = sunlight(clock).lights;
         for (const update of fields) update(p, t, dark);

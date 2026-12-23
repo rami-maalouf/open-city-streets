@@ -10,6 +10,20 @@
 # the colours of the boards over the shops.
 boards = ["1f2a2c", "7c1f1d", "23492f", "c9c4b4", "1c3a63", "b98a2c", "3a2a20", "8a8f91"]
 
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "flats", high = [6, 34], wide = [90, 1500], often = 6, street = "shops", over = [-50, 160] },
+  { style = "slab", high = [8, 70], wide = [180, 60000], often = 6, street = "shops", over = [-50, 160] },
+  { style = "house", high = [0, 13], wide = [0, 450], often = 7, over = [160, 3000] },
+  { style = "flats", high = [6, 34], wide = [90, 1500], often = 6, over = [160, 3000] },
+  { style = "slab", high = [8, 70], wide = [200, 60000], often = 3, over = [160, 3000] },
+  { style = "house", high = [0, 9], wide = [0, 220], often = 2, over = [-50, 160] },
+  { style = "office", high = [0, 60], wide = [1100, 60000], often = 3 },
+  { style = "tower", high = [48, 400], often = 6 },
+]
+
 [districts]
 hamra = "Hamra, Jamia, Ras Beirut, Qantari, Snoubra, Sanayeh, Qoreitem, Manara, Ain El Mraisseh, Raoucheh, Jounblat, Ain el Tineh, Batrakieh, Zarif, Dar al Fatwa, Tallet el Khayat, Tallet Drouze"
 achrafieh = "Achrafieh, Nasra, Furn el Hayek, Yesouieh, Mar Mitr, Mar Nkoula, Sioufi, Adlieh (Palais de Justice), Hotel Dieu, Mustashfa El-Roumi, Jeitaoui, Hikmeh, Corniche El-Nahr, Qobayat"

@@ -3,6 +3,22 @@
 
 boards = ["b8932a", "1f4a3a", "8a1f1f", "1b3a63", "cfcabc", "14181a", "b5642a", "2f6f7a"]
 
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "villa", high = [0, 13], wide = [0, 1100], often = 9 },
+  { style = "block", high = [8, 34], wide = [150, 5000], often = 6 },
+  { style = "old", high = [0, 14], wide = [300, 3000], often = 2 },
+  { style = "shed", high = [0, 24], wide = [1500, 1000000], often = 9 },
+  { style = "office", high = [14, 60], wide = [600, 20000], often = 2 },
+  { style = "residence", high = [22, 170], often = 5 },
+  { style = "white", high = [24, 200], often = 6 },
+  { style = "mirror", high = [60, 900], often = 4 },
+  { style = "bronze", high = [60, 900], often = 2 },
+  { style = "fins", high = [60, 900], often = 4 },
+]
+
 [districts]
 downtown = "Downtown Dubai, Boulevard"
 old = "Old Town"
