@@ -78,7 +78,7 @@ export function towService({ lines, fleet }, flow, crowd) {
 
   function talk() {
     const { driver, state } = call;
-    if (state === "clear") return "There goes the 501. Thank you for stopping!";
+    if (state === "clear") return "There goes the 501. " + (call.called ? "Thank you for stopping!" : "That took a while.");
     if (call.sent) return "The truck is on its way. I feel bad for everyone on that streetcar.";
     if (driver.ask === "Call a tow") {
       send(6);
@@ -111,6 +111,7 @@ export function towService({ lines, fleet }, flow, crowd) {
     // streetcars leave it room to turn out over the rails and in again.
     call.truck = { id: -2, style: 3, beacon: true, room: 22, path: lane.path, s: far > near ? 0 : 100, free: 10, speed: 8, still: 0 };
     call.state = "coming";
+    call.driver.busy = true;
     flow.enter(call.truck);
   }
 
@@ -206,7 +207,10 @@ export function towService({ lines, fleet }, flow, crowd) {
       call.state = "clear";
       call.age = 0;
     },
-    clear() {},
+    clear() {
+      // the driver watches the truck, and has time again when the news is some seconds old.
+      call.driver.busy = call.age < 9;
+    },
   };
 
   function leave(list, thing) {

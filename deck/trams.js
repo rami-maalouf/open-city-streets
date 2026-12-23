@@ -103,6 +103,7 @@ export function createTrams(scene, renderer, data, sound) {
           number: car.number,
         });
         vehicles.set(car, model);
+        model.group.name = "streetcar";
         scene.add(model.group);
         car.passengers ??= Array.from({ length: 4 }, (_, j) => passenger(car, j));
       }

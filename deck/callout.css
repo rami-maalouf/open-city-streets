@@ -78,6 +78,11 @@
     height: 30px;
   }
 }
+@media (max-height: 480px) {
+  .road-view:has(.greeting:not([hidden])) .call-out {
+    visibility: hidden;
+  }
+}
 .road-view .call-out[hidden],
 .road-view .call-out button[hidden],
 .road-view:has(

@@ -267,7 +267,7 @@ export function footTraffic(footways, activity = () => 1, ground = () => 0, clea
   update.guests = guests;
   update.greeting = null;
   update.canGreet = (p) => {
-    if (!player || !p?.path || p.fall || p.returnTo || (player.x - p.x) ** 2 + (player.z - p.z) ** 2 > 49)
+    if (!player || !p?.path || p.fall || p.returnTo || p.busy || (player.x - p.x) ** 2 + (player.z - p.z) ** 2 > 49)
       return false;
     const crossing = p.path.crossing;
     return !crossing || !p.moving || p.s < crossing[0] || p.s > crossing[1];

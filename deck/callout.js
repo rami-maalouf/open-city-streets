@@ -107,8 +107,9 @@ export function createCallout({ view, scene, cars, transit, walkers, sound, focu
   function show(call, player) {
     const tag = call ? [call.state, call.spot.x.toFixed(2), call.spot.z.toFixed(2)].join() : "";
     if (view.dataset.call !== tag) view.dataset.call = tag;
-    // whoever leaves the call to the city hears no more of it, unless the truck passes by.
-    const wanted = call && (call.state === "clear" ? call.age < 9 && call.away < 200 : call.called || (!call.declined && (!call.sent || call.away < 120)));
+    // the driver speaks for the call. whoever leaves it to the city hears no more of it, unless the
+    // truck passes by.
+    const wanted = call && walkers.greeting !== call.driver && (call.state === "clear" ? call.driver.busy && call.away < 200 : call.called || (!call.declined && (!call.sent || call.away < 120)));
     if (chip.hidden !== !wanted) chip.hidden = !wanted;
     if (!wanted) return;
     const lines = words(call, player);
