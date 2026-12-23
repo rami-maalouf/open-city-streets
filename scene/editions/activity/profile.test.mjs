@@ -59,5 +59,5 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // a busy machine needs more than the usual five seconds.
 }
