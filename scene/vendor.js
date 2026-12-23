@@ -7,11 +7,13 @@ export {
   Color,
   CylinderGeometry,
   Data3DTexture,
+  DataArrayTexture,
   DataTexture,
   DirectionalLight,
   DoubleSide,
   Raycaster,
   Float32BufferAttribute,
+  FloatType,
   FogExp2,
   InstancedMesh,
   Matrix4,
@@ -39,6 +41,8 @@ export {
   LinearFilter,
   LinearMipmapLinearFilter,
   RepeatWrapping,
+  RGBAFormat,
+  RGBAIntegerFormat,
   RGFormat,
   SRGBColorSpace,
   EquirectangularReflectionMapping,
@@ -49,6 +53,7 @@ export {
   OrthographicCamera,
   RedFormat,
   ShaderChunk,
+  UnsignedShortType,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";

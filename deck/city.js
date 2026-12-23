@@ -19,6 +19,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { applyMaterials, textures } from "./surfaces.js";
+import { streets } from "./street-finish.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
@@ -92,7 +93,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, stream;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, stream, laying;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -339,6 +340,7 @@ function mount(world) {
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
     }
     stream?.(flight || eye);
+    if (laying?.(eye.x, eye.z)) schedule();
     trees?.(flight || eye);
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
@@ -897,6 +899,7 @@ function mount(world) {
     const positions = JSON.parse(scenery.parking);
     parking = parkCars(scene, cars, positions);
     bounds = district.bounds;
+    laying = streets(district.roads);
     props = createProps(scene, district, parking);
     races = createRaces(view, scene, cars[0], district, {
       eye: camera.position,

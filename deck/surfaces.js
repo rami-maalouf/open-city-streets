@@ -1,6 +1,6 @@
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
-import { asphalt, paving, roadPaint } from "./street-finish.js";
+import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
 import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
@@ -428,7 +428,6 @@ export async function textures() {
     );
   }
   for (const [key, name] of Object.entries({
-    road: "asphalt_02",
     paving: "concrete_pavement_02",
     concrete: "concrete_wall_004",
     brick: "red_brick_03",
@@ -437,6 +436,7 @@ export async function textures() {
     add(key, name + "_Diffuse", true);
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
+  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false);
   add("leaves", "tree_small_02_leaves_diff", true);
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
@@ -453,6 +453,7 @@ export async function textures() {
 }
 
 export function applyMaterials(model, maps, citySigns) {
+  streetPictures(maps);
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
@@ -472,9 +473,9 @@ export function applyMaterials(model, maps, citySigns) {
       depthWrite: false,
       envMapIntensity: 1.55,
     },
-    asphalt: { ...surface("road", 0x9ba1aa, 0.4), roughness: 0.66, onBeforeCompile: asphalt },
-    white: { ...surface("road", 0xfffdf6, 0.28), onBeforeCompile: roadPaint },
-    yellow: { ...surface("road", 0xffb527, 0.28), onBeforeCompile: roadPaint },
+    asphalt: { onBeforeCompile: asphalt },
+    white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
+    yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
     gutter: surface("concrete", 0x999694),
     stone: surface("concrete", 0xc3c0bb),
     concrete: surface("concrete", 0xe7dfd1),
@@ -504,10 +505,6 @@ export function applyMaterials(model, maps, citySigns) {
     amber: { color: 0xffae08 },
     ivory: { color: 0xf6f5e9 },
   };
-  for (const key of ["white", "yellow"]) {
-    // paint follows the aggregate roughness but stays visible against dark pavement
-    settings[key].color = new T.Color(settings[key].color).multiplyScalar(4.8);
-  }
   // the generic wall tiles combine masonry and glass. reserve the sharpest
   // reflections for uninterrupted glazing and polished entry doors.
   for (const [key, metalness, roughness] of [
