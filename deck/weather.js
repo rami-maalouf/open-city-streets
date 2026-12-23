@@ -2,7 +2,7 @@ import * as T from "./three.js";
 import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
 import { light } from "./air.js";
-import { smooth, sunlight } from "./time.js";
+import { smooth } from "./time.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
 
@@ -48,15 +48,15 @@ function precipitation(count, uniforms) {
       }
     `,
     fragmentShader: `
+      #include <light>
       varying vec2 point;
       varying float opacity;
-      uniform float skyLight;
       uniform float snow;
       void main() {
         float mask = 1.-smoothstep(.04,1.,dot(point,point));
-        vec3 frost = mix(vec3(.74,.81,.90),vec3(1.),skyLight);
-        vec3 water = mix(vec3(.49,.61,.76),vec3(.77,.85,.91),skyLight);
-        gl_FragColor = vec4(mix(water, frost, snow), mask * opacity);
+        // a flake is white and gets light from all sides. a drop shows the sky upside down.
+        vec3 frost = .5 * (skyAbove + skyBelow) + .25 * sunlight;
+        gl_FragColor = vec4(mix(skyAbove * .85, frost, snow), mask * opacity);
       }
     `,
   });
@@ -141,7 +141,9 @@ const finish = `
     } else {
       float damp = smoothstep(.35,.9,up);
       diffuseColor.rgb *= 1.-.32*damp;
-      roughnessFactor = mix(roughnessFactor,.38,damp);
+      #ifndef TREE_SNOW
+        roughnessFactor = mix(roughnessFactor,.38,damp);
+      #endif
     }
   }
 `;
@@ -203,19 +205,17 @@ export function createWeather(scene, renderer, district) {
   const compact = renderer.domElement.clientWidth < 700;
   const tracks = snowTracks(district.roads, compact ? 512 : 768);
   const uniforms = {
+    ...light,
     trackOrigin: { value: tracks.origin },
     trackSpan: { value: tracks.span },
     trackMap: { value: tracks.map },
     weatherTime: { value: 0 },
     snow: { value: 0 },
     rain: { value: 0 },
-    skyLight: { value: 1 },
   };
   const particleCount = compact ? 9000 : 16500;
   const particles = precipitation(particleCount, uniforms);
   scene.add(particles);
-  const sun = scene.children.find((x) => x.isDirectionalLight);
-  const ambient = scene.children.find((x) => x.isHemisphereLight);
   const saved = new Map();
   // compose with the lamp and headlight shader installed by the clock.
   function prepare(node) {
@@ -235,43 +235,18 @@ export function createWeather(scene, renderer, district) {
   }
   scene.traverse(prepare);
   let airports = false,
-    lastHour,
-    lastFlight,
     active;
-  const clear = { fog: new T.Color() };
-  const dayFog = new T.Color(0xc3cbd1);
-  const nightFog = new T.Color(0x273449);
-  function restore() {
-    scene.fog.color.copy(clear.fog);
-    scene.fog.density = clear.density;
-    ambient.intensity = clear.ambient;
-    sun.intensity = clear.sun;
-    scene.environmentIntensity = clear.environment;
-  }
   let cloudSession, drawClouds;
   function stopClouds() {
     cloudSession?.abort();
     cloudSession = drawClouds = undefined;
   }
-  function update(camera, dt, kind, hour, flight, eye, wind) {
+  // sky.js works out the light from what this leaves in the shared light.
+  function update(camera, dt, kind, flight, eye, wind) {
     if (flight && !airports) {
       scene.traverse(prepare);
       airports = true;
     }
-    // createTime refreshes these values only when the hour or flight mode changes.
-    if (lastHour !== hour || lastFlight !== !!flight) {
-      lastHour = hour;
-      lastFlight = !!flight;
-      clear.fog.copy(scene.fog.color);
-      clear.density = scene.fog.density;
-      clear.ambient = ambient.intensity;
-      clear.sun = sun.intensity;
-      clear.environment = scene.environmentIntensity;
-      clear.day = sunlight(hour).day;
-    }
-    // the clock can be paused while the plane climbs or starts a new approach.
-    if (flight && place.regional) clear.density = 0.00004 + 0.00014 * Math.exp(-flight.y / 480);
-    else if (!flight && place.roadFog != null) clear.density = place.roadFog;
     if (active !== kind && active === "snow") tracks.reset();
     active = kind;
     const snow = kind === "snow",
@@ -295,23 +270,7 @@ export function createWeather(scene, renderer, district) {
     light.overcast.value = cloudy ? (snow || rain ? 0.98 : 0.86) * (1 - above) : 0;
     light.wetness.value = +rain;
     light.snowfall.value = +snow;
-    uniforms.skyLight.value = clear.day;
-    if (!cloudy) {
-      restore();
-      return false;
-    }
-    scene.fog.color.copy(nightFog).lerp(dayFog, clear.day);
-    scene.fog.density = (snow ? 0.00282 : rain ? 0.00225 : 0.00155) * (flight ? 0.18 : 1);
-    ambient.intensity = clear.ambient + clear.day * (snow ? 0.88 : 0.61);
-    sun.intensity = clear.sun * (snow ? 0.22 : rain ? 0.27 : 0.36);
-    scene.environmentIntensity = clear.environment * (snow ? 1.28 : 0.96);
-    if (above > 0) {
-      scene.fog.color.lerp(clear.fog, above);
-      scene.fog.density += (clear.density - scene.fog.density) * above;
-      ambient.intensity += (clear.ambient - ambient.intensity) * above;
-      sun.intensity += (clear.sun - sun.intensity) * above;
-      scene.environmentIntensity += (clear.environment - scene.environmentIntensity) * above;
-    }
+    if (!cloudy) return false;
     if (particles.visible) uniforms.weatherTime.value += dt;
     if (snow && (!flight || flight.y < 80)) tracks.update(camera, flight ? null : eye, dt);
     return particles.visible;
@@ -319,7 +278,6 @@ export function createWeather(scene, renderer, district) {
   function dispose() {
     stopClouds();
     light.overcast.value = light.wetness.value = light.snowfall.value = 0;
-    if (lastHour !== undefined) restore();
     for (const [material, hooks] of saved) {
       Object.assign(material, hooks);
       material.needsUpdate = true;

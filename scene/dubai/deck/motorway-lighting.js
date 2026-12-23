@@ -97,7 +97,7 @@ function optics(roadNight) {
         float glow=max(0.,1.-d)/(1.+22.*d);
         float stud=1.-smoothstep(.05,.68,dot(local*vec2(.8,1.35),local*vec2(.8,1.35)));
         vec3 tint=mix(light*stud,light*glow*.87+vec3(1.1)*core*light.r,lamp);
-        gl_FragColor=vec4(tint,roadNight);
+        gl_FragColor=vec4(tint*tint*mix(1.,3.,lamp),roadNight);
       }
     `,
   });

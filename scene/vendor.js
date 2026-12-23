@@ -1,6 +1,15 @@
 export {
+  CustomBlending,
+  DynamicDrawUsage,
+  InstancedBufferGeometry,
+  InstancedInterleavedBuffer,
+  InterleavedBufferAttribute,
+  OneFactor,
+  SrcColorFactor,
+  ZeroFactor,
   AdditiveBlending,
   BackSide,
+  Box3,
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
@@ -54,6 +63,14 @@ export {
   RedFormat,
   ShaderChunk,
   UnsignedShortType,
+  Camera,
+  DepthTexture,
+  LinearSRGBColorSpace,
+  NearestFilter,
+  NoToneMapping,
+  UnsignedIntType,
+  DataUtils,
+  UniformsUtils,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";

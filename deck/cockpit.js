@@ -389,10 +389,6 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
     yarn: trim(0xb7ac97, 0.83),
   };
   const mirror = mirrorMap ? new T.MeshBasicMaterial({ map: mirrorMap, toneMapped: false }) : m.satin;
-  // the mirror image already has the colours of the screen.
-  if (mirrorMap) mirror.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <colorspace_fragment>", "");
-  };
   const gauges = cluster();
   const gps = dashboardGPS(mapCanvas);
   // dashboard light is baked into the finishes instead of adding lights to the city

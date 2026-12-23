@@ -3,6 +3,8 @@ import { driverReward } from "./driver-rewards.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { darkens } from "./air.js";
+import { follow } from "./motion.js";
 import { canvasMap } from "./surfaces.js";
 import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
@@ -81,7 +83,7 @@ function contactShadow() {
   map.flipY = true;
   const patch = new T.Mesh(
     new T.PlaneGeometry(3.1, 6.2).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })),
   );
   patch.position.y = 0.02;
   return patch;
@@ -263,6 +265,9 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const smoking = effects?.update(pose, dt, surface, wheels[0].position);
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
+    // the cabin that the driver sees is inside the same box.
+    car.updateMatrix();
+    follow(car, car.matrix, [0, 0.95, 0], [1.15, 0.92, 2.6]);
     const rack = pose.rack ?? (0.49 * steering) / (1 + 0.014 * speed * speed);
     const axle = wheels[2].position.z - wheels[0].position.z;
     for (const pivot of wheels) {

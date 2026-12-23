@@ -8,8 +8,8 @@
 // texel then holds the height below which its column stands in shade, and the
 // average height around it. one texture read per pixel gives both answers.
 import * as T from "./three.js";
-import { haze, light } from "./air.js";
-import { lean, sameRepeat, shadowCoord, shareNormalUv, worldPoint } from "./lean.js";
+import { light } from "./air.js";
+import { sameRepeat, shareNormalUv } from "./lean.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
 
@@ -167,31 +167,6 @@ function sweeper(renderer, model, district) {
   return { sweep, capture, texture: field.texture, origin, span };
 }
 
-// read the open ground in front of a wall, not the building behind it. a leaf or
-// a wheel has no such side.
-const lookup = (solid) => `
-  vec3 daylightPoint = ${worldPoint}, daylightFace = daylightPoint;
-  ${solid ? "daylightFace.xz += (nonPerturbedNormal*mat3(viewMatrix)).xz * 5.;" : ""}
-  // the street shadow map is sharper wherever it reaches.
-  float beyond = max(daylightShare, smoothstep(145.,185.,distance(daylightPoint.xz,daylightCentre)));
-  float sunlit = 1.;
-  if (beyond > 0.) sunlit -= beyond * (1. - sunReach(daylightFace));
-  float roofed = enclosed(daylightFace);
-`;
-
-// the shadow map has nothing to add once a climb has faded it out.
-const directional = T.ShaderChunk.lights_fragment_begin
-  .replace("getDirectionalLightInfo( directionalLight, directLight );", "$&\n directLight.color *= sunlit;")
-  .replace("directLight.visible && receiveShadow )", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunlit > 0.
-    #ifndef USE_CLEARCOAT
-      && dot( geometryNormal, directLight.direction ) > 0.
-    #endif
-  )`)
-  .replace(...shadowCoord);
-if (!directional.includes("sunlit") || directional.includes("vDirectionalShadowCoord")) {
-  throw Error("three.js moved its directional light");
-}
-
 export function createDaylight(renderer, model, district) {
   const supported = renderer.isWebGLRenderer && model &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
@@ -200,47 +175,21 @@ export function createDaylight(renderer, model, district) {
   light.reachMap.value = field.texture;
   light.reachSpan.value.copy(field.span);
   for (const corner of [light.reachOrigin, light.reachStart]) corner.value.copy(field.origin);
-  const uniforms = {
-    ...light,
-    daylightCentre: { value: new T.Vector2() },
-    daylightShare: { value: 0 },
-  };
   const attached = new Set();
+  // the light itself reaches every material by itself. this saves the city a second set
+  // of texture coordinates.
   function attach(root) {
     root.traverse((node) => {
       for (const material of [node.material ?? []].flat()) {
-        if (!material.isMeshStandardMaterial || attached.has(material)) continue;
-        attached.add(material);
-        const { onBeforeCompile } = material;
         // a road works out both sets of coordinates by itself.
-        const shared = sameRepeat(material) && !["asphalt", "white", "yellow"].includes(material.name);
-        const key = material.customProgramCacheKey() + "-daylight" + (shared ? "-uv" : "");
+        if (!material.isMeshStandardMaterial || attached.has(material) || !sameRepeat(material) ||
+          ["asphalt", "white", "yellow"].includes(material.name)) continue;
+        attached.add(material);
+        const { onBeforeCompile } = material, key = material.customProgramCacheKey() + "-uv";
         material.customProgramCacheKey = () => key;
         material.onBeforeCompile = (shader, context) => {
           onBeforeCompile.call(material, shader, context);
-          Object.assign(shader.uniforms, uniforms);
-          if (shared) shareNormalUv(shader, "vMapUv");
-          lean(shader);
-          shader.fragmentShader = `
-            #define CITY_DAYLIGHT
-            uniform vec2 daylightCentre;
-            uniform float daylightShare;
-          ` + shader.fragmentShader
-            .replace("#include <common>", "$&\n#include <light>")
-            .replace("#include <lights_fragment_begin>", lookup(!shader.instancing) + directional)
-            .replace("#include <aomap_fragment>", `#include <aomap_fragment>
-              reflectedLight.indirectDiffuse *= 1. - roofed;
-              reflectedLight.indirectSpecular *= 1. - roofed;`)
-            .replace("#include <clipping_planes_pars_fragment>", `#include <clipping_planes_pars_fragment>
-              #ifdef USE_FOG
-              ${haze}
-              #endif`)
-            .replace("#include <fog_fragment>", `
-              #ifdef USE_FOG
-                // the tops of the towers stand clear of the thickest air.
-                float thin = fogDensity * vFogDepth * (1.-.3*smoothstep(30.,280.,daylightPoint.y));
-                gl_FragColor.rgb = mix(gl_FragColor.rgb,hazeColour(normalize(daylightPoint-cameraPosition)),1.-exp(-thin*thin));
-              #endif`);
+          shareNormalUv(shader, "vMapUv");
         };
         material.needsUpdate = true;
       }
@@ -251,8 +200,8 @@ export function createDaylight(renderer, model, district) {
     turn: (sun) => field.sweep(sun),
     // share is how much of the street shadow map has faded out for the climb.
     update(centre, share, strength, sky) {
-      uniforms.daylightCentre.value.set(centre.x, centre.z);
-      uniforms.daylightShare.value = share;
+      light.reachCentre.value.set(centre.x, centre.z);
+      light.reachBeyond.value = share;
       light.reachStrength.value = strength;
       light.skyShade.value = sky;
     },
