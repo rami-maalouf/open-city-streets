@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackSize } from "./street-map.js";
-import { lookCode, roadLook, scanCode, scans, walkLook } from "./street-look.js";
+import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
 import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
@@ -173,6 +173,11 @@ function groundShader(shader, code, at) {
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
 // a road on a mesh that knows its own measures.
 export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
+// what a mirror on a car shows of the street below it.
+export function mirrorStreet(shader) {
+  Object.assign(shader.uniforms, street);
+  return streetCode + mirrorLook(city());
+}
 // around the core one mesh holds the roads, and in the colours of its vertices the walls,
 // the gravel and the rails beside them. without red a vertex belongs to a road, with its
 // deck as half steps of blue, and with green to the pavement, which ends where another

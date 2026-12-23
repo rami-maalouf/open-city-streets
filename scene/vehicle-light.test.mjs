@@ -85,7 +85,7 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
     version: 1, brightness: { value: 1 }, halo: { material: new T.ShaderMaterial() }, shining: [[4, 9, 0, 1], [16, 9, 0, 0]],
     near() { return this.shining; },
   };
-  const { dress, update } = vehicleReflections(cityRooflines(), lamps);
+  const { dress, update } = vehicleReflections(cityRooflines(), lamps, new T.Group());
   paint.onBeforeCompile = (shader) => (shader.uniforms.lampPool = { value: 1 });
   const position = new T.Vector3();
   update(body, position, false);

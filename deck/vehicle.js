@@ -4,7 +4,7 @@ import { drawNumberPlate } from "./number-plate.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
-import { follow } from "./motion.js";
+import { aroundEye, follow } from "./motion.js";
 import { canvasMap } from "./surfaces.js";
 import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
@@ -240,11 +240,13 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const lock = pose.rearLock ?? slide * brake;
     const drive = (1 - lock) * (1 + 0.35 * slide * (pose.throttle || 0));
     rearSpin = (rearSpin + wheelTravel * drive) % (Math.PI * 2);
-    car.visible = visible;
     // a road with a height of its own carries the whole car.
     const height = pose.carY ?? pose.roadY;
     const surface = height ?? ground(carX, carZ);
     elevation = height ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
+    // the player's own car is around the eye in the cockpit.
+    car.visible =
+      visible && (!!camera || !aroundEye(carX, elevation, carZ, Math.sin(carHeading), -Math.cos(carHeading), 2.6, 1.15));
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
     // the cabin that the driver sees is inside the same box.

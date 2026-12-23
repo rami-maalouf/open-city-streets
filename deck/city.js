@@ -35,6 +35,7 @@ import { createRaccoons } from "./raccoons.js";
 import { raccoonLife } from "./wildlife.js";
 import { cityClock } from "./clock.js";
 import { createTownMap } from "./town-map.js";
+import { eye as sight } from "./motion.js";
 import { cityTransit } from "./transit.js";
 import { createAudio } from "./audio.js";
 
@@ -303,6 +304,7 @@ function mount(world) {
       airTraffic(flight, dt, liveAir(flight, dt, conditions.planes));
     }
     const animating = !transit.active && rig.update(subject, dt, foot ? walkers.greeting : null);
+    sight.copy(camera.position);
     if (flight) sound.flightView(rig.cabinView);
     if (view.dataset.camera !== rig.mode) {
       view.dataset.camera = rig.mode;
