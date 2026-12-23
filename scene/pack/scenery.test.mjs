@@ -2,11 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cityFiles } from "../../deck/cell-file.js";
 import { cellSize } from "../../deck/cells.js";
 import { addLevels } from "./levels.mjs";
 import { shape, tower, writeModel } from "./model.mjs";
-import { openCell } from "./read.mjs";
+import { openCell, shapeFiles } from "./read.mjs";
 import { packScenery } from "./scenery.mjs";
 import { faceOutward, roofHeights } from "./sides.mjs";
 
@@ -67,7 +66,7 @@ test("every surface of the model is in the cell where it lies, and none is lost 
   for (const { name, positions: p, normals, uv, indices } of parts) for (let i = 0; i < indices.length; i += 3) {
     measure(before, name, indices.slice(i, i + 3).map((v) => [...p.slice(v * 3, v * 3 + 3), ...normals.slice(v * 3, v * 3 + 3), ...uv.slice(v * 2, v * 2 + 2)]));
   }
-  for (const file of cityFiles(index)) {
+  for (const file of shapeFiles(index)) {
     const { kind, x, z, vertices, corners, bytes, top } = file;
     expect(Bun.file(join(city(), file.name)).size).toBe(bytes);
     const { cell, corner } = await open(file);
@@ -99,7 +98,7 @@ test("every surface of the model is in the cell where it lies, and none is lost 
     expect(Math.abs(after[name][k] - sum)).toBeLessThan(0.003 * before[name][0] + 0.02);
   });
   // a crane shows from further away than a rail.
-  const base = await open(cityFiles(index).find(({ kind, x, z }) => kind === "base" && !x && !z));
+  const base = await open(shapeFiles(index).find(({ kind, x, z }) => kind === "base" && !x && !z));
   expect(base.cell.parts.map(({ name }) => name)).toContain("steel");
   const planted = await Bun.file(join(city(), "planted.json")).json();
   expect(planted).toMatchObject({ trees: [[1, 2, 3]], parking: [[4, 5, 6]], signals: [{ y: 5 }] });

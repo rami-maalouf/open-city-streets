@@ -35,7 +35,8 @@ export function createStream({ files, arena, open, show, hide, changed, signal }
       return !full;
     });
     const keep = new Set(wanted);
-    for (const [file, { state }] of [...held]) if (state !== "here" && !keep.has(file)) release(file);
+    // what takes no graphics memory does not wait until its place is needed.
+    for (const [file, { state }] of [...held]) if (!keep.has(file) && (state !== "here" || !file.vertices)) release(file);
     for (const file of failed.keys()) if (!keep.has(file)) failed.delete(file);
     landing.sort((a, b) => a.file.rate - b.file.rate);
     request();

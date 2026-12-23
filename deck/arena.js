@@ -99,6 +99,7 @@ export function createArena(renderer, size) {
     *copy(pages, data) {
       for (const { key, name, buffer, page, bytes } of streams) {
         const list = name ? pages.vertexPages : pages.cornerPages, array = data[key];
+        if (!list.length) continue;
         const most = Math.floor(slice / (page * bytes)) || 1, each = page * bytes / array.BYTES_PER_ELEMENT;
         for (let i = 0; i < list.length;) {
           let n = 1;

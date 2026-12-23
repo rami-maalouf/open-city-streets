@@ -10,13 +10,17 @@ export function vehicleShadow(scene, { body, wheels, radius }) {
   if (!shell.boundingBox) shell.computeBoundingBox();
   const { min, max } = shell.boundingBox;
   const [rearWidth, frontWidth] = body.userData.widths;
+  // what the shader reads until the sun has drawn its map. the empty map of three.js has no depth.
+  const noDepth = new T.DepthTexture(1, 1);
+  noDepth.compareFunction = T.LessEqualCompare;
+  noDepth.needsUpdate = true;
   const halfWidth = Math.max(Math.abs(rear.x) + rearWidth / 2, Math.abs(front.x) + frontWidth / 2);
   const uniforms = {
     ...light,
     sunRay: { value: new T.Vector3() },
     strength: { value: 0 },
     cityMatrix: { value: new T.Matrix4() },
-    cityDepth: { value: null },
+    cityDepth: { value: noDepth },
     size: { value: new T.Vector2(halfWidth, (max.z - min.z) / 2) },
     roof: { value: max.y },
     belt: { value: radius * 2.25 },

@@ -3,21 +3,29 @@
 // the city comes in cells, see scene/pack/scenery.mjs. a base file holds what shows from far
 // away, a detail file the fine work of the same cell. they share one block of memory and one
 // mesh per material, so neither the time to start, nor the memory, nor the number of draws
-// grows with the city.
+// grows with the city. a life file has the tables of everything that stands, grows or moves
+// there, see deck/life.js.
 import * as T from "./three.js";
 import { createArena, pageBytes, pagesFor } from "./arena.js";
 import { cityView, drawRanges, firstRange, rangeList, sight } from "./blocks.js";
 import { cityFiles } from "./cell-file.js";
 import { cellDistance, cellSize } from "./cells.js";
+import { lampField } from "./lamps.js";
+import { createLife } from "./life.js";
 import { cityPavement } from "./pavement.js";
 import { cityRooflines } from "./rooflines.js";
 import { createStream } from "./stream.js";
+import { pictureDensity } from "./map-streets.js";
+import { createSurvey } from "./survey.js";
 import { castsShadow } from "./surfaces.js";
+import { cityWays } from "./ways.js";
 
 // metres. the far side of the view, and where the fine work gets smaller than a pixel. what
 // has arrived stays for a little longer, so circling a block does not load it twice.
 const sightline = 1900, margin = 150;
 const fine = { phone: 420, desktop: 710 };
+// metres around the player with trees, lamps, traffic and people. a plane high above has none.
+const lively = 600, ceiling = 300;
 // bytes of graphics memory at most. a small city takes less.
 export const budget = { phone: 64e6, desktop: 84e6 };
 // bytes that go to the graphics card in one frame.
@@ -25,6 +33,10 @@ const share = { phone: 256 * 1024, desktop: 1024 * 1024 };
 // metres the player moves before the list of files is worked out again, and metres that only
 // a jump to another place covers between two frames.
 const stride = 24, leap = 200;
+// milliseconds of a frame that the life of a new street may take.
+const patch = 1.5;
+// cells that the open map keeps at once.
+const looked = { phone: 32, desktop: 72 };
 // milliseconds a jump waits at most for its streets.
 const patience = 2500;
 const nothing = new T.Sphere(new T.Vector3(), -1);
@@ -38,13 +50,11 @@ function sheet() {
 
 export async function loadScenery(signal) {
   const directory = new URL("city/", import.meta.url);
-  const [index, planted] = await Promise.all(["index.json", "planted.json"].map(async (name) => {
-    const response = await fetch(new URL(name, directory), { signal });
-    if (!response.ok) throw Error(name + " returned " + response.status);
-    return response.json();
-  }));
-  if (index.version !== 1 || !Array.isArray(index.cells)) throw Error("invalid scenery index");
-  return { index, planted, directory };
+  const response = await fetch(new URL("index.json", directory), { signal });
+  if (!response.ok) throw Error("the scenery index returned " + response.status);
+  const index = await response.json();
+  if (index.version !== 2 || !Array.isArray(index.cells)) throw Error("invalid scenery index");
+  return { index, directory };
 }
 
 // metres a file lies outside its reach, see deck/stream.js. on the ground the haze ends the
@@ -54,13 +64,14 @@ export function reach({ x, y = 0, z, open }, size) {
   const detail = fine[size];
   return (file, held) => {
     const away = cellDistance(file.x, file.z, x, z), warm = held ? margin : 0;
+    if (file.kind === "life") return Math.max(away, y - ceiling) - lively - warm;
     if (file.kind === "base") return (open ? away * 40 / (40 + file.top) - 1e5 : away - sightline) - warm;
     const near = Math.hypot(away, y) - detail - warm;
     return open && near <= 0 ? near + detail + 1500 - 1e5 : near;
   };
 }
 
-function unpacker(directory, copied, signal) {
+function unpacker(directory, copied, density, signal) {
   const worker = new Worker(new URL("./stream-worker.js", import.meta.url), { type: "module" });
   const jobs = new Map();
   let last = 0;
@@ -79,7 +90,7 @@ function unpacker(directory, copied, signal) {
     const id = ++last;
     jobs.set(id, { resolve, reject });
     stop.addEventListener("abort", () => jobs.delete(id) && worker.postMessage({ cancel: id }), { once: true });
-    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, copied, ...pages });
+    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, copied, density, ...pages });
   });
 }
 
@@ -100,19 +111,21 @@ export function roomFor(files, size) {
 }
 
 // copies says who wants to read the shape of a few small parts, by the name of the material.
-export function createScenery({ index, directory }, { renderer, scene, surfaces, copies = {}, mobile, signal, view, changed, arrived }) {
+// prepare gets the shaders of new meshes ready.
+export function createScenery({ index, directory }, { renderer, scene, surfaces, copies = {}, mobile, signal, prepare, changed, arrived }) {
   const size = mobile ? "phone" : "desktop";
   const arena = createArena(renderer, index.room[size]), { geometry } = arena;
   const root = new T.Group(), files = { list: [], version: 0 };
   root.name = "city";
   scene.add(root);
-  const pavement = cityPavement(), rooflines = cityRooflines();
+  const pavement = cityPavement(), rooflines = cityRooflines(), lamps = lampField();
   root.userData.pavement = pavement;
+  const life = createLife();
   const ids = new Map(index.materials.map((name, i) => [name, i]));
   const meshes = new Map(), dressers = [], watchers = [];
   // what the camera and the sun draw of each material. every solid one casts the same kind of
   // shade, so all of those share a single draw.
-  const shown = [], shade = [], solid = sheet();
+  const shown = [], shade = [], solid = sheet(), expected = new Set();
   let live = false, last, since = performance.now(), until = Infinity;
 
   const look = cityView(files, shown), shine = cityView(files, shade);
@@ -182,15 +195,23 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     meshes.set(name, mesh);
     root.add(mesh);
     for (const dress of dressers) dress(mesh);
+    // the first picture waits for all of its shaders. later a material shows once it has its own.
     if (!live) shown[id] = list;
-    // draw with it once the graphics card has the shader ready.
-    else renderer.compileAsync(mesh, view, scene).then(() => {
-      if (signal.aborted) return;
+    if (dressers.length) prepare([mesh]).then(() => {
+      if (signal.aborted || shown[id]) return;
       shown[id] = list;
       settle();
       changed();
     });
     return mesh;
+  }
+  // make the materials of the files on their way.
+  function foresee(most = Infinity) {
+    for (const id of expected) {
+      if (!most--) return;
+      expected.delete(id);
+      surface(index.materials[id]);
+    }
   }
 
   // water, airports and suburbs borrow a material by its name, wherever the player is.
@@ -211,26 +232,44 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     for (const list of shown) list?.box?.getBoundingSphere(list.bounds);
   }
 
+  const all = cityFiles(index), ways = cityWays(all.filter(({ kind }) => kind === "base"));
+  const unpack = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
+  function open(file, ...where) {
+    for (const id of file.surfaces) if (!meshes.has(index.materials[id])) expected.add(id);
+    return unpack(file, ...where);
+  }
+  const survey = createSurvey({
+    files: all.filter(({ kind }) => kind === "life"), open, life, most: looked[size], signal, changed,
+  });
   const stream = createStream({
-    files: cityFiles(index), arena, changed, signal,
-    open: unpacker(directory, Object.keys(copies), signal),
+    files: all, arena, changed, signal, open,
     show(file, data) {
+      if (data.life) return life.add(data.life);
       file.box = data.box;
       file.walls = data.walls;
       file.parts = data.parts.map((part) => ({ ...part, id: ids.get(part.name) }));
       for (const { name } of file.parts) surface(name);
       if (data.pavement) pavement.add(file.x, file.z, data.pavement);
       if (data.rooflines) rooflines.add(file.x, file.z, data.rooflines);
+      if (data.lamps?.length) lamps.add(file.x, file.z, data.lamps);
+      if (data.ways) ways.add(file.x, file.z, data.ways);
       for (const { name, corners } of data.copies) copies[name](corners);
       files.list.push(file);
       settle();
       for (const heard of watchers) heard(file, true);
     },
     hide(file) {
+      if (file.kind === "life") {
+        const { picture } = life.cell(file.x, file.z);
+        life.remove(file.x, file.z);
+        return picture?.close();
+      }
       files.list.splice(files.list.indexOf(file), 1);
       if (file.kind === "base") {
         pavement.remove(file.x, file.z);
         rooflines.remove(file.x, file.z);
+        lamps.remove(file.x, file.z);
+        ways.remove(file.x, file.z);
       }
       settle();
       for (const heard of watchers) heard(file, false);
@@ -259,7 +298,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     const { x, z } = camera.position;
     return !stream.missing((file) => {
       const away = cellDistance(file.x, file.z, x, z);
-      if (away < 60) return true;
+      if (away < 60 || file.kind === "life") return true;
       if (file.kind === "detail" && away > 260) return false;
       const left = file.x * cellSize, top = file.z * cellSize;
       return sight(m, [left, -5, top, left + cellSize, file.top, top + cellSize], 0) > 0;
@@ -267,7 +306,8 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   }
 
   return {
-    root, geometry, files, rooflines, ids, buildings: arena.buildings,
+    root, geometry, files, rooflines, lamps, ways, ids, life, survey,
+    bounds: index.bounds, furniture: index.furniture, buildings: arena.buildings,
     // the mesh of one material. it exists from now on, even while no cell in memory uses it.
     surface,
     has: (name) => ids.has(name),
@@ -276,6 +316,14 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       dressers.push(add);
       for (const mesh of [...meshes.values()]) add(mesh);
     },
+    // take in meshes that another module fills with parts of the city. they get the same light and
+    // weather.
+    join(...added) {
+      for (const mesh of added) for (const dress of dressers) dress(mesh);
+      scene.add(...added);
+      return prepare(added);
+    },
+    foresee,
     // hear about every file that is here, comes or goes.
     watch(heard) {
       watchers.push(heard);
@@ -285,7 +333,9 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     // follow the player and show what has arrived. without a place it goes on with the last one.
     follow(place) {
       if (place) seek(place);
-      if (stream.land(until ? Infinity : share[size])) changed();
+      if (live) foresee(1);
+      const landing = stream.land(until ? Infinity : share[size]);
+      if (life.work(until ? Infinity : patch) || landing) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this
     // gives the milliseconds so far, and nothing once a frame has everything from its start. a

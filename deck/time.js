@@ -1,7 +1,7 @@
 import { vehicleReflections } from "./vehicle-reflections.js";
-import { carriageways } from "./carriageways.js";
 import { attachTowerLighting } from "./cn-tower.js";
 import { attachNightWindows } from "./night-windows.js";
+import { poolsAt, streetLamps } from "./lamps.js";
 import { playerLenses } from "./lenses.js";
 import { place } from "./location.js";
 import { offices } from "./skyline.js";
@@ -205,163 +205,6 @@ function varyWindows(material) {
   };
 }
 
-// a single ground-space texture lights all pavement, even in flight.
-// the lamp offsets match the meshes in props.js.
-export function lampLocations(props) {
-  const lamps = [];
-  props.forEach(({ kind, x, z, angle = 0, side }, id) => {
-    if (kind !== "lamp") return;
-    const reach = side === -1 ? 3.36 : -3.36;
-    lamps.push({ id, x: x + reach * Math.cos(angle), z: z - reach * Math.sin(angle) });
-  });
-  return lamps;
-}
-
-// match the pole spacing and outreach used by scene/gardiner.py.
-export function deckLamps() {
-  const lamps = [];
-  for (const path of carriageways) {
-    for (let i = 8; i < path.length - 5; i += 8) {
-      const [x, z, y, width] = path[i];
-      const [a, b] = path[i - 1], [u, v] = path[i + 1];
-      const scale = (width - 3) / Math.hypot(u - a, v - b);
-      lamps.push({ x: x - (v - b) * scale, z: z + (u - a) * scale, y: y + 8.26 });
-    }
-  }
-  return lamps;
-}
-
-function streetLamps(scene, district) {
-  const lamps = lampLocations(district.props || []);
-  if (place.key === "toronto-drive") lamps.push(...deckLamps());
-  const [north, east, south, west] = district.bounds;
-  const size = mobile ? 1024 : 2048;
-  const scale = size / (Math.max(west - east, south - north) + 64);
-  const shift = new T.Vector2(north - 32, east - 32);
-  const map = canvasMap(size, size, () => {});
-  map.colorSpace = "";
-  map.anisotropy = 1;
-  map.generateMipmaps = false;
-  const ctx = map.image.getContext("2d");
-  const radius = 20 * scale;
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = Math.ceil(radius * 2);
-  const paint = tile.getContext("2d");
-  const glow = paint.createRadialGradient(radius, radius, 0, radius, radius, radius);
-  glow.addColorStop(0, "#fff");
-  glow.addColorStop(0.28, "#ffffffc4");
-  glow.addColorStop(0.62, "#ffffff48");
-  glow.addColorStop(1, "#ffffff00");
-  paint.fillStyle = glow;
-  paint.fillRect(0, 0, tile.width, tile.height);
-
-  // keep elevated light in a separate channel of the existing atlas.
-  function tint(color) {
-    const copy = document.createElement("canvas");
-    copy.width = copy.height = tile.width;
-    const pen = copy.getContext("2d");
-    pen.drawImage(tile, 0, 0);
-    pen.globalCompositeOperation = "source-in";
-    pen.fillStyle = color;
-    pen.fillRect(0, 0, tile.width, tile.height);
-    return copy;
-  }
-  const streetTile = tint("#f00"), deckTile = tint("#0f0"), ledTile = tint("#f0f");
-  const color = new T.Color();
-  const halo = new T.InstancedMesh(
-    new T.PlaneGeometry(1, 1),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      uniforms: { ...light, brightness: { value: 0 } },
-      vertexShader: `
-      #include <light>
-      varying vec2 vUv;
-      varying float fade;
-      varying vec3 bulb;
-      void main() {
-        vUv=uv;
-        bulb=instanceColor*instanceColor*airTo(instanceMatrix[3].xyz).through;
-        vec4 centre = viewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
-        float depth=-centre.z;
-        // from the air preserve a small luminous core, attenuated by distance and weather.
-        float d = length(centre.xyz);
-        float aloft = smoothstep(28.,270.,cameraPosition.y);
-        float ground = (1.-smoothstep(220.,1150.,d)) / (1.+.000022*d*d);
-        // avoid a strip of overlapping lights when looking along the horizon.
-        float elevation = abs(cameraPosition.y - instanceMatrix[3].y) / max(1.,d);
-        float aerial = mix(.09,1.,smoothstep(.015,.24,elevation)) / (1.+.00037*d);
-        fade = mix(ground,aerial,aloft) * smoothstep(0.,2.,depth);
-        // keep the emitter just in front of its own housing while preserving occlusion.
-        centre.xyz *= 1. - .30/max(1.,depth);
-        centre.xy += position.xy * max(5.6,depth*mix(.026,.014,aloft));
-        gl_Position=projectionMatrix*centre;
-      }
-    `,
-      fragmentShader: `
-      varying vec2 vUv;
-      varying float fade;
-      varying vec3 bulb;
-      uniform float brightness;
-      void main() {
-        vec2 p=vUv*2.-1.;
-        float r=length(p);
-        float core=1.-smoothstep(.052,.137,length(p*vec2(.55,1.6)));
-        float glow=pow(max(0.,1.-r),3.)*.64;
-        glow+=.28*max(0.,1.-abs(p.x))*exp(-26.*abs(p.y));
-        gl_FragColor=vec4(bulb,(core*24.+pow(glow,2.2)*1.4)*fade*brightness);
-      }
-    `,
-    }),
-    lamps.length,
-  );
-  halo.frustumCulled = false;
-  halo.name = "lamp-glows";
-  halo.material.addEventListener("dispose", () => map.dispose());
-  scene.add(halo);
-  const matrix = new T.Matrix4();
-  let previous, intact;
-  function sync(raw) {
-    if (raw === previous) return;
-    previous = raw;
-    const dark = new Set(raw ? raw.split(";").map((row) => Number(row.split(",")[0])) : []);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "black";
-    ctx.fillRect(0, 0, size, size);
-    ctx.globalCompositeOperation = "lighter";
-    halo.count = 0;
-    for (const { id, x, z, y } of lamps) {
-      if (dark.has(id)) continue;
-      // group fixtures by block. blue records the share of cooler lamps in a pool.
-      const block = Math.floor((x + z * 0.13) / 285) * 337 + Math.floor((z - x * 0.25) / 255);
-      const led = !y && (Math.imul(block, 0x9e3779b1) >>> 0) < 0x50000000;
-      const tile = y ? deckTile : led ? ledTile : streetTile;
-      ctx.drawImage(tile, (x - shift.x) * scale - radius, (z - shift.y) * scale - radius);
-      halo.setColorAt(halo.count, color.setRGB(1, led ? 0.94 : 0.76, led ? 0.85 : 0.42));
-      halo.setMatrixAt(halo.count++, matrix.makeTranslation(x, y ?? 9.56, z));
-    }
-    halo.instanceMatrix.needsUpdate = true;
-    if (halo.instanceColor) halo.instanceColor.needsUpdate = true;
-    intact = halo.count;
-    map.needsUpdate = true;
-  }
-  // upload the initial atlas and compile the halo shader at load time, so
-  // opening the time control or entering twilight doesn't stall the first frame.
-  sync("");
-  return {
-    halo,
-    map,
-    shift,
-    scale: scale / size,
-    update(brightness, broken) {
-      if (brightness > 0) sync(broken);
-      halo.count = brightness > 0 ? intact : 0;
-      halo.material.uniforms.brightness.value = brightness;
-    },
-  };
-}
-
 // light the existing geometry so spill follows road textures, sidewalks and
 // storefronts without a separate shadow-casting light for every pole.
 function streetShader(material, uniforms) {
@@ -378,8 +221,7 @@ function streetShader(material, uniforms) {
       vec3 localPoint = ${worldPoint};
       if (dark > 0. && localPoint.y < 15.) {
         float level = 1.-smoothstep(2.,15.,localPoint.y);
-        vec2 tex = (localPoint.xz-atlasOrigin) * atlasScale;
-        vec3 pools = texture2D(lightAtlas,clamp(tex,0.,1.)).rgb;
+        vec3 pools = poolsAt(localPoint.xz);
         float deck = smoothstep(1.5,6.,localPoint.y);
         float pool = mix(pools.r*level,pools.g,deck);
         // normals are in view space. roofs catch more of the lamp than vertical panels.
@@ -404,12 +246,11 @@ function streetShader(material, uniforms) {
         float height = localPoint.y - roadHeight - range*roadGrade;
         beam *= (1.-smoothstep(.94,1.48+stretch*.024,height)) * smoothstep(-2.2,-.94,height);
         vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
-        // reflect nearby lamps across the road plane using the existing street and deck atlas.
+        // reflect nearby lamps across the road plane.
         vec3 eye = cameraPosition - localPoint;
         if (eye.y > .25 && eye.y < 30. && overhead > .75) {
           vec2 offset = eye.xz * (mix(9.56,8.26,deck) / eye.y);
-          vec2 hit = (localPoint.xz - offset - atlasOrigin) * atlasScale;
-          vec3 glints = texture2D(lightAtlas,clamp(hit,0.,1.)).rgb;
+          vec3 glints = poolsAt(localPoint.xz - offset);
           float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
           float cool = min(1.,glints.b / max(.02,glints.r)) * (1.-deck);
           // the wet road has a real mirror.
@@ -426,9 +267,7 @@ function streetShader(material, uniforms) {
     shader.fragmentShader =
       `
       uniform float dark;
-      uniform sampler2D lightAtlas;
-      uniform vec2 atlasOrigin;
-      uniform float atlasScale;
+      ${poolsAt}
       uniform vec2 carPosition;
       uniform vec2 carForward;
       uniform float roadHeight;
@@ -444,17 +283,12 @@ function streetShader(material, uniforms) {
   };
 }
 
-function cityLights(scene, district, city) {
-  const lamps = streetLamps(scene, district);
-  const player = scene.getObjectByName("player-car");
-  const lenses = player && playerLenses(player);
+function cityLights(scene, renderer, city) {
+  const lamps = streetLamps(scene, renderer, city.lamps);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(city.rooflines, lamps.halo);
-  let lastRig, body;
+  let player, lenses, reflections, lastRig, body;
   const uniforms = {
-    lightAtlas: { value: lamps.map },
-    atlasOrigin: { value: lamps.shift },
-    atlasScale: { value: lamps.scale },
+    ...lamps.uniforms,
     carPosition: { value: new T.Vector2() },
     carForward: { value: new T.Vector2() },
     roadHeight: { value: 0 },
@@ -529,10 +363,28 @@ function cityLights(scene, district, city) {
     }
     if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
   }
-  scene.traverse(add);
   city.dress(add);
+  // the rest of the scene, once it is there.
+  function dress() {
+    scene.traverse(add);
+    player = scene.getObjectByName("player-car");
+    lenses = player && playerLenses(player);
+    reflections = player && vehicleReflections(city.rooflines, lamps);
+    player?.children.forEach(finish);
+  }
+  // the paint of a car mirrors its street, and shines in the lights of others.
+  function finish(rig) {
+    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint").material;
+    if (paint && !painted.has(paint)) {
+      streetShader(paint, uniforms);
+      paint.needsUpdate = true;
+      painted.add(paint);
+    }
+    if (body) reflections.dress(body);
+    return body;
+  }
   let outskirts = false;
-  return (pose, lights, broken, flight) => {
+  function update(pose, lights, broken, flight) {
     // flight creates the outlying buildings on demand with a clone of the facade.
     if (flight && !outskirts) {
       scene.traverse((node) => {
@@ -546,20 +398,14 @@ function cityLights(scene, district, city) {
       uniforms.dark.value = lights;
       shine(lights);
     }
-    lamps.update(lights, broken);
+    lamps.update(lights, broken, flight || pose);
     if (player) {
       const active = player.children.find((node) => node.isGroup && node.visible);
       if (active !== lastRig) {
         lastRig = active;
-        body = active?.getObjectByName("Chassis");
-        const paint = body?.getObjectByName("Paint").material;
-        if (paint && !painted.has(paint)) {
-          streetShader(paint, uniforms);
-          paint.needsUpdate = true;
-          painted.add(paint);
-        }
+        body = finish(active);
       }
-      if (player.visible && !flight) reflections(body, player.position, pose.room === "garage");
+      if (player.visible && !flight) reflections.update(body, player.position, pose.room === "garage");
       lenses(body, flight || pose.walking ? 0 : lights);
     }
     const heading = flight ? flight.heading : pose.carHeading;
@@ -571,18 +417,25 @@ function cityLights(scene, district, city) {
     uniforms.beamStrength.value = flight ? 1 - smooth(4, 28, flight.y) : pose.walking ? 0 : 1;
     uniforms.tailGlow.value =
       flight || pose.walking ? 0 : pose.brake > 0.02 || pose.impact > 0.08 ? 2.6 : 0.73;
-  };
+  }
+  return { dress, update, prepare: lamps.prepare };
 }
 
 // changed asks for another frame.
-export function createTime(scene, renderer, district, city, changed) {
+export function createTime(scene, renderer, city, changed) {
   // the lamp of three.js that stands for the sun. a white wall that faces it sends back
   // light.sunlight, so its strength is always the same.
   const sun = new T.DirectionalLight(0xffffff, Math.PI);
   sun.castShadow = true;
   const resolution = mobile ? 1536 : innerWidth < 700 ? 2048 : 4096;
   sun.shadow.mapSize.set(resolution, resolution);
+  // only its depth is read. the picture that three.js adds has four bytes for each place of the
+  // map, so give it one that has a single byte.
+  const depthTexture = new T.DepthTexture(resolution, resolution, T.UnsignedIntType);
+  Object.assign(depthTexture, { compareFunction: T.LessEqualCompare, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  sun.shadow.map = new T.WebGLRenderTarget(resolution, resolution, { format: T.RedFormat, depthTexture });
   Object.assign(sun.shadow.camera, { left: -213, right: 213, bottom: -191, top: 191, near: 1, far: 1000 });
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
@@ -597,7 +450,7 @@ export function createTime(scene, renderer, district, city, changed) {
   atmosphere(scene).addEventListener("dispose", () => {
     sky.dispose();
   });
-  const lights = cityLights(scene, district, city);
+  const lights = cityLights(scene, renderer, city);
   const reach = createDaylight(renderer, city, changed);
   // the city chooses what to draw. the weather has its say after the clock, and each camera
   // sees a different distance.
@@ -608,9 +461,15 @@ export function createTime(scene, renderer, district, city, changed) {
     sun.color.copy(light.sunlight.value);
     light.airEnd.value = Math.max(1900, view[2].far);
   };
-  const player = scene.getObjectByName("player-car");
-  for (const node of scene.children) if (node !== player) reach.attach(node);
   city.dress(reach.attach);
+  // the player's car stays out, its paint has a light of its own.
+  function reachAll() {
+    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  }
+  function dress() {
+    lights.dress();
+    reachAll();
+  }
   let airborne = false, stale = true;
   // draw the street shadow map again when a part of the city inside it comes or goes.
   const seen = new T.Matrix4();
@@ -653,13 +512,18 @@ export function createTime(scene, renderer, district, city, changed) {
     }
     reach.follow(flight || pose);
     reach.update(sun.target.position, climb, 1, mix(0.85, 0.62, climb));
-    lights(pose, lit, broken, flight);
+    lights.update(pose, lit, broken, flight);
     if (flight && !airborne) {
       // the first take-off adds the outskirts and both airports.
-      for (const node of scene.children) if (node !== player) reach.attach(node);
+      reachAll();
       airborne = true;
     }
     return lit;
   }
-  return { update, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
+  function prepare(pass) {
+    sky.prepare(pass);
+    reach.prepare(pass);
+    lights.prepare(pass);
+  }
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
 }

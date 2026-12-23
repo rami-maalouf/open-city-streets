@@ -19,7 +19,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
-| 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | Proposed |
+| 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | [In game, `63031de`](#the-seam-in-the-game) |
 | 11 | Follow the car low through bends, then try a continuous drive west of Calgary | [Sorpasso](#sorpasso) | Camera in both games, route proposed |
 | 12 | Make the car and street share the same light and sense of scale | [Sorpasso](#sorpasso) and [Bike Around NYC](#bike-around-nyc) | [In game, `c921598`](#the-car-and-the-street) |
 
@@ -134,6 +134,20 @@ Watch Chinatown around 0:31. The handlebars and hands stay close, parked cars sw
 **Try one seam on [Seventh Avenue near West 43rd](../scene/nyc/README.md#street-tour).** We already have [suspension movement](../deck/camera.js#L223) and [road noise that reacts to speed and weather](../deck/audio.js#L290). Put a visible repair seam across one lane. Use the same line for the artwork and wheel contacts. Each axle crossing should produce a small sound and a damped response through the driver's seat. Keep the horizon readable and respect reduced motion. Compare the same drive with the cues off and on.
 
 **Pass when** crossing straight at 20 km/h gives twice the gap between axle contacts as at 40 km/h, consistent with the car's wheelbase. Stopping astride the seam must delay the second sound until the rear wheels cross. Missing the seam must produce neither cue. Check timing with the HUD hidden and compare 95th-percentile frame times on the same machine.
+
+### The seam in the game
+
+One [description of the ground](../deck/street-surface.js) answers for the shader, the wheels, the loudspeaker and the shoes, so the line that the player sees is the line that the wheels meet. Each wheel [follows the road by itself](../deck/ride.js) and [knocks from its own corner](../deck/wheel-audio.js). The simulation is unchanged.
+
+The [check](../scene/check-seam.mjs) drives with the keyboard and measures the sounds on the clock of the loudspeaker.
+
+| Drive | Seventh Avenue, New York | John Street over the 501, Toronto |
+| --- | --- | --- |
+| 20 km/h, front to rear knock | 441 ms, 442 ms from the wheelbase | 441 ms, 441 ms from the wheelbase |
+| 40 km/h, front to rear knock | 221 ms, 221 ms from the wheelbase | 221 ms, 221 ms from the wheelbase |
+| Driver's eye, before and after the edge at 40 km/h | 0.0 and 3.5 mm | 0.6 and 9.3 mm |
+| Stopped astride for 2.5 s | silent, then the rear knock | silent, then the rear knock |
+| Passing beside a cover or a grate | no knock, 0.00 mm | no knock, 0.00 mm |
 
 ## Sorpasso
 

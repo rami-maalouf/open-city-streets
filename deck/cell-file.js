@@ -3,12 +3,25 @@ import { cellSize, cornerPage, rowPage, vertexPage } from "./cells.js";
 
 const text = new TextDecoder();
 
-// every file of the index, with what the game must know before it arrives.
+// the files that belong to the whole city: "courses", "streets" and "atlas".
+export const townFile = ({ town }, name) => `${name}.${town[name]}.bin`;
+// a picture of the map, see scene/pack/map.mjs.
+export const pictureFile = (level, x, z, hash) => `${level}_${x}_${z}.map.${hash}.webp`;
+
+// the text of a file that holds tables.
+export async function readText(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw Error(url + " returned " + response.status);
+  return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
+// every file of the index, with what the game must know before it arrives. surfaces are the
+// numbers of its materials.
 export function cityFiles({ kinds, cells }) {
   return cells.flatMap(([x, z, ...rows]) => kinds.flatMap((kind, i) => {
     if (!rows[i]) return [];
-    const [hash, vertices, corners, bytes, top, buildings = 0] = rows[i];
-    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, buildings };
+    const [hash, vertices, corners, bytes, top, surfaces = [], buildings = 0] = rows[i];
+    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, surfaces, buildings };
   }));
 }
 
@@ -31,8 +44,12 @@ export function readCell(plain, decoder) {
   // a building has whole numbers in the place of a texture, see scene/pack/encode.mjs.
   const uv = Float32Array.from(textures, n => n / 4096), codes = new Uint32Array(uv.buffer);
   for (const { houses: [first, end] = [0, 0] } of head.parts) codes.set(textures.subarray(first * 2, end * 2), first * 2);
-  return { parts: head.parts, places, normals, corners, uv, codes, rows };
+  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv, codes, rows };
 }
+
+// the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.
+export const lampsOf = ({ lamps }, x, z) =>
+  Float32Array.from(lamps.flatMap(([u, y, v, ...rest]) => [x * cellSize + u, y, z * cellSize + v, ...rest]));
 
 // the whole city shares one set of coordinates, in metres.
 export function positions({ places }, x, z) {
@@ -111,7 +128,7 @@ function eachFace({ parts, corners }, wanted, visit) {
 
 // list the things in each square tile of a cell. boxes holds four numbers for each thing,
 // measured from the corner of the cell. a thing that covers several tiles is in every one.
-function tiles(boxes, size) {
+export function tiles(boxes, size) {
   const side = cellSize / size, count = boxes.length / 4, first = new Uint32Array(side * side + 1);
   const tile = n => Math.max(0, Math.min(side - 1, Math.floor(n / size)));
   const each = visit => {

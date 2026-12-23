@@ -26,8 +26,8 @@ function sheet(numbers, wide, format, type, internal) {
   return map;
 }
 
-async function picture(path) {
-  const response = await fetch(new URL(path, import.meta.url));
+async function picture(path, signal) {
+  const response = await fetch(new URL(path, import.meta.url), { signal });
   if (!response.ok) throw Error(`${path} returned ${response.status}`);
   // the fourth channel is a measurement, not a transparency.
   return createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
@@ -42,13 +42,19 @@ function filtered(map) {
   return map;
 }
 
-// cut sheets of square pictures, four in a row, into the layers of one texture.
-async function layers(renderer, size, ...sheets) {
-  const pictures = await Promise.all(sheets.map(([path]) => picture(path)));
+// a texture whose layers are cut from sheets of square pictures, four in a row. loaded comes
+// true when they are in it.
+function layers(size, ...sheets) {
   const count = sheets.reduce((sum, [, many]) => sum + many, 0);
   const map = filtered(new T.DataArrayTexture(null, size, size, count));
   map.wrapS = map.wrapT = T.RepeatWrapping;
+  return { map, load: (renderer, signal) => fill(renderer, map, sheets, signal) };
+}
+async function fill(renderer, map, sheets, signal) {
+  const pictures = await Promise.all(sheets.map(([path]) => picture(path, signal)));
+  if (signal.aborted) return;
   renderer.initTexture(map);
+  const { width: size, depth: count } = map.image;
   const part = new T.Box2(), layer = new T.Vector3();
   sheets.forEach(([, many], k) => {
     const from = new T.Texture(pictures[k]);
@@ -61,7 +67,6 @@ async function layers(renderer, size, ...sheets) {
     }
     pictures[k].close();
   });
-  return map;
 }
 
 const rooms = ["", "home", "office", "shop", "lobby"];
@@ -84,22 +89,27 @@ function book({ styles, streets, modules, boards }) {
   return new Float32Array(rows);
 }
 
-export async function loadFacades(renderer) {
-  const list = await (await fetch(new URL("facades.json", import.meta.url))).json();
+// the list is enough to build the shaders. loaded comes true when the pictures are there too.
+export async function loadFacades(renderer, signal) {
+  const list = await (await fetch(new URL("facades.json", import.meta.url), { signal })).json();
   const { size, modules } = list;
-  const [face, form, inside, words] = await Promise.all([
-    layers(renderer, size, ["facade-face.webp", modules.length]),
-    layers(renderer, size / 2, ["facade-form.webp", modules.length]),
-    // two rooms share a layer. the goods of the shops come after them.
-    layers(renderer, 512, ["materials/rooms.webp", 8], ["materials/goods.webp", 16]),
-    picture("facade-names.webp"),
-  ]);
-  const names = filtered(new T.Texture(words));
+  const face = layers(size, ["facade-face.webp", modules.length]);
+  const form = layers(size / 2, ["facade-form.webp", modules.length]);
+  // two rooms share a layer. the goods of the shops come after them.
+  const inside = layers(512, ["materials/rooms.webp", 8], ["materials/goods.webp", 16]);
+  const names = new T.Texture();
   names.format = T.RedFormat;
   names.flipY = false;
-  renderer.initTexture(names);
-  words.close();
-  return { list, face, form, inside, names, book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F") };
+  async function write() {
+    names.image = await picture("facade-names.webp", signal);
+    renderer.initTexture(filtered(names));
+    names.image.close();
+  }
+  return {
+    list, face: face.map, form: form.map, inside: inside.map, names,
+    book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F"),
+    loaded: Promise.all([write(), ...[face, form, inside].map(({ load }) => load(renderer, signal))]),
+  };
 }
 
 // what a corner reads about its building. scene/architecture.py packs the row.
@@ -846,13 +856,13 @@ function crowd({ corners, normals, index }, most, material) {
 
 // keep the parts of the walls around the player that show him their face. a wall gets its
 // parts when he comes near and loses them when he has left.
-export function facadeDetail(scene, city, maps) {
+export function facadeDetail(city, maps) {
   const { list } = maps.facades, starts = partStarts(list), rows = city.buildings.image.data;
   const parts = crowd(box(), most.parts, partsMaterial(maps, city.buildings));
   const rails = crowd(fence(), most.rails, railsMaterial(maps, city.buildings));
   parts.mesh.name = "facade-parts";
   rails.mesh.name = "facade-rails";
-  scene.add(parts.mesh, rails.mesh);
+  city.join(parts.mesh, rails.mesh);
   const files = new Map(), last = new T.Vector3(Infinity);
   city.watch((file, here) => {
     if (!file.walls?.length) return;

@@ -62,7 +62,7 @@ try {
     globalThis.flight = () =>
       document.querySelector("[data-testid=flight]").textContent.split(",").map(Number);
   });
-  await game.goto("http://127.0.0.1:8765/");
+  await game.goto(process.argv[2] || "http://127.0.0.1:8765/");
   await game.locator(".connect-pad[data-active]").waitFor({ timeout: 60000 });
   await game.locator(".loading").waitFor({ state: "detached" });
   await game.getByTestId("world").focus();

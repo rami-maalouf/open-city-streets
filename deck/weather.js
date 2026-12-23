@@ -227,9 +227,9 @@ function coat(shader, kind) {
     ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
-export function createWeather(scene, renderer, district, city) {
+export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
-  const tracks = snowTracks(district.roads, compact ? 512 : 768);
+  const tracks = snowTracks(city.life, compact ? 512 : 768);
   const uniforms = {
     ...light,
     trackOrigin: { value: tracks.origin },
@@ -260,8 +260,9 @@ export function createWeather(scene, renderer, district, city) {
     };
     m.needsUpdate = true;
   }
-  scene.traverse(prepare);
   city.dress(prepare);
+  // the rest of the scene, once it is there.
+  const dress = () => scene.traverse(prepare);
   let airports = false,
     active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.
@@ -326,5 +327,5 @@ export function createWeather(scene, renderer, district, city) {
     particles.dispose();
     tracks.map.dispose();
   }
-  return { update, dispose };
+  return { update, dress, dispose };
 }

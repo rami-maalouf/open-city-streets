@@ -75,8 +75,10 @@ export {
   UnsignedShortType,
   Camera,
   DepthTexture,
+  LessEqualCompare,
   LinearSRGBColorSpace,
   NoToneMapping,
+  UnsignedByteType,
   DataUtils,
   UniformsUtils,
 } from "three";

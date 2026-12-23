@@ -10,7 +10,7 @@
 // lengths are metres. up to createSky the sun above the air counts as one.
 import * as T from "./three.js";
 import { columns, hazeHeight, light, mistHeight, rows } from "./air.js";
-import { cloudsAlong, paintClouds } from "./clouds.js";
+import { cloudPattern, cloudsAlong } from "./clouds.js";
 import { place } from "./location.js";
 
 const ground = 6360000, top = 6460000;
@@ -250,7 +250,7 @@ const weight = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const mix = (a, b, t) => a + (b - a) * t;
 
 export function createSky(renderer) {
-  const shape = paintClouds(renderer);
+  const pattern = cloudPattern(renderer);
   light.cloudHigh.value = place.cloudHigh ?? 1750;
   // each city starts with a pattern that leaves its first minutes in the sun.
   light.cloudDrift.value.set(...(place.cloudStart ?? [6600, 900]));
@@ -398,10 +398,15 @@ export function createSky(renderer) {
   }
   return {
     update,
+    // the clouds in the picture need their pattern first.
+    prepare(pass) {
+      pass([pattern.mesh], pattern.draw);
+      pass([paint], draw);
+    },
     dispose() {
       table.dispose();
       picture.dispose();
-      shape.dispose();
+      pattern.dispose();
       triangle.dispose();
       paint.material.dispose();
     },
