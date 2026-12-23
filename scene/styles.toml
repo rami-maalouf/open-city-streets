@@ -20,11 +20,11 @@ far = [
 cityplace = "CityPlace and Fort York, The Waterfront, Harbourfront-CityPlace, Fort York-Liberty Village"
 bank = "Financial District"
 king = "Toronto Downtown West, Liberty Village"
-yonge = "Downtown Yonge, Yonge-Bay Corridor, Church-Wellesley Village, Bay-Cloverhill, Downtown Yonge East, Bloor-Yorkville, Church-Wellesley"
+yonge = "Downtown Yonge, Yonge-Bay Corridor, Church-Wellesley Village, Bay-Cloverhill, Downtown Yonge East, Bloor-Yorkville, Church-Wellesley, Yonge & St. Clair"
 old = "Old Town Toronto, St Lawrence-East Bayfront-The Islands, Historic Queen East"
 market = "Kensington Market"
 china = "Chinatown"
-main = "Queen Street West, West Queen West, Little Italy, Korea Town, Bloor Annex, Harbord Street, Mirvish Village, Cabbagetown, Riverside District, Broadview Danforth, Dupont by the Castle, Rosedale Main Street"
+main = "Queen Street West, West Queen West, Little Italy, Korea Town, Bloor Annex, Harbord Street, Mirvish Village, Cabbagetown, Riverside District, Broadview Danforth, Dupont by the Castle, Rosedale Main Street, Midtown Yonge, Uptown Yonge, The Eglinton Way, Mount Pleasant Village, Forest Hill Village, Bayview Leaside"
 homes = "*"
 
 [mix]
