@@ -32,12 +32,12 @@ const whiteLike = ({ channel, repeat, offset, center, rotation }) =>
 const others = [
   "flatShading", "wireframe", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion",
   "bumpMap", "roughnessMap", "metalnessMap", "aoMap", "lightMap", "alphaMap", "displacementMap", "envMap",
-  "specularColorMap", "specularIntensityMap",
+  "specularMap", "specularColorMap", "specularIntensityMap",
 ];
+const usualDefines = ["STANDARD", "PHYSICAL", "DOUBLE_SIDED", "DARKENS", "GLOWS"];
 const isPlain = (material) =>
-  material.isMeshStandardMaterial &&
   onlyLayers(material, ["lamps", "uv", "cap"]) &&
-  Object.keys(material.defines).every((name) => ["STANDARD", "PHYSICAL", "DOUBLE_SIDED"].includes(name)) &&
+  Object.keys(material.defines ?? {}).every((name) => usualDefines.includes(name)) &&
   !others.some((name) => material[name]) && (!material.map || !material.normalMap || sameRepeat(material));
 
 // with these numbers a physical surface looks like a standard one.
@@ -51,25 +51,29 @@ const colours = edit(T.ShaderChunk.color_vertex, [
 ]);
 
 function makePlain(material) {
-  const { vertexColors } = material, traits = [0, 0, 0, 0];
-  material.normalMap ??= flat;
-  material.map ??= material.normalMap === flat ? white : whiteLike(material.normalMap);
-  material.emissiveMap ??= white;
-  // a copy of the material starts without these.
+  const lit = material.isMeshStandardMaterial, traits = [0, 0, 0, +material.vertexColors];
+  const slots = lit ? ["map", "emissiveMap", "normalMap"] : ["map"];
+  if (lit) {
+    material.normalMap ??= flat;
+    material.emissiveMap ??= white;
+  }
+  material.map ??= lit && real(material.normalMap) ? whiteLike(material.normalMap) : white;
+  // a copy of the material starts without the code for colours.
   material.defines = { ...material.defines, USE_COLOR: "" };
   if (material.isMeshPhysicalMaterial && usual(material)) delete material.defines.PHYSICAL;
   runOne(material, "plain", (shader) => {
-    for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
     shader.uniforms.traits = {
       get value() {
-        ["map", "emissiveMap", "normalMap"].forEach((name, i) => (traits[i] = real(material[name])));
-        traits[3] = +vertexColors;
+        slots.forEach((name, i) => (traits[i] = real(material[name])));
         return traits;
       },
     };
     shader.vertexShader = "uniform vec4 traits;\n" + edit(shader.vertexShader, [["#include <color_vertex>", colours]]);
-    shader.fragmentShader = "uniform vec4 traits;\n" + edit(shader.fragmentShader, [
-      guard("map_fragment", "traits.x"), guard("emissivemap_fragment", "traits.y"), guard("normal_fragment_maps", "traits.z"),
+    shader.fragmentShader = "uniform vec4 traits;\n" + edit(shader.fragmentShader, [guard("map_fragment", "traits.x")]);
+    if (!lit) return;
+    for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
+    shader.fragmentShader = edit(shader.fragmentShader, [
+      guard("emissivemap_fragment", "traits.y"), guard("normal_fragment_maps", "traits.z"),
     ]);
     shareNormalUv(shader, "vMapUv");
     addLamps(shader);

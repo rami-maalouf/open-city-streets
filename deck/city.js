@@ -897,12 +897,14 @@ function mount(world) {
     picture = createPicture(renderer);
     // questions to the graphics card. asked later, they would wait behind all the shaders.
     renderer.extensions.get("WEBGL_multi_draw");
+    // three.js would ask four more about every shader. warmup.js asks a single one.
+    renderer.debug.checkShaderErrors = false;
     renderer.capabilities.getMaxAnisotropy();
     warmup = createWarmup(renderer, scene, signal, schedule);
     picture.prepare(warmup.pass);
     view.prepend(renderer.domElement);
     let surfaces, directions, arrived = false;
-    const growing = growTrees(renderer, signal);
+    const growing = growTrees(renderer, signal, warmup.pass);
     const sign = place.citySigns ? null : squareSign();
     const pictures = textures(renderer, signal), { maps } = pictures;
     const settled = Promise.all([loadScenery(signal), pictures.known]).then(([scenery]) => {

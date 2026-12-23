@@ -66,8 +66,9 @@ function crowd(geometry, material, room, corners = Infinity) {
   };
 }
 
-// grow and paint every kind of the city once. pause() lets the page breathe between two.
-export async function growTrees(renderer, signal) {
+// grow and paint every kind of the city once. pause() lets the page breathe between two. the
+// pictures are painted later, when the card has their shaders: prepare tells when.
+export async function growTrees(renderer, signal, prepare) {
   const pause = () => new Promise((done) => setTimeout(done)).then(() => signal.throwIfAborted());
   const kinds = names.map((name) => species[name]), grown = [];
   for (const kind of kinds) {
@@ -84,8 +85,8 @@ export async function growTrees(renderer, signal) {
     mesh.geometry.instanceCount = 1;
     return { kind: kinds[i], mesh, wide, high };
   });
-  const paint = () => paintPictures(renderer, pictures, models, pause);
-  await paint();
+  const paint = () => paintPictures(renderer, pictures, models, prepare);
+  paint();
   renderer.domElement.addEventListener("webglcontextrestored", paint, { signal });
   return {
     grown, materials,

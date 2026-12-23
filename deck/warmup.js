@@ -134,6 +134,9 @@ export function createWarmup(renderer, scene, signal, changed) {
         for (const material of materials)
           for (const value of Object.values(material)) if (value?.isTexture) renderer.initTexture(value);
         for (const program of fresh) {
+          // the answer brings everything else that the page has to know about the shader.
+          if (!gl.getProgramParameter(program.program, gl.LINK_STATUS))
+            console.error("a shader is broken: " + program.name + " " + gl.getProgramInfoLog(program.program));
           program.getUniforms();
           program.getAttributes();
           built.add(program);

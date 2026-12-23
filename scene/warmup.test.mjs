@@ -12,6 +12,7 @@ function card() {
     SIGNALED: 1,
     fenceSync: () => ({}),
     getSyncParameter: () => (seen.busy ? 0 : 1),
+    getProgramParameter: () => true,
     deleteSync() {},
     flush() {},
   };
