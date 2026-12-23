@@ -71,7 +71,7 @@ coat = "brick"
 walls = ["7a4c40", "6b4338", "8a5a48", "5f4236", "93735a", "a08a70", "74564a"]
 trims = ["b8ac94", "a39880", "c6bda8", "7d6f5e"]
 accents = ["20221f", "2c3a30", "3f2a22", "4a4b46", "1f262c"]
-roofs = ["5f5d59", "6f6c67"]
+roofs = ["a6a6a2", "5f5d59", "b7b7b2", "8b8984", "c6c5bf", "6f6c67"]
 rooftop = ["barrel", "stair"]
 dirt = 5
 
@@ -93,7 +93,7 @@ coat = "ashlar"
 walls = ["6a4a3b", "5c4034", "755443", "7f6350", "8c7a66", "6f4b40"]
 trims = ["6e5546", "8a7663", "5a463a"]
 accents = ["2a211c", "1f2a25", "3a2c25", "23262a"]
-roofs = ["5f5d59", "6f6c67"]
+roofs = ["a6a6a2", "5f5d59", "b7b7b2", "8b8984", "c6c5bf", "6f6c67"]
 rooftop = ["stair"]
 dirt = 3
 
@@ -116,7 +116,7 @@ coat = "brick"
 walls = ["8a6a54", "a08468", "7a5a48", "b29a7c", "6f5546", "94755c"]
 trims = ["c8bda6", "b8ac94", "d0c7b4"]
 accents = ["1f3a2c", "5a1f22", "1f2c44", "a39880"]
-roofs = ["5f5d59", "6f6c67"]
+roofs = ["a6a6a2", "5f5d59", "b7b7b2", "8b8984", "c6c5bf", "6f6c67"]
 rooftop = ["barrel", "stair", "plant"]
 dirt = 4
 
@@ -137,7 +137,7 @@ coat = "ashlar"
 walls = ["b9ad96", "c4b9a3", "a99c86"]
 trims = ["c9bea8", "b4a890"]
 accents = ["2c2f30", "3a332b", "26382f"]
-roofs = ["5f5d59"]
+roofs = ["a6a6a2", "c6c5bf", "8b8984", "b7b7b2"]
 rooftop = ["stair"]
 dirt = 2
 
@@ -161,7 +161,7 @@ coat = "brick"
 walls = ["a4896c", "b39c7f", "8a6a54", "9b7f66", "c0ae92", "7a5a4a", "8f8474"]
 trims = ["cabfa8", "b8ac94", "d2c9b6"]
 accents = ["2f3a34", "3f4440", "4a3a2e", "6d6a60"]
-roofs = ["5f5d59", "6f6c67"]
+roofs = ["a6a6a2", "5f5d59", "b7b7b2", "8b8984", "c6c5bf", "6f6c67"]
 rooftop = ["barrel", "stair", "plant"]
 dirt = 5
 
@@ -184,7 +184,7 @@ coat = "ashlar"
 walls = ["b7aa93", "a89b85", "c2b7a2", "9c8468", "8f8577"]
 trims = ["c9bea8", "bbb09b"]
 accents = ["3a3c3c", "4a4238", "5a5d58", "6b5a44"]
-roofs = ["6f6c67", "7f7c76"]
+roofs = ["8b8984", "a6a6a2", "7f7c76"]
 rooftop = ["barrel", "plant"]
 dirt = 3
 
@@ -206,7 +206,7 @@ coat = "brick"
 walls = ["c2beb2", "a88f74", "7d5a48", "b5a48c", "8c8478"]
 trims = ["b9b6ae", "c9c6bd", "9c9990"]
 accents = ["1f3a2c", "2c3a4c", "4a4d50", "5a1f22"]
-roofs = ["6f6c67"]
+roofs = ["a6a6a2", "c6c5bf", "8b8984", "b7b7b2"]
 rooftop = ["stair", "plant", "barrel"]
 dirt = 3
 
@@ -227,7 +227,7 @@ coat = "brick"
 walls = ["8a7a66", "6f5546", "a39c90", "5f5a55", "94755c"]
 trims = ["b4b1a9", "8f8c85"]
 accents = ["3a3d3f", "565a5c"]
-roofs = ["5f5d59", "6f6c67"]
+roofs = ["a6a6a2", "5f5d59", "b7b7b2", "8b8984", "c6c5bf", "6f6c67"]
 rooftop = ["plant"]
 dirt = 6
 

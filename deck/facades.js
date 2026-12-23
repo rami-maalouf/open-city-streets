@@ -233,7 +233,8 @@ const covering = `
       vec2 place = at / 5.5, mine = floor(place);
       vec4 die = dice(int(mine.x) & 63, int(mine.y) & 63, seed);
       vec2 away = abs((fract(place) - .5) * 5.5 + (die.zw - .5) * 1.8) - vec2(.45 + 1.2 * die.x, .4 + .8 * die.y);
-      float edge = max(away.x, away.y), here = step(.5, fract(die.z * 9.)) * (1. - smoothstep(.8, 2.6, pixel));
+      float crowd = dice(int(mine.x) >> 2 & 63, int(mine.y) >> 2 & 63, seed + 7).x;
+      float edge = max(away.x, away.y), here = step(fract(die.z * 9.), crowd * crowd * .7) * (1. - smoothstep(.8, 2.6, pixel));
       paint *= 1. - here * .5 * (1. - smoothstep(0., .9, edge));
       paint = mix(paint, vec3(.36, .36, .35) * (fract(die.w * 5.) < .3 ? .2 : .6 + .6 * die.w), here * clamp(-edge / pixel + .5, 0., 1.));
     } else if (kind == 1) {
@@ -335,7 +336,7 @@ const wallMain = `
   float crownHigh = booked(BAYS + crown, 1).w;
   bool shop = false;
   vec4 luck = dice(bay, storey, seed);
-  if (gl_FrontFacing && top - high < crownHigh && high > head - .05) {
+  if (gl_FrontFacing && top - high < crownHigh && high > head - .05 && high < top + .06) {
     which = crown;
     at.y = 1. - (top - high) / crownHigh;
     size.y = crownHigh;
@@ -496,7 +497,7 @@ const wallMain = `
     // the means of the photographs of the rooms and the goods, and of all curtains.
     vec3 inside = vec3(.36, .30, .24);
     vec4 goods = shop ? vec4(.11, .09, .07, .4) : vec4(0.);
-    vec2 drawn = open ? vec2(0.) : vec2(.3, .9);
+    vec2 drawn = open ? vec2(0.) : vec2(mix(home.y > .6 ? .62 : .08, .28, smoothstep(.6, 1.6, pixel)), .9);
     if (clear > 0.) {
       vec3 spot = vec3(paneSpot.xy, .02), box = vec3(size, office ? 9. : open ? 6.6 : 4.6);
       if (office) {

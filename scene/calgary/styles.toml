@@ -74,7 +74,7 @@ coat = "render"
 walls = ["b0a187", "a49578", "bbae95", "9a8c74", "beb29b"]
 trims = ["c0b49a", "b0a388", "c9bea6"]
 accents = ["22332a", "2c2a24", "3a2c22"]
-roofs = ["6f6c67", "7f7c76"]
+roofs = ["7f7c76", "8f8d88", "a9a7a1"]
 rooftop = ["stair", "plant"]
 dirt = 4
 
@@ -98,7 +98,7 @@ coat = "ashlar"
 walls = ["6b7178", "8d9094", "54585c"]
 trims = ["9aa0a5", "7d858c", "b0b4b6"]
 accents = ["2c4a63", "3a5a70", "24384a"]
-roofs = ["8f8d88", "7f7c76"]
+roofs = ["8f8d88", "a9a7a1"]
 rooftop = ["plant"]
 dirt = 0
 
@@ -120,7 +120,7 @@ coat = "concrete"
 walls = ["b0a48f", "a3988a", "bdb3a1", "8f8478", "c4bcac"]
 trims = ["b4aea1", "9c978c"]
 accents = ["3a3835", "4a4238"]
-roofs = ["8f8d88", "7f7c76"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
 rooftop = ["plant"]
 dirt = 3
 
@@ -209,7 +209,7 @@ coat = "render"
 walls = ["8a8478", "5c6878", "b5a88f", "75594c", "a39c90", "c2bba8", "66736a", "ab9368"]
 trims = ["c4c0b5", "d0ccc2"]
 accents = ["3a3d3f", "565a5c", "5a3a2c"]
-roofs = ["7f7c76", "8f8d88"]
+roofs = ["8f8d88", "a9a7a1", "b4b2ac"]
 rooftop = ["plant"]
 dirt = 4
 
