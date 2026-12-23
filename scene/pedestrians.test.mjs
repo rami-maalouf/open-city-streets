@@ -133,6 +133,27 @@ test("people wait for the light, look, go together and have crossed before the c
   expect(over.size).toBe(20);
 });
 
+test("people walk around a car that stands on their crossing, and past one at the kerb", () => {
+  const crossings = [[[0, -7.7], [0, 7.7], 1.7, 13.7]], walks = [[[-40, -7.7], [40, -7.7]], [[-40, 7.7], [40, 7.7]]];
+  for (const [carX, carZ] of [[0, 0], [1.4, -2], [-12, -4.9]]) {
+    const life = openLife({ footways: { walks, crossings }, crowd: () => 2, planted: { signals: [{ x: -9, y: 5, z: 5, dx: 1, dz: 0, delay: 0 }] } });
+    const update = footTraffic(life), car = { ...parked, x: 0, z: 0, carX, carZ, carHeading: Math.PI / 2 }, stood = new Map(), crossed = new Set();
+    life.work();
+    for (let i = 0; i < 30 * 48 * 3; i++) {
+      for (const p of update(car, 1 / 30, null, 14, i / 30)) {
+        const across = Math.abs(p.z - carZ), along = Math.abs(p.x - carX), street = p.path.crossing && Math.abs(p.z) < 5.8;
+        expect(across < 1 && along < 2.3, "inside the car").toBe(false);
+        // whoever walks along the pavement or has set foot in the street goes on.
+        const still = p.moving && p.pace < 0.2 && (street || (!p.path.crossing && along < 6)) ? (stood.get(p) ?? 0) + 1 / 30 : 0;
+        stood.set(p, still);
+        expect(still, "stands in the way").toBeLessThan(2.5);
+        if (street) crossed.add(p.style);
+      }
+    }
+    expect(crossed.size).toBeGreaterThan(8);
+  }
+});
+
 test("whoever stands in the way of a car on the pavement jumps aside, away from the wall", () => {
   // a pavement with houses along one side.
   const wall = (x, z, dx, dz, reach) => (dz > 0 ? Math.min(reach, (1.9 - z) / dz) : reach);

@@ -23,21 +23,29 @@ function escape(p, across, { carHeading }, dt, clearance) {
   }
 }
 
-// how far to step aside for the player who comes along, and if they stop for a moment.
-function pass(p, player, way, cross) {
-  const x = player.x - p.x, z = player.z - p.z;
-  if (!p.moving || x * x + z * z >= 6.25) return;
-  const ahead = x * Math.sin(p.yaw) + z * Math.cos(p.yaw);
+// how far to step aside for the player who comes along, and if they stop for a moment. the
+// player needs little room, and a car is wide and deep.
+function pass(p, thing, way, room, wide = 0.87, deep = 0) {
+  const x = thing.x - p.x, z = thing.z - p.z, s = Math.sin(p.yaw - p.turned), c = Math.cos(p.yaw - p.turned);
+  if (!p.moving || Math.hypot(x, z) >= 1.7 + wide + deep) return;
+  const ahead = x * s + z * c;
   // measure from the original lane, so taking a step doesn't flip the
-  // choice of passing side. favour the centre of the path when head-on.
-  const across = x * Math.cos(p.yaw) - z * Math.sin(p.yaw);
+  // choice of passing side. favour the centre of the path when head-on,
+  // and the side where they walk when the centre itself is blocked.
+  const across = x * c - z * s;
   const lane = across + p.dodge * way;
-  if (ahead <= -1.65 || Math.abs(lane) >= 0.87) return;
-  const offset = p.aside * way, room = cross ? 2.2 : 0.7;
-  const side = Math.sign(lane + offset) || Math.sign(p.lane);
-  const aim = clamp(lane + offset - side * 0.87, -room, room);
-  const blend = ramp(Math.min((2.4 - ahead) / 1.4, (ahead + 1.65) / 1.15));
-  return { aside: (aim - offset) * way * blend, stop: ahead > 0 && ahead < 1 && Math.abs(across) < 0.65 };
+  if (ahead <= -1.65 - deep || Math.abs(lane) >= wide) return;
+  const offset = p.aside * way;
+  const side = Math.sign(Math.abs(lane + offset) > 0.08 * wide ? lane + offset : -offset) || 1;
+  const aim = clamp(lane + offset - side * wide, -room, room), far = Math.max(1.4, Math.abs(aim - offset));
+  const blend = ramp(Math.min((1 + deep + far - ahead) / far, (ahead + 1.65 + deep) / 1.15));
+  return { aside: (aim - offset) * way * blend, stop: ahead > 0 && ahead < 1 + deep && Math.abs(across) < wide - 0.22 };
+}
+
+// around a car that stands in the way. seen from their path it is as wide as it is turned.
+function around(p, { carX: x, carZ: z, carHeading }, way, cross) {
+  const s = Math.abs(Math.sin(carHeading + p.yaw - p.turned)), c = Math.abs(Math.cos(carHeading + p.yaw - p.turned));
+  return pass(p, { x, z }, way, cross ? 5 : 0.7, 2.3 * s + 0.95 * c + 0.6, 2.3 * c + 0.95 * s);
 }
 
 // the clock of the light counts, not their own. whoever was held up makes up for it while
@@ -85,8 +93,6 @@ function move(p, driver, dt, player, times, clearance) {
   const street = near < 0.2 && far > -0.2, onCurb = !street && near > 0 && near < 2.4;
   const cross = street || onCurb;
   let hold = alert && onCurb, pace = alert ? 1.6 : 1;
-  // also wait when a stopped car is blocking the next step.
-  if (gap < 10 && dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw) < 0) hold = true;
   if (cross && p.light !== null) {
     const left = turn - held - after(times.seconds + p.light - held, turn), needs = far / p.speed;
     if (onCurb) hold ||= needs > 1.25 * left;
@@ -95,7 +101,8 @@ function move(p, driver, dt, player, times, clearance) {
   const target = hold ? 0 : pace;
   const side = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
   const lean = alert && !cross ? (0.53 * Math.sign(side) - p.lane) * way : 0;
-  const { aside, stop } = (player && pass(p, player, way, cross)) ?? { aside: lean };
+  const { aside, stop } = (Math.abs(speed) <= 1 && gap < 64 && around(p, driver, way, cross)) ||
+    (player && pass(p, player, way, cross ? 2.2 : 0.7)) || { aside: lean };
   p.pace = mix(p.pace, stop ? 0 : target, Math.min(1, dt * 12));
   if (leg.way || !crossing) p.phase = (p.phase + dt * p.pace) % p.cycle;
   else waitFor(p, times, hold, dt);
@@ -210,6 +217,7 @@ export function footTraffic(life, ground = () => 0, clearance) {
       }
     if (update.greeting && !visible.includes(update.greeting)) update.greet(null);
     giveSpace(visible, update.greeting);
+    if (street && (pose.walking || Math.abs(pose.speed) <= 1)) clearCar(visible, pose);
     if (player) clearPlayer(visible, player);
     return visible;
   }
@@ -240,6 +248,19 @@ export function footTraffic(life, ground = () => 0, clearance) {
     clock = 0;
   };
   return update;
+}
+
+// people who make room for each other do not step into a car that stands there.
+function clearCar(people, { carX, carZ, carHeading }) {
+  const s = Math.sin(carHeading), c = Math.cos(carHeading);
+  for (const p of people) {
+    const dx = p.x - carX, dz = p.z - carZ, along = dx * s - dz * c, across = dx * c + dz * s;
+    const deep = 2.5 - Math.abs(along), wide = 1.2 - Math.abs(across);
+    if (deep <= 0 || wide <= 0 || p.fall || p.returnTo) continue;
+    const [x, z] = wide < deep ? [c * Math.sign(across) * wide, s * Math.sign(across) * wide] : [s * Math.sign(along) * deep, -c * Math.sign(along) * deep];
+    p.x += x;
+    p.z += z;
+  }
 }
 
 // a running player can close the last gap faster than a sidestep.
