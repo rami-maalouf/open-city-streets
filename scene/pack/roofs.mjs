@@ -51,7 +51,7 @@ export function roofField() {
       for (let i = 0; i < indices.length; i += 3) face(positions, indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3);
     },
     plant(trees) {
-      for (const [x, z] of trees) mark(Math.floor(x / square), Math.floor(z / square), crown);
+      for (const [x, z, , height] of trees) mark(Math.floor(x / square), Math.floor(z / square), height || crown);
     },
     cells: () => [...cells.values()],
   };

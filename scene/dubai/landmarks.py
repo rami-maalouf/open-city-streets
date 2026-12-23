@@ -190,14 +190,6 @@ def palms(b, city):
                 occupied.append(centre)
                 city.add_obstacle(xy, 0.26)
                 p = b.point(xy, 0.12)
-                top = p + b.up * (7.8 + math.sin(step) * 1.05) + b.radial(step) * 0.46
-                b.tube("wood", p, top, 0.27, 7, 0.16)
+                city.tree(xy, "datePalm", 10.4 + math.sin(step) * 1.3)
                 b.tube("bronze", p, p + b.up * 0.51, 0.49)
                 b.tube("goldlight", p + b.up * 0.48, p + b.up * 0.53, 0.5)
-                for k in range(11):
-                    direction = b.radial(step + k * 2.4)
-                    up = 1.45 - (k % 3) * 1.02
-                    tip = top + direction * (2.25 + k % 3 * 0.65) + b.up * up
-                    crown = (top + tip) * 0.5 + b.up * 1.03
-                    leaf = b.up.cross(direction) * 0.42
-                    b.quad("datepalm", top, crown - leaf, tip, crown + leaf)

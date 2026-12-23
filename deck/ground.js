@@ -7,7 +7,7 @@ import { worldPoint } from "./lean.js";
 import { variation } from "./street-finish.js";
 
 // district bounds with the survey's 180 metre margin, x south and z west.
-export const survey = { x: -3810, z: -3180, width: 4370, height: 5160 };
+export const survey = { x: -8080, z: -3180, width: 8640, height: 5160 };
 
 const point = `vec3 groundPoint = ${worldPoint};`;
 const read = `

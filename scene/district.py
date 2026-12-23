@@ -324,6 +324,14 @@ def add_obstacle(p, radius):
         obstacles.append([*local(p), radius])
 
 
+# trees with a kind and a height of their own. build.py plants all others.
+planted = []
+
+
+def tree(p, kind, height):
+    planted.append([*local(p), kind, round(height, 2)])
+
+
 def prop(kind, p, angle, side=1, detailed=False, sign=None):
     x, z = local(p)
     props.append(

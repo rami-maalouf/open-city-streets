@@ -1676,7 +1676,8 @@ def gardiner():
 
 
 def tree_positions():
-    # use mapped trees first, then fill the gaps along the signature promenade
+    # use mapped trees first, then fill the gaps along the signature promenade. the page
+    # chooses their kind and height.
     trees = []
     keep_clear = city.obstacles.copy()
     keep_clear.extend((p["x"], p["z"], 0.2) for p in city.props)
@@ -1784,7 +1785,7 @@ for base, angle, street, detailed in signal_sites:
 for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):
         add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
-trees = tree_positions()
+trees = tree_positions() + city.planted
 print(f"{len(trees)} trees, {len(city.cars)} parked cars")
 city.report()
 city.write_map()
