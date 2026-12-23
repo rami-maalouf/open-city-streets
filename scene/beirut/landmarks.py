@@ -6,87 +6,11 @@ from itertools import pairwise
 
 from shapely import LineString, Point, Polygon, box, prepare, union_all
 
+from . import raouche
+
 
 def custom_ids(data):
     return set()
-
-
-def arch(b, centre, rng):
-    # sweep an open vault through the southern stack. its mouth faces the
-    # corniche. keep both portals open, including below the water line.
-    along = b.radial(1.09)
-    across = b.radial(1.09 - math.pi / 2)
-    prev = None
-    for i in range(27):
-        t = (i - 13) / 13
-        profile = []
-        for j in range(33):
-            s = (j - 16) / 16
-            rim = math.sqrt(max(0, 1 - s * s))
-            ceiling = 26 * rim**1.15 - 1.6
-            top = (51 + 3.4 * s + 1.8 * math.sin(7 * s)) * rim**0.45 - 1.6
-            x = s * (12.5 + 12.5 * (1 - t**4))
-            # recess the spring line and expose horizontal beds on both faces.
-            z = ceiling + (top - ceiling) * (1 - t**6)
-            relief = math.sin(z * 1.4) + 0.45 * math.sin(z * 3.8)
-            x += relief * s + 0.9 * math.sin(i * 0.54 + j * 0.27)
-            y = 29 * t + 2.3 * math.sin(j * 0.36) + relief * t
-            p = centre + across * x + along * y + b.up * (z + rng.uniform(-0.6, 0.6))
-            profile.append(p)
-        if prev:
-            for j in range(1, len(profile)):
-                b.quad("limestone", prev[j - 1], prev[j], profile[j], profile[j - 1], 6)
-        prev = profile
-    # buttresses and loose slabs at the waterline break up the arch silhouette.
-    for side in (-1, 1):
-        for depth in (-15, 0, 14):
-            root = centre + across * (side * 19) + along * depth
-            loop = [
-                across * (7 * math.cos(t)) + along * (13 * math.sin(t))
-                for t in (i * math.pi / 8 for i in range(16))
-            ]
-            stack(b, root, loop, rng.uniform(21, 35), rng)
-            for _ in range(5):
-                p = (
-                    root
-                    + across * (side * rng.uniform(6, 12))
-                    + along * rng.uniform(-12, 12)
-                )
-                outcrop(
-                    b,
-                    p - b.up,
-                    rng.uniform(2, 5.8),
-                    rng.uniform(2, 5.5),
-                    rng,
-                    "limestone",
-                )
-
-
-def stack(b, centre, loop, height, rng):
-    prev = [centre + p - b.up for p in loop]
-    steps = 21 if height > 20 else 7
-    for j in range(1, steps + 1):
-        t = j / steps
-        level = []
-        for i, p in enumerate(loop):
-            taper = 1 - 0.68 * t**2.7
-            ledge = 0.04 * math.sin(3 * i + 6 * t) + rng.uniform(-0.028, 0.028)
-            z = height * t + math.sin(i * 1.9 + t * 2) * 0.66 + rng.uniform(-0.36, 0.36)
-            level.append(centre + p * (taper + ledge) + b.up * z)
-        for i, v in enumerate(level):
-            b.quad(
-                "stone" if j == 1 else "limestone",
-                prev[i - 1],
-                prev[i],
-                v,
-                level[i - 1],
-                5,
-            )
-        prev = level
-    for i, v in enumerate(prev):
-        b.batches["limestone"].append(
-            ((prev[i - 1], v, centre + b.up * height), [(0, 0), (1, 0), (0.5, 1)])
-        )
 
 
 def outcrop(b, base, radius, height, rng, material):
@@ -105,19 +29,6 @@ def outcrop(b, base, radius, height, rng, material):
         prev = upper
     b.quad(material, *prev[:4], 2)
     b.quad(material, *prev[3:], prev[0], 2)
-
-
-def rocks(b, sea, rng):
-    for ring in sea.interiors:
-        shape = Polygon(ring)
-        centre = b.point(shape.centroid.coords[0])
-        # continue the sea beneath the arch over the flat island basemap.
-        b.surface("lake", shape.buffer(2), 0.025, 3.5)
-        if shape.area > 1500:
-            arch(b, centre, rng)
-            continue
-        loop = [b.point(p) - centre for p in list(ring.coords)[:-1]]
-        stack(b, centre, loop, 42 if shape.area > 200 else 7, rng)
 
 
 def shore(b, city, sea, rng):
@@ -176,7 +87,7 @@ def build(b, city):
     rng = random.Random(961)
     detail = random.Random(1952)
     sea = union_all([Polygon(p) for p in city.data["water"]])
-    rocks(b, sea, detail)
+    raouche.build(b, sea)
     shore(b, city, sea, detail)
     for name, width, _, line in city.roads:
         if name not in (
