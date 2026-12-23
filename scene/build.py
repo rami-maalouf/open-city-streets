@@ -1649,7 +1649,9 @@ def export():
             )
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
-    path = ROOT / "deck" / "bremner.glb"
+    # scene/pack/scenery.mjs cuts this into the files that the game loads.
+    path = ROOT / "target" / "city.glb"
+    path.parent.mkdir(exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",
@@ -1720,44 +1722,8 @@ def paint(line, offset, width, mat, height, dashed=False):
                 quad(mat, p - d, p + d, q + d, q - d, 3)
 
 
-def crosswalk(line, width, one, s, direction, street):
-    p, angle = pose(line, s)
-    angle += 0 if direction > 0 else math.pi
-    across, toward = radial(angle), radial(angle + tau / 4)
-    stripes = round(width)
-    for i in range(stripes):
-        middle = point(p, 0.02) + across * (
-            (i + 0.5 - stripes / 2) * (width - 0.3) / stripes
-        )
-        u, v = across * 0.23, toward * 1.85
-        quad("white", middle - u - v, middle + u - v, middle + u + v, middle - u + v, 2)
-    if one and direction < 0:
-        return
-    left, right = (-width / 2 if one else 0) + 0.17, width / 2 - 0.17
-    a, b = (point(p, 0.02) + across * x - toward * 3.0 for x in [left, right])
-    quad("white", a, b, b + toward * 0.46, a + toward * 0.46)
-    if street in signs:
-        signals(point(p) + across * (width / 2 + 1.02), angle, signs[street])
-
-
-def rounded(line):
-    # short quadratic corners keep the paint smooth on sparsely sampled bends
-    pts = [point(p) for p in line.coords]
-    result = [pts[0][:2]]
-    for a, b, c in zip(pts, pts[1:], pts[2:]):
-        left, right = a - b, c - b
-        d = min(6, 0.4 * left.length, 0.4 * right.length)
-        if d < 0.5:
-            result.append(b[:2])
-            continue
-        left, right = left.normalized() * d, right.normalized() * d
-        result.extend(
-            (b + left * (1 - t) ** 2 + right * t * t)[:2] for t in (0, 0.5, 1)
-        )
-    return LineString([*result, pts[-1][:2]])
-
-
-def markings(name, width, one, line):
+def crossings(name, width, one, line):
+    # the signals stand where deck/street-map.js draws the bars of a crossing
     gaps = []
     for xy in line.coords:
         if xy not in city.junctions:
@@ -1768,38 +1734,22 @@ def markings(name, width, one, line):
         centre = line.project(Point(xy))
         radius = others[street] / 2 + 3.4
         gaps.append((centre - radius, centre + radius, street))
-    intervals = []
-    start = 0
     for i, (a, b, street) in enumerate(gaps):
+        if street not in signs:
+            continue
         prev = gaps[i - 1][1] if i else -10
         next_start = gaps[i + 1][0] if i + 1 < len(gaps) else line.length + 10
+        ends = []
         if a >= 3.2 and a - prev > 9:
-            crosswalk(line, width, one, a, 1, street)
-        if b <= line.length - 3.2 and next_start - b > 9:
-            crosswalk(line, width, one, b, -1, street)
-        if a - 4.2 > start:
-            intervals.append((start, a - 4.2))
-        start = max(start, b + 4.2)
-    if start < line.length:
-        intervals.append((start, line.length))
-
-    for start, end in intervals:
-        if end - start < 1.5:
-            continue
-        part = substring(line, start, end)
-        if name == "Bremner Boulevard":
-            part = rounded(part)
-        for side in [-1, 1]:
-            mat = "yellow" if side < 0 and one else "white"
-            paint(part, side * (width / 2 - 0.52), 0.105, mat, 0.016)
-        if not one:
-            for offset in (-0.11, 0.11):
-                paint(part, offset, 0.105, "yellow", 0.019)
-        lanes = round(width / 3.6) if one else (4 if width > 13 else 2)
-        for lane in range(1, lanes):
-            if not one and lane * 2 == lanes:
-                continue
-            paint(part, width * (lane / lanes - 0.5), 0.13, "white", 0.014, True)
+            ends.append((a, 0))
+        if not one and b <= line.length - 3.2 and next_start - b > 9:
+            ends.append((b, math.pi))
+        for s, turn in ends:
+            p, angle = pose(line, s)
+            angle += turn
+            signals(
+                point(p) + radial(angle) * (width / 2 + 1.02), angle, signs[street]
+            )
 
 
 def street_end(line, width, s):
@@ -1828,14 +1778,12 @@ def street_end(line, width, s):
 def streets():
     if city.midtown:
         signs.update({name: "nyroad_" + name for name, *_ in city.roads})
-    road = city.asphalt
-    surface("asphalt", road, 0, 8.2)
+    # deck/street-look.js draws the lines, the joints and the kerb on these two
+    surface("asphalt", city.asphalt, 0, 8.2)
     surface("path", city.walk, 0.145, 3)
-    edges("stone", road, -0.08, 0.145)
-    surface("gutter", road.difference(road.buffer(-0.32, quad_segs=1)), 0.008, 1.6)
-    surface("rim", road.buffer(0.105, quad_segs=1).difference(road), 0.149)
+    edges("path", city.asphalt, -0.08, 0.145)
     for name, width, one, line in city.roads:
-        markings(name, width, one, line)
+        crossings(name, width, one, line)
         street_end(line, width, 0)
         street_end(line, width, line.length)
         for s in range(20, int(line.length) - 8, 35):
@@ -1847,19 +1795,6 @@ def streets():
             p, angle = pose(line, s, side * (width / 2 + 1.08))
             if not city.near_crossing(Point(p), 14):
                 lamp(point(p), angle, side)
-        for side in [-1, 1]:
-            if one and side < 0:
-                continue
-            # expansion joints along each run of sidewalk, stopping at the crossing
-            spacing = 5 if name in ("Yonge Street", "Bremner Boulevard") else 10
-            for s in range(spacing, int(line.length), spacing):
-                p, angle = pose(line, s, side * (width / 2 + 0.15))
-                q = point(p, 0.152)
-                axis = radial(angle) * side
-                end = q + axis * 4.6
-                if city.walk.contains(LineString([p, end[:2]])):
-                    t = radial(angle + tau / 4) * 0.021
-                    quad("seam", q, q + t, end + t, end)
 
 
 def waterfront():
@@ -1975,17 +1910,8 @@ def railway():
         if kind == "tram":
             # the dedicated streetcar corridor is above the surrounding sidewalk
             bed = tracks.buffer(1.62, quad_segs=2).difference(city.asphalt)
-            surface("concrete", bed, 0.153, 2.5)
-            edges("stone", bed, -0.055, 0.153)
-            # grooved rails set into the street at the ttc's 1,495 mm gauge.
-            for track in parts(tracks.intersection(city.asphalt), LineString):
-                for side in [-1, 1]:
-                    paint(track, side * 0.7475, 0.178, "dark", 0.024)
-                    paint(track, side * 0.7475, 0.083, "rim", 0.029)
-            for track in parts(tracks.difference(city.asphalt), LineString):
-                for side in [-1, 1]:
-                    paint(track, side * 0.7475, 0.19, "dark", 0.161)
-                    paint(track, side * 0.7475, 0.085, "rim", 0.167)
+            surface("path", bed, 0.153)
+            edges("path", bed, -0.055, 0.153)
             continue
         if kind == "rail":
             surface(

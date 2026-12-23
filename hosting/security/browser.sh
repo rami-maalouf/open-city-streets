@@ -14,12 +14,12 @@ if [[ ${1:-} == --staged ]]; then
   tar -xf -
 else
   # the same account ui and workers with small stand-ins for large private game files.
-  mkdir -p .build/assets/{play,deck/scenery,_shared}
+  mkdir -p .build/assets/{play,deck/city,_shared}
   cp /app/launch/public/{*.js,*.css,*.svg,privacy.html} .build/assets/
   bun -e 'const paths = Array.from(new Bun.Glob("*").scanSync(".build/assets")).map(s => "/" + s); await Bun.write(".build/landing.json",JSON.stringify(paths))'
   printf '<meta charset="utf-8"><title>Local test</title>' > .build/assets/play/index.html
   bun -e 'import { worldPages } from "./worlds.js"; for (const path of worldPages.keys()) await Bun.write(".build/assets" + path + "app.wasm", "{}")'
-  for file in app.wasm deck/scenery/index.json; do
+  for file in app.wasm deck/city/index.json; do
     printf '{}' > ".build/assets/$file"
   done
   printf '{}' > .build/media.json

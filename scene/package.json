@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun build vendor.js --target browser --minify --outfile ../deck/three.js"
+    "build": "bun build vendor.js --target browser --minify --outfile ../deck/three.js && bun build meshopt.js --target browser --minify --outfile ../deck/meshopt.js"
   },
   "dependencies": {
     "qrcode": "1.5.4",

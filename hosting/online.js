@@ -2,6 +2,7 @@ import * as T from "/deck/three.js";
 import { packs } from "/deck/character-packs.js";
 import { createVehicle } from "/deck/vehicle.js";
 import { createPeople } from "/deck/pedestrians.js";
+import { wear } from "/deck/wardrobe.js";
 import { surfaceHeight } from "/deck/spatial.js";
 import { canvasMap } from "/deck/surfaces.js";
 import { trafficPaint } from "/deck/traffic.js";
@@ -538,7 +539,7 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
     distant?.(visible);
     if (walkers.length) {
       people ??= createPeople(scene, renderer, () => walkers);
-      for (const p of walkers) if (p.clothes) p.clothes.coat = p.paint;
+      for (const p of walkers) if (p.clothes) wear(p.clothes, p.paint);
     }
     if (people) people.update(local, dt);
     if (active) schedule();

@@ -207,7 +207,6 @@ export function neighborhoods({ scene, data, height, schedule }) {
     update(p, flight, hour) {
       const { lights, day } = sunlight(hour);
       material.emissiveIntensity = lights * 0.94;
-      vegetation.color.setScalar(0.13 + 0.9 * day);
       switchbacks.visible = Math.hypot(p.x + 900, p.z - 1920) < (flight ? 3900 : 650);
       landscape.update(scene, p, flight);
       landmarks.update(p, flight, day);

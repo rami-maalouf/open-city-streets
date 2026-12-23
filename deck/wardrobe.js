@@ -23,6 +23,11 @@ function tint(colour, shade) {
   return steps[0] + 256 * steps[1] + 65536 * steps[2];
 }
 
+// a jacket of one colour, for somebody who is known by it.
+export function wear(clothes, { r, g, b }) {
+  clothes.top = tint([r, g, b], bodies[cast[clothes.who]].shade[0]);
+}
+
 export function dress(seed) {
   const random = randomStream(seed), pick = (list) => list[Math.floor(random() * list.length)];
   const who = Math.floor(random() * cast.length), [top, bottom, hair] = bodies[cast[who]].shade;

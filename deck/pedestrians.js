@@ -3,25 +3,34 @@
 import { footTraffic } from "./foot-traffic.js";
 import { bodies, moves } from "./people/cast.js";
 import { crowdIn } from "./people.js";
+import { begin, bone, look, mix, over, tumble } from "./pose.js";
 import { surfaceHeight } from "./spatial.js";
 import { cast, dress } from "./wardrobe.js";
 
 const tau = 2 * Math.PI;
+const fade = (x) => Math.max(0, Math.min(1, x));
 
-export function createPedestrians(scene, district, renderer, activity, footways, clearance) {
-  if (!footways || footways.bounds.some((v, i) => v !== district.bounds[i])) {
-    return {
-      count: 0, people: [], greeting: null,
-      update: () => false, canGreet: () => false, greet: () => false, dispose() {},
-    };
-  }
-  return createPeople(scene, renderer, footTraffic(footways, activity, surfaceHeight(scene), clearance));
+export function createPedestrians(scene, life, renderer, clearance) {
+  return createPeople(scene, renderer, footTraffic(life, surfaceHeight(scene), clearance));
 }
 
-// the move of a person and how far they are in it. a new one takes over within a moment.
-function act(p, dt) {
+// neighbours do not walk alike: of the walks that suit a speed, everybody has their own.
+const walks = ["stroll", "amble", "walk", "stride", "brisk", "hurry", "jog", "run"];
+const stands = ["stand", "rest", "wait", "look"];
+function habits(p) {
+  const { kind, size } = bodies[cast[p.clothes.who]], speed = (p.speed ?? 1.3) / (size * p.scale);
+  const far = (name) => Math.abs(Math.log((speed * moves[name][kind][2]) / moves[name][kind][3]));
+  const suit = [...walks].sort((a, b) => far(a) - far(b));
+  p.walk = suit[(p.style >>> 3) % (far(suit[1]) < 0.18 ? 2 : 1)];
+  p.stand = stands[(p.style >>> 7) % stands.length];
+}
+
+// the move of a person and how far they are in it. a step covers the ground that they cover,
+// so no foot slides. a new move takes over within a moment.
+export function act(p, dt) {
   const { kind, size } = bodies[cast[p.clothes.who]];
-  const name = p.walking > 0.4 ? (p.walking > 1.25 ? "hurry" : "walk") : "stand";
+  if (!p.walk) habits(p);
+  const name = p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.stand;
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;
@@ -29,20 +38,44 @@ function act(p, dt) {
     p.move = name;
   }
   p.changing = Math.min(1, p.changing + dt / 0.35);
-  const ahead = reach ? (dt * p.walking * (p.speed ?? 1.3)) / (reach * size * p.scale) : dt / long;
+  const covered = Math.hypot(p.x - p.lastX, p.z - p.lastZ);
+  p.lastX = p.x;
+  p.lastZ = p.z;
+  // whoever comes back into the street has not walked there from where they were seen last.
+  const ahead = reach ? (covered < 0.5 ? covered / (reach * size * p.scale) : 0) : dt / long;
   p.gait = (p.gait + ahead * tau) % tau;
   p.row = first + (p.gait / tau) * (count - 1);
 }
 
+const arm = ["rightCollar", "rightArm", "rightElbow", "rightHand", "rightFingers", "rightThumb"].map((name) => bone[name]);
+// bend the skeleton of somebody close by.
+export function pose(p) {
+  const { kind, size } = bodies[cast[p.clothes.who]], { fall, reply } = p;
+  begin();
+  mix(p.row, p.changing);
+  if (p.changing < 1) mix(p.before, 1 - p.changing);
+  if (fall) return tumble(kind, fall, size * p.scale, p.style % 7);
+  if (reply) {
+    const [first, count, long] = moves.wave[kind], t = reply.age - 0.18;
+    const share = fade(Math.min(t / 0.25, (long - t) / 0.3)) * reply.weight;
+    if (share > 0) over(first + (t / long) * (count - 1), share, arm);
+  }
+  // a glance to the side now and then, and less from far away, where nobody has it.
+  const calm = fade(1.4 - p.distance2 / 140) * (1 - (reply?.weight ?? 0));
+  look((p.look || 0) + calm * 0.22 * Math.sin(p.style % 7 + p.seen * 0.9), reply ? 0.05 * reply.weight * Math.sin(6.5 * reply.age) : 0);
+}
+
 export function createPeople(scene, renderer, simulate) {
-  const crowd = crowdIn(scene, renderer), list = crowd.join();
-  let people = [], count = 0;
+  const crowd = crowdIn(scene, renderer), list = crowd.join(pose);
+  let people = [], count = 0, seconds = 0;
   function update(pose, dt, flight, hour, closedRoad) {
+    seconds += dt;
     if (closedRoad && count) simulate.reset?.();
     people = closedRoad ? [] : simulate(pose, dt, flight, hour);
     count = people.length;
     for (const p of people) {
       p.clothes ??= dress(p.style);
+      p.seen = seconds;
       act(p, dt);
     }
     list.draw(people, count);

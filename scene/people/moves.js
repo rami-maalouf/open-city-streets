@@ -35,6 +35,7 @@ export const moves = {
   listen: cut("gestic_listen_neutral_01", [9, 10]),
   laugh: cut("gestic_laugh_low", [1, 9]),
   photo: cut("take_picture", [2.4, 2.6]),
+  wave: cut("wave_01", [0.1, 2.4], [0.7, 2.3]),
   sip: cut("drink_drinking", [1, 9]),
   shelter: cut("idle_neutral_02", [1, 9], [1, 9], umbrella),
   sit: cut("sit_chair_idle_neutral_01", [8, 12]),

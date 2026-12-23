@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -329,7 +330,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   });
   const contact = batch(
     new T.PlaneGeometry(2.95, 5.9).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false })),
     capacity,
   );
   function put(mesh, x, y, z, w, h, d, yaw, tint, pitch = 0) {

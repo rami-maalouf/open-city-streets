@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cityEvents } from "../../deck/events.js";
 import { rivalField } from "../../deck/rival-drivers.js";
 import { distance, makeCourses, shortName } from "../../deck/routes.js";
+import { eventWays } from "../pack/courses.mjs";
 import { destination, entries, heading, landmarks, start, streets, trials } from "./courses.js";
 import data from "./dubai.json";
 
@@ -13,7 +14,7 @@ const district = output
     };
 const [north, west, south, east] = data.bounds;
 const { directions, courses } = makeCourses(district.roads, trials);
-const events = cityEvents(directions, entries);
+const events = cityEvents(eventWays(district), entries);
 function checkRoute(route) {
   expect(route).toBeTruthy();
   expect(route.points.every(([x, z]) => x > north && x < south && -z > west && -z < east)).toBe(true);
@@ -56,7 +57,7 @@ test("all six race routes can be finished by the full field", () => {
   const races = events.filter((e) => e.type === "race");
   expect(races).toHaveLength(6);
   for (const event of races) {
-    const field = rivalField(event, district);
+    const field = rivalField(event);
     const { rivals } = field.update(event.grid, 600 * 60, 0, "racing", "clear");
     expect(rivals).toHaveLength(3);
     for (const rival of rivals) expect(rival.finishTicks).toBeGreaterThan(0);

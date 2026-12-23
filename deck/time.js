@@ -1,7 +1,7 @@
 import { vehicleReflections } from "./vehicle-reflections.js";
-import { carriageways } from "./carriageways.js";
 import { attachTowerLighting } from "./cn-tower.js";
 import { attachNightWindows } from "./night-windows.js";
+import { poolsAt, streetLamps } from "./lamps.js";
 import { playerLenses } from "./lenses.js";
 import { place } from "./location.js";
 import { offices } from "./skyline.js";
@@ -10,7 +10,10 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
-import { haze, light, shareLight } from "./air.js";
+import { sight } from "./blocks.js";
+import { light } from "./air.js";
+import { cloudLayer } from "./clouds.js";
+import { createSky, dome } from "./sky.js";
 import { mirrorSky } from "./glass.js";
 import { worldPoint } from "./lean.js";
 
@@ -59,20 +62,14 @@ export function sunlight(hour) {
   return { x, y, z, day, twilight, lights };
 }
 
-// keep the original hdri cloud cover and reconstruct sunlight at the correct azimuth.
-// draw at the far clip plane after the opaque city so only open sky is shaded.
+// the sky behind everything. it is drawn last, so only open sky costs something.
 function atmosphere(scene) {
   const material = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    fog: true,
-    uniforms: {
-      ...light,
-      fogColor: { value: new T.Color() },
-      fogDensity: { value: 0 },
-    },
+    uniforms: { ...light },
     vertexShader: `
-      varying vec3 vDirection;
+      varying highp vec3 vDirection;
       void main() {
         vDirection = position;
         vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
@@ -80,41 +77,24 @@ function atmosphere(scene) {
       }
     `,
     fragmentShader: `
-      #include <common>
-      #include <light>
-      varying vec3 vDirection;
-      uniform vec3 fogColor;
-      ${haze}
-
+      ${dome}
+      varying highp vec3 vDirection;
       void main() {
-        vec3 ray = normalize(vDirection);
-        // at altitude the haze below the horizon is opaque, including
-        // the part of the sky that the lake will cover in the next draw.
-        if (cameraPosition.y >= 160. && ray.y <= 0.) {
-          gl_FragColor = vec4(hazeColour(ray), 1.);
-          return;
-        }
-        vec4 sky = skyAlong(ray);
-        gl_FragColor = vec4(sky.rgb + discLight(ray, sky.w), 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        // meet the lake and distant city at the same fog colour, even as weather changes.
-        float airborne = smoothstep(25., 160., cameraPosition.y);
-        float rise = max(0., dot(ray, sun));
-        rise *= rise;
-        rise *= rise;
-        float depth = airborne * (1. - smoothstep(0., .075 - .043 * rise * twilight, ray.y));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour(ray), depth);
+        highp vec3 ray = normalize(vDirection);
+        // the sun itself, and across from it a full moon.
+        float day = smoothstep(.0052, .0044, distance(ray, sun)), night = smoothstep(.0052, .0044, distance(ray, -sun));
+        vec3 discs = min(sunlight * 300., vec3(300.)) * day + vec3(14., 13.5, 12.) * night * lamplight;
+        gl_FragColor = vec4(openSky(ray, max(cameraPosition.y, 2.)) + discs * (1. - overcast) * step(0., ray.y), 1.);
       }
     `,
   });
-  const dome = new T.Mesh(new T.BoxGeometry(), material);
-  dome.frustumCulled = false;
-  dome.renderOrder = 10000;
-  dome.name = skyName;
-  material.addEventListener("dispose", () => light.skyPicture.value.dispose());
+  const box = new T.Mesh(new T.BoxGeometry(), material);
+  box.frustumCulled = false;
+  box.renderOrder = 10000;
+  box.name = skyName;
   scene.background = null;
-  scene.add(dome);
+  scene.add(box, cloudLayer());
+  return material;
 }
 
 // one repeating night atlas per facade. four daylight tiles fit across it
@@ -225,165 +205,6 @@ function varyWindows(material) {
   };
 }
 
-// a single ground-space texture lights all pavement, even in flight.
-// the lamp offsets match the meshes in props.js.
-export function lampLocations(props) {
-  const lamps = [];
-  props.forEach(({ kind, x, z, angle = 0, side }, id) => {
-    if (kind !== "lamp") return;
-    const reach = side === -1 ? 3.36 : -3.36;
-    lamps.push({ id, x: x + reach * Math.cos(angle), z: z - reach * Math.sin(angle) });
-  });
-  return lamps;
-}
-
-// match the pole spacing and outreach used by scene/gardiner.py.
-export function deckLamps() {
-  const lamps = [];
-  for (const path of carriageways) {
-    for (let i = 8; i < path.length - 5; i += 8) {
-      const [x, z, y, width] = path[i];
-      const [a, b] = path[i - 1], [u, v] = path[i + 1];
-      const scale = (width - 3) / Math.hypot(u - a, v - b);
-      lamps.push({ x: x - (v - b) * scale, z: z + (u - a) * scale, y: y + 8.26 });
-    }
-  }
-  return lamps;
-}
-
-function streetLamps(scene, district) {
-  const lamps = lampLocations(district.props || []);
-  if (place.key === "toronto-drive") lamps.push(...deckLamps());
-  const [north, east, south, west] = district.bounds;
-  const size = mobile ? 1024 : 2048;
-  const scale = size / (Math.max(west - east, south - north) + 64);
-  const shift = new T.Vector2(north - 32, east - 32);
-  const map = canvasMap(size, size, () => {});
-  map.colorSpace = "";
-  map.anisotropy = 1;
-  map.generateMipmaps = false;
-  const ctx = map.image.getContext("2d");
-  const radius = 20 * scale;
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = Math.ceil(radius * 2);
-  const paint = tile.getContext("2d");
-  const glow = paint.createRadialGradient(radius, radius, 0, radius, radius, radius);
-  glow.addColorStop(0, "#fff");
-  glow.addColorStop(0.28, "#ffffffc4");
-  glow.addColorStop(0.62, "#ffffff48");
-  glow.addColorStop(1, "#ffffff00");
-  paint.fillStyle = glow;
-  paint.fillRect(0, 0, tile.width, tile.height);
-
-  // keep elevated light in a separate channel of the existing atlas.
-  function tint(color) {
-    const copy = document.createElement("canvas");
-    copy.width = copy.height = tile.width;
-    const pen = copy.getContext("2d");
-    pen.drawImage(tile, 0, 0);
-    pen.globalCompositeOperation = "source-in";
-    pen.fillStyle = color;
-    pen.fillRect(0, 0, tile.width, tile.height);
-    return copy;
-  }
-  const streetTile = tint("#f00"), deckTile = tint("#0f0"), ledTile = tint("#f0f");
-  const color = new T.Color();
-  const halo = new T.InstancedMesh(
-    new T.PlaneGeometry(1, 1),
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-      fog: true,
-      uniforms: { brightness: { value: 0 }, fogDensity: { value: 0 }, fogColor: { value: new T.Color() } },
-      vertexShader: `
-      varying vec2 vUv;
-      varying float fade;
-      varying vec3 bulb;
-      uniform float fogDensity;
-      void main() {
-        vUv=uv;
-        bulb=instanceColor;
-        vec4 centre = viewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
-        float depth=-centre.z;
-        // from the air preserve a small luminous core, attenuated by distance and weather.
-        float d = length(centre.xyz);
-        float air = smoothstep(28.,270.,cameraPosition.y);
-        float ground = (1.-smoothstep(220.,1150.,d)) / (1.+.000022*d*d);
-        float haze = d * fogDensity;
-        // avoid a strip of overlapping lights when looking along the horizon.
-        float elevation = abs(cameraPosition.y - instanceMatrix[3].y) / max(1.,d);
-        float aerial = mix(.09,1.,smoothstep(.015,.24,elevation)) * exp(-.5*haze*haze) / (1.+.00037*d);
-        fade = mix(ground,aerial,air) * smoothstep(0.,2.,depth);
-        // keep the emitter just in front of its own housing while preserving occlusion.
-        centre.xyz *= 1. - .30/max(1.,depth);
-        centre.xy += position.xy * max(5.6,depth*mix(.026,.014,air));
-        gl_Position=projectionMatrix*centre;
-      }
-    `,
-      fragmentShader: `
-      varying vec2 vUv;
-      varying float fade;
-      varying vec3 bulb;
-      uniform float brightness;
-      void main() {
-        vec2 p=vUv*2.-1.;
-        float r=length(p);
-        float core=1.-smoothstep(.052,.137,length(p*vec2(.55,1.6)));
-        float glow=pow(max(0.,1.-r),3.)*.64;
-        glow+=.28*max(0.,1.-abs(p.x))*exp(-26.*abs(p.y));
-        gl_FragColor=vec4(bulb,(core*1.6+glow)*fade*brightness);
-      }
-    `,
-    }),
-    lamps.length,
-  );
-  halo.frustumCulled = false;
-  halo.name = "lamp-glows";
-  halo.material.addEventListener("dispose", () => map.dispose());
-  scene.add(halo);
-  const matrix = new T.Matrix4();
-  let previous, intact;
-  function sync(raw) {
-    if (raw === previous) return;
-    previous = raw;
-    const dark = new Set(raw ? raw.split(";").map((row) => Number(row.split(",")[0])) : []);
-    ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = "black";
-    ctx.fillRect(0, 0, size, size);
-    ctx.globalCompositeOperation = "lighter";
-    halo.count = 0;
-    for (const { id, x, z, y } of lamps) {
-      if (dark.has(id)) continue;
-      // group fixtures by block. blue records the share of cooler lamps in a pool.
-      const block = Math.floor((x + z * 0.13) / 285) * 337 + Math.floor((z - x * 0.25) / 255);
-      const led = !y && (Math.imul(block, 0x9e3779b1) >>> 0) < 0x50000000;
-      const tile = y ? deckTile : led ? ledTile : streetTile;
-      ctx.drawImage(tile, (x - shift.x) * scale - radius, (z - shift.y) * scale - radius);
-      halo.setColorAt(halo.count, color.setRGB(1, led ? 0.94 : 0.76, led ? 0.85 : 0.42));
-      halo.setMatrixAt(halo.count++, matrix.makeTranslation(x, y ?? 9.56, z));
-    }
-    halo.instanceMatrix.needsUpdate = true;
-    if (halo.instanceColor) halo.instanceColor.needsUpdate = true;
-    intact = halo.count;
-    map.needsUpdate = true;
-  }
-  // upload the initial atlas and compile the halo shader at load time, so
-  // opening the time control or entering twilight doesn't stall the first frame.
-  sync("");
-  return {
-    halo,
-    map,
-    shift,
-    scale: scale / size,
-    update(brightness, broken) {
-      if (brightness > 0) sync(broken);
-      halo.count = brightness > 0 ? intact : 0;
-      halo.material.uniforms.brightness.value = brightness;
-    },
-  };
-}
-
 // light the existing geometry so spill follows road textures, sidewalks and
 // storefronts without a separate shadow-casting light for every pole.
 function streetShader(material, uniforms) {
@@ -400,8 +221,7 @@ function streetShader(material, uniforms) {
       vec3 localPoint = ${worldPoint};
       if (dark > 0. && localPoint.y < 15.) {
         float level = 1.-smoothstep(2.,15.,localPoint.y);
-        vec2 tex = (localPoint.xz-atlasOrigin) * atlasScale;
-        vec3 pools = texture2D(lightAtlas,clamp(tex,0.,1.)).rgb;
+        vec3 pools = poolsAt(localPoint.xz);
         float deck = smoothstep(1.5,6.,localPoint.y);
         float pool = mix(pools.r*level,pools.g,deck);
         // normals are in view space. roofs catch more of the lamp than vertical panels.
@@ -426,15 +246,15 @@ function streetShader(material, uniforms) {
         float height = localPoint.y - roadHeight - range*roadGrade;
         beam *= (1.-smoothstep(.94,1.48+stretch*.024,height)) * smoothstep(-2.2,-.94,height);
         vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
-        // reflect nearby lamps across the road plane using the existing street and deck atlas.
+        // reflect nearby lamps across the road plane.
         vec3 eye = cameraPosition - localPoint;
         if (eye.y > .25 && eye.y < 30. && overhead > .75) {
           vec2 offset = eye.xz * (mix(9.56,8.26,deck) / eye.y);
-          vec2 hit = (localPoint.xz - offset - atlasOrigin) * atlasScale;
-          vec3 glints = texture2D(lightAtlas,clamp(hit,0.,1.)).rgb;
+          vec3 glints = poolsAt(localPoint.xz - offset);
           float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
           float cool = min(1.,glints.b / max(.02,glints.r)) * (1.-deck);
-          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine;
+          // the wet road has a real mirror.
+          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
         }
         if (range < -1.8 && range > -6. && abs(height) < .3) {
           float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));
@@ -447,9 +267,7 @@ function streetShader(material, uniforms) {
     shader.fragmentShader =
       `
       uniform float dark;
-      uniform sampler2D lightAtlas;
-      uniform vec2 atlasOrigin;
-      uniform float atlasScale;
+      ${poolsAt}
       uniform vec2 carPosition;
       uniform vec2 carForward;
       uniform float roadHeight;
@@ -465,17 +283,12 @@ function streetShader(material, uniforms) {
   };
 }
 
-function cityLights(scene, district) {
-  const lamps = streetLamps(scene, district);
-  const player = scene.getObjectByName("player-car");
-  const lenses = player && playerLenses(player);
+function cityLights(scene, renderer, city) {
+  const lamps = streetLamps(scene, renderer, city.lamps);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(scene, light.skyPicture.value, light.daylight, light.twilight, lamps.halo);
-  let lastRig, body;
+  let player, lenses, reflections, lastRig, body;
   const uniforms = {
-    lightAtlas: { value: lamps.map },
-    atlasOrigin: { value: lamps.shift },
-    atlasScale: { value: lamps.scale },
+    ...lamps.uniforms,
     carPosition: { value: new T.Vector2() },
     carForward: { value: new T.Vector2() },
     roadHeight: { value: 0 },
@@ -494,6 +307,7 @@ function cityLights(scene, district) {
     "facade", "slate", "sand", "balcony", "entryglass", "rotunda", "stadiumglass", "door", "masonry", "rowhouse",
   ];
   const base = [
+    "wall",
     "asphalt",
     "gutter",
     "white",
@@ -507,7 +321,13 @@ function cityLights(scene, district) {
     "entryglass",
     "door",
   ];
-  scene.traverse((node) => {
+  // signs, shops and windows follow the hour.
+  function shine(lights) {
+    for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
+    for (const night of landmarkWindows) night.value = lights;
+    for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+  }
+  function add(node) {
     if (!node.isMesh || !node.material.isMeshStandardMaterial) return;
     const m = node.material;
     if (fixed.has(m)) return;
@@ -540,9 +360,30 @@ function cityLights(scene, district) {
     ) {
       streetShader(m, uniforms);
     }
-  });
+    if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
+  }
+  city.dress(add);
+  // the rest of the scene, once it is there.
+  function dress() {
+    scene.traverse(add);
+    player = scene.getObjectByName("player-car");
+    lenses = player && playerLenses(player);
+    reflections = player && vehicleReflections(city.rooflines, lamps);
+    player?.children.forEach(finish);
+  }
+  // the paint of a car mirrors its street, and shines in the lights of others.
+  function finish(rig) {
+    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint").material;
+    if (paint && !painted.has(paint)) {
+      streetShader(paint, uniforms);
+      paint.needsUpdate = true;
+      painted.add(paint);
+    }
+    if (body) reflections.dress(body);
+    return body;
+  }
   let outskirts = false;
-  return (pose, lights, broken, flight, diffuse) => {
+  function update(pose, lights, broken, flight) {
     // flight creates the outlying buildings on demand with a clone of the facade.
     if (flight && !outskirts) {
       scene.traverse((node) => {
@@ -554,24 +395,16 @@ function cityLights(scene, district) {
     }
     if (lights !== uniforms.dark.value) {
       uniforms.dark.value = lights;
-      for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
-      for (const night of landmarkWindows) night.value = lights;
-      for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+      shine(lights);
     }
-    lamps.update(lights, broken);
+    lamps.update(lights, broken, flight || pose);
     if (player) {
       const active = player.children.find((node) => node.isGroup && node.visible);
       if (active !== lastRig) {
         lastRig = active;
-        body = active?.getObjectByName("Chassis");
-        const paint = body?.getObjectByName("Paint").material;
-        if (paint && !painted.has(paint)) {
-          streetShader(paint, uniforms);
-          paint.needsUpdate = true;
-          painted.add(paint);
-        }
+        body = finish(active);
       }
-      if (player.visible && !flight) reflections(body, player.position, diffuse, pose.room === "garage");
+      if (player.visible && !flight) reflections.update(body, player.position, pose.room === "garage");
       lenses(body, flight || pose.walking ? 0 : lights);
     }
     const heading = flight ? flight.heading : pose.carHeading;
@@ -583,48 +416,68 @@ function cityLights(scene, district) {
     uniforms.beamStrength.value = flight ? 1 - smooth(4, 28, flight.y) : pose.walking ? 0 : 1;
     uniforms.tailGlow.value =
       flight || pose.walking ? 0 : pose.brake > 0.02 || pose.impact > 0.08 ? 2.6 : 0.73;
-  };
+  }
+  return { dress, update, prepare: lamps.prepare };
 }
 
-export function createTime(scene, renderer, sky, street, district) {
-  const sun = new T.DirectionalLight(0xffe8c7, 4.2);
+// changed asks for another frame.
+export function createTime(scene, renderer, city, changed) {
+  // the lamp of three.js that stands for the sun. a white wall that faces it sends back
+  // light.sunlight, so its strength is always the same.
+  const sun = new T.DirectionalLight(0xffffff, Math.PI);
   sun.castShadow = true;
   const resolution = mobile ? 1536 : innerWidth < 700 ? 2048 : 4096;
   sun.shadow.mapSize.set(resolution, resolution);
+  // only its depth is read. the picture that three.js adds has four bytes for each place of the
+  // map, so give it one that has a single byte.
+  const depthTexture = new T.DepthTexture(resolution, resolution, T.UnsignedIntType);
+  Object.assign(depthTexture, { compareFunction: T.LessEqualCompare, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+  sun.shadow.map = new T.WebGLRenderTarget(resolution, resolution, { format: T.RedFormat, depthTexture });
   Object.assign(sun.shadow.camera, { left: -213, right: 213, bottom: -191, top: 191, near: 1, far: 1000 });
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
-  const ambient = new T.HemisphereLight(0xcce0ff, 0xb3a798, 0.43);
-  scene.add(sun, sun.target, ambient);
-  scene.environment = street;
-  scene.fog = new T.FogExp2(0xc5d7e8, 0.00115);
+  scene.add(sun, sun.target);
+  // the fog of three.js only switches the air on. air.js knows how thick it is.
+  scene.fog = new T.FogExp2();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
-  light.skyPicture.value = sky;
-  atmosphere(scene);
-  const lights = cityLights(scene, district);
-  // the exported city shares one parent. read its roofs before anything moves.
-  const reach = createDaylight(renderer, scene.getObjectByName("grass")?.parent, district);
-  // the weather and the other cities have their say after the clock.
-  scene.onBeforeRender = () => shareLight(scene, sun, ambient);
-  const player = scene.getObjectByName("player-car");
-  for (const node of scene.children) if (node !== player) reach.attach(node);
+  const sky = createSky(renderer);
+  atmosphere(scene).addEventListener("dispose", () => {
+    sky.dispose();
+  });
+  const lights = cityLights(scene, renderer, city);
+  const reach = createDaylight(renderer, city, changed);
+  // the city chooses what to draw. the weather has its say after the clock, and each camera
+  // sees a different distance.
+  const { onBeforeRender } = scene;
+  scene.onBeforeRender = (...view) => {
+    onBeforeRender.apply(scene, view);
+    if (!light.indoors.value) sky.update();
+    sun.color.copy(light.sunlight.value);
+    light.airEnd.value = Math.max(1900, view[2].far);
+  };
+  city.dress(reach.attach);
+  // the player's car stays out, its paint has a light of its own.
+  function reachAll() {
+    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  }
+  function dress() {
+    lights.dress();
+    reachAll();
+  }
   let airborne = false, stale = true;
+  // draw the street shadow map again when a part of the city inside it comes or goes.
+  const seen = new T.Matrix4();
+  city.watch(({ box }) => {
+    const { projectionMatrix, matrixWorldInverse } = sun.shadow.camera;
+    stale ||= sight(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements, box, 0) > 0;
+  });
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();
-  const amber = new T.Color(0xff8237),
-    white = new T.Color(0xffead0);
-  const air = new T.Color(0xb6d5ff),
-    ground = new T.Color(0x988e84);
-  const overcast = new T.Color(0xdf9e92);
-  const glow = new T.Color(0.3, 0.13, -0.04);
-  const fogDay = new T.Color(0xc7d3df),
-    fogAir = new T.Color(0xbdcede);
   let lastHour, lastMode, lit;
   function update(pose, hour, flight, broken = "") {
     const { x, z } = flight || pose;
@@ -636,30 +489,12 @@ export function createTime(scene, renderer, sky, street, district) {
       light.sun.value.set(s.x, s.y, s.z);
       light.daylight.value = s.day;
       light.twilight.value = s.twilight;
-      light.lamplight.value = s.lights;
-      // fill shadow detail under a cool sky without boosting emissive signs or daytime highlights.
-      ambient.intensity = mix(0.44, 0.43, s.day);
-      ambient.color.setHex(0x9bb9f5).lerp(air, s.day);
-      ambient.groundColor.setHex(0x81778c).lerp(ground, s.day);
-      sun.intensity = 4.2 * smooth(-0.025, 0.41, s.y);
-      sun.color.copy(amber).lerp(white, smooth(0.06, 0.58, s.y));
-      scene.environmentIntensity = mix(0.118, 0.48, s.day);
-      scene.fog.color
-        .setHex(0x1d2c47)
-        .lerp(flight ? fogAir : fogDay, s.day)
-        .lerp(overcast, s.twilight * 0.83);
-      scene.fog.density = flight ? mix(0.00012, 0.000235, s.day) : mix(.00115, .00147, s.day);
       desired.set(s.x, Math.max(0.06, s.y), s.z).normalize();
     }
     // fade the small street shadow map before its moving edges are visible from above.
-    const diffuse = pose.sky === "overcast" || pose.sky === "rain" || pose.sky === "snow";
-    const strength = diffuse ? 0.2 : 1;
-    // the other cities draw their own horizon in the plain fog colour.
-    light.airGlow.value.setRGB(0.05, 0.05, 0.045).lerp(glow, light.twilight.value)
-      .multiplyScalar(place.regional || diffuse ? 0 : smooth(-0.08, 0.02, light.sun.value.y));
     const climb = flight ? smooth(70, 210, flight.y) : 0;
-    sun.shadow.intensity = strength * (1 - climb);
-    const turned = (sun.intensity > 0 || !shadowDirection.y) && shadowDirection.distanceToSquared(desired) > 0.00022;
+    sun.shadow.intensity = 1 - climb;
+    const turned = (light.sun.value.y > -0.05 || !shadowDirection.y) && shadowDirection.distanceToSquared(desired) > 0.00022;
     if (
       (climb < 1 && Math.hypot(x - sun.target.position.x, z - sun.target.position.z) > 125) || turned
     ) {
@@ -674,14 +509,20 @@ export function createTime(scene, renderer, sky, street, district) {
       renderer.shadowMap.needsUpdate = true;
       stale = false;
     }
-    reach.update(sun.target.position, climb, strength, mix(0.3, 0.62, climb) * mix(0.5, 1, light.daylight.value));
-    lights(pose, lit, broken, flight, diffuse);
+    reach.follow(flight || pose);
+    reach.update(sun.target.position, climb, 1, mix(0.85, 0.62, climb));
+    lights.update(pose, lit, broken, flight);
     if (flight && !airborne) {
       // the first take-off adds the outskirts and both airports.
-      for (const node of scene.children) if (node !== player) reach.attach(node);
+      reachAll();
       airborne = true;
     }
     return lit;
   }
-  return { update };
+  function prepare(pass) {
+    sky.prepare(pass);
+    reach.prepare(pass);
+    lights.prepare(pass);
+  }
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
 }

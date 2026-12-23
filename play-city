@@ -44,11 +44,12 @@ if [[ "$build" == auto && -f "$site/index.html" ]]; then
     build=code
   fi
 fi
-if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/bremner.glb" ]]; then
-  if [[ "$build" != code || ! -f "$dir/deck/footways.json" || ! -f "$dir/deck/bremner.glb" ]]; then
+if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/city/index.json" ]]; then
+  if [[ "$build" != code || ! -f "$dir/deck/footways.json" || ! -f "$dir/target/city.glb" ]]; then
     bun scene/editions/stage.mjs "$city" geometry
     (cd "$dir" && uv run scene/build.py && uv run scene/footways.py)
   fi
+  bun scene/pack/scenery.mjs "$city" "$dir/target/city.glb" "$dir/deck/city"
   bun scene/editions/stage.mjs "$city" app
   (cd "$dir" && bun scene/collisions.mjs && bun exact.mjs web-build)
 fi

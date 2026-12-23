@@ -2,7 +2,7 @@ import * as T from "./three.js";
 import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
 import { light } from "./air.js";
-import { smooth, sunlight } from "./time.js";
+import { smooth } from "./time.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
 
@@ -48,15 +48,15 @@ function precipitation(count, uniforms) {
       }
     `,
     fragmentShader: `
+      #include <light>
       varying vec2 point;
       varying float opacity;
-      uniform float skyLight;
       uniform float snow;
       void main() {
         float mask = 1.-smoothstep(.04,1.,dot(point,point));
-        vec3 frost = mix(vec3(.74,.81,.90),vec3(1.),skyLight);
-        vec3 water = mix(vec3(.49,.61,.76),vec3(.77,.85,.91),skyLight);
-        gl_FragColor = vec4(mix(water, frost, snow), mask * opacity);
+        // a flake is white and gets light from all sides. a drop shows the sky upside down.
+        vec3 frost = .5 * (skyAbove + skyBelow) + .25 * sunlight;
+        gl_FragColor = vec4(mix(skyAbove * .85, frost, snow), mask * opacity);
       }
     `,
   });
@@ -85,15 +85,33 @@ const grain = `
     return mix(mix(weatherHash(base),weatherHash(base+vec2(1.,0.)),uv.x),
       mix(weatherHash(base+vec2(0.,1.)),weatherHash(base+vec2(1.)),uv.x),uv.y);
   }
+  // each drop leaves a ring on standing water that grows and fades.
+  vec2 rings(vec2 p, float time) {
+    vec2 slope = vec2(0.);
+    for (int i = 0; i < 2; i++) {
+      p = p.yx * 1.37 + 5.2;
+      vec2 cell = floor(p);
+      float turn = time * 1.3 + weatherHash(cell) * 7., age = fract(turn);
+      vec2 seed = cell + floor(turn) * .37;
+      vec2 d = p - cell - .5 - (vec2(weatherHash(seed + 3.1), weatherHash(seed + 9.7)) - .5) * .5;
+      float r = length(d), wave = r - age * .42;
+      slope += d / max(r, .01) * sin(wave * 62.) * smoothstep(.08, 0., abs(wave)) * (1. - age);
+    }
+    return slope;
+  }
 `;
 
 const finish = `
-  #if defined(WHEEL_SNOW) && !defined(PAINT_SNOW)
-    // flecks in the existing aggregate map catch highlights. no extra texture lookup.
-    float stone = clamp((diffuseColor.g - .055) * 5., -.24, .26);
-    roughnessFactor = clamp(roughnessFactor - stone * .42, .4, .85);
+  #ifdef STREET
+    // the street draws its own water and says where it stands. each drop leaves a ring there.
+    if (standing*falling>0.) {
+      vec2 ring = standing * exp(-.05*length(vViewPosition)) * .16 * rings(${worldPoint}.xz*3.1,weatherTime);
+      normal = normalize(normal + viewMatrix[0].xyz*ring.x + viewMatrix[2].xyz*ring.y);
+    }
+  if (snow>.5) {
+  #else
+  if (snow>.5 || rain>0.) {
   #endif
-  if (snow>.5 || rain>.5) {
     float up = max(0.,dot(normal,viewMatrix[1].xyz));
     vec3 weatherWorld = ${worldPoint};
     vec2 surface = weatherWorld.xz;
@@ -139,21 +157,16 @@ const finish = `
       roughnessFactor = mix(roughnessFactor,.87,cover);
       metalnessFactor *= 1.-cover;
     } else {
-      float damp = smoothstep(.35,.9,up);
-      #ifdef WHEEL_SNOW
-        float puddle = smoothstep(-.18,.19,lumps);
-        float wave = sin(weatherTime*5.+surface.x*35.+surface.y*28.) * .012;
-        normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.79) + viewMatrix[2].xyz*wave);
-        roughnessFactor = mix(roughnessFactor,mix(.31,.082,puddle),damp);
-        metalnessFactor = .1+.22*puddle;
-        #ifdef PAINT_SNOW
-          diffuseColor.rgb *= .81;
-        #else
-          diffuseColor.rgb *= .64;
-        #endif
+      // a film of water comes first and goes first.
+      float damp = smoothstep(.35,.9,up) * min(1.,rain*1.8);
+      #ifdef PAINT_SNOW
+        diffuseColor.rgb *= 1.-.19*damp;
+        roughnessFactor = mix(roughnessFactor,.3,damp);
       #else
         diffuseColor.rgb *= 1.-.32*damp;
-        roughnessFactor = mix(roughnessFactor,.38,damp);
+        #ifndef TREE_SNOW
+          roughnessFactor = mix(roughnessFactor,.38,damp);
+        #endif
       #endif
     }
   }
@@ -188,11 +201,11 @@ function surfaceKind(node) {
 function coat(shader, kind) {
   const flags = {
     tree: "#define TREE_SNOW",
-    path: "#define PATH_SNOW",
+    path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
-    runway: "#define RUNWAY_SNOW",
-    road: "#define WHEEL_SNOW",
-    paint: "#define WHEEL_SNOW\n#define PAINT_SNOW",
+    runway: "#define WET\n#define RUNWAY_SNOW",
+    road: "#define WET\n#define STREET\n#define WHEEL_SNOW",
+    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW",
     cap: "",
   };
   shader.fragmentShader =
@@ -200,6 +213,7 @@ function coat(shader, kind) {
     ${flags[kind]}
     uniform float snow;
     uniform float rain;
+    uniform float falling;
     uniform float weatherTime;
     uniform vec2 trackOrigin;
     uniform float trackSpan;
@@ -209,26 +223,25 @@ function coat(shader, kind) {
     shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       "#include <normal_fragment_maps>\n" + finish,
-    );
+    ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
-export function createWeather(scene, renderer, district) {
+export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
-  const tracks = snowTracks(district.roads, compact ? 512 : 768);
+  const tracks = snowTracks(city.life, compact ? 512 : 768);
   const uniforms = {
+    ...light,
     trackOrigin: { value: tracks.origin },
     trackSpan: { value: tracks.span },
     trackMap: { value: tracks.map },
     weatherTime: { value: 0 },
     snow: { value: 0 },
     rain: { value: 0 },
-    skyLight: { value: 1 },
+    falling: { value: 0 },
   };
   const particleCount = compact ? 9000 : 16500;
   const particles = precipitation(particleCount, uniforms);
   scene.add(particles);
-  const sun = scene.children.find((x) => x.isDirectionalLight);
-  const ambient = scene.children.find((x) => x.isHemisphereLight);
   const saved = new Map();
   // compose with the lamp and headlight shader installed by the clock.
   function prepare(node) {
@@ -246,50 +259,35 @@ export function createWeather(scene, renderer, district) {
     };
     m.needsUpdate = true;
   }
-  scene.traverse(prepare);
+  city.dress(prepare);
+  // the rest of the scene, once it is there.
+  const dress = () => scene.traverse(prepare);
   let airports = false,
-    lastHour,
-    lastFlight,
-    active;
-  const clear = { fog: new T.Color() };
-  const dayFog = new T.Color(0xc3cbd1);
-  const nightFog = new T.Color(0x273449);
-  function restore() {
-    scene.fog.color.copy(clear.fog);
-    scene.fog.density = clear.density;
-    ambient.intensity = clear.ambient;
-    sun.intensity = clear.sun;
-    scene.environmentIntensity = clear.environment;
-  }
+    active, cover = 0, wet = 0;
+  // the first weather of a visit is there at once. later ones arrive.
+  const towards = (now, aim, seconds, dt) => {
+    const next = active === undefined ? aim : now + (aim - now) * (1 - Math.exp(-dt / seconds));
+    return Math.abs(next - aim) < 0.002 ? aim : next;
+  };
   let cloudSession, drawClouds;
   function stopClouds() {
     cloudSession?.abort();
     cloudSession = drawClouds = undefined;
   }
-  function update(camera, dt, kind, hour, flight, eye, wind) {
+  // sky.js works out the light from what this leaves in the shared light.
+  function update(camera, dt, kind, flight, eye, wind) {
     if (flight && !airports) {
       scene.traverse(prepare);
       airports = true;
     }
-    // createTime refreshes these values only when the hour or flight mode changes.
-    if (lastHour !== hour || lastFlight !== !!flight) {
-      lastHour = hour;
-      lastFlight = !!flight;
-      clear.fog.copy(scene.fog.color);
-      clear.density = scene.fog.density;
-      clear.ambient = ambient.intensity;
-      clear.sun = sun.intensity;
-      clear.environment = scene.environmentIntensity;
-      clear.day = sunlight(hour).day;
-    }
-    // the clock can be paused while the plane climbs or starts a new approach.
-    if (flight && place.regional) clear.density = 0.00004 + 0.00014 * Math.exp(-flight.y / 480);
-    else if (!flight && place.roadFog != null) clear.density = place.roadFog;
     if (active !== kind && active === "snow") tracks.reset();
-    active = kind;
     const snow = kind === "snow",
       rain = kind === "rain";
     const cloudy = snow || rain || kind === "overcast";
+    cover = towards(cover, cloudy ? (snow || rain ? 0.98 : 0.86) : 0, 1.2, dt);
+    // a road is wet within half a minute, and it needs minutes to dry.
+    wet = snow ? 0 : towards(wet, +rain, rain ? 9 : 75, dt);
+    active = kind;
     if (!flight || !cloudy) {
       if (cloudSession) stopClouds();
     } else if (!cloudSession && renderer.isWebGLRenderer && (navigator.deviceMemory ?? 8) > 2) {
@@ -304,27 +302,13 @@ export function createWeather(scene, renderer, district) {
     particles.count = Math.round(particleCount * (1 - above));
     particles.visible = (snow || rain) && particles.count > 0;
     uniforms.snow.value = +snow;
-    uniforms.rain.value = +rain;
-    light.overcast.value = cloudy ? (snow || rain ? 0.98 : 0.86) * (1 - above) : 0;
-    light.wetness.value = +rain;
+    uniforms.rain.value = light.wetness.value = wet;
+    uniforms.falling.value = +rain;
+    light.overcast.value = cover * (1 - above);
+    // the clouds sail to the east. faster than in life, as the sun does.
+    light.cloudDrift.value.y += dt * 14;
     light.snowfall.value = +snow;
-    uniforms.skyLight.value = clear.day;
-    if (!cloudy) {
-      restore();
-      return false;
-    }
-    scene.fog.color.copy(nightFog).lerp(dayFog, clear.day);
-    scene.fog.density = (snow ? 0.00282 : rain ? 0.00225 : 0.00155) * (flight ? 0.18 : 1);
-    ambient.intensity = clear.ambient + clear.day * (snow ? 0.88 : 0.61);
-    sun.intensity = clear.sun * (snow ? 0.22 : rain ? 0.27 : 0.36);
-    scene.environmentIntensity = clear.environment * (snow ? 1.28 : 0.96);
-    if (above > 0) {
-      scene.fog.color.lerp(clear.fog, above);
-      scene.fog.density += (clear.density - scene.fog.density) * above;
-      ambient.intensity += (clear.ambient - ambient.intensity) * above;
-      sun.intensity += (clear.sun - sun.intensity) * above;
-      scene.environmentIntensity += (clear.environment - scene.environmentIntensity) * above;
-    }
+    if (!cloudy) return false;
     if (particles.visible) uniforms.weatherTime.value += dt;
     if (snow && (!flight || flight.y < 80)) tracks.update(camera, flight ? null : eye, dt);
     return particles.visible;
@@ -332,7 +316,6 @@ export function createWeather(scene, renderer, district) {
   function dispose() {
     stopClouds();
     light.overcast.value = light.wetness.value = light.snowfall.value = 0;
-    if (lastHour !== undefined) restore();
     for (const [material, hooks] of saved) {
       Object.assign(material, hooks);
       material.needsUpdate = true;
@@ -343,5 +326,5 @@ export function createWeather(scene, renderer, district) {
     particles.dispose();
     tracks.map.dispose();
   }
-  return { update, dispose };
+  return { update, dress, dispose };
 }

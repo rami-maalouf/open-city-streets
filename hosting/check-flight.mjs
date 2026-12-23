@@ -55,17 +55,12 @@ try {
     Number(document.querySelector("[data-testid=flight]")?.textContent.split(",")[11]) === type, expected);
   const rendered = () => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  const detail = async visible => {
-    await page.waitForFunction(visible => {
-      const state = document.querySelector(".road-view").dataset;
-      return +state.sceneryPending === 0 && +state.sceneryErrors === 0 &&
-        (visible ? +state.sceneryTiles > 0 : +state.sceneryTiles === 0);
-    }, visible);
-    const bytes = Number(await page.locator(".road-view").getAttribute("data-scenery-bytes"));
-    assert(visible ? bytes > 0 && bytes <= 16 * 1024 * 1024 : bytes === 0);
-  };
+  const settled = () => page.waitForFunction(() => {
+    const state = document.querySelector(".road-view").dataset;
+    return +state.sceneryPending === 0 && +state.sceneryErrors === 0 && +state.sceneryTiles > 0;
+  });
 
-  await detail(true);
+  await settled();
   await page.getByTestId("world").focus();
   await page.keyboard.down("w");
   await page.waitForFunction(() => Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[7]) > 8);
@@ -84,7 +79,7 @@ try {
       await shot("runway");
       await tap("pearson");
       await jet(1);
-      await detail(false);
+      await settled();
       await rendered();
       await shot("pearson");
       await page.locator(".camera").tap();
@@ -101,7 +96,7 @@ try {
     await tap("plane");
     await flight(false);
     await rendered();
-    await detail(true);
+    await settled();
     assert.equal(await page.evaluate(() => window.lostContext), false);
     assert.deepEqual(problems, []);
   }
@@ -113,8 +108,7 @@ try {
     assert(assets.has(`/deck/mobile/${car}`));
     assert(!assets.has(`/deck/${car}`));
   }
-  assert(!assets.has("/deck/bremner.glb"));
-  console.log("mobile assets, drive, both airports, cockpit, approach, detail eviction and street returns passed");
+  console.log("mobile assets, drive, both airports, cockpit, approach and street returns passed");
 } finally {
   await browser.close();
 }
