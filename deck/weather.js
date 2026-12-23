@@ -128,11 +128,6 @@ const finish = `
         float edge = max(abs(local.x-.5),abs(local.y-.5));
         vec2 wheels = (1.-smoothstep(.28,.48,edge))*texture2D(trackMap,local).rg;
       #endif
-      #ifdef TREE_SNOW
-        cover = .15 + .82*smoothstep(.02,.95,up + lumps*.73);
-        diffuseColor.rgb = vec3(detail)*vec3(.58,.65,.69);
-        level *= .8 + .48*detail;
-      #endif
       #ifdef PATH_SNOW
         cover *= clamp(.72 + .35*lumps - .39*wheels.g,.12,1.);
       #endif
@@ -164,9 +159,7 @@ const finish = `
         roughnessFactor = mix(roughnessFactor,.3,damp);
       #else
         diffuseColor.rgb *= 1.-.32*damp;
-        #ifndef TREE_SNOW
-          roughnessFactor = mix(roughnessFactor,.38,damp);
-        #endif
+        roughnessFactor = mix(roughnessFactor,.38,damp);
       #endif
     }
   }
@@ -176,7 +169,6 @@ function surfaceKind(node) {
   const material = node.material;
   if (!material?.isMeshStandardMaterial) return;
   if (material.polygonOffset && ["asphalt", "white", "yellow"].includes(material.name)) return "runway";
-  if (node.isInstancedMesh && material.alphaMap && material.vertexColors) return "tree";
   switch (material.name) {
     case "asphalt":
       return "road";
@@ -189,6 +181,7 @@ function surfaceKind(node) {
       return "lawn";
     case "roof":
     case "rooftop":
+    case "roofing":
     case "roofedge":
     case "hedge":
     case "rim":
@@ -200,7 +193,6 @@ function surfaceKind(node) {
 
 function coat(shader, kind) {
   const flags = {
-    tree: "#define TREE_SNOW",
     path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
     runway: "#define WET\n#define RUNWAY_SNOW",

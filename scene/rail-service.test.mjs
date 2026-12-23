@@ -5,9 +5,9 @@ import { services } from "../deck/streetcars.json";
 test("each corridor runs both ways and has a vehicle at a boardable stop", () => {
   const system = railService(services);
   expect(system.lines.map((line) => line.route)).toEqual(
-    ["501", "504", "505", "506", "509", "510", "511"].flatMap((route) => [route, route]),
+    ["501", "504", "505", "506", "509", "510", "511", "512"].flatMap((route) => [route, route]),
   );
-  expect(system.lines.flatMap((line) => line.stops)).toHaveLength(215);
+  expect(system.lines.flatMap((line) => line.stops)).toHaveLength(229);
   for (const [index, line] of system.lines.entries()) {
     const reverse = system.lines[index ^ 1];
     expect(line.destination).not.toBe(reverse.destination);

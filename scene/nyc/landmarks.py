@@ -240,20 +240,6 @@ def build(b, city):
     districts.concert_hall(b, p, block, podium, ribs, south, east)
     districts.garden(b, p, block)
     districts.rockefeller(b, city, p, block)
-    # these theatres and screen podiums have their own ground-floor entrances.
-    fitted = {
-        86121620,
-        137716320,
-        157835453,
-        163474780,
-        163629929,
-        266149373,
-        266170615,
-        266170839,
-        266170843,
-        266170795,
-    }
-    storefronts.build(b, city, exclude=custom_ids(city.data) | fitted)
     plaza(b, city, p, block)
 
 

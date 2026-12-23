@@ -1,7 +1,7 @@
 // road references stay in their source arrays. only mesh the neighbourhood
 // around the camera, even when the playable region spans an entire country.
 import * as T from "./three.js";
-import { attachNightWindows } from "./night-windows.js";
+import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, numberOf, roadRows } from "./street-map.js";
@@ -12,14 +12,6 @@ const key = (i, j) => i * 4096 + j;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const isFreeway = (name) =>
   /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
-const palette = {
-  calgary: [0x9eb4bf, 0xe3d9c7, 0x90a6ae, 0xd1b4a0, 0xb8c4cc],
-  sf: [0xe6ddcc, 0xc5b7a7, 0x99adb5, 0xe9e6d9, 0x91a7ae],
-  beirut: [0xd4b993, 0xe3cfac, 0xcfc9b9, 0xbeaa90, 0xe4d6c4],
-  dubai: [0xd6b88a, 0x8dabb5, 0xaebfc2, 0xe6d1b4, 0xe7e2d7],
-  midtown: [0x987065, 0xaa9281, 0x938379, 0xc7c5c1, 0x768995],
-};
-
 export function roadIndex(data, height) {
   const {
     roads,
@@ -197,47 +189,20 @@ export function roadIndex(data, height) {
   return index;
 }
 
-function facade() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const c = canvas.getContext("2d");
-  c.fillStyle = "#eeeae3";
-  c.fillRect(0, 0, 256, 256);
-  for (let r = 0; r < 8; r++)
-    for (let k = 0; k < 6; k++) {
-      const x = 5 + 42 * k,
-        y = 6 + 32 * r;
-      c.fillStyle = "#817b72";
-      c.fillRect(x, y, 32, 21);
-      c.fillStyle = (k * 3 + r * 5) % 7 === 0 ? "#b9c1bf" : "#637482";
-      c.fillRect(x + 1, y + 2, 30, 17);
-      c.fillStyle = "#ded6cb";
-      c.fillRect(x + 15, y + 1, 1, 19);
-      c.fillStyle = "#a49b90";
-      c.fillRect(x - 1, y + 21, 34, 2);
-    }
-  const map = new T.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.colorSpace = T.SRGBColorSpace;
-  const mat = new T.MeshStandardMaterial({ map, roughness: 0.78 });
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace(
-      "#include <uv_vertex>",
-      `#include <uv_vertex>
-    vec3 dim = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-    vMapUv = abs(normal.y) > .5 ? vec2(.001) : uv*max(vec2(1.),floor(vec2(abs(normal.x)>.5 ? dim.z : dim.x,dim.y)/vec2(22.,26.)+.5));`,
-    );
-  };
-  return mat;
-}
-
-export function createRoads(scene, data, height, index) {
+export function createRoads(scene, data, height, index, maps) {
   const { chunks, gap, rise } = index;
-  const colors = palette[place.key.split("-")[0]];
-  const block = new T.BoxGeometry(1, 1, 1),
-    cladding = facade();
-  const windows = attachNightWindows(cladding);
+  const raise = farHouses(maps, height);
+  // shops open beside a wide street.
+  const trades = ({ refs }) => (x, z, deep) => {
+    for (let a = 0; a < refs.length; a += 2) {
+      const [, width, layer, , p] = data.roads[refs[a]], k = refs[a + 1];
+      if (layer || width < 9 || width > 24) continue;
+      const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+      const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz || 1));
+      if (Math.hypot(x - p[k] - t * dx, z - p[k + 1] - t * dz) < (width + deep) / 2 + 16) return true;
+    }
+    return false;
+  };
   const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
   asphalt.onBeforeCompile = regionRoad;
   const paint = new T.MeshBasicMaterial({
@@ -249,25 +214,7 @@ export function createRoads(scene, data, height, index) {
   });
   const buildings = new Map(),
     streets = new Map();
-  const dummy = new T.Object3D(),
-    tint = new T.Color();
   let route;
-  function skyline(chunk) {
-    const mesh = new T.InstancedMesh(block, cladding, chunk.blocks.length);
-    chunk.blocks.forEach(([x, z, w, d, h, angle], i) => {
-      const floor = height(x, z);
-      const base = Math.max(2, 0.1 * Math.max(w, d));
-      dummy.position.set(x, floor + (h - base) * 0.5, z);
-      dummy.scale.set(w, h + base, d);
-      dummy.rotation.y = -angle;
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, tint.set(colors[i % colors.length]));
-    });
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    return mesh;
-  }
   function ribbons(chunk, trail) {
     const refs = chunk?.refs;
     const points = [],
@@ -416,8 +363,7 @@ export function createRoads(scene, data, height, index) {
         const chunk = chunks.get(id);
         if (Math.max(Math.abs(chunk.i - i), Math.abs(chunk.j - j)) > limit) {
           mesh.removeFromParent();
-          if (cache === buildings) mesh.dispose();
-          else mesh.geometry.dispose();
+          mesh.geometry.dispose();
           cache.delete(id);
         }
       }
@@ -432,9 +378,13 @@ export function createRoads(scene, data, height, index) {
           if (n <= roadRange && !streets.has(id) && chunk.refs.length) {
             streets.set(id, ribbons(chunk));
           }
-          if (chunk.blocks.length && !buildings.has(id)) buildings.set(id, skyline(chunk));
+          if (chunk.blocks.length && !buildings.has(id)) {
+            const houses = raise(chunk.blocks, trades(chunk));
+            scene.add(houses);
+            buildings.set(id, houses);
+          }
           if (n > 0 && performance.now() > deadline) return;
         }
   }
-  return { update, onRoute, windows, asphalt };
+  return { update, onRoute, asphalt };
 }

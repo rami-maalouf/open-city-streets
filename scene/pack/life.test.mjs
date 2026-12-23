@@ -6,7 +6,7 @@ import { furniture } from "../../deck/props.js";
 import district from "../../deck/district.json";
 import { clip, cutLife, openLife, writeLife } from "./life.mjs";
 
-const trees = [[-3629.99, -2999.98], [0, 0], [-0.01, 0.01], [379.5, 1799.25]];
+const trees = [[-3629.99, -2999.98], [0, 0], [-0.01, 0.01, "fanPalm", 12.25], [379.5, 1799.25]];
 const parking = [[43.75, -172.11, -0.121922], [-600, 511.99, 3.1]];
 const read = (map) => cutLife(map).map((cell) => readLife(writeLife(cell), cell.x, cell.z));
 
@@ -17,7 +17,7 @@ test("every tree, parked car and prop is in the cell where it stands, exactly as
       expect([cell[name].x[i], cell[name].z[i]].map((n) => Math.floor(n / cellSize))).toEqual([x, z]);
     }
     const { trees: t, parking: c, props: p } = cell;
-    for (let i = 0; i < (t?.count ?? 0); i++) planted.push([t.x[i], t.z[i]]);
+    for (let i = 0; i < (t?.count ?? 0); i++) planted.push([t.x[i], t.z[i], ...(names[t.kind[i]] ? [names[t.kind[i]], t.height[i]] : [])]);
     for (let i = 0; i < (c?.count ?? 0); i++) cars[c.id[i]] = [c.x[i], c.z[i], c.angle[i]];
     for (let i = 0; i < (p?.count ?? 0); i++) props[p.id[i]] = {
       kind: furniture[p.kind[i]], x: p.x[i], z: p.z[i], angle: p.angle[i], side: p.side[i], detailed: !!p.detailed[i],

@@ -1,0 +1,239 @@
+# what the middle of calgary is built of. scene/styles.py reads this table and picks a style for each building.
+# scene/beirut/styles.toml explains the words. like takes a style of scene/styles.toml as a start.
+
+boards = ["17191b", "6a1f1c", "1d3a4a", "2f4a35", "c9c4b4", "a5752a", "3a2a20", "4a5a66"]
+
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "house", high = [0, 11], wide = [0, 420], often = 9 },
+  { style = "garage", high = [0, 4.6], wide = [0, 90], often = 40 },
+  { style = "walkup", high = [7, 17], wide = [220, 2600], often = 4, shops = "shops" },
+  { style = "strip", high = [0, 10], wide = [420, 5000], often = 4 },
+  { style = "shed", high = [0, 24], wide = [1200, 1000000], often = 8 },
+  { style = "slab", high = [14, 60], wide = [250, 6000], often = 3 },
+  { style = "office", high = [9, 45], wide = [500, 20000], often = 3 },
+  { style = "condo", high = [30, 200], often = 2 },
+  { style = "precast", high = [40, 300], often = 2 },
+  { style = "blue", high = [45, 300], often = 3 },
+]
+
+[districts]
+core = "Downtown Commercial Core, Eau Claire, Downtown West End, Downtown East Village"
+china = "Chinatown"
+belt = "Beltline, Mission, Cliff Bungalow, Lower Mount Royal"
+homes = "*"
+
+[mix]
+core = { shops = 0.45, blue = 5, precast = 4, granite = 2, sand = 4, main = 1.5, office = 1.5, condo = 1.5, strip = 0.8, slab = 0.6 }
+china = { shops = 0.8, street = "china", main = 3, strip = 3, slab = 1.5, office = 1, sand = 0.6, condo = 0.6 }
+belt = { shops = 0.35, warehouse = 2, main = 2.5, strip = 3, walkup = 4, slab = 2, condo = 4, office = 1.2, house = 2.5, precast = 0.6, sand = 0.4 }
+homes = { shops = 0.06, house = 9, walkup = 2, strip = 0.8, main = 0.5, condo = 0.4, office = 0.3 }
+
+[names]
+# invented names. a bar parts two languages on one board.
+shops = [
+  "Prairie Rose Diner", "Stampede Boots & Hats", "Bow River Books", "Chinook Coffee", "Foothills Outfitters", "Elbow Room Pub", "Sandstone Kitchen", "Wild Rose Bakery",
+  "Big Sky Barbers", "Lazy Elk Tavern", "Ranchman's Supply", "Northern Lights Optical", "Glacier Ski & Snow", "Bison & Barley", "Red Mile Records", "Maple Leaf Dry Cleaning",
+  "Badlands Vintage", "Silver Spur Leather", "Mountain Sun Yoga", "Eighth Avenue Tailors", "Coulee Florist", "Beltline Cycle", "Canmore Candle Co", "Cowtown Pizza",
+  "Peace Bridge Pharmacy", "Lodgepole Hardware", "Saddle & Thread", "Winter Garden Tea",
+]
+china = [
+  "銀龍酒家 | Silver Dragon", "草原茶餐廳 | Prairie Tea House", "弓河超市 | Bow River Market", "福臨餅家 | Fortune Bakery", "回春堂藥行", "華景書局 | Wah King Books",
+  "Pho Hoa Binh", "雪山火鍋 | Snow Mountain Hot Pot",
+]
+
+[streets]
+shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], goods = ["cafe", "suits", "books", "bags", "cakes", "antiques", "care", "furniture"], names = "shops" }
+china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }
+avenue = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["romanesque", "romanesque", "booth", "romanesque"], door = "romanesque", hang = ["awning", 0.2], goods = ["suits", "bags", "cafe", "books", "watches", "antiques", "cakes", "furniture"], names = "shops" }
+hall = { wide = ["romanesque", "romanesque", "romanesque", "romanesque"], narrow = ["romanesque", "romanesque", "romanesque", "romanesque"], door = "romanesque", single = true }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "suits", "care", "bags", "cans", "watches", "books", "dresses"], names = "shops" }
+lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
+flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "gate", single = true }
+home = { wide = ["veranda", "veranda", "veranda", "veranda"], narrow = ["veranda", "veranda", "veranda", "veranda"], door = "veranda", single = true }
+garage = { wide = ["garagedoor", "garagedoor", "garagedoor", "garagedoor"], narrow = ["garagedoor", "garagedoor", "garagedoor", "garagedoor"], door = "garagedoor", single = true }
+works = { wide = ["dock", "dock", "dock", "dock"], narrow = ["dock", "basement", "dock", "basement"], door = "gate", single = true }
+
+[style.sand]
+about = "stephen avenue: rough yellow sandstone, deep windows with dark frames, arches at the street."
+use = ["shops", "office", "hotel", "civic"]
+made = ["stone"]
+floors = [2, 7]
+years = [1880, 1935]
+bay = 3.6
+floor = 3.6
+ground = 4.6
+top = ["cornice", 1.4]
+front = ["sandstone"]
+side = "single"
+street = "hall"
+shops = "avenue"
+coat = "render"
+walls = ["b0a187", "a49578", "bbae95", "9a8c74", "beb29b"]
+trims = ["c0b49a", "b0a388", "c9bea6"]
+accents = ["22332a", "2c2a24", "3a2c22"]
+roofs = ["7f7c76", "8f8d88", "a9a7a1"]
+rooftop = ["stair", "plant"]
+dirt = 4
+
+[style.blue]
+glass = 0.3
+about = "towers of the oil companies: cold blue glass from the street to the sky."
+use = ["office", "hotel"]
+made = ["glass", "metal"]
+floors = [9, 80]
+years = [1975, 2040]
+bay = 3.0
+floor = 3.9
+ground = 7.5
+top = ["louvres", 4.0]
+edge = "coping"
+front = ["mirror"]
+side = "mirror"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["6b7178", "8d9094", "54585c"]
+trims = ["9aa0a5", "7d858c", "b0b4b6"]
+accents = ["2c4a63", "3a5a70", "24384a"]
+roofs = ["8f8d88", "a9a7a1"]
+rooftop = ["plant"]
+dirt = 0
+
+[style.precast]
+about = "towers of the seventies: beige panels of concrete with a square window in each."
+use = ["office", "hotel", "civic", "flats"]
+made = ["concrete", "stone"]
+floors = [6, 50]
+years = [1958, 1998]
+bay = 3.0
+floor = 3.7
+ground = 6.0
+top = ["coping", 1.4]
+front = ["square"]
+side = "square"
+street = "lobby"
+shops = "plaza"
+coat = "concrete"
+walls = ["b0a48f", "a3988a", "bdb3a1", "8f8478", "c4bcac"]
+trims = ["b4aea1", "9c978c"]
+accents = ["3a3835", "4a4238"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
+rooftop = ["plant"]
+dirt = 3
+
+[style.granite]
+like = "tower"
+about = "towers with piers of red and grey granite."
+walls = ["8a5546", "7a6a62", "a39c91", "94604f", "5f5a55"]
+
+[style.walkup]
+about = "small blocks of flats: siding in grey, blue and cream, wooden balconies with white rails."
+use = ["flats"]
+made = ["wood", "render", "brick"]
+floors = [2, 5]
+years = [1950, 2030]
+bay = 4.2
+floor = 2.8
+ground = 2.9
+top = ["eaves", 0.5]
+front = ["deck", "clap", 0.4]
+side = "clap"
+street = "flats"
+roof = "hip"
+coat = "siding"
+walls = ["8f9499", "7d8894", "b9b09c", "a39a88", "6f7a80", "c2bbaa", "8a7664"]
+trims = ["dcd9d0", "e0ddd4", "cfcbc0"]
+accents = ["5a4a3c", "4a5258", "3f4a44"]
+roofs = ["5c5a58", "4f4d4c", "6b625a"]
+rooftop = []
+dirt = 2
+
+[style.house]
+about = "wooden houses with a veranda, siding in soft colours and a steep roof."
+use = ["house"]
+made = ["wood", "render", "brick"]
+floors = [1, 4]
+bay = 5.4
+floor = 2.9
+ground = 3.3
+top = ["eaves", 0.5]
+front = ["clap"]
+side = "clap"
+street = "home"
+roof = "gable"
+coat = "siding"
+walls = ["c4bda9", "8f9a94", "a3adb2", "b59a7c", "7a8a94", "cdc8ba", "96755c", "a8a08c", "7f8c84", "b8b2a4", "8a5a4a"]
+trims = ["dedad0", "e2dfd6", "d2cdc0"]
+accents = ["7a2f28", "2f4a58", "3f5a44", "5a4232", "2c3238"]
+roofs = ["55524f", "4a4846", "655c55", "5a5f62"]
+rooftop = []
+dirt = 1
+
+[style.garage]
+about = "the garages on the back lanes."
+only = ["works"]
+floors = [1, 1]
+bay = 5.4
+floor = 2.9
+ground = 2.7
+top = ["eaves", 0.5]
+front = ["clap"]
+side = "clap"
+street = "garage"
+roof = "gable"
+coat = "siding"
+walls = ["c4bda9", "a3adb2", "cdc8ba", "a8a08c", "b8b2a4", "8f9499"]
+trims = ["dedad0", "d2cdc0", "c2bbaa"]
+accents = ["5a4232", "4a5258"]
+roofs = ["55524f", "4a4846", "655c55"]
+rooftop = []
+dirt = 2
+
+[style.strip]
+about = "one or two floors of shops along the avenues, stucco and paint."
+use = ["shops", "works", "office"]
+made = ["render", "wood", "metal"]
+floors = [1, 3]
+bay = 3.0
+floor = 3.2
+ground = 3.9
+top = ["coping", 0.8]
+front = ["single"]
+side = "single"
+street = "shops"
+shops = "shops"
+coat = "render"
+walls = ["8a8478", "5c6878", "b5a88f", "75594c", "a39c90", "c2bba8", "66736a", "ab9368"]
+trims = ["c4c0b5", "d0ccc2"]
+accents = ["3a3d3f", "565a5c", "5a3a2c"]
+roofs = ["8f8d88", "a9a7a1", "b4b2ac"]
+rooftop = ["plant"]
+dirt = 4
+
+[style.main]
+like = "main"
+
+[style.warehouse]
+like = "warehouse"
+
+[style.slab]
+like = "slab"
+
+[style.condo]
+like = "condo"
+accents = ["5f7a8c", "6f8794", "4f6576"]
+
+[style.office]
+like = "office"
+floors = [1, 18]
+
+[style.shed]
+like = "shed"
+floors = [2, 12]
+
+[style.hall]
+like = "hall"
+walls = ["8a5a4a", "a3916c", "c2bba8", "77554a"]

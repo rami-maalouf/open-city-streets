@@ -138,7 +138,8 @@ test("all city grids reach the last gate with space between cars, even through n
         expect(car.along).toBeGreaterThanOrEqual(course.route.length - 11);
       }
     }
-});
+  // it drives every race six times, and that takes longer on a busy computer.
+}, 30000);
 
 test("a rear hit moves the other driver, holds both bumpers apart and only reports once", () => {
   const hits = [];

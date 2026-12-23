@@ -62,9 +62,9 @@ function paving({ face }, height, [a, b, c, d, r, left, right, name]) {
   }
 }
 
-export function neighborhoods({ scene, data, height, schedule }) {
+export function neighborhoods({ scene, data, height, maps, schedule }) {
   const links = data.hills.links.concat(data.eastBay.links);
-  const material = houseMaterial(),
+  const material = houseMaterial(maps),
     vegetation = streetMaterial(),
     shops = shopSigns(),
     landmarks = eastBayLandmarks(scene, height, material, vegetation),
@@ -125,7 +125,7 @@ export function neighborhoods({ scene, data, height, schedule }) {
     tile((a + c) / 2, (b + d) / 2).pavement.push([a, b, c, d, width / 2, corner(a, b), corner(c, d), name]);
   }
   function create(block, high) {
-    const mesh = surfaces(),
+    const mesh = surfaces(true),
       plants = surfaces(),
       signs = surfaces();
     for (const lot of block.lots) eastBayBuilding(mesh, signs, height, lot, high);
@@ -205,8 +205,7 @@ export function neighborhoods({ scene, data, height, schedule }) {
     replaces: (r, k) => custom.has(r * 65536 + k),
     residential: (r, k) => residential.has(r * 65536 + k),
     update(p, flight, hour) {
-      const { lights, day } = sunlight(hour);
-      material.emissiveIntensity = lights * 0.94;
+      const { day } = sunlight(hour);
       switchbacks.visible = Math.hypot(p.x + 900, p.z - 1920) < (flight ? 3900 : 650);
       landscape.update(scene, p, flight);
       landmarks.update(p, flight, day);
@@ -223,8 +222,6 @@ export function neighborhoods({ scene, data, height, schedule }) {
       shops.dispose();
       vegetation.map.dispose();
       vegetation.dispose();
-      material.map.dispose();
-      material.emissiveMap.dispose();
       material.dispose();
       switchbacks.removeFromParent();
       switchbacks.traverse((obj) => {

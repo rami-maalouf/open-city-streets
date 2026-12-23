@@ -1,8 +1,9 @@
 // fetch and unpack the cells of the city away from the page, so a frame never waits for
 // them. the page only copies the finished numbers to the graphics card.
 import {
-  bounds, copyParts, drawable, lampsOf, pavementOf, positions, readCell, repage, rooflinesOf,
+  bounds, copyParts, drawable, lampsOf, pavementOf, positions, readCell, rehouse, repage, rooflinesOf, wallsOf,
 } from "./cell-file.js";
+import { readFar } from "./far-city.js";
 import { openTables, readLife } from "./life-file.js";
 import { MeshoptDecoder } from "./meshopt.js";
 import { drawCell } from "./map-streets.js";
@@ -20,7 +21,7 @@ function send(result) {
   postMessage(result, [...large]);
 }
 
-async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied, density }) {
+async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages, copied, density }) {
   const control = new AbortController();
   running.set(id, control);
   try {
@@ -37,14 +38,16 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied, den
     const packed = await plain.arrayBuffer();
     await MeshoptDecoder.ready;
     if (control.signal.aborted) return;
+    if (kind === "far") return send({ id, far: readFar(packed, MeshoptDecoder, x, z) });
     const cell = readCell(packed, MeshoptDecoder), metres = positions(cell, x, z);
+    rehouse(cell, rowPages);
     const result = {
-      id, positions: metres, normals: cell.normals, uv: cell.uv, corners: cell.corners,
+      id, positions: metres, normals: cell.normals, uv: cell.uv, corners: cell.corners, rows: cell.rows,
       box: bounds(cell.parts), parts: drawable(cell.parts, cornerPages),
       copies: copied.length ? copyParts(cell, metres, new Set(copied)) : [],
       ...(kind === "base" && {
         pavement: pavementOf(cell, metres, x, z), rooflines: rooflinesOf(cell, metres, x, z), lamps: lampsOf(cell, x, z),
-        ways: openTables(cell.ways, x, z),
+        ways: openTables(cell.ways, x, z), walls: wallsOf(cell, metres), cover: cell.cover,
       }),
     };
     repage(cell.corners, vertexPages);

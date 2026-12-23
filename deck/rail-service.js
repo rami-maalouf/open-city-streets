@@ -7,6 +7,7 @@ export const corridors = {
   509: ["Harbourfront", "Rees St"],
   510: ["Spadina", "Bremner Blvd"],
   511: ["Bathurst", "College St"],
+  512: ["St Clair", "Avenue Rd"],
 };
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 export const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

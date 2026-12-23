@@ -1,10 +1,12 @@
 // read the files of the city. scene/pack/scenery.mjs writes them.
-import { cellSize, cornerPage, vertexPage } from "./cells.js";
+import { cellSize, cornerPage, rowPage, vertexPage } from "./cells.js";
 
 const text = new TextDecoder();
 
 // the files that belong to the whole city: "courses", "streets" and "atlas".
 export const townFile = ({ town }, name) => `${name}.${town[name]}.bin`;
+// what the simulation knows of a cell, its "ground" or its "roofs", see deck/map-supply.js.
+export const pieceFile = (kind, x, z, hash) => `${x}_${z}.${kind}.${hash}.bin`;
 // a picture of the map, see scene/pack/map.mjs.
 export const pictureFile = (level, x, z, hash) => `${level}_${x}_${z}.map.${hash}.webp`;
 
@@ -16,31 +18,39 @@ export async function readText(url, signal) {
 }
 
 // every file of the index, with what the game must know before it arrives. surfaces are the
-// numbers of its materials.
-export function cityFiles({ kinds, cells }) {
+// numbers of its materials. the houses far away come in larger squares, see deck/far-city.js.
+export function cityFiles({ kinds, cells, far = [] }) {
+  const boxes = far.map(([x, z, hash, bytes, top]) => ({
+    kind: "far", x, z, name: `${x}_${z}.far.${hash}.bin`, vertices: 0, corners: 0, bytes, top, surfaces: [], buildings: 0,
+  }));
   return cells.flatMap(([x, z, ...rows]) => kinds.flatMap((kind, i) => {
     if (!rows[i]) return [];
-    const [hash, vertices, corners, bytes, top, surfaces = []] = rows[i];
-    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, surfaces };
-  }));
+    const [hash, vertices, corners, bytes, top, surfaces = [], buildings = 0] = rows[i];
+    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, surfaces, buildings };
+  })).concat(boxes);
 }
 
-// unpack the four streams of one cell. the decoder is the one from meshoptimizer.
+// unpack the streams of one cell. the decoder is the one from meshoptimizer.
 export function readCell(plain, decoder) {
   const bytes = new Uint8Array(plain);
   if (text.decode(bytes.subarray(0, 4)) !== "CTY1") throw Error("not a city cell");
   const size = new DataView(plain).getUint32(4, true);
   const head = JSON.parse(text.decode(bytes.subarray(8, 8 + size)));
   let at = 8 + size;
-  const [places, normals, textures, corners] = [
+  const [places, normals, textures, corners, rows] = [
     [Int32Array, 3, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.vertices, "ATTRIBUTES"],
     [Int32Array, 2, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.corners, "TRIANGLES"],
+    ...(head.rows ? [[Uint32Array, 4, head.rows, "ATTRIBUTES"]] : []),
   ].map(([Format, width, count, mode], i) => {
     const array = new Format(count * width), source = bytes.subarray(at, at += head.streams[i]);
     decoder.decodeGltfBuffer(new Uint8Array(array.buffer), count, width * 4, source, mode);
     return array;
   });
-  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv: Float32Array.from(textures, n => n / 4096) };
+  // a building has whole numbers in the place of a texture, see scene/pack/encode.mjs.
+  const uv = Float32Array.from(textures, n => n / 4096), codes = new Uint32Array(uv.buffer);
+  for (const { houses: [first, end] = [0, 0] } of head.parts) codes.set(textures.subarray(first * 2, end * 2), first * 2);
+  const cover = head.cover && bytes.slice(at, at + head.cover);
+  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv, codes, rows, cover };
 }
 
 // the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.
@@ -63,6 +73,15 @@ export function repage(corners, pages) {
   const last = vertexPage - 1, shift = Math.log2(vertexPage);
   for (let i = 0; i < corners.length; i++) {
     corners[i] = (pages[corners[i] >> shift] << shift) + (corners[i] & last);
+  }
+}
+
+// tell every corner of a building where its row will be.
+export function rehouse({ parts, codes }, pages) {
+  const last = rowPage - 1, shift = Math.log2(rowPage);
+  for (const { houses: [first, end] = [0, 0] } of parts) for (let i = first * 2 + 1; i < end * 2; i += 2) {
+    const row = codes[i] & 65535;
+    codes[i] = codes[i] - row + (pages[row >> shift] << shift) + (row & last);
   }
 }
 
@@ -153,7 +172,7 @@ export function pavementOf(cell, p, x, z) {
 
 // the horizontal top edges of the vertical facades. see deck/vehicle-reflections.js.
 export const roofTile = 64;
-const facades = new Set(["facade", "balcony", "sand", "slate", "masonry", "brick", "glass"]);
+const facades = new Set(["wall", "facade", "balcony", "sand", "slate", "masonry", "brick", "glass"]);
 export function rooflinesOf(cell, p, x, z) {
   const edges = [], boxes = [], left = x * cellSize, top = z * cellSize;
   eachFace(cell, facades, (i, j, k) => {
@@ -169,6 +188,22 @@ export function rooflinesOf(cell, p, x, z) {
       Math.max(p[a], p[b]) - left, Math.max(p[a + 2], p[b + 2]) - top);
   });
   return { edges: Float32Array.from(edges), ...tiles(boxes, roofTile) };
+}
+
+// the walls with bays that show from a street or a yard: where one begins, the way along it,
+// its foot and its top, and the number at its corners. deck/facades.js hangs balconies on them.
+export function wallsOf({ codes, ...cell }, p) {
+  const list = [], number = new Uint32Array(1), float = new Float32Array(number.buffer);
+  eachFace(cell, new Set(["wall"]), (...face) => {
+    const corners = face.slice(0, 3), kind = codes[corners[0] * 2 + 1] >>> 16;
+    // every wall is two triangles. one of them has both ends of the foot.
+    const foot = Math.min(...corners.map(v => p[v * 3 + 1])), low = corners.filter(v => p[v * 3 + 1] === foot);
+    if (!(kind >> 6 & 63) || kind & 1 || low.length < 2) return;
+    const [a, b] = low.sort((a, b) => (codes[a * 2] & 65535) - (codes[b * 2] & 65535)).map(v => v * 3);
+    number[0] = codes[a / 3 * 2 + 1];
+    list.push(p[a], p[a + 2], p[b] - p[a], p[b + 2] - p[a + 2], foot, Math.max(...corners.map(v => p[v * 3 + 1])), float[0]);
+  });
+  return Float32Array.from(list);
 }
 
 // the triangles of a few small parts, for code that reads their shape. five numbers for

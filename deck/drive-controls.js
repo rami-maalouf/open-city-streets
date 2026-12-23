@@ -48,6 +48,11 @@ export function reportImpact(hit) {
   trafficImpact([++impacts, ...hit.map((n) => n.toFixed(5))].join(","));
 }
 
+// a part of the map, see deck/map-supply.js.
+export function givePiece(piece) {
+  input("map-piece", piece);
+}
+
 export function trafficImpact(contact) {
   input("traffic-input", contact);
 }
