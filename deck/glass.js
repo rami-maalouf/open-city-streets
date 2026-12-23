@@ -17,18 +17,19 @@ const coatings = {
   commerceWest: [...cell(offices.commerceWest), 0.3, [0.96, 1, 1.04]],
   firstCanadian: [...cell(offices.firstCanadian), 0.13, [1, 1, 1]],
   scotiaPlaza: [...cell(offices.scotiaPlaza), 0.13, [1, 0.8, 0.74]],
-  royalBank: [...cell(offices.royalBank), 0.42, [1, 0.72, 0.36]],
+  royalBank: [...cell(offices.royalBank), 0.34, [1, 0.76, 0.46]],
   brookfield: [...cell(offices.brookfield), 0.24, [0.9, 1, 1.04]],
 };
 
-// the sky and the blocks across the street, as a pane at this place shows them.
+// the sky and the blocks across the street, as a pane at this place shows them. detail
+// is one near the player, and none where a pixel holds a whole house of that image.
 export const mirror = `
   float blockSeed(vec2 p) {
     vec3 v = fract(p.xyx * vec3(.1031,.1030,.0973));
     v += dot(v,v.yzx+33.33);
     return fract((v.x+v.y)*v.z);
   }
-  vec3 cityMirror(vec3 from, vec3 ray, float tilt) {
+  vec3 cityMirror(vec3 from, vec3 ray, float tilt, float detail) {
     float level = max(.08,length(ray.xz));
     // looking down into the glass from the air shows the city's far side,
     // paler with every kilometre. a low floor only sees its own street.
@@ -45,7 +46,11 @@ export const mirror = `
     // a pane that stands just right shows the sun itself.
     float disc = smoothstep(.9988,.9997,dot(upward,sun));
     if (disc > 0.) open += sunlight * disc * 40. * sunReach(from + ray*5.);
-    return min(mix(open,streetLight*(1.05+.6*tilt),blocked),vec3(14.));
+    // pale and dark houses over there, with rows of windows above their shops.
+    float house = .5+.95*blockSeed(floor(across/6.5)+5.);
+    house *= mix(1.,.5,step(3.8,height)*step(.42,fract(height/3.3))*step(.45,fract((across.x-across.y)*.31)));
+    house *= mix(.45,1.,step(3.4,abs(height-.4)));
+    return min(mix(open,streetLight*(1.05+.6*tilt)*mix(1.,house,detail),blocked),vec3(14.));
   }
 `;
 
@@ -91,7 +96,7 @@ export function mirrorSky(shader, name) {
         float near = 1.-smoothstep(.12,.55,max(panePixel.x,panePixel.y));
         vec3 tilt = paneSeed(floor(paneAt)+17.)-.5;
         vec3 ray = reflect(-view,normalize(face+tilt*.03*near));
-        vec3 image = cityMirror(cameraPosition - vViewPosition*mat3(viewMatrix), ray, tilt.x);
+        vec3 image = cityMirror(cameraPosition - vViewPosition*mat3(viewMatrix), ray, tilt.x, near);
         float graze = pow(1.-clamp(dot(face,view),0.,1.),5.);
         reflectedLight.indirectSpecular += image * paneTint * glazing * mix(paneStrength,1.,graze);
       }`);

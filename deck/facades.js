@@ -125,6 +125,8 @@ function reads({ styles, streets, modules, boards, names }) {
   #define NAME_ROWS ${Math.ceil(names / 2)}.
   uniform highp sampler2D facadeBook;
   vec4 booked(int row, int part) { return texelFetch(facadeBook, ivec2(part, row), 0); }
+  // the front of a shop is painted like its board, or it is made of dark metal.
+  vec3 shopFrame(vec3 board, float die) { return fract(die * 5.) < .35 ? vec3(.05) : board * .8; }
   vec3 shopBoard(float die) {
     int i = min(int(die * float(SHOP_COUNT)), SHOP_COUNT - 1);
     return booked(SHOPS + i / 8, i & 7).rgb;
@@ -193,7 +195,7 @@ const wallShared = `
   vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks, vec3 tone) {
     if (bricks) {
       vec3 c = textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
-      return mix(vec3(c.g), c, smoothstep(.35, .7, (tone.r - tone.b) / tone.r));
+      return mix(vec3(mix(1., c.g, .6)), c, smoothstep(.35, .7, (tone.r - tone.b) / tone.r));
     }
     return vec3(textureGrad(coatPlain, metres / 3.4, gradX / 3.4, gradY / 3.4).g / .171);
   }
@@ -251,7 +253,7 @@ const wallMain = `
   vec2 stepX = vec2(dFdx(wallSpot.x) * wide, dFdx(high)), stepY = vec2(dFdy(wallSpot.x) * wide, dFdy(high));
   // metres of wall in a pixel. depth and rooms fade before a bay gets too small for them.
   float pixel = max(length(stepX), length(stepY));
-  float close = 1. - smoothstep(.05, .14, pixel);
+  float close = 1. - smoothstep(.05, .14, pixel), clear = 1. - smoothstep(.12, .32, pixel);
   float parts = 1. - smoothstep(partReach * .8, partReach, distance(cameraPosition, wallPoint));
 
   // which bay stands here. at counts from its lower left corner, size is in metres.
@@ -391,9 +393,9 @@ const wallMain = `
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
-  vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb;
+  vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb, trim = shop ? shopFrame(accent, luck.y) : wallTrim.rgb;
   float bare = max(0., 1. - dot(mask, vec4(1.)));
-  vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;
+  vec3 paint = wallTone.rgb * grain * bare + trim * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
   vec3 behind = vec3(0.);
   if (shop && mask.g > .5 && which >= 0) {
@@ -413,11 +415,12 @@ const wallMain = `
     // three bays of an office look into the same hall.
     int unit = office ? bay / 3 : bay;
     vec4 home = dice(unit + 31, storey, seed);
-    float drawn = 0., on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.5, 1.6, pixel));
-    // the mean of the photographs of the rooms.
+    float on = mix(step(open ? .12 : .82 - .5 * wallAge.y, home.w), open ? .88 : .3, smoothstep(.5, 1.6, pixel));
+    // the means of the photographs of the rooms and the goods, and of all curtains.
     vec3 inside = vec3(.36, .30, .24);
-    vec4 goods = vec4(0.);
-    if (close > 0.) {
+    vec4 goods = shop ? vec4(.11, .09, .07, .4) : vec4(0.);
+    vec2 drawn = open ? vec2(0.) : vec2(.3, .9);
+    if (clear > 0.) {
       vec3 spot = vec3(paneSpot.xy, .02), box = vec3(size, office ? 9. : open ? 6.6 : 4.6);
       if (office) {
         spot.x += float(bay - unit * 3) * size.x;
@@ -429,22 +432,23 @@ const wallMain = `
         spot.x = box.x - spot.x;
         inside = roomBehind(spot, rayWay * vec3(-1., 1., 1.), box, room, pixel);
       } else inside = roomBehind(spot, rayWay, box, room, pixel);
-      if (shop) goods = goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, int(booked(STREETS + (mixed >> 2), luck.z < .5 ? 4 : 5)[int(fract(luck.z * 2.) * 3.99)]), pixel);
+      inside = mix(vec3(.36, .30, .24), inside, clear);
+      if (shop) goods = mix(goods, goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, int(booked(STREETS + (mixed >> 2), luck.z < .5 ? 4 : 5)[int(fract(luck.z * 2.) * 3.99)]), pixel), clear);
       // curtains and blinds. a shop has none.
-      if (!open && home.y > .12) {
+      if (!open) {
         vec2 share = paneSpot.xy / size;
         float side = home.z > .3 ? home.x * .34 : 0., blind = home.y > .6 ? .82 - home.x * .5 : 2.;
-        drawn = max(step(min(share.x, 1. - share.x), side) * (.84 + .16 * sin(paneSpot.x * 43. + home.x * 50.)),
-          step(blind, share.y) * (.82 + .18 * step(.3, fract(paneSpot.y * 17.))));
+        vec2 hangs = share.y > blind ? vec2(1., .82 + .18 * step(.3, fract(paneSpot.y * 17.)))
+          : vec2(step(min(share.x, 1. - share.x), side), .84 + .16 * sin(paneSpot.x * 43. + home.x * 50.));
+        hangs.x *= step(.12, home.y);
+        drawn = mix(drawn, hangs, clear);
       }
-      drawn *= close;
-      goods *= close;
-      inside = mix(vec3(.36, .30, .24), inside, close);
     }
-    paint = mix(paint, vec3(0.), pane) + pane * (drawn * vec3(.34, .32, .28) + goods.rgb * .5);
-    vec3 bulb = mix(vec3(1., .66, .36), vec3(1., .90, .76), step(open ? .3 : .7, home.z)) * (.5 + .6 * home.y);
-    float lamps = on * (open ? max(lamplight * 2.6, .5) : lamplight * 1.7);
-    behind += pane * mix((1. - step(.01, drawn)) * inside * (skyAbove * .22 + bulb * lamps) + drawn * bulb * lamps * .09, goods.rgb * bulb * lamps * .8, goods.a);
+    paint = mix(paint, vec3(0.), pane) + pane * (drawn.x * drawn.y * vec3(.34, .32, .28) + goods.rgb * .5);
+    // homes are lit warm, most offices white. by day the lamps of a shop are weak against the street.
+    vec3 bulb = mix(vec3(1., .66, .36), vec3(1., .90, .76), step(open ? .3 : office ? .15 : .7, home.z)) * (.5 + .6 * home.y);
+    float lamps = on * (open ? max(lamplight * 2.6, .2) : lamplight * 1.7);
+    behind += pane * mix((1. - drawn.x) * inside * (skyAbove * .22 + bulb * lamps) + drawn.x * drawn.y * bulb * lamps * .09, goods.rgb * bulb * lamps * .8, goods.a);
   }
   diffuseColor.rgb = paint;
 `;
@@ -469,9 +473,9 @@ const wallPane = `
   if (pane > .002) {
     vec4 hang = dice(bay * 3 + int(paneSpot.x * .9), storey * 2 + int(paneSpot.y * .7), seed);
     vec3 ray = reflect(wallRay, normalize(wallOut + (hang.xyz - .5) * .022 * close));
-    vec3 image = cityMirror(wallPoint, ray, hang.x - .5);
+    vec3 image = cityMirror(wallPoint, ray, hang.x - .5, close);
     float graze = pow(1. - clamp(rayWay.z, 0., 1.), 5.);
-    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, image * mix(finish.w, 1., graze) * mix(.35, 1., wallSky), pane);
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, image * mix(shop ? max(finish.w, .08) : finish.w, 1., graze) * mix(.35, 1., wallSky), pane);
   }
   #include <aomap_fragment>
 `;
@@ -582,8 +586,8 @@ const partColours = `
   float finish = more.z, die = float(code.y >> 10u & 255u) / 255.;
   bool shop = booked(BAYS + int(booked(piece, 2).x), 2).z == 3. || more.w > 0.;
   partWall = vec4(reflectance(row.x >> 16u), booked(piece, 2).x);
-  partTrim = vec4(reflectance(row.y & 65535u), finish);
   partAccent = vec4(shop ? shopBoard(die) : reflectance(row.z & 65535u), normal.z);
+  partTrim = vec4(shop ? shopFrame(partAccent.rgb, die) : reflectance(row.y & 65535u), finish);
   partAt = vec4(on, position.xy * vec2(edge.y - edge.x, edge.w - edge.z) * vec2(wide, cellHigh));
   partCoat = booked(int(row.x & 127u), 1).z == 3. ? -1. : 1.;
   // the board over a shop: its size, its name, and the die for the colour of the letters.

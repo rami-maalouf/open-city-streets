@@ -471,6 +471,9 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
       normalScale: new T.Vector2(amount, amount),
     };
   }
+  // the picture of the concrete is darker and yellower than most stones. these are the
+  // shares of the light that a stone sends back.
+  const rock = (r, g, b, amount) => surface("concrete", new T.Color(r / 0.181, g / 0.171, b / 0.126), amount);
   const settings = {
     bronze: { color: 0xbd7258, metalness: 0.76, roughness: 0.26, envMapIntensity: 1.7 },
     skylight: {
@@ -485,11 +488,11 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     asphalt: { onBeforeCompile: asphalt },
     white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
     yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
-    gutter: surface("concrete", 0x999694),
-    stone: surface("concrete", 0xc3c0bb),
-    concrete: surface("concrete", 0xe7dfd1),
+    gutter: rock(0.2, 0.2, 0.19),
+    stone: rock(0.24, 0.23, 0.21),
+    concrete: rock(0.33, 0.32, 0.29),
     cnTower: { color: 0xffffff },
-    tower: surface("concrete", 0xe9e4da, 0.16),
+    tower: rock(0.36, 0.35, 0.32, 0.16),
     path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
@@ -590,8 +593,8 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     each(["squarescreens"], () => lit(squareScreens(canvasMap), 1.06, { roughness: 0.48 }));
     each(["mallled"], () => lit(mallScreen(), 1.06, { roughness: 0.48 }));
     settings.patina = { color: 0x527f76, metalness: 0.34, roughness: 0.56 };
-    settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
-    settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
+    settings.buffstone = rock(0.4, 0.32, 0.21);
+    settings.limestone = rock(0.46, 0.43, 0.37, 0.32);
     each(["masonry"], () => ({ map: masonry(), roughness: 0.74 }));
     settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
     settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);

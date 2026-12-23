@@ -20,7 +20,7 @@ bank = { shops = 0.4, glass = 4, tower = 4, stone = 4, condo = 0.6, office = 1.5
 king = { shops = 0.6, warehouse = 6, condo = 4, block = 1, grid = 1.5, office = 1.5, main = 3, glass = 0.8, stone = 0.6 }
 yonge = { shops = 0.6, condo = 5, slab = 2, main = 4, office = 2, stone = 1.5, glass = 1, grid = 1, walkup = 1.5, house = 1 }
 old = { shops = 0.6, warehouse = 3, condo = 3, grid = 3, main = 4, stone = 1.5, office = 1, house = 0.8 }
-market = { shops = 0.8, painted = 6, main = 3, house = 2, walkup = 0.5, slab = 0.5 }
+market = { shops = 0.8, street = "stalls", painted = 6, main = 3, house = 2, walkup = 0.5, slab = 0.5 }
 china = { shops = 0.8, street = "china", main = 5, painted = 2, office = 1, warehouse = 1.5, slab = 1, condo = 1 }
 main = { shops = 0.7, main = 6, painted = 1.2, walkup = 1.5, office = 0.8, condo = 1.2, house = 1.5, warehouse = 0.6 }
 homes = { shops = 0.1, house = 8, walkup = 1.4, slab = 2, main = 1, condo = 1, office = 0.6, grid = 0.6 }
@@ -43,7 +43,8 @@ china = [
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 # goods are what the shops sell, see scene/modules/goods.py.
-shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], goods = ["cafe", "books", "dresses", "plants", "cakes", "radios", "antiques", "bags"], names = "shops" }
+shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], goods = ["cafe", "books", "dresses", "plants", "cakes", "radios", "antiques", "bags"], names = "shops" }
+stalls = { wide = ["stall", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "dresses", "bags", "cakes", "antiques", "plants"], names = "shops" }
 china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }
 plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "care", "suits", "furniture", "bags", "dresses", "cans", "plants"], names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
