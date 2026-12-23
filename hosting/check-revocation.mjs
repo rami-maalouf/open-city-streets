@@ -44,7 +44,7 @@ export async function checkRevocation(browser, hub = "http://localhost:9192", ga
     const shared = alias.headers().location;
     assert(sharedPath.test(shared));
     const regions = Array.from(worldPages.keys(), path => path + "app.wasm");
-    const assets = ["/app.wasm", ...regions, "/deck/scenery/index.json", "/deck/three.js", shared];
+    const assets = ["/app.wasm", ...regions, "/deck/city/index.json", "/deck/three.js", shared];
     for (const path of assets) assert.equal((await head(path)).status(), path === "/deck/three.js" ? 307 : 200);
 
     step = "establish an independent signed-in browser";
