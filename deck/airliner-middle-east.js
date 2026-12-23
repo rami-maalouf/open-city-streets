@@ -234,7 +234,7 @@ export function a380Body(c, side, low, registration, stencil) {
 }
 
 // door stations from the airbus a380 airport planning manual, figure 2-7-0, sheet 2.
-export function a380Cabin(c, side, door, rounded) {
+export function a380Cabin(c, side, door, rounded, glaze) {
   for (const x of [6.32, 16.5, 32.68, 44.74, 53.63]) door(x, 0.4, 1.9, 1.12);
   for (const x of [20.94, 40.3, 49.19]) door(x, -1.99, 2.18, 1.12);
   if (side > 0) {
@@ -257,6 +257,7 @@ export function a380Cabin(c, side, door, rounded) {
       for (let i = 0; i < count; i++) {
         const x = start + 0.635 * i;
         rounded(c, x - 0.17, y - 0.223, 0.34, 0.446, 0.164, glass, "#becad3", 0.034);
+        glaze(c);
       }
     }
   }
@@ -275,7 +276,7 @@ export function a380Cabin(c, side, door, rounded) {
 }
 
 // distances here run from the nose and the top seam of the curved visor.
-export function a380Visor(c) {
+export function a380Visor(c, glaze) {
   const glass = c.createLinearGradient(2.99, 0, 4.62, 3.7);
   glass.addColorStop(0, "#17202c");
   glass.addColorStop(0.25, "#07111d");
@@ -292,6 +293,7 @@ export function a380Visor(c) {
     c.stroke(frame);
     c.fillStyle = glass;
     c.fill(frame);
+    glaze(c, frame);
   }
 }
 

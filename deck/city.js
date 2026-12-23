@@ -264,7 +264,7 @@ function mount(world) {
     const damage = replay?.broken ?? broken;
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
-    if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace);
+    if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace, renderer);
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
     if (places?.update(driver, dt, hour, flight || transit.active || replay, renderer, foot)) {
