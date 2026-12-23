@@ -1,4 +1,4 @@
-import { spatialGrid } from "./spatial.js";
+import { tints } from "./lamps.js";
 import * as T from "./three.js";
 
 // a 2 kib angular skyline shared by all finishes replaces a second render
@@ -100,9 +100,15 @@ const reflection = `
   // clear layer catches much sharper roof edges and passing light fixtures.
   radiance *= carIndoors ? .08 : .97;
   vec3 surroundings = mix(asphalt,street,above);
+  // what stands ahead of the car shows on its roof and its windows as it is.
+  vec4 seen = seenAlong(point, ray, .05);
+  surroundings = mix(surroundings, seen.rgb, seen.a);
   radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings,.86) + lamps;
+    clearcoatRadiance = carIndoors ? mix(street, seen.rgb, seen.a) : mix(clearcoatRadiance,surroundings,mix(.86,1.,seen.a)) + lamps * (1. - seen.a);
+    // the lacquer of a car sends back more than the four hundredths of plain glass, and a
+    // window has two faces.
+    clearcoatRadiance *= mirrors;
   #endif
 `;
 
@@ -112,15 +118,16 @@ function polish(material, uniforms) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { mirrors: { value: material.name === "Glass" ? 2 : 1.6 } });
     shader.fragmentShader =
       `
       uniform sampler2D roofline;
       uniform float carLights;
+      uniform float mirrors;
       uniform vec3 profileCentre, carLamps[4], carLampTints[4];
       uniform bool carIndoors;
     ` +
-      shader.fragmentShader
+      shader.fragmentShader.replace("void main() {", "#include <seen>\nvoid main() {")
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + reflection);
   };
   material.clearcoat = 1;
@@ -131,31 +138,32 @@ function polish(material, uniforms) {
 export function vehicleReflections(rooflines, lamps) {
   const profile = skylineProfile(rooflines);
   const points = Array.from({ length: 4 }, () => new T.Vector3());
-  const tints = points.map(() => new T.Color());
+  const colours = points.map(() => new T.Color());
   const centre = new T.Vector3();
   const uniforms = {
     roofline: { value: profile.texture },
     profileCentre: { value: centre },
     carLamps: { value: points },
-    carLampTints: { value: tints },
-    carLights: lamps.material.uniforms.brightness,
+    carLampTints: { value: colours },
+    carLights: lamps.brightness,
     carIndoors: { value: false },
   };
-  lamps.material.addEventListener("dispose", () => profile.texture.dispose());
+  lamps.halo.material.addEventListener("dispose", () => profile.texture.dispose());
   const seen = new WeakSet();
-  const near = [];
-  let lastVersion, lastProfile, grid;
-  return (body, position, indoors) => {
-    if (!body) return;
-    if (!seen.has(body)) {
-      const glass = body.getObjectByName("Glass");
-      if (glass) {
-        glass.material = glass.material.clone();
-        polish(glass.material, uniforms);
-      }
-      polish(body.getObjectByName("Paint").material, uniforms);
-      seen.add(body);
+  let lastLamps, lastProfile;
+  function dress(body) {
+    if (seen.has(body)) return;
+    const glass = body.getObjectByName("Glass");
+    if (glass) {
+      glass.material = glass.material.clone();
+      polish(glass.material, uniforms);
     }
+    polish(body.getObjectByName("Paint").material, uniforms);
+    seen.add(body);
+  }
+  function update(body, position, indoors) {
+    if (!body) return;
+    dress(body);
     uniforms.carIndoors.value = indoors;
     if (indoors) {
       centre.copy(position);
@@ -165,33 +173,14 @@ export function vehicleReflections(rooflines, lamps) {
     profile.update(position);
     centre.copy(profile.centre);
     centre.y += 1;
-    if (
-      uniforms.carLights.value === 0 ||
-      (lastVersion === lamps.instanceMatrix.version && lastProfile === profile.texture.version)
-    )
-      return;
-    // rebuild only when the set of working streetlights changes.
-    if (lastVersion !== lamps.instanceMatrix.version) {
-      lastVersion = lamps.instanceMatrix.version;
-      grid = spatialGrid(32);
-      for (let i = 0; i < lamps.count; i++) {
-        const point = new T.Vector3().fromArray(lamps.instanceMatrix.array, i * 16 + 12);
-        grid.add(point.x, point.z, point.x, point.z, { i, point });
-      }
-    }
+    if (uniforms.carLights.value === 0 || (lastLamps === lamps.version && lastProfile === profile.texture.version)) return;
+    lastLamps = lamps.version;
     lastProfile = profile.texture.version;
-    near.length = 0;
-    const { x, z } = position;
-    for (const lamp of grid.overlap(x - 34, z - 34, x + 34, z + 34)) {
-      lamp.distance = position.distanceToSquared(lamp.point);
-      if (lamp.distance < 34 * 34) near.push(lamp);
-    }
-    near.sort((a, b) => a.distance - b.distance);
-    for (let i = 0; i < points.length; i++) {
-      if (near[i]) {
-        points[i].copy(near[i].point);
-        lamps.getColorAt(near[i].i, tints[i]);
-      } else tints[i].setRGB(0, 0, 0);
-    }
-  };
+    const near = lamps.near(position, 34, points.length);
+    points.forEach((point, i) => {
+      if (near[i]) point.fromArray(near[i]);
+      colours[i].setRGB(...(near[i] ? tints[near[i][3]] : [0, 0, 0]));
+    });
+  }
+  return { dress, update };
 }

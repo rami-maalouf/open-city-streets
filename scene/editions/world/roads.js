@@ -1,21 +1,17 @@
 // road references stay in their source arrays. only mesh the neighbourhood
 // around the camera, even when the playable region spans an entire country.
 import * as T from "./three.js";
-import { attachNightWindows } from "./night-windows.js";
+import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
+import { kinds, regionRoad, regionStreets } from "./street-finish.js";
+import { byCell, cellSize, deckOf, numberOf, roadRows } from "./street-map.js";
 
 const tile = 560;
 const cell = (n) => Math.floor(n / tile);
 const key = (i, j) => i * 4096 + j;
 const clamp = (v) => Math.max(0, Math.min(1, v));
-const palette = {
-  calgary: [0x9eb4bf, 0xe3d9c7, 0x90a6ae, 0xd1b4a0, 0xb8c4cc],
-  sf: [0xe6ddcc, 0xc5b7a7, 0x99adb5, 0xe9e6d9, 0x91a7ae],
-  beirut: [0xd4b993, 0xe3cfac, 0xcfc9b9, 0xbeaa90, 0xe4d6c4],
-  dubai: [0xd6b88a, 0x8dabb5, 0xaebfc2, 0xe6d1b4, 0xe7e2d7],
-  midtown: [0x987065, 0xaa9281, 0x938379, 0xc7c5c1, 0x768995],
-};
-
+const isFreeway = (name) =>
+  /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
 export function roadIndex(data, height) {
   const {
     roads,
@@ -158,85 +154,46 @@ export function roadIndex(data, height) {
     if (index.highways?.position?.(pose, point)) return;
     pose.roadY = height(x, z) + (paved ? 0.12 + point.rise : 0);
     pose.tunnel = paved && point.rise < -1;
+    // the level of the road under the wheels, as the street map counts them.
+    pose.deck = paved ? deckOf(point.layer) : 0;
     const dx = Math.sin(heading) * 1.8,
       dz = -Math.cos(heading) * 1.8;
     pose.roadPitch = Math.atan2(surface(x + dx, z + dz) - surface(x - dx, z - dz), 3.6);
     if (pose.walking) pose.carY = surface(pose.carX, pose.carZ);
   }
+  // the parts of the roads that touch a cell of the street map. they reach a little
+  // further, so that both sides of a cell know the junction at its edge.
+  function streetRows(i, j) {
+    const near = new Map(), reach = 60, [x, z] = [i * cellSize, j * cellSize];
+    for (let a = cell(x - reach); a <= cell(x + cellSize + reach); a++)
+      for (let b = cell(z - reach); b <= cell(z + cellSize + reach); b++) {
+        const refs = chunks.get(key(a, b))?.refs ?? [];
+        for (let n = 0; n < refs.length; n += 2) {
+          const [r, k] = [refs[n], refs[n + 1]], part = near.get(r) ?? [k, k];
+          near.set(r, [Math.min(part[0], k), Math.max(part[1], k)]);
+        }
+      }
+    const parts = [...near].map(([r, [from, to]]) => {
+      const [name, width, layer, one, p] = roads[r], points = [];
+      let start = 0;
+      for (let k = 2; k <= from; k += 2) start += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
+      for (let k = from; k <= to + 2; k += 2) points.push([p[k], p[k + 1]]);
+      const highway = !!one && layer >= 0 && isFreeway(name);
+      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer) };
+    });
+    const rows = roadRows(parts, kinds()).filter(([a, b, c, d]) => gap((a + c) / 2, (b + d) / 2) >= -1);
+    return byCell(rows).get(i + "," + j) ?? [];
+  }
   const index = { chunks, gap, nearest, rise, position };
+  regionStreets(streetRows);
   return index;
 }
 
-function facade() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const c = canvas.getContext("2d");
-  c.fillStyle = "#eeeae3";
-  c.fillRect(0, 0, 256, 256);
-  for (let r = 0; r < 8; r++)
-    for (let k = 0; k < 6; k++) {
-      const x = 5 + 42 * k,
-        y = 6 + 32 * r;
-      c.fillStyle = "#817b72";
-      c.fillRect(x, y, 32, 21);
-      c.fillStyle = (k * 3 + r * 5) % 7 === 0 ? "#b9c1bf" : "#637482";
-      c.fillRect(x + 1, y + 2, 30, 17);
-      c.fillStyle = "#ded6cb";
-      c.fillRect(x + 15, y + 1, 1, 19);
-      c.fillStyle = "#a49b90";
-      c.fillRect(x - 1, y + 21, 34, 2);
-    }
-  const map = new T.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.colorSpace = T.SRGBColorSpace;
-  const mat = new T.MeshStandardMaterial({ map, roughness: 0.78 });
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace(
-      "#include <uv_vertex>",
-      `#include <uv_vertex>
-    vec3 dim = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-    vMapUv = abs(normal.y) > .5 ? vec2(.001) : uv*max(vec2(1.),floor(vec2(abs(normal.x)>.5 ? dim.z : dim.x,dim.y)/vec2(22.,26.)+.5));`,
-    );
-  };
-  return mat;
-}
-
-// reuse the district scan at two scales. projected uv keeps the aggregate
-// continuous across road joints, with no extra texture or per-vertex buffer.
-function prairiePaving(scene, asphalt) {
-  const scan = scene.getObjectByName("asphalt")?.material?.map;
-  if (!scan) return;
-  asphalt.map = scan;
-  asphalt.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      "#include <uv_vertex>",
-      `#include <uv_vertex>
-       vMapUv = position.xz * 0.145;`,
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `float coarse = texture2D(map, vMapUv * .29).r;
-       float fine = texture2D(map, vMapUv).r;
-       float aggregate = clamp(.42 + coarse * 1.55 + fine * 3.4, .52, 1.7);
-       #ifdef USE_COLOR
-         diffuseColor.rgb *= aggregate;
-       #else
-         diffuseColor.rgb *= mix(1., aggregate, .15);
-       #endif`,
-    );
-  };
-}
-
-export function createRoads(scene, data, height, index) {
+export function createRoads(scene, data, height, index, maps) {
   const { chunks, gap, rise } = index;
-  const colors = palette[place.key.split("-")[0]];
-  const block = new T.BoxGeometry(1, 1, 1),
-    cladding = facade();
-  const windows = attachNightWindows(cladding);
+  const raise = farHouses(maps, height);
   const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
-  const calgary = place.key === "calgary-drive";
-  if (calgary) prairiePaving(scene, asphalt);
+  asphalt.onBeforeCompile = regionRoad;
   const paint = new T.MeshBasicMaterial({
     color: 0x47ede4,
     side: T.DoubleSide,
@@ -246,38 +203,15 @@ export function createRoads(scene, data, height, index) {
   });
   const buildings = new Map(),
     streets = new Map();
-  const dummy = new T.Object3D(),
-    tint = new T.Color();
   let route;
-  function skyline(chunk) {
-    const mesh = new T.InstancedMesh(block, cladding, chunk.blocks.length);
-    chunk.blocks.forEach(([x, z, w, d, h, angle], i) => {
-      const floor = height(x, z);
-      const base = Math.max(2, 0.1 * Math.max(w, d));
-      dummy.position.set(x, floor + (h - base) * 0.5, z);
-      dummy.scale.set(w, h + base, d);
-      dummy.rotation.y = -angle;
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, tint.set(colors[i % colors.length]));
-    });
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    return mesh;
-  }
   function ribbons(chunk, trail) {
     const refs = chunk?.refs;
     const points = [],
       shades = [];
     const tone = (hex) => new T.Color(hex).toArray();
-    const black = tone(calgary ? 0x383d40 : 0x494d51),
-      grey = tone(0x999790),
-      gold = tone(0xf7c951),
-      white = tone(0xd5d6d0),
-      wall = tone(0x76787c);
-    const gravel = tone(0x756d5e),
-      shoulder = tone(0x454647),
-      seam = tone(0x2f3436),
+    const gold = tone(0xf7c951),
+      wall = tone(0x76787c),
+      gravel = tone(0x756d5e),
       steel = tone(0x899093),
       underside = tone(0x474e52);
     function segment(r, k, p, width, layer, one) {
@@ -289,15 +223,9 @@ export function createRoads(scene, data, height, index) {
       if (length < 0.02) return;
       const sx = -dz / length,
         sz = dx / length;
-      const name = !trail && calgary && data.roads[r][0];
+      const name = !trail && data.roads[r][0];
       const ramp = name === "Interchange";
-      const freeway =
-        name &&
-        one &&
-        layer >= 0 &&
-        /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(
-          name,
-        );
+      const freeway = name && one && layer >= 0 && isFreeway(name);
       const count = Math.ceil(length / (freeway ? 12 : 10));
       // leave the intersection open between the residential crosswalks.
       const inset = !trail && !layer && index.neighborhoods?.markingInset;
@@ -328,27 +256,16 @@ export function createRoads(scene, data, height, index) {
         }
         const ext = m === 0 || m === count - 1 ? Math.min(0.12, 0.38 / length) : 0;
         const apron = t < paintStart || u > paintEnd ? w + 0.68 : w;
-        strip(-apron, apron, 0.12, black, 0.12, ext);
+        // the shader draws the road and its lines where a vertex has neither red nor green.
+        const deck = deckOf(layer) / 2;
+        strip(-apron, apron, 0.12, [0, 0, deck], 0.12, ext);
         // ramp splays share pavement with the mainline until the fork.
         // a second pair of shoulders here would paint over the through lane.
         if (ramp && !layer) continue;
         if (freeway) {
-          const lanes = Math.max(1, Math.round((width - 1.8) / 3.5));
-          const lane = Math.min(3.6, (width - 0.45) / lanes);
-          const paved = lanes * lane * 0.5;
           for (const side of [-1, 1]) {
-            strip(side * paved, side * w, 0.126, shoulder);
             strip(side * w, side * (w + 0.64), 0.122, gravel, 0.034);
-            strip(side * (paved - 0.065), side * (paved + 0.065), 0.15, side < 0 ? gold : white);
             if (layer) strip(side * w, side * w, 0.12, wall, -0.62);
-          }
-          for (let i = 1; i < lanes; i++) {
-            const at = -paved + i * lane;
-            strip(at - 0.055, at + 0.055, 0.151, white, 0.151, 0, t + (u - t) * 0.29);
-          }
-          for (let i = 0; i < lanes; i++) {
-            const center = -paved + (i + 0.5) * lane;
-            for (const side of [-1, 1]) strip(center + side * 0.58, center + side * 0.97, 0.127, seam);
           }
           // folded steel median barrier on longer uninterrupted stretches.
           if (length > 220 && (name === "Trans-Canada Highway" || name === "Highway 1A")) {
@@ -375,17 +292,11 @@ export function createRoads(scene, data, height, index) {
         u = Math.min(u, paintEnd);
         if (t >= u) continue;
         for (const side of [-1, 1]) {
-          strip(side * w, side * (w + 0.68), 0.13, grey);
-          if (width > 6) strip(side * (w - 0.39), side * (w - 0.25), 0.145, white);
+          strip(side * w, side * (w + 0.68), 0.13, [0, 1, deck]);
           if (layer > 0) strip(side * w, side * w, 0.12, wall, -0.62);
           if (layer < 0) strip(side * (w + 0.6), side * (w + 0.6), 0.1, wall, 5.6);
         }
         if (layer < 0 && rise(r, k, t) < -4.8) strip(-w - 0.6, w + 0.6, 5.55, wall);
-        if (width >= 6.6)
-          strip(-0.065, 0.065, 0.16, one ? white : gold, 0.16, 0, one ? t + (u - t) * 0.51 : u);
-        if (width > 13)
-          for (const side of [-1, 1])
-            strip(side * w * 0.5 - 0.07, side * w * 0.5 + 0.07, 0.16, white, 0.16, 0, t + (u - t) * 0.45);
       }
     }
     if (trail) {
@@ -441,8 +352,7 @@ export function createRoads(scene, data, height, index) {
         const chunk = chunks.get(id);
         if (Math.max(Math.abs(chunk.i - i), Math.abs(chunk.j - j)) > limit) {
           mesh.removeFromParent();
-          if (cache === buildings) mesh.dispose();
-          else mesh.geometry.dispose();
+          mesh.geometry.dispose();
           cache.delete(id);
         }
       }
@@ -457,9 +367,13 @@ export function createRoads(scene, data, height, index) {
           if (n <= roadRange && !streets.has(id) && chunk.refs.length) {
             streets.set(id, ribbons(chunk));
           }
-          if (chunk.blocks.length && !buildings.has(id)) buildings.set(id, skyline(chunk));
+          if (chunk.blocks.length && !buildings.has(id)) {
+            const houses = raise(chunk.blocks);
+            scene.add(houses);
+            buildings.set(id, houses);
+          }
           if (n > 0 && performance.now() > deadline) return;
         }
   }
-  return { update, onRoute, windows, asphalt };
+  return { update, onRoute, asphalt };
 }

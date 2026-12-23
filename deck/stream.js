@@ -28,15 +28,15 @@ export function createStream({ files, arena, open, show, hide, changed, signal }
   // the lowest comes first. the nearest files get the memory when there is not enough.
   function aim(rate) {
     for (const file of files) file.rate = rate(file, held.has(file));
-    let { vertexPages, cornerPages } = arena.size, full = false;
+    const left = { ...arena.size };
+    let full = false;
     wanted = files.filter(file => file.rate <= 0).sort((a, b) => a.rate - b.rate).filter(({ need }) => {
-      vertexPages -= need.vertexPages;
-      cornerPages -= need.cornerPages;
-      full ||= vertexPages < 0 || cornerPages < 0;
+      for (const key in need) full ||= (left[key] -= need[key]) < 0;
       return !full;
     });
     const keep = new Set(wanted);
-    for (const [file, { state }] of [...held]) if (state !== "here" && !keep.has(file)) release(file);
+    // what takes no graphics memory does not wait until its place is needed.
+    for (const [file, { state }] of [...held]) if (!keep.has(file) && (state !== "here" || !file.vertices)) release(file);
     for (const file of failed.keys()) if (!keep.has(file)) failed.delete(file);
     landing.sort((a, b) => a.file.rate - b.file.rate);
     request();

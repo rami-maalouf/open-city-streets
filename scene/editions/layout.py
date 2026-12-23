@@ -69,7 +69,7 @@ def ground(b, city):
     b.surface("path", city.paths.intersection(city.parks).simplify(0.14), 0.035, 3)
     plazas = union_all([Polygon(p).buffer(0) for p in city.data["plazas"]])
     b.surface(
-        "stone", plazas.intersection(city.area).difference(city.asphalt), 0.16, 3.2
+        "path", plazas.intersection(city.area).difference(city.asphalt), 0.16, 3.2
     )
 
 

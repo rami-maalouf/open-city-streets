@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
+import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
+import { kinds, streets, underShoe } from "../deck/street-finish.js";
+import { byCell, roadRows } from "../deck/street-map.js";
 import { createWeather } from "../deck/weather.js";
 
 function compile(material) {
@@ -10,41 +13,36 @@ function compile(material) {
   return shader;
 }
 
-test("asphalt and paint share a continuous scan across meshes with distinct wear under weather", () => {
+test("one shader draws the road and one the pavement, and both keep their coat of snow", () => {
   const scene = new T.Scene();
-  const maps = {
-    road: new T.DataTexture(),
-    roadNormal: new T.DataTexture(),
-    paving: new T.DataTexture(),
-    pavingNormal: new T.DataTexture(),
-  };
+  const maps = { ground: new T.DataTexture(), grass: new T.DataTexture() };
   const previous = globalThis.document;
   const ctx = { fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }) };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
   let weather;
   try {
     const surfaces = citySurfaces(maps, () => {});
-    const meshes = ["asphalt", "white", "yellow", "path"].map((name) => new T.Mesh(new T.PlaneGeometry(), surfaces(name)));
-    const [road, white, yellow, path] = meshes.map((mesh) => mesh.material);
-    expect(road.customProgramCacheKey()).not.toBe(white.customProgramCacheKey());
+    const meshes = ["asphalt", "path", "white", "yellow"].map((name) => new T.Mesh(new T.PlaneGeometry(), surfaces(name)));
+    const [road, path, white, yellow] = meshes.map((mesh) => mesh.material);
+    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { life: createLife(), dress: (add) => meshes.forEach(add) });
+    // the lines of a parking lot still are a mesh, and share their program.
     expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
-    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, { dress: (add) => meshes.forEach(add) });
-    const asphalt = compile(road);
-    expect(asphalt.vertexShader).toContain("modelMatrix * vec4(position");
+    expect(compile(white).fragmentShader).toContain("#define PAINT_SNOW");
+    const [asphalt, pavement] = [road, path].map(compile);
+    expect(asphalt.fragmentShader).toContain("look = roadAt(spot, ");
     expect(asphalt.fragmentShader).toContain("#define WHEEL_SNOW");
-    expect(asphalt.fragmentShader).toContain("roughnessFactor +=");
-    for (const material of [road, white, yellow]) {
-      const shader = compile(material);
-      expect(material.map).toBe(maps.road);
-      expect(material.normalMap).toBe(maps.roadNormal);
-      expect(shader.vertexShader).toBe(asphalt.vertexShader);
-      expect(shader.fragmentShader).toContain("texture2D(map, vNormalMapUv)");
+    expect(pavement.fragmentShader).toContain("look = walkAt(spot);");
+    expect(pavement.fragmentShader).toContain("#define PATH_SNOW");
+    for (const shader of [asphalt, pavement]) {
+      // both read the same tables, and nothing is left of what they replace.
+      expect(shader.uniforms.streetIndex.value).toBe(asphalt.uniforms.streetIndex.value);
+      expect(shader.uniforms.streetScans).toBe(asphalt.uniforms.streetScans);
       expect(shader.fragmentShader).toContain("#include <emissivemap_fragment>");
-      expect(shader.fragmentShader.includes("#define PAINT_SNOW")).toBe(material !== road);
+      expect(shader.fragmentShader).not.toMatch(/#include <(map|roughnessmap|metalnessmap|lights_\w+_maps)_fragment>/);
+      // a material may read sixteen pictures, and the light, the rain and the shadows need theirs.
+      const pictures = shader.fragmentShader.match(/uniform \w+ \w*sampler\w+ (street|track)(Index|Rows|Scans)/g);
+      expect(new Set(pictures).size).toBeLessThan(6);
     }
-    const sidewalk = compile(path);
-    expect(sidewalk.fragmentShader).toContain("#define PATH_SNOW");
-    expect(sidewalk.fragmentShader).toContain("streetNoise(vMapUv");
   } finally {
     weather?.dispose();
     if (previous === undefined) delete globalThis.document;
@@ -83,4 +81,18 @@ test("shop displays move behind fixed frames while the original sign atlas stays
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
+});
+
+test("a shoe finds stone on the road, metal on a grate and grass beside the paving", () => {
+  const cells = byCell(roadRows([{ points: [[20, 60], [480, 60]], width: 14 }], kinds()));
+  const laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] });
+  while (laying(250, 60));
+  // the paving ends sixteen metres from the middle of the road.
+  const shoe = underShoe((x, z) => (Math.abs(z - 60) < 16 ? 0.14 : 0));
+  const walk = (z) => new Set(Array.from({ length: 4000 }, (_, i) => shoe({ x: 50 + i / 10, z })));
+  expect(walk(60)).toEqual(new Set(["stone"]));
+  // the drains lie in the gutter.
+  expect(walk(53.3)).toEqual(new Set(["stone", "metal"]));
+  expect(walk(70)).toEqual(new Set(["stone"]));
+  expect(walk(90)).toEqual(new Set(["grass"]));
 });

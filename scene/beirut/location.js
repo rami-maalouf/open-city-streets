@@ -16,6 +16,10 @@ export const place = {
   utcOffset: 3,
   startHour: 17.5,
   haze: .6e-4,
+  mist: 3.5e-4,
+  clouds: .50,
+  cloudHigh: 1500,
+  cloudStart: [28200, 32100],
   routeLabel: "Martyrs’ Square",
   intro: [-0.09, 0.035],
   portraitYaw: -0.1,
@@ -34,7 +38,6 @@ export const place = {
   flight: true,
   regional: true,
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
 };

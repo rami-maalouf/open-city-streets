@@ -70,11 +70,16 @@ test("the pizzeria signs and windows share one batch facing clinton street", () 
   expect(batch("clintonBrick").max[1]).toBeCloseTo(7.55);
 });
 
-test("mapped shop windows and fascias stay batched at street level", () => {
-  const shops = batch("shopfront");
-  expect(shops.triangles).toBeGreaterThan(8000);
-  expect(shops.max[1]).toBeLessThan(4.5);
-  expect(shops.min[1]).toBeGreaterThan(0);
+test("the ordinary buildings are plain walls and roofs across the whole city", () => {
+  const walls = batch("wall"), roofs = batch("roofing");
+  // one wall is two triangles, whatever its windows and shops look like.
+  expect(walls.triangles).toBeGreaterThan(150000);
+  expect(walls.triangles).toBeLessThan(400000);
+  for (const { min, max } of [walls, roofs]) {
+    expect(max[0] - min[0]).toBeGreaterThan(3500);
+    expect(max[1]).toBeGreaterThan(150);
+  }
+  expect(walls.min[1]).toBe(0);
 });
 
 test("both waterfront beaches have sand, shade and walkable gaps between chairs", async () => {

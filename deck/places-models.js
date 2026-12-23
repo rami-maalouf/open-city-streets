@@ -1,8 +1,9 @@
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
+import { createLife } from "./life.js";
 import { plantTrees } from "./trees.js";
 import { trafficPaint } from "./wheels.js";
-import { streetClearance } from "./spatial.js";
+import { plan, streetClearance } from "./spatial.js";
 
 const sides = [-1, 1];
 const parked = [
@@ -387,7 +388,10 @@ function harbour(parts, maps) {
     const sign = random() > 0.5 ? 1 : -1;
     positions.push([sign * (66 + random() * 54), -21 + random() * 110]);
   }
-  const trees = plantTrees(group, positions, maps);
+  const garden = createLife(), [x, z] = [0, 1].map((k) => positions.map((place) => place[k]));
+  garden.add({ x: 0, z: 0, trees: { count: positions.length, x, z } });
+  const trees = plantTrees(group, garden, maps);
+  garden.work();
   const boat = new T.Object3D();
   const deck = kit(boat, maps);
   deck.box(0x1f5b4b, 0, 1.4, 0, 8, 2.5, 20);
@@ -439,7 +443,7 @@ function roomCamera(room, origin) {
       for (let i = 0; i < 8; i++) obstacles.push([side * 7, -17 + i * 7.5, 0.29]);
     }
   }
-  const sweep = streetClearance({ buildings: outlines, obstacles });
+  const sweep = streetClearance(plan({ buildings: outlines, obstacles }));
   return (x, z, dx, dz, reach) => sweep(x - origin, z, dx, dz, reach);
 }
 

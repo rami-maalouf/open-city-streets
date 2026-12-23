@@ -2,7 +2,6 @@
 // shared chase geometry for both games. angles are radians except the vertical field of view.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const mix = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 
 export function chaseLens(id, speed, aspect, reduced = false) {
   const tall = id === "trail" || id === "g63";
@@ -19,32 +18,34 @@ export function chaseLens(id, speed, aspect, reduced = false) {
   };
 }
 
-// use the measured direction of the car, never a map heading or a racing line.
-// separate steering into a slow orbit of the arm and a small look into the bend.
+// trail the actual heading. aiming along the same arm keeps the car centred
+// and lets it turn first, without a second swing when the driver unwinds.
 export function chaseArm() {
-  let last,
-    pan,
-    rate = 0;
+  let last, pan;
   function reset() {
     last = pan = undefined;
-    rate = 0;
   }
-  function follow(heading, speed, dt, reduced, yaw, drift = 0) {
-    const step = last === undefined ? 0 : wrap(heading - last);
-    if (pan === undefined || Math.abs(step) > 0.52) {
+  function follow(heading, dt, aspect = 1, reduced = false) {
+    if (last === undefined) {
+      last = pan = heading;
+      return pan;
+    }
+    if (dt <= 0) return pan;
+    const step = wrap(heading - last);
+    if (Math.abs(step) > 0.52) {
+      // a cut or teleport should never sweep the camera across the scene.
       pan = heading;
-      rate = 0;
+    } else {
+      // a narrow screen has less room to see the exit past the car.
+      const response = reduced ? 18 : 9 / clamp(aspect, 0.5, 1);
+      // integrate over the moving heading so a steady turn trails by the
+      // same angle at 30, 60 and 120 frames per second.
+      const interval = dt * response;
+      const weight = -Math.expm1(-interval);
+      pan += weight * wrap(last - pan) + step * (1 - weight / interval);
     }
     last = heading;
-    const turn = yaw ?? (dt > 0 ? step / dt : 0);
-    const moving = clamp(speed / 10, 0, 1);
-    rate = mix(rate, clamp(turn, -1.2, 1.2) * moving, 7.8, dt);
-    const orbit = reduced ? 0 : clamp(rate * 0.6 + drift * 0.78, -0.41, 0.41);
-    const offset = wrap(heading + orbit - pan);
-    pan += mix(0, offset, reduced ? 12 : 5.8, dt);
-    if (dt > 0) pan = heading + clamp(wrap(pan - heading), -0.56, 0.56);
-    const lead = reduced ? 0 : clamp(rate * 0.075, -0.065, 0.065);
-    return { pan, lead };
+    return pan;
   }
   return { follow, reset };
 }

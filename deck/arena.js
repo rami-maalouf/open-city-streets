@@ -6,7 +6,7 @@
 // on. pages need no neighbours, so the memory never breaks into gaps that are too small,
 // and its size does not depend on the size of the city.
 import * as T from "./three.js";
-import { cornerPage, vertexPage } from "./cells.js";
+import { cornerPage, rowPage, vertexPage } from "./cells.js";
 
 // a phone copies this much at a time without a longer frame.
 const slice = 64 * 1024;
@@ -42,15 +42,16 @@ export function pageLedger(count) {
   };
 }
 
-export const pagesFor = ({ vertices, corners }) => ({
+export const pagesFor = ({ vertices, corners, buildings = 0 }) => ({
   vertexPages: Math.ceil(vertices / vertexPage), cornerPages: Math.ceil(corners / cornerPage),
+  rowPages: Math.ceil(buildings / rowPage),
 });
-// a vertex takes 24 bytes and a corner four.
-export const pageBytes = { vertexPages: vertexPage * 24, cornerPages: cornerPage * 4 };
+// a vertex takes 24 bytes, a corner four and a building sixteen.
+export const pageBytes = { vertexPages: vertexPage * 24, cornerPages: cornerPage * 4, rowPages: rowPage * 16 };
 
 export function createArena(renderer, size) {
   const gl = renderer.getContext();
-  const vertices = pageLedger(size.vertexPages), corners = pageLedger(size.cornerPages);
+  const ledgers = Object.fromEntries(Object.keys(pageBytes).map((key) => [key, pageLedger(size[key])]));
   const streams = [
     { key: "positions", name: "position", type: gl.FLOAT, width: 3, bytes: 12, page: vertexPage },
     // three signed numbers of ten bits.
@@ -72,26 +73,33 @@ export function createArena(renderer, size) {
       stream.buffer, stream.type, stream.width, stream.name ? stream.bytes / stream.width : 4, count, stream.normalized);
     if (stream.name) geometry.setAttribute(stream.name, attribute);
     else geometry.setIndex(attribute);
+    // the walls of the ordinary buildings read the same bytes as two whole numbers.
+    if (stream.name === "uv") geometry.setAttribute("house", new T.GLBufferAttribute(stream.buffer, gl.UNSIGNED_INT, 2, 4, count));
   }
+  // what a wall looks up about its building. a shader can only find a row in a texture.
+  const wide = rowPage * 4, high = Math.ceil(size.rowPages / 4) || 1;
+  const buildings = new T.DataTexture(new Uint32Array(wide * high * 4), wide, high, T.RGBAIntegerFormat, T.UnsignedIntType);
+  buildings.internalFormat = "RGBA32UI";
+  buildings.needsUpdate = true;
   renderer.resetState();
   geometry.setDrawRange(0, 0);
   // every mesh knows its own bounds. three.js must not work them out from the buffers.
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
 
   return {
-    geometry, size,
+    geometry, size, buildings,
     take(need) {
-      if (need.vertexPages > vertices.left || need.cornerPages > corners.left) return null;
-      return { vertexPages: vertices.take(need.vertexPages), cornerPages: corners.take(need.cornerPages) };
+      if (Object.keys(need).some((key) => need[key] > ledgers[key].left)) return null;
+      return Object.fromEntries(Object.keys(need).map((key) => [key, ledgers[key].take(need[key])]));
     },
     give(pages) {
-      vertices.give(pages.vertexPages);
-      corners.give(pages.cornerPages);
+      for (const key in pages) ledgers[key].give(pages[key]);
     },
     // copy one file in small pieces. each step says how many bytes it moved.
     *copy(pages, data) {
       for (const { key, name, buffer, page, bytes } of streams) {
         const list = name ? pages.vertexPages : pages.cornerPages, array = data[key];
+        if (!list.length) continue;
         const most = Math.floor(slice / (page * bytes)) || 1, each = page * bytes / array.BYTES_PER_ELEMENT;
         for (let i = 0; i < list.length;) {
           let n = 1;
@@ -104,9 +112,16 @@ export function createArena(renderer, size) {
           yield count * array.BYTES_PER_ELEMENT;
         }
       }
+      pages.rowPages.forEach((page, i) => {
+        const rows = data.rows.subarray(i * rowPage * 4, (i + 1) * rowPage * 4);
+        buildings.image.data.set(rows, page * rowPage * 4);
+        buildings.addUpdateRange(page * rowPage * 4, rows.length);
+        buildings.needsUpdate = true;
+      });
     },
     dispose() {
       geometry.dispose();
+      buildings.dispose();
       for (const { buffer } of streams) gl.deleteBuffer(buffer);
     },
   };

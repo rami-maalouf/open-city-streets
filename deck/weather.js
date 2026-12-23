@@ -85,15 +85,33 @@ const grain = `
     return mix(mix(weatherHash(base),weatherHash(base+vec2(1.,0.)),uv.x),
       mix(weatherHash(base+vec2(0.,1.)),weatherHash(base+vec2(1.)),uv.x),uv.y);
   }
+  // each drop leaves a ring on standing water that grows and fades.
+  vec2 rings(vec2 p, float time) {
+    vec2 slope = vec2(0.);
+    for (int i = 0; i < 2; i++) {
+      p = p.yx * 1.37 + 5.2;
+      vec2 cell = floor(p);
+      float turn = time * 1.3 + weatherHash(cell) * 7., age = fract(turn);
+      vec2 seed = cell + floor(turn) * .37;
+      vec2 d = p - cell - .5 - (vec2(weatherHash(seed + 3.1), weatherHash(seed + 9.7)) - .5) * .5;
+      float r = length(d), wave = r - age * .42;
+      slope += d / max(r, .01) * sin(wave * 62.) * smoothstep(.08, 0., abs(wave)) * (1. - age);
+    }
+    return slope;
+  }
 `;
 
 const finish = `
-  #if defined(WHEEL_SNOW) && !defined(PAINT_SNOW)
-    // flecks in the existing aggregate map catch highlights. no extra texture lookup.
-    float stone = clamp((diffuseColor.g - .055) * 5., -.24, .26);
-    roughnessFactor = clamp(roughnessFactor - stone * .42, .4, .85);
+  #ifdef STREET
+    // the street draws its own water and says where it stands. each drop leaves a ring there.
+    if (standing*falling>0.) {
+      vec2 ring = standing * exp(-.05*length(vViewPosition)) * .16 * rings(${worldPoint}.xz*3.1,weatherTime);
+      normal = normalize(normal + viewMatrix[0].xyz*ring.x + viewMatrix[2].xyz*ring.y);
+    }
+  if (snow>.5) {
+  #else
+  if (snow>.5 || rain>0.) {
   #endif
-  if (snow>.5 || rain>.5) {
     float up = max(0.,dot(normal,viewMatrix[1].xyz));
     vec3 weatherWorld = ${worldPoint};
     vec2 surface = weatherWorld.xz;
@@ -139,18 +157,11 @@ const finish = `
       roughnessFactor = mix(roughnessFactor,.87,cover);
       metalnessFactor *= 1.-cover;
     } else {
-      float damp = smoothstep(.35,.9,up);
-      #ifdef WHEEL_SNOW
-        float puddle = smoothstep(-.18,.19,lumps);
-        float wave = sin(weatherTime*5.+surface.x*35.+surface.y*28.) * .012;
-        normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.79) + viewMatrix[2].xyz*wave);
-        roughnessFactor = mix(roughnessFactor,mix(.46,.08,puddle),damp);
-        metalnessFactor = 0.;
-        #ifdef PAINT_SNOW
-          diffuseColor.rgb *= .81;
-        #else
-          diffuseColor.rgb *= .5;
-        #endif
+      // a film of water comes first and goes first.
+      float damp = smoothstep(.35,.9,up) * min(1.,rain*1.8);
+      #ifdef PAINT_SNOW
+        diffuseColor.rgb *= 1.-.19*damp;
+        roughnessFactor = mix(roughnessFactor,.3,damp);
       #else
         diffuseColor.rgb *= 1.-.32*damp;
         #ifndef TREE_SNOW
@@ -178,6 +189,7 @@ function surfaceKind(node) {
       return "lawn";
     case "roof":
     case "rooftop":
+    case "roofing":
     case "roofedge":
     case "hedge":
     case "rim":
@@ -190,11 +202,11 @@ function surfaceKind(node) {
 function coat(shader, kind) {
   const flags = {
     tree: "#define TREE_SNOW",
-    path: "#define PATH_SNOW",
+    path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
-    runway: "#define RUNWAY_SNOW",
-    road: "#define WHEEL_SNOW",
-    paint: "#define WHEEL_SNOW\n#define PAINT_SNOW",
+    runway: "#define WET\n#define RUNWAY_SNOW",
+    road: "#define WET\n#define STREET\n#define WHEEL_SNOW",
+    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW",
     cap: "",
   };
   shader.fragmentShader =
@@ -202,6 +214,7 @@ function coat(shader, kind) {
     ${flags[kind]}
     uniform float snow;
     uniform float rain;
+    uniform float falling;
     uniform float weatherTime;
     uniform vec2 trackOrigin;
     uniform float trackSpan;
@@ -211,12 +224,12 @@ function coat(shader, kind) {
     shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       "#include <normal_fragment_maps>\n" + finish,
-    );
+    ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
-export function createWeather(scene, renderer, district, city) {
+export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
-  const tracks = snowTracks(district.roads, compact ? 512 : 768);
+  const tracks = snowTracks(city.life, compact ? 512 : 768);
   const uniforms = {
     ...light,
     trackOrigin: { value: tracks.origin },
@@ -225,6 +238,7 @@ export function createWeather(scene, renderer, district, city) {
     weatherTime: { value: 0 },
     snow: { value: 0 },
     rain: { value: 0 },
+    falling: { value: 0 },
   };
   const particleCount = compact ? 9000 : 16500;
   const particles = precipitation(particleCount, uniforms);
@@ -246,10 +260,16 @@ export function createWeather(scene, renderer, district, city) {
     };
     m.needsUpdate = true;
   }
-  scene.traverse(prepare);
   city.dress(prepare);
+  // the rest of the scene, once it is there.
+  const dress = () => scene.traverse(prepare);
   let airports = false,
-    active;
+    active, cover = 0, wet = 0;
+  // the first weather of a visit is there at once. later ones arrive.
+  const towards = (now, aim, seconds, dt) => {
+    const next = active === undefined ? aim : now + (aim - now) * (1 - Math.exp(-dt / seconds));
+    return Math.abs(next - aim) < 0.002 ? aim : next;
+  };
   let cloudSession, drawClouds;
   function stopClouds() {
     cloudSession?.abort();
@@ -262,10 +282,13 @@ export function createWeather(scene, renderer, district, city) {
       airports = true;
     }
     if (active !== kind && active === "snow") tracks.reset();
-    active = kind;
     const snow = kind === "snow",
       rain = kind === "rain";
     const cloudy = snow || rain || kind === "overcast";
+    cover = towards(cover, cloudy ? (snow || rain ? 0.98 : 0.86) : 0, 1.2, dt);
+    // a road is wet within half a minute, and it needs minutes to dry.
+    wet = snow ? 0 : towards(wet, +rain, rain ? 9 : 75, dt);
+    active = kind;
     if (!flight || !cloudy) {
       if (cloudSession) stopClouds();
     } else if (!cloudSession && renderer.isWebGLRenderer && (navigator.deviceMemory ?? 8) > 2) {
@@ -280,9 +303,11 @@ export function createWeather(scene, renderer, district, city) {
     particles.count = Math.round(particleCount * (1 - above));
     particles.visible = (snow || rain) && particles.count > 0;
     uniforms.snow.value = +snow;
-    uniforms.rain.value = +rain;
-    light.overcast.value = cloudy ? (snow || rain ? 0.98 : 0.86) * (1 - above) : 0;
-    light.wetness.value = +rain;
+    uniforms.rain.value = light.wetness.value = wet;
+    uniforms.falling.value = +rain;
+    light.overcast.value = cover * (1 - above);
+    // the clouds sail to the east. faster than in life, as the sun does.
+    light.cloudDrift.value.y += dt * 14;
     light.snowfall.value = +snow;
     if (!cloudy) return false;
     if (particles.visible) uniforms.weatherTime.value += dt;
@@ -302,5 +327,5 @@ export function createWeather(scene, renderer, district, city) {
     particles.dispose();
     tracks.map.dispose();
   }
-  return { update, dispose };
+  return { update, dress, dispose };
 }

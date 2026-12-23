@@ -39,13 +39,14 @@ function tile({ positions: p, uv, indices }) {
 }
 
 // one block on its own, with what its corners look like next to where they are.
-function detach({ positions, normals, uv }, faces) {
+function detach({ positions, normals, uv, houses }, faces) {
   const vertices = [...new Set(faces)], local = new Map(vertices.map((v, i) => [v, i]));
-  const shape = new Float32Array(vertices.length * 3), look = new Float32Array(vertices.length * 5);
+  const shape = new Float32Array(vertices.length * 3), look = new Float32Array(vertices.length * 6);
   vertices.forEach((v, i) => {
     shape.set([positions[v * 3], layered(positions[v * 3 + 1]), positions[v * 3 + 2]], i * 3);
-    look.set([0, 1, 2].map(k => normals[v * 4 + k] / 32767), i * 5);
-    look.set(uv.subarray(v * 2, v * 2 + 2), i * 5 + 3);
+    look.set([0, 1, 2].map(k => normals[v * 4 + k] / 32767), i * 6);
+    look.set(uv.subarray(v * 2, v * 2 + 2), i * 6 + 3);
+    if (houses) look[i * 6 + 5] = houses[v] & 65535;
   });
   return { vertices, shape, look, faces: faces.map(v => local.get(v)) };
 }
@@ -61,11 +62,12 @@ export function addLevels(mesh, name) {
   };
   // whole metres around each block are close enough to decide what is in view.
   blocks.boxes = blocks.boxes.map(box => box.map((n, k) => k < 3 ? Math.floor(n) : Math.ceil(n)));
-  if (!ground.has(name) && !walls.has(name) && !roofs.has(name)) return { ...mesh, indices: index, blocks };
+  if (!ground.has(name) && !walls.has(name) && !roofs.has(name) && !mesh.houses) return { ...mesh, indices: index, blocks };
   // a wall meets the next one at a hard edge. let both give way together there.
-  const flags = ["ErrorAbsolute", "Prune", ...(walls.has(name) ? ["Permissive"] : [])];
+  const flags = ["ErrorAbsolute", "Prune", ...(walls.has(name) || name === "wall" ? ["Permissive"] : [])];
   const metres = tile(mesh);
-  const weights = [turn, turn, turn, metres, metres].map(w => w / Math.SQRT2);
+  // two buildings never melt into one.
+  const weights = [turn, turn, turn, metres, metres, turn].map(w => w / Math.SQRT2);
   const levels = [[index], ...errors.map(() => [])];
   let start = 0;
   for (const n of blocks.counts[0]) {
@@ -74,7 +76,7 @@ export function addLevels(mesh, name) {
     const size = MeshoptSimplifier.getScale(shape, 3);
     let last = n;
     errors.forEach((error, i) => {
-      const [fewer] = MeshoptSimplifier.simplifyWithAttributes(faces, shape, 3, look, 5,
+      const [fewer] = MeshoptSimplifier.simplifyWithAttributes(faces, shape, 3, look, 6,
         weights.map(w => w / size), null, 0, error, flags);
       // a level that saves little is not worth its own copy.
       const worth = fewer.length < last * 0.85;
