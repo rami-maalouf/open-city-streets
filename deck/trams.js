@@ -2,6 +2,7 @@ import { createStreetcar } from "./streetcar.js";
 import { createPeople } from "./pedestrians.js";
 import { railService, clamp, separation } from "./rail-service.js";
 import { overhead } from "./overhead.js";
+import { aroundEye } from "./motion.js";
 
 function passenger(car, j) {
   return {
@@ -119,6 +120,7 @@ export function createTrams(scene, renderer, data, sound) {
       boarders(car, queue, dt);
       for (let i = -14.4; i <= 14.5; i += 2.4) {
         const p = car.sample(i);
+        if (!focus && aroundEye(p.x, p.y, p.z, p.dx, p.dz, 1.3, 1.5)) model.group.visible = false;
         obstacles.push({
           ...p,
           front: i > 14,
