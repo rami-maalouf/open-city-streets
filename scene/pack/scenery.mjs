@@ -14,8 +14,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { cityFiles, pavementOf, pictureFile, positions, readCell, townFile } from "../../deck/cell-file.js";
-import { cellKey } from "../../deck/cells.js";
+import { cityFiles, pavementOf, pictureFile, pieceFile, positions, readCell, townFile } from "../../deck/cell-file.js";
+import { cellKey, coverSide } from "../../deck/cells.js";
 import { strides } from "../../deck/course-file.js";
 import { MeshoptDecoder } from "../../deck/meshopt.js";
 import { cityPavement } from "../../deck/pavement.js";
@@ -25,13 +25,17 @@ import { budget, roomFor } from "../../deck/scenery.js";
 import { chassis } from "../../deck/vehicle-data.js";
 import { cutGround, gather, joinPieces, shareOut } from "./cells.mjs";
 import { driveCourses } from "./courses.mjs";
+import { readCover } from "./cover.mjs";
 import { crowdActivity } from "./crowd.mjs";
 import { encodeCell } from "./encode.mjs";
+import { cutFar } from "./far.mjs";
 import { readScene } from "./glb.mjs";
+import { cutBlocks, within } from "./ground.mjs";
 import { cityLamps } from "./lamps.mjs";
 import { addLevels } from "./levels.mjs";
 import { cutLife, sheet, write, writeLife } from "./life.mjs";
 import { drawMap } from "./map.mjs";
+import { packRoofs, roofField } from "./roofs.mjs";
 import { faceOutward, roofHeights, walls } from "./sides.mjs";
 import { signalHeads } from "./signals.mjs";
 import { cutWays } from "./ways.mjs";
@@ -65,17 +69,21 @@ function atlasList(pictures, { roads }, majors) {
 }
 
 export async function packScenery(sources, directory, map = {}) {
-  const cells = new Map(), materials = [], planted = {};
+  const cells = new Map(), materials = [], planted = {}, tables = {}, city = roofField(), ordinary = [];
   for (const source of sources) {
     const meshes = readScene(Buffer.from(await Bun.file(source).arrayBuffer()));
     const heights = roofHeights(meshes);
     for (const mesh of meshes) {
       const { name, extras = {} } = mesh.node;
-      for (const [key, list] of Object.entries(extras)) planted[key] = JSON.parse(list);
+      for (const [key, list] of Object.entries(extras)) (key === "buildings" ? tables : planted)[key] = JSON.parse(list);
       // the game draws the lamps of the traffic lights itself.
       if (name === "green" && (planted.signals = signalHeads(mesh.positions)).length) continue;
       if (!materials.includes(name)) materials.push(name);
-      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : mesh), cells);
+      city.add(mesh);
+      if (mesh.houses) ordinary.push(mesh);
+      // scene/architecture.py turns every wall of an ordinary building outward.
+      const turned = name === "wall" ? { ...mesh, outward: mesh.indices.length } : mesh;
+      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : turned), cells);
     }
   }
   for (const life of cutLife({ ...map, planted })) {
@@ -103,12 +111,14 @@ export async function packScenery(sources, directory, map = {}) {
         row.push(0);
         continue;
       }
-      const key = cellKey(x, z);
-      const file = encodeCell(ready, x, z, kind === "base" ? { lamps: lamps.get(key), ways: ways.get(key) } : {});
+      const key = cellKey(x, z), { buildings } = tables;
+      const file = encodeCell(ready, x, z, {
+        buildings, ...(kind === "base" && { lamps: lamps.get(key), ways: ways.get(key), cover: map.cover?.(x, z) }),
+      });
       // a cell with towers shows from further away. the game prepares the materials while the
       // file is on its way.
       await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),
-        ready.map(({ name }) => materials.indexOf(name)));
+        ready.map(({ name }) => materials.indexOf(name)), ...(file.rows ? [file.rows] : []));
       if (kind === "base") lamps.delete(key);
       if (kind === "base" && map.courses) {
         await MeshoptDecoder.ready;
@@ -121,7 +131,7 @@ export async function packScenery(sources, directory, map = {}) {
     list.push(row);
   }
   if (lamps.size) throw Error("there is no ground below the lamps of " + [...lamps.keys()].join(", "));
-  const { bounds, props = [] } = map.district ?? {}, town = {};
+  const { bounds, props = [] } = map.district ?? {}, town = {}, pieces = {};
   if (map.courses) {
     const pictures = (await drawMap(map.district, map.viaducts)).map(picture => ({ ...picture, hash: nameOf(picture.bytes) }));
     for (const { level, x, z, hash, bytes } of pictures) await keep(pictureFile(level, x, z, hash), bytes);
@@ -135,11 +145,32 @@ export async function packScenery(sources, directory, map = {}) {
       await keep(townFile({ town }, name), bytes);
     }
   }
+  // the simulation asks for its own map by the cell, see deck/map-supply.js.
+  if (map.district) {
+    city.plant(planted.trees ?? []);
+    pieces.ground = cutBlocks(map.district, planted.parking);
+    pieces.roofs = city.cells().filter(within(bounds)).map(({ x, z, heights }) => ({ x, z, bytes: packRoofs(heights) }));
+  }
+  for (const [kind, all] of Object.entries(pieces)) {
+    pieces[kind] = await Promise.all(all.sort((a, b) => a.x - b.x || a.z - b.z).map(async ({ x, z, bytes }) => {
+      const file = zip(Buffer.from(bytes).toString("base64"));
+      await keep(pieceFile(kind, x, z, file.hash), file.bytes);
+      return [x, z, file.hash];
+    }));
+  }
+  // the land around toronto can lie under its cells, so only that city can leave some of them out.
+  const far = [];
+  for (const { x, z, houses, top, bytes } of map.key === "toronto-drive" ? cutFar(ordinary, tables.buildings) : []) {
+    const file = zip(bytes);
+    await keep(`${x}_${z}.far.${file.hash}.bin`, file.bytes);
+    far.push([x, z, file.hash, file.bytes.length, top, houses]);
+  }
   for (const file of await readdir(directory)) if (!kept.has(file)) await unlink(join(directory, file));
   // the game prepares the shaders of these before a street brings the first one.
   const furniture = [...new Set(props.flatMap(({ kind, detailed, sign }) => [designOf(kind, detailed), ...(sign ? ["names"] : [])]))].sort();
-  const index = { version: 2, kinds: [...shapes, "life"], town, bounds, furniture, materials, cells: list }, files = cityFiles(index);
-  index.room = Object.fromEntries(Object.keys(budget).map(size => [size, roomFor(files, size)]));
+  const index = { version: 2, kinds: [...shapes, "life"], town, bounds, furniture, materials, cells: list, far, pieces, cover: map.cover && coverSide };
+  const files = cityFiles(index);
+  index.room = Object.fromEntries(Object.keys(budget).map(size => [size, roomFor(files, size, far.length > 0)]));
   await Bun.write(join(directory, "planted.json"), JSON.stringify(planted));
   await Bun.write(join(directory, "index.json"), JSON.stringify(index));
   return index;
@@ -176,7 +207,10 @@ if (import.meta.main) {
   const started = performance.now();
   // new york has kept the name of its first edition.
   const key = (city === "nyc" ? "midtown" : city) + "-drive";
-  const { kinds, cells, materials } = await packScenery(files, directory, { key, district, footways, crowd: crowdActivity(people), counts, ...town });
+  // only the survey of toronto saw its trees from the air.
+  const cover = city === "toronto" ? await readCover(join(directory, "../../scene/cover.webp"), district.bounds) : undefined;
+  const { kinds, cells, materials, far } = await packScenery(files, directory, { key, district, footways, crowd: crowdActivity(people), counts, cover, ...town });
+  const sum = (rows, k) => rows.reduce((all, row) => all + row[k], 0);
   const total = k => kinds.map((_, i) => cells.reduce((sum, row) => sum + (row[i + 2] ? row[i + 2][k] : 0), 0));
   console.log(cells.length, "cells,", materials.length, "materials,", Math.round(performance.now() - started), "ms");
   kinds.forEach((kind, i) => {
@@ -184,4 +218,5 @@ if (import.meta.main) {
     console.log(kind.padEnd(7), (bytes / 1e6).toFixed(2), "MB in files,", ((vertices * 24 + corners * 4) / 1e6).toFixed(1),
       "MB in memory,", vertices, "vertices,", corners / 3, "triangles");
   });
+  if (far.length) console.log("far    ", (sum(far, 3) / 1e6).toFixed(2), "MB in files,", (sum(far, 5) * 48 / 1e6).toFixed(1), "MB in memory,", sum(far, 5), "houses");
 }

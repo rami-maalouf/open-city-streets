@@ -9,7 +9,7 @@ import { cellSize } from "./cells.js";
 // how many units make a metre, a radian or one. a column that is not here counts things.
 export const units = {
   x: 100, y: 100, z: 100, r: 1000, width: 100, from: 100, to: 100, angle: 1e6, dx: 1e4, dz: 1e4, density: 1000,
-  left: 100, right: 100, rise: 100, u: 100, v: 100, along: 100, half: 1000,
+  left: 100, right: 100, rise: 100, u: 100, v: 100, along: 100, half: 1000, height: 100,
 };
 // a table with this column has rows of several points. it says how many each row has.
 export const points = "points";

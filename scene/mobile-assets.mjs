@@ -10,7 +10,7 @@ const materials = join(deck, "materials");
 for (const i of [0, 1]) {
   await sharp(join(deck, `region-${i}.webp`))
     .resize(1024, 1536)
-    .webp({ quality: 88, alphaQuality: 100, effort: i === 1 ? 5 : 4 })
+    .webp({ quality: 87, alphaQuality: 100, effort: 6 })
     .toFile(join(deck, `region-${i}-mobile.webp`));
 }
 if (process.argv.includes("--region-only")) process.exit(0);

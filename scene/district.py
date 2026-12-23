@@ -34,7 +34,9 @@ if midtown:
     core = box(-720, -440, 1020, 965)
     extent = area.buffer(95, join_style="mitre")
     landmarks = set()
+    tables = SOURCE / "nyc"
 else:
+    tables = SOURCE
     ROOT = Path(__file__).resolve().parent.parent
     data = json.loads((ROOT / "scene/toronto.json").read_text())
     features = json.loads((ROOT / "scene/neighbourhood.json").read_text())["features"]
@@ -93,7 +95,7 @@ def road_width(r):
         return 8.2
     if r["name"] == "Queens Quay West":
         return 4.2 if r["one"] else 9.5
-    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3}.get(r["lanes"], 8.2)
+    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3, 6: 18.4}.get(r["lanes"], 8.2)
 
 
 def get_roads():
@@ -320,6 +322,14 @@ def outline(shape):
 def add_obstacle(p, radius):
     if area.contains(Point(p[0], p[1])):
         obstacles.append([*local(p), radius])
+
+
+# trees with a kind and a height of their own. build.py plants all others.
+planted = []
+
+
+def tree(p, kind, height):
+    planted.append([*local(p), kind, round(height, 2)])
 
 
 def prop(kind, p, angle, side=1, detailed=False, sign=None):

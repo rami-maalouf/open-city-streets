@@ -6,6 +6,7 @@ import { horizon } from "../deck/horizon.js";
 import { createAerialLights } from "../deck/aerial-lights.js";
 import { attachNightWindows } from "../deck/night-windows.js";
 import { flightSurvey } from "./editions/world/lamp-layout.js";
+import district from "../deck/district.json";
 
 test("the aerial light cache loads only on night flights and can cross the country and return", () => {
   const scene = new T.Scene();
@@ -112,24 +113,28 @@ test("street-facing windows follow the slope while tall towers retain their grou
   lights.dispose();
 });
 
-test("the toronto survey uses five-byte records and leaves the playable core to the breakable lamps", async () => {
+test("the toronto survey uses five-byte records, and knows the streets of the map for when they are far away", async () => {
   const view = new DataView(
     await Bun.file(new URL("../deck/toronto-lamps.bin", import.meta.url)).arrayBuffer(),
   );
   expect(view.byteLength % 5).toBe(0);
-  const counts = [0, 0, 0, 0];
+  const counts = [0, 0, 0, 0], [north, east, south, west] = district.bounds;
+  let inside = 0;
   for (let i = 0; i < view.byteLength; i += 5) {
     const x = view.getInt16(i, true),
       z = view.getInt16(i + 2, true),
       type = view.getUint8(i + 4);
-    if (x >= -3630 && x <= 380 && z >= -3000 && z <= 1800) throw Error("overlapping lamp at " + [x, z]);
+    // the lamps of a cell that is here are left out by the shader, see deck/held-cells.js.
+    inside += x >= north && x <= south && z >= east && z <= west;
     if (type > 3) throw Error("unknown lamp type " + type);
     counts[type]++;
   }
   for (const count of counts) expect(count).toBeGreaterThan(1000);
+  expect(inside).toBeGreaterThan(8000);
 });
 
-test("toronto flight reuses the harbour ripples and draws roofs in the same batch as walls", () => {
+test("toronto flight reuses the harbour ripples and draws roofs in the same batch as walls", async () => {
+  const maps = { facades: { list: await Bun.file(new URL("../deck/facades.json", import.meta.url)).json() } };
   const scene = new T.Scene(), group = new T.Group();
   const lake = new T.Mesh(new T.PlaneGeometry(), new T.MeshStandardMaterial({ normalMap: new T.CanvasTexture({}) }));
   lake.name = "lake";
@@ -139,7 +144,7 @@ test("toronto flight reuses the harbour ripples and draws roofs in the same batc
   const sky = new T.Object3D();
   sky.name = skyName;
   scene.add(lake, sky, facade);
-  horizon(group, scene, { region: {
+  horizon(group, scene, { maps, region: {
     north: 0, west: 0, step: 8, width: 1, height: 1, tiles: [new T.CanvasTexture({})],
     buildings: [[1, 1, 20, 40, 15, 0], [3, 1, 13, 20, 10, 0]],
   } });
@@ -149,14 +154,13 @@ test("toronto flight reuses the harbour ripples and draws roofs in the same batc
   expect(water.onBeforeRender).toBe(lake.material.onBeforeRender);
   expect(water.depthWrite).toBeFalse();
   expect(lake.material.depthWrite).toBeTrue();
-  const batches = group.children.filter(o => o.isInstancedMesh);
+  const batches = group.children.filter(o => o.geometry?.isInstancedBufferGeometry);
   expect(batches).toHaveLength(1);
-  expect(batches[0].count).toBe(2);
-  const { index, attributes } = batches[0].geometry;
-  expect(index.count).toBe(30);
-  const normals = Array.from(index.array, i => attributes.normal.getY(i));
-  expect(normals.filter(y => y === 1)).toHaveLength(6);
-  expect(normals).not.toContain(-1);
+  const { instanceCount, index, attributes } = batches[0].geometry;
+  expect(instanceCount).toBe(2);
+  // walls and roofs, and nothing that only the ground could see.
+  const rises = new Set(Array.from(index.array, i => Math.sign(attributes.normal.getY(i))));
+  expect(rises).toEqual(new Set([0, 1]));
 });
 
 test("facade lighting composes with the original uv layout and stays off in daylight", () => {

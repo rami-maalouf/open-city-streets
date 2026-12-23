@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { cityFiles, copyParts, positions, readCell } from "../../deck/cell-file.js";
 import { MeshoptDecoder } from "../../deck/meshopt.js";
 
-// the files with a shape. deck/life-file.js reads the others.
-export const shapeFiles = (index) => cityFiles(index).filter(({ kind }) => kind !== "life");
+// the files with a shape. deck/life-file.js and deck/far-city.js read the others.
+export const shapeFiles = (index) => cityFiles(index).filter(({ kind }) => kind === "base" || kind === "detail");
 
 export async function openCell(directory, { name, x, z }) {
   await MeshoptDecoder.ready;
