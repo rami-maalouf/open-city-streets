@@ -49,6 +49,7 @@ export {
   UnsignedIntType,
   Vector2,
   Vector3,
+  WebGLArrayRenderTarget,
   WebGLRenderer,
   WebGLRenderTarget,
   MeshPhysicalMaterial,
