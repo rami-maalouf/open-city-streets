@@ -16,7 +16,9 @@ const wide = mobile ? 36 : 60,
 export const grassReach = Math.round(pitch * wide * 0.71 * 2 ** (rings - 1));
 // how much light dry grass throws back.
 export const straw = "0.4, 0.31, 0.15";
-const stones = mobile ? 24 : 44;
+// how far the stones reach, and the distance between them where the land is full of them.
+const stones = mobile ? 26 : 48,
+  apart = 1.1;
 // crowns with all their twigs near by, and with fewer and larger ones further off.
 const bands = [
   { reach: 30, most: mobile ? 8 : 24, twigs: 480 },
@@ -115,13 +117,13 @@ const grassShader = `${common}${seek}
     float grass, slope;
     bool there = stand(spot, foot, soil, grass, slope) && grass < 1.1;
     if (!there) foot = vec3(spot.x, cameraPosition.y - 3., spot.y);
-    float high = there ? grass * size * (.7 + .6 * own.y) : 0.;
+    float high = there ? grass * size * (1.1 + .9 * own.y) : 0.;
     vec3 at = foot;
     at.xz += (vec2(across.y, -across.x) * (own.z - .5) * .7 + breeze(foot.xz, tuft.w)) * high * along;
     at.y += high * along;
     // a dry stalk carries an ear, a green blade does not.
     bool stalk = own.w < dry;
-    vec3 leaf = (stalk ? mix(soil * 1.25, vec3(${straw}), .5) : soil * vec3(.92, 1.06, .75)) * mix(.4, 1.25, along);
+    vec3 leaf = (stalk ? mix(soil * 1.25, vec3(${straw}), .5) : soil * vec3(.92, 1.06, .75)) * mix(.55, 1.25, along);
     leaf = mix(leaf, vec3(.75), .8 * snowfall);
     vec3 up = normalize(vec3(.3 * across.y, 1., -.3 * across.x));
     vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.3 + .7 * max(0., dot(up, sun))) * sunReach(at) * overHills(at) * mix(.5, 1., along));
@@ -135,22 +137,24 @@ const grassShader = `${common}${seek}
 const grassSurface = `
   varying vec3 tint;
   varying vec4 card;
+  float luckOf(float k) { return fract(sin(k * 12.99 + floor(card.z) * 78.23) * 43758.5); }
   void main() {
-    float which = floor(card.x), luck = fract(sin(which * 12.99 + floor(card.z) * 78.23) * 43758.5), more = fract(luck * 91.7);
-    float along = card.y / (.5 + .5 * luck), thick = abs(card.w);
+    // the blades stand in clumps, which are high in their middle and open towards the light.
+    float clump = floor(card.x / ${row / 3}.), off = (card.x - (clump + .5) * ${row / 3}.) / (1. + .7 * card.y * card.y), which = floor(off);
+    float luck = luckOf(which + 31. * clump), more = fract(luck * 91.7), edge = (which + .5) / ${row / 6}.;
+    float along = card.y / ((1. - .5 * edge * edge) * (.55 + .45 * luck) * (.5 + .5 * luckOf(clump + 71.))), thick = abs(card.w);
     // a leaf ends in a point. a stalk is thin up to its ear.
     thick *= card.w > 0. ? 1.3 * (1. - along) : along < .72 ? .55 : 4. * (1.02 - along) + .2;
-    if (along > 1. || abs(fract(card.x) - .5 - (more - .5) * .8 * along * along) > thick) discard;
+    if (along > 1. || abs(off - which - .5 - (more - .5) * .8 * along * along) > thick) discard;
     gl_FragColor = vec4(tint * (.7 + .6 * more), 1.);
   }`;
 
-const stoneShader = `${common}${seek}
-  uniform float stony;
+const stoneShader = (wide, pitch) => `${common}${seek}
   uniform vec3 pale;
   varying vec3 world;
   void main() {
     float step, reach;
-    ivec3 cell = square(${stones}, 1.1, step, reach);
+    ivec3 cell = square(${wide}, ${pitch.toFixed(2)}, step, reach);
     vec4 own = dice(ivec3(cell.xy, cell.z + 20));
     vec2 spot = (vec2(cell.xy) + own.xy) * step;
     float away = distance(spot, cameraPosition.xz);
@@ -159,9 +163,9 @@ const stoneShader = `${common}${seek}
     vec3 foot, soil;
     float grass, slope;
     gl_Position = vec4(0.);
-    if (own.z > stony || size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
+    if (size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
     // people have cleared the stones from flat land.
-    if (own.z > stony * smoothstep(.04, .2, slope)) return;
+    if (own.z > smoothstep(.04, .2, slope)) return;
     // every corner has its own length, so no two stones are the same.
     vec4 rough = dice(ivec3(cell.xy * 16 + gl_VertexID, cell.z + 40));
     float turn = 6.283 * own.x * 7.;
@@ -200,7 +204,7 @@ const crownShader = `${common}
     bool cone = fract(look.z * 7.7) < spire;
     if (cone && leaf.w >= 0.) {
       // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
-      float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .618)), turn = k * 2.4;
+      float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .7549)), turn = k * 3.58;
       vec2 way = vec2(cos(turn), sin(turn));
       middle = vec3(way * (1.05 - t) * (.6 + .3 * fract(k * .37)), 2.1 * t - 1.1).xzy;
       off = (.05 + .11 * (1. - t)) * ((corner == 0 || corner == 3 ? 1. : -1.) * vec3(way, -.5).xzy + (corner < 2 ? .7 : -.7) * vec3(-way.y, .35, way.x));
@@ -254,7 +258,7 @@ function grassShape() {
   return shape;
 }
 
-function stoneShape() {
+function stoneShape(wide) {
   const g = (1 + Math.sqrt(5)) / 2,
     corners = [];
   for (const a of [-1, 1]) for (const b of [-g, g]) corners.push([0, a, b], [a, b, 0], [b, 0, a]);
@@ -271,7 +275,7 @@ function stoneShape() {
   const shape = new T.InstancedBufferGeometry();
   shape.setAttribute("position", new T.Float32BufferAttribute(corners.flat().map((v) => v / 1.9), 3));
   shape.setIndex(index);
-  shape.instanceCount = stones * stones * 2;
+  shape.instanceCount = wide * wide * 2;
   return shape;
 }
 
@@ -321,7 +325,8 @@ function crownShape() {
   return { points: new T.Float32BufferAttribute(points, 3), centres: new T.Float32BufferAttribute(centres, 4), index, trunk: sides * 6 };
 }
 
-// `dry` is the share of grass that is straw, and `spire` the share of trees that are spruces.
+// `dry` is the share of grass that is straw, `spire` the share of trees that are spruces, and
+// `stony` the share of the places for a stone that have one.
 export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony, pale, spire = 0 }) {
   const shared = {
     ...light,
@@ -332,7 +337,6 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony,
     ahead: { value: new T.Vector2() },
     dry: { value: dry },
     spire: { value: spire },
-    stony: { value: stony },
     pale: { value: pale },
   };
   const group = new T.Group();
@@ -344,7 +348,11 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony,
     return mesh;
   };
   if (grass) add(grassShape(), grassShader, grassSurface);
-  if (stony) add(stoneShape(), stoneShader, stoneSurface, T.FrontSide);
+  if (stony) {
+    const pitch = apart / Math.sqrt(stony),
+      wide = Math.round(stones / pitch);
+    add(stoneShape(wide), stoneShader(wide, pitch), stoneSurface, T.FrontSide);
+  }
   const crown = crownShape();
   const crowns = bands.map(({ most, twigs }) => {
     const geometry = new T.InstancedBufferGeometry();

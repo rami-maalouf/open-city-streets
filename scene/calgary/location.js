@@ -37,7 +37,7 @@ export const place = {
   land: {
     earth: ["straw", "grass", "rock"],
     roofs: [[92, 88, 84], [120, 112, 104], [74, 72, 72], [140, 134, 126], [104, 86, 74]],
-    grass: 1.8,
+    grass: 2.4,
     dry: 0.7,
     stony: 0.12,
     pale: [0.42, 0.42, 0.41],

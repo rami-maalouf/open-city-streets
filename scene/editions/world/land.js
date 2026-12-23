@@ -72,7 +72,9 @@ const vertexShader = `
     added = between.added;
     gl_Position = projectionMatrix * viewMatrix * vec4(world.x, drawn, world.z, 1.);
     #ifdef BEYOND
-      gl_Position.z = gl_Position.w;
+      // behind all that is near and before the sky. the clouds hang behind it for an eye below
+      // them, and in front of it for one above them.
+      gl_Position.z = gl_Position.w * (cameraPosition.y < cloudHigh ? .9999985 : .9999995);
     #endif
   }`;
 
@@ -292,17 +294,16 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     pixel = { value: 0 };
   const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline }, lens: { value: lens }, dry: { value: dry } };
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
-    // it has no depth, so it must come after the clouds. those are drawn with the first clear things.
-    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthWrite: false, transparent: true, blending: T.NoBlending });
+    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide, depthFunc: T.AlwaysDepth });
   const quarters = patch(),
     near = sheet(quarters, material),
-    // a car sees two kilometres. the land goes on behind them, over the sky and without a depth.
+    // a car sees two kilometres. the land goes on behind them, painted from the back to the front.
     beyond = sheet(quarters, behind, true);
   near.mesh.name = "land";
   beyond.mesh.name = "land beyond";
-  // the city and its floor hide a part of the land, so they come first.
+  // the city and its floor hide a part of the land, so they come first. the far land lies behind everything.
   near.mesh.renderOrder = 1;
-  beyond.mesh.renderOrder = -999;
+  beyond.mesh.renderOrder = -1;
   const group = new T.Group();
   group.add(near.mesh, beyond.mesh);
   scene.add(group);
