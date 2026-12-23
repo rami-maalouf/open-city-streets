@@ -4,7 +4,7 @@ import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../de
 import { bounds, cityFiles, drawable, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
-import { budget, reach } from "../deck/scenery.js";
+import { limit, reach, roomFor } from "../deck/scenery.js";
 import { createStream } from "../deck/stream.js";
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "../deck/three.js";
 import { encodeCell } from "./pack/encode.mjs";
@@ -217,19 +217,41 @@ test("the ground sees as far as the haze lets it, and a plane sees every tower i
   expect(low(file("base", 0, 0))).toBeLessThan(low(file("base", 8, 0, 300)));
 });
 
-test("the memory holds the whole view from every street, and the shells of the city from the air", async () => {
+const heavy = (room) => Object.keys(pageBytes).reduce((sum, key) => sum + room[key] * pageBytes[key], 0);
+
+test("the memory holds the whole view from every street, and never grows with the city", async () => {
   const index = await Bun.file(new URL("../deck/city/index.json", import.meta.url)).json();
   const files = cityFiles(index).map((file) => ({ ...file, need: Object.values(pagesFor(file)) }));
-  const add = (list) => list.reduce((sum, { need }) => sum.map((n, k) => n + need[k]), [0, 0]);
-  for (const [size, bytes] of Object.entries(budget)) {
+  const add = (list) => list.reduce((sum, { need }) => sum.map((n, k) => n + need[k]), [0, 0, 0]);
+  for (const [size, bytes] of Object.entries(limit)) {
+    expect(index.room[size]).toEqual(roomFor(files, size, true));
     const room = Object.values(index.room[size]);
-    expect(room.reduce((sum, pages, k) => sum + pages * Object.values(pageBytes)[k], 0)).toBeLessThanOrEqual(bytes);
-    add(files.filter(({ kind }) => kind === "base")).forEach((pages, k) => expect(pages).toBeLessThanOrEqual(room[k]));
+    expect(heavy(index.room[size])).toBeLessThanOrEqual(bytes);
     for (const { x, z } of files) for (const [u, v] of [[0, 0], [0.5, 0.5], [0.3, 0], [0, 0.7]]) {
       const rate = reach({ x: (x + u) * cellSize, z: (z + v) * cellSize }, size);
       add(files.filter((file) => rate(file, true) <= 0)).forEach((pages, k) => expect(pages).toBeLessThanOrEqual(room[k]));
     }
   }
+});
+
+test("a city twice as large takes the same memory, and a small one keeps every shell", () => {
+  const block = (x, z, kind = "base") => ({ kind, x, z, top: 20, vertices: 12000, corners: 30000, buildings: 60 });
+  const town = (wide, long) => Array.from({ length: wide * long }, (_, i) => block(i % wide, Math.floor(i / wide)))
+    .flatMap((file) => [file, { ...file, kind: "detail", vertices: 2000, corners: 4000 }]);
+  for (const size of ["phone", "desktop"]) {
+    expect(roomFor(town(14, 40), size, true)).toEqual(roomFor(town(14, 20), size, true));
+    expect(heavy(roomFor(town(14, 40), size, true))).toBeLessThanOrEqual(limit[size]);
+  }
+  const small = town(5, 5), room = roomFor(small, "phone");
+  expect(room.vertexPages).toBeGreaterThanOrEqual(small.reduce((sum, file) => sum + (file.kind === "base" ? pagesFor(file).vertexPages : 0), 0));
+});
+
+test("from the air the boxes for the houses far away come before everything else, and only from there", () => {
+  const boxes = { kind: "far", x: 2, z: 0, top: 80 }, below = { kind: "base", x: 0, z: 0, top: 80 };
+  const fly = reach({ x: 10, y: 400, z: 10, open: true }, "desktop");
+  expect(fly(boxes)).toBeLessThan(fly(below));
+  expect(fly({ ...boxes, x: 9 })).toBeGreaterThan(0 - 2e5);
+  expect(reach({ x: 10, z: 10 }, "desktop")({ ...boxes, x: 0 })).toBeGreaterThan(0);
 });
 
 // pack loose faces like the city, then load the cells into scattered pages.

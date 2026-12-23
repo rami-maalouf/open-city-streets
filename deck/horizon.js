@@ -34,7 +34,7 @@ function water(group, scene) {
   group.add(lake);
 }
 
-export function horizon(group, scene, { region, maps }) {
+export function horizon(group, scene, { region, maps, city }) {
   const { north, west, step, width, height, tiles, buildings } = region;
   const w = (step * width) / tiles.length,
     h = step * height;
@@ -55,7 +55,7 @@ export function horizon(group, scene, { region, maps }) {
         polygonOffsetUnits: -1,
       }),
     );
-    land.material.onBeforeCompile = suburbs;
+    land.material.onBeforeCompile = (shader) => suburbs(shader, maps.held);
     land.position.set(north + h / 2, -0.02, west - w * (i + 0.5));
     group.add(land);
   }
@@ -70,8 +70,9 @@ export function horizon(group, scene, { region, maps }) {
   }
   const raise = farHouses(maps);
   for (const rows of batches.values()) group.add(raise(rows));
+  city?.far.show(raise.stand, group);
   water(group, scene);
-  const aerial = createAerialLights(group, torontoSurvey, 11500);
+  const aerial = createAerialLights(group, torontoSurvey, 11500, maps.held);
   return (dark, pose) => {
     aerial.update(pose, dark);
   };

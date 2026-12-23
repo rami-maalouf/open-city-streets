@@ -18,13 +18,16 @@ export async function readText(url, signal) {
 }
 
 // every file of the index, with what the game must know before it arrives. surfaces are the
-// numbers of its materials.
-export function cityFiles({ kinds, cells }) {
+// numbers of its materials. the houses far away come in larger squares, see deck/far-city.js.
+export function cityFiles({ kinds, cells, far = [] }) {
+  const boxes = far.map(([x, z, hash, bytes, top]) => ({
+    kind: "far", x, z, name: `${x}_${z}.far.${hash}.bin`, vertices: 0, corners: 0, bytes, top, surfaces: [], buildings: 0,
+  }));
   return cells.flatMap(([x, z, ...rows]) => kinds.flatMap((kind, i) => {
     if (!rows[i]) return [];
     const [hash, vertices, corners, bytes, top, surfaces = [], buildings = 0] = rows[i];
     return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, surfaces, buildings };
-  }));
+  })).concat(boxes);
 }
 
 // unpack the streams of one cell. the decoder is the one from meshoptimizer.

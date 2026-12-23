@@ -56,13 +56,26 @@ function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at)
   ], at * 4);
 }
 
-// gives back a function that raises the houses of one neighbourhood as one mesh. a row holds
-// x, z, width, depth, height and the turn. height tells how high the ground lies, and trades
-// whether shops would open in a house there with this depth.
+// raise makes the houses of one neighbourhood as one mesh. a row holds x, z, width, depth, height
+// and the turn. height tells how high the ground lies, and trades whether shops would open in a
+// house there with this depth. stand makes a mesh of houses that are dressed already: eight
+// numbers for the place and the size of each, four for its look, and the box around them.
 export function farHouses(maps, height = () => 0) {
   const material = new T.MeshStandardMaterial({ name: "far-houses", ...wallMaterial(maps, "far") });
   const pattern = shell(), styles = maps.facades.list.far;
-  return (rows, trades = () => false) => {
+  function stand(spots, codes, box) {
+    const geometry = pattern.clone(), places = new T.InstancedInterleavedBuffer(spots, 8);
+    geometry.setAttribute("spot", new T.InterleavedBufferAttribute(places, 4, 0));
+    geometry.setAttribute("size", new T.InterleavedBufferAttribute(places, 4, 4));
+    geometry.setAttribute("row", new T.InstancedBufferAttribute(codes, 4));
+    geometry.instanceCount = codes.length / 4;
+    geometry.boundingSphere = new T.Box3().setFromArray(box).getBoundingSphere(new T.Sphere());
+    const mesh = new T.Mesh(geometry, material);
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+  function raise(rows, trades = () => false) {
     const spots = new Float32Array(rows.length * 8), codes = new Uint32Array(rows.length * 4);
     const bounds = new T.Box3(), corner = new T.Vector3();
     rows.forEach(([x, z, w, d, h, turn], i) => {
@@ -74,15 +87,7 @@ export function farHouses(maps, height = () => 0) {
       bounds.expandByPoint(corner.set(x - reach, ground - 9, z - reach));
       bounds.expandByPoint(corner.set(x + reach, ground + h, z + reach));
     });
-    const geometry = pattern.clone(), places = new T.InstancedInterleavedBuffer(spots, 8);
-    geometry.setAttribute("spot", new T.InterleavedBufferAttribute(places, 4, 0));
-    geometry.setAttribute("size", new T.InterleavedBufferAttribute(places, 4, 4));
-    geometry.setAttribute("row", new T.InstancedBufferAttribute(codes, 4));
-    geometry.instanceCount = rows.length;
-    geometry.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
-    const mesh = new T.Mesh(geometry, material);
-    mesh.matrixAutoUpdate = false;
-    mesh.receiveShadow = true;
-    return mesh;
-  };
+    return stand(spots, codes, [...bounds.min, ...bounds.max]);
+  }
+  return Object.assign(raise, { stand });
 }

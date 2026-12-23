@@ -70,11 +70,12 @@ test("the pizzeria signs and windows share one batch facing clinton street", () 
   expect(batch("clintonBrick").max[1]).toBeCloseTo(7.55);
 });
 
-test("the ordinary buildings are plain walls and roofs across the whole city", () => {
+test("the ordinary buildings are plain walls and roofs across the whole city", async () => {
   const walls = batch("wall"), roofs = batch("roofing");
   // one wall is two triangles, whatever its windows and shops look like.
-  expect(walls.triangles).toBeGreaterThan(150000);
-  expect(walls.triangles).toBeLessThan(400000);
+  const { buildings } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+  expect(walls.triangles).toBeGreaterThan(8 * buildings.length);
+  expect(walls.triangles).toBeLessThan(25 * buildings.length);
   for (const { min, max } of [walls, roofs]) {
     expect(max[0] - min[0]).toBeGreaterThan(3500);
     expect(max[1]).toBeGreaterThan(150);

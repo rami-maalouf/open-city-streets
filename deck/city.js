@@ -932,6 +932,8 @@ function mount(world) {
           schedule();
         },
       });
+      // the land and the boxes far away leave a place open for the cells that are here.
+      maps.held = city.held;
       // the streets around the start arrive together with everything else.
       const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
       city.seek({ x, z });
@@ -1149,7 +1151,7 @@ function mount(world) {
             flightRegion = models.region;
             airspace = new T.Object3D();
             setAircraft(models, flightRegion.airports);
-            airfield = models.createAirfield(scene, airspace, flightRegion, maps);
+            airfield = models.createAirfield(scene, airspace, flightRegion, maps, city);
             airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
           },
           releaseChart: drawMap.releaseChart,

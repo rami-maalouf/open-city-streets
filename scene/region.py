@@ -200,7 +200,6 @@ for airport in airports:
     inset = airport.buffer(-2 * step)
     for part in shapely.get_parts(inset):
         shore.polygon([uv(p) for p in part.exterior.coords], 0)
-shore.rectangle([uv((BOUNDS[0], -BOUNDS[1])), uv((BOUNDS[2], -BOUNDS[3]))], 0)
 assert alpha.getpixel(tuple(map(int, uv((2800, 2100))))) == 0
 assert alpha.getpixel(tuple(map(int, uv((-3930, 9300))))) == 255
 
@@ -229,7 +228,7 @@ for index in range(2):
     )
     tex = Image.fromarray(np.clip(rgb + jitter[:, :, None], 0, 255).astype(np.uint8))
     tex.putalpha(alpha.crop(box))
-    tex.save(root / f"region-{index}.webp", quality=78, method=4 if index == 1 else 3)
+    tex.save(root / f"region-{index}.webp", quality=78, method=6)
 print(
     len(paths),
     "roads",

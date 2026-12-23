@@ -19,7 +19,7 @@ await MeshoptEncoder.ready;
 export const magic = "CTY1";
 const ten = n => Math.round(n / 32767 * 511) & 1023;
 
-function attributes(array, count) {
+export function attributes(array, count) {
   const stride = array.byteLength / count;
   return MeshoptEncoder.encodeVertexBufferLevel(new Uint8Array(array.buffer), count, stride, 3, 1);
 }

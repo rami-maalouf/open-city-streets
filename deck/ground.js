@@ -3,6 +3,7 @@
 // ground.webp holds two shares of each five metre square: trees in green, from the
 // 2023 lidar flight, and railway gravel in red. see scene/massing.py. the trees
 // also tell a leafy street of houses, with its lawns, from the paved core.
+import { cellHere, nowhere } from "./held-cells.js";
 import { worldPoint } from "./lean.js";
 import { variation } from "./street-finish.js";
 
@@ -57,12 +58,15 @@ export function parkland(shader, cover) {
 }
 
 // the regional image has eight metre pixels. below that, suggest crowns and
-// roofs, and let them blend into their average before they can shimmer.
-export function suburbs(shader) {
-  shader.fragmentShader = variation + shader.fragmentShader.replace(
+// roofs, and let them blend into their average before they can shimmer. the land is open where
+// the real streets lie, see deck/held-cells.js.
+export function suburbs(shader, held = nowhere) {
+  Object.assign(shader.uniforms, held);
+  shader.fragmentShader = variation + cellHere + shader.fragmentShader.replace(
     "#include <map_fragment>",
     `#include <map_fragment>
     ${point}
+    if (cellHere(groundPoint.xz, 0.)) discard;
     // each octave fades as its patches approach the size of a pixel.
     float pixel = max(fwidth(groundPoint.x),fwidth(groundPoint.z));
     vec3 fade = 1.-smoothstep(vec3(4.,14.,60.),vec3(13.,48.,190.),vec3(pixel));

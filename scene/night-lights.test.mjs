@@ -6,6 +6,7 @@ import { horizon } from "../deck/horizon.js";
 import { createAerialLights } from "../deck/aerial-lights.js";
 import { attachNightWindows } from "../deck/night-windows.js";
 import { flightSurvey } from "./editions/world/lamp-layout.js";
+import district from "../deck/district.json";
 
 test("the aerial light cache loads only on night flights and can cross the country and return", () => {
   const scene = new T.Scene();
@@ -112,21 +113,24 @@ test("street-facing windows follow the slope while tall towers retain their grou
   lights.dispose();
 });
 
-test("the toronto survey uses five-byte records and leaves the playable core to the breakable lamps", async () => {
+test("the toronto survey uses five-byte records, and knows the streets of the map for when they are far away", async () => {
   const view = new DataView(
     await Bun.file(new URL("../deck/toronto-lamps.bin", import.meta.url)).arrayBuffer(),
   );
   expect(view.byteLength % 5).toBe(0);
-  const counts = [0, 0, 0, 0];
+  const counts = [0, 0, 0, 0], [north, east, south, west] = district.bounds;
+  let inside = 0;
   for (let i = 0; i < view.byteLength; i += 5) {
     const x = view.getInt16(i, true),
       z = view.getInt16(i + 2, true),
       type = view.getUint8(i + 4);
-    if (x >= -3630 && x <= 380 && z >= -3000 && z <= 1800) throw Error("overlapping lamp at " + [x, z]);
+    // the lamps of a cell that is here are left out by the shader, see deck/held-cells.js.
+    inside += x >= north && x <= south && z >= east && z <= west;
     if (type > 3) throw Error("unknown lamp type " + type);
     counts[type]++;
   }
   for (const count of counts) expect(count).toBeGreaterThan(1000);
+  expect(inside).toBeGreaterThan(8000);
 });
 
 test("toronto flight reuses the harbour ripples and draws roofs in the same batch as walls", async () => {

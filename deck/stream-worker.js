@@ -3,6 +3,7 @@
 import {
   bounds, copyParts, drawable, lampsOf, pavementOf, positions, readCell, rehouse, repage, rooflinesOf, wallsOf,
 } from "./cell-file.js";
+import { readFar } from "./far-city.js";
 import { openTables, readLife } from "./life-file.js";
 import { MeshoptDecoder } from "./meshopt.js";
 import { drawCell } from "./map-streets.js";
@@ -37,6 +38,7 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages, c
     const packed = await plain.arrayBuffer();
     await MeshoptDecoder.ready;
     if (control.signal.aborted) return;
+    if (kind === "far") return send({ id, far: readFar(packed, MeshoptDecoder, x, z) });
     const cell = readCell(packed, MeshoptDecoder), metres = positions(cell, x, z);
     rehouse(cell, rowPages);
     const result = {

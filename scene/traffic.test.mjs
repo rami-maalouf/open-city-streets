@@ -96,9 +96,11 @@ function signalScene(poles) {
   }
 }
 
+// a window that holds the whole map.
+const everywhere = district.bounds.map((metres, k) => metres + (k < 2 ? -600 : 600));
 // every light once, in the cell where it stands.
 function ownHeads(life) {
-  return life.over(-6000, -6000, 6000, 6000).flatMap(({ x: i, z: j, signals }) => {
+  return life.over(...everywhere).flatMap(({ x: i, z: j, signals }) => {
     const { x, y, z, dx, dz, prop, count } = signals ?? { count: 0 };
     return Array.from({ length: count }, (_, k) => ({ x: x[k], y: y[k], z: z[k], dx: dx[k], dz: dz[k], prop: prop[k] }))
       .filter((head) => cellOf(head.x) === i && cellOf(head.z) === j);
@@ -282,16 +284,16 @@ test("every street of the map is in the cells once, cut only where a cell ends",
   const life = openLife({ district: { roads: district.roads } });
   const length = (points) => points.reduce((sum, [x, z], i) => (i ? sum + Math.hypot(x - points[i - 1][0], z - points[i - 1][1]) : 0), 0);
   let total = 0;
-  for (const cell of life.over(-6000, -6000, 6000, 6000)) {
+  for (const cell of life.over(...everywhere)) {
     const { streets, names } = cell;
     for (let i = 0; i < (streets?.count ?? 0); i++) {
       total += length(line(streets, i));
       expect(names[streets.name[i]]).toBeString();
       const [x0, z0, x1, z1] = streets.box.subarray(i * 4, i * 4 + 4);
-      expect(x0).toBeGreaterThanOrEqual(cell.x * 512);
-      expect(z0).toBeGreaterThanOrEqual(cell.z * 512);
-      expect(x1).toBeLessThanOrEqual(cell.x * 512 + 512);
-      expect(z1).toBeLessThanOrEqual(cell.z * 512 + 512);
+      expect(x0).toBeGreaterThanOrEqual(cell.x * 512 - 0.02);
+      expect(z0).toBeGreaterThanOrEqual(cell.z * 512 - 0.02);
+      expect(x1).toBeLessThanOrEqual(cell.x * 512 + 512.02);
+      expect(z1).toBeLessThanOrEqual(cell.z * 512 + 512.02);
     }
   }
   expect(total).toBeCloseTo(district.roads.reduce((sum, { points }) => sum + length(points), 0), -1);

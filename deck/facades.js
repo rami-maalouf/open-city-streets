@@ -9,6 +9,7 @@ import { light } from "./air.js";
 import { cellDistance } from "./cells.js";
 import { partStarts, wallParts } from "./facade-parts.js";
 import { mirror } from "./glass.js";
+import { cellHere, nowhere } from "./held-cells.js";
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
 
@@ -217,7 +218,8 @@ const farVertex = `
   float turnCos = cos(spot.w), turnSin = sin(spot.w);
   mat2 turned = mat2(turnCos, turnSin, -turnSin, turnCos);
   farPlace.xz = turned * farPlace.xz;
-  farPlace += spot.xyz;
+  // the real house is here. a box without a size covers nothing.
+  farPlace = cellHere(spot.xz, 40.) ? vec3(0.) : farPlace + spot.xyz;
   farNormal.xz = turned * farNormal.xz;
 `;
 
@@ -599,7 +601,7 @@ const wallPane = `
 `;
 
 const uniformsOf = (maps, buildings) => ({
-  ...light,
+  ...light, ...(maps.held ?? nowhere),
   buildings: { value: buildings },
   facadeFace: { value: maps.facades.face },
   facadeForm: { value: maps.facades.form },
@@ -619,7 +621,7 @@ const kinds = {
   survey: { attributes: "attribute uvec2 house;", place: wallVertex, choice: () => wallChoice },
   // an instance is a whole house beyond the survey, see deck/far-houses.js.
   far: {
-    attributes: "attribute vec4 spot, size;\nattribute uvec4 row;", place: farVertex, choice: () => wallChoice,
+    attributes: "attribute vec4 spot, size;\nattribute uvec4 row;" + cellHere, place: farVertex, choice: () => wallChoice,
     normal: "farNormal", position: "farPlace",
   },
   // a house with a shape of its own, see scene/sf/deck/houses.js.
