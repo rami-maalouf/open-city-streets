@@ -3,8 +3,6 @@ import survey from "../deck/activity.json";
 import district from "../deck/district.json";
 import { footTraffic } from "../deck/foot-traffic.js";
 import paths from "../deck/footways.json";
-import { createPeople, legPose } from "../deck/pedestrians.js";
-import { Matrix4, Scene } from "../deck/three.js";
 import { streetClearance } from "../deck/spatial.js";
 import { carSweep, strike, tumble } from "../deck/walker-impacts.js";
 import { crowdActivity } from "./pack/crowd.mjs";
@@ -212,41 +210,6 @@ test("greetings are local to active street walkers and cannot freeze recovery or
   expect(intersection.greet(person)).toBeFalse();
 });
 
-test("the existing hand instance rises to eye level, waves, then rests", () => {
-  const scene = new Scene();
-  const previous = globalThis.document;
-  const context = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
-  let crowd;
-  try {
-    globalThis.document = { createElement: () => ({ getContext: () => context }) };
-    crowd = createPeople(scene, { domElement: { clientWidth: 390 } }, walkersOn(sidewalk));
-  } finally {
-    if (previous) globalThis.document = previous;
-    else delete globalThis.document;
-  }
-  const player = { ...parked, walking: true, x: 24, z: -2 };
-  crowd.update(player, 0);
-  const i = crowd.people.findIndex(p => p.distance2 < 9);
-  const walker = crowd.people[i];
-  expect(crowd.greet(walker)).toBeTrue();
-  const matrix = new Matrix4();
-  const hands = scene.getObjectByName("foot-hand");
-  const raised = [];
-  for (let frame = 0; frame < 135; frame++) {
-    crowd.update(player, 1 / 60);
-    hands.getMatrixAt(i * 2 + 1, matrix);
-    if (matrix.elements[13] > walker.y + 1.6 * walker.scale) raised.push(matrix.elements[12]);
-  }
-  expect(raised.length).toBeGreaterThan(30);
-  expect(Math.max(...raised) - Math.min(...raised)).toBeGreaterThan(0.15);
-  expect(matrix.elements[13]).toBeLessThan(walker.y + walker.scale);
-  expect(hands.count).toBe(2 * crowd.count);
-  crowd.reset();
-  expect(crowd.greeting).toBeNull();
-  expect(crowd.greet(walker)).toBeFalse();
-  crowd.dispose();
-});
-
 function approach(speed = 14, options = {}, flight = null) {
   const update = walkersOn(sidewalk, undefined, () => 0.145);
   const walker = update(parked, 0).find((p) => p.x > 10 && p.x < 35 && p.z > 0);
@@ -352,20 +315,4 @@ test("a walker caught on the hood slides off before recovering", () => {
   }
   expect(supported).toBe(true);
   expect(p.fall).toBeNull();
-});
-
-test("the knee links reach the ankle while the planted foot counters forward motion", () => {
-  for (let frame = 0; frame < 60; frame++) {
-    const phase = (frame / 60) * 2 * Math.PI;
-    const { hip, z, lift, upper, lower } = legPose(phase, 1);
-    expect(-0.424 * (Math.sin(upper) + Math.sin(lower))).toBeCloseTo(z, 5);
-    expect(hip - 0.424 * (Math.cos(upper) + Math.cos(lower))).toBeCloseTo(0.087 + lift, 5);
-    if (frame <= 30) {
-      expect(lift).toBeCloseTo(0);
-      expect(z + (frame * 0.655) / 30).toBeCloseTo(0.655 / 2);
-    } else {
-      expect(lift).toBeGreaterThan(0);
-      expect(legPose(phase + Math.PI, 1).lift).toBeCloseTo(0);
-    }
-  }
 });

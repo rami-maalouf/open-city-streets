@@ -1,0 +1,136 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { act, pose } from "../deck/pedestrians.js";
+import { bodies, moves } from "../deck/people/cast.js";
+import { begin, bone, bones, jointAt, mix, readPoses, write } from "../deck/pose.js";
+import { gravity, tumble } from "../deck/walker-impacts.js";
+import { cast, dress } from "../deck/wardrobe.js";
+
+readPoses(new Uint8Array(gunzipSync(readFileSync(new URL("../deck/people/moves.gz", import.meta.url)))));
+const out = new Float32Array(8 * bones);
+const steps = Object.entries(moves).filter(([name, { men }]) => men[3] && !/jog|run/.test(name));
+
+function person(style, more) {
+  return { style, clothes: dress(style), x: 0, y: 0, z: 0, yaw: 0, scale: 1, speed: 1.3, walking: 1, gait: 0, look: 0, distance2: 4, seen: 0, ...more };
+}
+const kindOf = (p) => bodies[cast[p.clothes.who]].kind;
+
+test("a foot that carries the body stays where it is", () => {
+  for (const [name, move] of steps) for (const [kind, [first, count, long, reach]] of Object.entries(move)) {
+    let slid = 0, carried = 0, last;
+    for (let i = 0; i < count; i++) {
+      begin();
+      mix(first + i, 1);
+      write(kind, out, 0);
+      const toes = [bone.leftToes, bone.rightToes].map((b) => jointAt(b)), along = (reach * i) / (count - 1);
+      if (last) toes.forEach((toe, k) => {
+        if (toe[1] > 0.035 || last[k][1] > 0.035) return;
+        carried++;
+        slid += Math.abs(toe[2] + along - last[k][2]);
+      });
+      last = toes.map(([x, y, z]) => [x, y, z + along]);
+    }
+    expect(carried, name + " " + kind).toBeGreaterThan(count / 3);
+    // metres for each frame of the clip, against what a body moves in the same time.
+    expect(slid / carried / (reach / (count - 1)), name + " " + kind).toBeLessThan(0.42);
+  }
+});
+
+test("everybody stands on the ground", () => {
+  for (const [name, move] of Object.entries(moves)) for (const [kind, [first, count]] of Object.entries(move)) {
+    let low = 1, high = 0;
+    for (let i = first; i < first + count; i++) {
+      begin();
+      mix(i, 1);
+      write(kind, out, 0);
+      const toe = Math.min(jointAt(bone.leftToes)[1], jointAt(bone.rightToes)[1]);
+      low = Math.min(low, toe);
+      high = Math.max(high, toe);
+    }
+    expect(low, name + " " + kind).toBeGreaterThan(-0.03);
+    if (name !== "lean") expect(low, name + " " + kind).toBeLessThan(0.03);
+    if (!name.match(/jog|run|hurry|lean|sit/)) expect(high, name + " " + kind).toBeLessThan(0.05);
+  }
+});
+
+test("a step covers the ground that a walker covers, at any frame rate", () => {
+  for (const fps of [30, 144]) {
+    const p = person(12);
+    act(p, 1 / fps);
+    const [, , , reach] = moves[p.walk][kindOf(p)], start = p.gait;
+    p.lastX = p.lastZ = 0;
+    for (let i = 0; i < fps; i++) {
+      p.z += (reach * bodies[cast[p.clothes.who]].size) / fps;
+      act(p, 1 / fps);
+    }
+    expect(Math.abs(Math.sin((p.gait - start) / 2))).toBeLessThan(0.01);
+    // somebody who comes back somewhere else has not run there.
+    const { gait } = p;
+    p.x += 40;
+    act(p, 1 / fps);
+    expect(p.gait).toBe(gait);
+  }
+});
+
+test("neighbours have walks of their own", () => {
+  const people = Array.from({ length: 200 }, (_, i) => person(Math.imul(i + 1, 2654435761) >>> 0, { speed: 1.15 + (i % 10) * 0.045 }));
+  for (const p of people) act(p, 0);
+  expect(new Set(people.map((p) => p.walk)).size).toBeGreaterThan(2);
+  expect(new Set(people.map((p) => p.clothes.who)).size).toBe(cast.length);
+  for (const p of people) {
+    const [, , long, reach] = moves[p.walk][kindOf(p)];
+    const pace = p.speed / bodies[cast[p.clothes.who]].size / (reach / long);
+    expect(pace).toBeGreaterThan(0.75);
+    expect(pace).toBeLessThan(1.35);
+  }
+});
+
+test("a greeting raises a hand to the head, waves it and lets it rest", () => {
+  for (const style of [1, 2, 3, 4, 5, 6]) {
+    const p = person(style, { walking: 0, reply: { age: 0, weight: 1 } }), hands = [];
+    for (let i = 0; i < 180; i++) {
+      p.reply.age = i / 60;
+      act(p, 1 / 60);
+      pose(p);
+      write(kindOf(p), out, 0);
+      hands.push(jointAt(bone.rightHand));
+    }
+    const raised = hands.filter(([, y]) => y > 1.45);
+    expect(raised.length).toBeGreaterThan(25);
+    const across = raised.map(([x]) => x);
+    expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(0.08);
+    expect(hands.at(-1)[1]).toBeLessThan(1.1);
+  }
+});
+
+test("a fall never goes through the ground, and everybody gets up again", () => {
+  for (const [style, force] of [[1, 0.1], [2, 0.5], [3, 1], [4, 0.8]]) {
+    const vy = 1.15 + force * 5.2, p = person(style, { returnTo: { x: 3, z: 0, yaw: 0, via: [] } });
+    act(p, 0);
+    p.fall = {
+      vx: 6 * force, vz: 2, vy, height: 0.9, pitch: 0, roll: 0, yaw: 0, turn: 1, side: 1, force, age: 0, rise: 0, still: 0,
+      grounded: false, remainder: 0, normal: { x: 0, z: 0 }, airtime: (vy + Math.sqrt(vy * vy + 2 * gravity * 0.73)) / gravity,
+    };
+    let lowest = 1, before;
+    for (let i = 0; i < 60 * 12 && p.fall; i++) {
+      tumble(p, 1 / 60, () => 0);
+      if (!p.fall) break;
+      act(p, 1 / 60);
+      pose(p);
+      write(kindOf(p), out, 0);
+      const spots = Array.from({ length: bones }, (_, b) => jointAt(b));
+      for (const [, y] of spots) expect(y).toBeGreaterThan(-0.001);
+      lowest = Math.min(lowest, spots[bone.hips][1]);
+      // no joint jumps, however hard the hit.
+      if (before) spots.forEach((s, b) => expect(Math.hypot(...s.map((v, k) => v - before[b][k]))).toBeLessThan(0.5));
+      before = spots;
+    }
+    expect(p.fall).toBeNull();
+    expect(lowest).toBeLessThan(0.3);
+    act(p, 1 / 60);
+    pose(p);
+    write(kindOf(p), out, 0);
+    expect(jointAt(bone.hips)[1]).toBeGreaterThan(0.8);
+  }
+});

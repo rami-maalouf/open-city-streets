@@ -1,9 +1,10 @@
 // what the people of the crowd can do, and which clip of the library shows it.
 //
 // a step is one stride that repeats, tied to the ground it covers. the others are cut from
-// a longer clip, from a second on and for some seconds, for men and for women, and blend
-// into their own beginning. carry lays the arms and the head of another clip over it, as
-// they are at one moment. all of them hold ten poses for each second, a step twenty-four.
+// a longer clip, from a second on and for some seconds, and blend into their own beginning.
+// two names, or two cuts, are for men and for women. carry lays the arms and the head of
+// another clip over it, as they are at one moment. a step holds twenty-four poses for each
+// second, all others ten.
 const step = (from, carry) => ({ from, carry });
 const cut = (from, m, f = m, carry) => ({ from, m, f, carry });
 const phone = { from: "cell_phone_textmessage", at: 9, bones: ["Head", "Neck", "L", "R"] };
@@ -13,7 +14,7 @@ const cup = { from: "drink_idle", at: 0.5, bones: ["R"] };
 
 export const moves = {
   stroll: step("walk_stroll_01"),
-  amble: step("walk_cool_01"),
+  amble: step(["walk_cool_01", "walk_neutral_03"]),
   walk: step("walk_neutral_02"),
   stride: step("walk_neutral"),
   brisk: step("walk_fast_01"),

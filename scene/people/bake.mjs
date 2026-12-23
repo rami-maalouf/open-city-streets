@@ -368,7 +368,8 @@ async function clip(name, rest) {
 }
 
 async function movement(who, rest, { from, m, f, carry }) {
-  const source = await clip(who + "_" + from, rest), window = who === "m" ? m : f;
+  const [name, window] = who === "m" ? [[from].flat()[0], m] : [[from].flat().at(-1), f];
+  const source = await clip(who + "_" + name, rest);
   const long = window ? window[1] : source.long, start = window ? window[0] : 0, count = Math.round(long * (window ? 10 : 24));
   const first = source.at(0).hips, last = source.at(source.long).hips, reach = window ? 0 : last[2] - first[2];
   const over = carry && (await clip(who + "_" + carry.from, rest)).at(carry.at);

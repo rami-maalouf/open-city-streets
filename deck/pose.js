@@ -114,7 +114,7 @@ export function tumble(kind, { height, pitch, roll, age, force, rise }, scale, s
   const loose = airborne * (0.6 + 0.4 * force);
   const laidOut = fade(age * 10) * (1 - fade(rise / 0.78));
   const brace = Math.sin(Math.PI * rise), tilt = pitch + 0.48 * brace;
-  const share = fade(age * 8) * fade((1 - rise) * 5);
+  const begun = fade(age * 3.3), share = begun * begun * (3 - 2 * begun) * fade((1 - rise) * 5);
   const root = euler(tilt, 0, roll);
   const set = (b, pitch, yaw = 0, bank = 0, rest) => {
     let q = times(root, euler(pitch, yaw, bank));
@@ -122,9 +122,10 @@ export function tumble(kind, { height, pitch, roll, age, force, rise }, scale, s
     settle(b);
     add(b, ...q, share);
   };
-  hips[0] *= 1 - share;
-  hips[1] += (h - hips[1]) * share;
-  hips[2] *= 1 - share;
+  const flies = fade(age * 10) * fade((1 - rise) * 5);
+  hips[0] *= 1 - flies;
+  hips[1] += (h - hips[1]) * flies;
+  hips[2] *= 1 - flies;
   for (const b of [bone.hips, bone.spine, bone.back, bone.chest]) set(b, 0.039);
   for (const b of [bone.neck, bone.head]) set(b, 0.025, 0.28 * Math.sin(seed) * (1 - rise));
   for (const { sign, Collar, Arm, Elbow, Hand, Fingers, Thumb, Thigh, Knee, Foot, Toes } of limbs) {
