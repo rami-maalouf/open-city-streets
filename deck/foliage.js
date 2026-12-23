@@ -87,9 +87,10 @@ const near = {
     ${model}
     ${foliage}
     ${tables}
-    varying vec3 at, toSun, toEye, sunPart, skyPart, mean, thin, haze;
-    flat varying vec4 upper;
-    flat varying vec3 lower, glow, stem, ridge;
+    varying vec3 at, toSun, toEye, sunPart, skyPart, thin, haze;
+    varying vec4 mean;
+    flat varying vec4 upper, glow;
+    flat varying vec3 lower, stem, ridge;
     void main() {
       int kind = int(build.w);
       float leaf = step(.4, face.w), far = distance(eye, place.xyz);
@@ -106,15 +107,15 @@ const near = {
       vec3 own = tint(build.z) * (.84 + .32 * extra.z), straw = vec3(.23, .165, .09);
       upper = vec4(mix(leaves[2 * kind] * own, straw, dead), smoothstep(near * .82, near, far));
       lower = mix(leaves[2 * kind + 1] * own, straw * .8, dead);
-      glow = 1.35 * through[kind] * own * (1. - dead);
+      glow = vec4(1.2 * through[kind] * own * (1. - dead), extra.z);
       stem = barks[2 * kind];
       ridge = barks[2 * kind + 1];
       vec4 lit = vec4(turned(soft.xyz), soft.w);
-      sunPart = sunlight * open(lit, sun) * sunReach(world);
+      sunPart = sunlight * sunReach(world);
       vec3 from = leaf > .5 ? normalize(lit.xyz + vec3(0., .8, 0.)) : n;
       skyPart = ambient(from, world) * sheltered(lit, from);
-      // in z the snow that lies on it.
-      mean = vec3(leaf * scattered(dot(eyeWay, sun)), snowfall * open(lit, vec3(0., 1., 0.)) * (leaf > .5 ? .3 + .7 * abs(n.y) : smoothstep(.1, .7, n.y)));
+      // in z the snow that lies on it, in w how much of the sun comes this far.
+      mean = vec4(leaf * scattered(dot(eyeWay, sun)), snowfall * open(lit, vec3(0., 1., 0.)) * (leaf > .5 ? .3 + .7 * abs(n.y) : smoothstep(.1, .7, n.y)), open(lit, sun));
       Air between = airTo(world);
       thin = between.through;
       haze = between.added;
@@ -124,9 +125,10 @@ const near = {
     #include <light>
     precision highp sampler2DArray;
     uniform sampler2DArray pictures;
-    varying vec3 at, toSun, toEye, sunPart, skyPart, mean, thin, haze;
-    flat varying vec4 upper;
-    flat varying vec3 lower, glow, stem, ridge;
+    varying vec3 at, toSun, toEye, sunPart, skyPart, thin, haze;
+    varying vec4 mean;
+    flat varying vec4 upper, glow;
+    flat varying vec3 lower, stem, ridge;
     ${foliage}
     void main() {
       // the frames add up to a finer picture than one of them, so take a sharper copy.
@@ -150,15 +152,18 @@ const near = {
       vec3 shine;
       if (leaf) {
         // single leaves show their own slope, until several of them share a pixel.
-        float single = 1. - smoothstep(.004, .016, small);
+        float single = 1. - smoothstep(.008, .03, small);
         lit = mix(mean.xy, lit, single);
-        // the tone of a leaf says how many others lie above it.
-        float first = toSun.z * toEye.z > 0. ? tone : 1. - tone, share = mix(.1, 1.5, smoothstep(.2, .75, first));
-        vec3 colour = mix((toEye.z > 0. ? upper.rgb : lower) + wax, snow, white), sunny = sunPart * share;
-        shine = colour * (sunny * lit.x + skyPart * mix(.3, 1.2, tone)) + glow * (1. - white) * (sunny * lit.y + skyPart * .3 * tone);
+        // a leaf stands in the sun or in the shade of another one, never between. the crown
+        // knows how many of its leaves the sun reaches here, and the tone, which counts the
+        // leaves above, tells which ones they are.
+        float first = toSun.z * toEye.z > 0. ? tone : 1. - tone, turn = .7 * smoothstep(.2, .95, first) + .3 * glow.w;
+        float blur = mix(.5, .1, single), reached = smoothstep(-blur, blur, mean.w + turn - 1.);
+        vec3 colour = mix((toEye.z > 0. ? upper.rgb : lower) + wax, snow, white), sunny = sunPart * reached;
+        shine = colour * (sunny * lit.x + skyPart * mix(.3, 1.2, tone)) + glow.rgb * (1. - white) * (sunny * lit.y + skyPart * .3 * tone);
         shine += sunny * single * .16 * pow(max(0., dot(n, normalize(normalize(toSun) + normalize(toEye)))), 18.);
       } else {
-        shine = mix(mix(stem, ridge, tone), snow, white) * (sunPart * lit.x + skyPart);
+        shine = mix(mix(stem, ridge, tone), snow, white) * (sunPart * mean.w * lit.x + skyPart);
       }
       gl_FragColor = vec4(shine * thin + haze, 1.);
     }`,
@@ -208,7 +213,7 @@ const far = {
       vec2 mean = .8 * scattered(dot(way, sun));
       vec3 own = tint(build.z), leaf = mix(leaves[2 * kind], leaves[2 * kind + 1], .4) + wax;
       bark = mix(barks[2 * kind], barks[2 * kind + 1], .45);
-      leafy = own * (leaf * mean.x + 1.35 * through[kind] * mean.y);
+      leafy = own * (leaf * mean.x + 1.2 * through[kind] * mean.y);
       green = own * (leaf + through[kind] * .2);
       Air between = airTo(world);
       thin = between.through;
