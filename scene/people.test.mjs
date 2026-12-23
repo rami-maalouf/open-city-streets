@@ -6,6 +6,8 @@ import { footTraffic } from "../deck/foot-traffic.js";
 import { act, leap, pose } from "../deck/pedestrians.js";
 import { bodies, moves } from "../deck/people/cast.js";
 import { begin, bone, bones, jointAt, mix, readPoses, write } from "../deck/pose.js";
+import * as T from "../deck/three.js";
+import { umbrella } from "../deck/umbrella.js";
 import { gravity, rejoin, tumble } from "../deck/walker-impacts.js";
 import { cast, dress, seasonOf } from "../deck/wardrobe.js";
 import { openLife } from "./pack/life.mjs";
@@ -122,6 +124,34 @@ test("nobody takes a step too many: on a route, on the way back to it, or as ano
   }
 });
 
+test("an umbrella stands upright over the head, in the hand, in any move", () => {
+  const unit = 1 / 10000, lies = new T.Vector3(), turn = new T.Quaternion();
+  for (const kind of ["men", "women"]) {
+    const { points, index, spot, uv } = umbrella(kind, unit), style = Array.from({ length: 99 }, (_, i) => Math.imul(i, 0x9e3779b1) >>> 0).find((n) => kindOf(person(n)) === kind);
+    expect(index.length % 3).toBe(0);
+    expect(Math.max(...index)).toBe(points - 1);
+    expect(uv.length).toBe(2 * points);
+    for (const [walking, more] of [[1, {}], [1.5, {}], [3, {}], [0, { talk: { size: 3, seed: 1 }, place: 0 }], [0, {}], [1, { distance2: 900 }], [0, { distance2: 900 }]]) {
+      const p = person(style, { ...more, walking, umbrella: 1 });
+      for (let i = 0; i < 90; i++) {
+        p.z += walking * 1.3 / 60;
+        p.seen += 1 / 60;
+        act(p, 1 / 60);
+        pose(p);
+        write(kind, out, 0);
+        const from = 8 * bone.leftHand, moved = { x: out[from + 4], y: out[from + 5], z: out[from + 6] };
+        turn.fromArray(out, from);
+        const at = Array.from({ length: points }, (_, k) => lies.fromArray(spot, 4 * k).multiplyScalar(unit).applyQuaternion(turn).add(moved).toArray());
+        const head = jointAt(bone.head), top = at.reduce((a, b) => (b[1] > a[1] ? b : a)), low = at.reduce((a, b) => (b[1] < a[1] ? b : a));
+        expect(top[1] - head[1]).toBeGreaterThan(0.3);
+        expect(top[1] - head[1]).toBeLessThan(0.75);
+        expect(Math.hypot(top[0] - head[0], top[2] - head[2])).toBeLessThan(0.42);
+        expect(Math.hypot(...jointAt(bone.leftHand).map((n, k) => n - low[k]))).toBeLessThan(0.3);
+      }
+    }
+  }
+});
+
 test("everybody dresses for the weather, and nobody comes along unworn", () => {
   const worn = new Set(), street = (sky, cold = false) => {
     seasonOf({ sky, cold });
@@ -203,4 +233,12 @@ test("a fall never goes through the ground, and everybody gets up again", () => 
     write(kindOf(p), out, 0);
     expect(jointAt(bone.hips)[1]).toBeGreaterThan(0.8);
   }
+});
+
+test("people under the ground wear what the street above asks for", () => {
+  seasonOf({ sky: "snow", cold: true });
+  expect(seasonOf(null)).toBe("cold");
+  expect(seasonOf({})).toBe("cold");
+  seasonOf({ sky: "clear" });
+  expect(seasonOf(null)).toBe("warm");
 });

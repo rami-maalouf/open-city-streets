@@ -5,7 +5,7 @@ import { bodies, moves } from "./people/cast.js";
 import { crowdIn } from "./people.js";
 import { begin, bone, look, mix, over, tumble } from "./pose.js";
 import { surfaceHeight } from "./spatial.js";
-import { cast, dress, seasonOf } from "./wardrobe.js";
+import { cast, dress, seasonOf, umbrellaOf } from "./wardrobe.js";
 
 const tau = 2 * Math.PI;
 const fade = (x) => Math.max(0, Math.min(1, x));
@@ -36,7 +36,9 @@ function converse({ talk: { size, seed }, place, seen }) {
 export function act(p, dt) {
   const { kind, size } = bodies[cast[p.clothes.who]];
   if (!p.walk) habits(p);
-  const name = p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.talk ? converse(p) : p.stand;
+  // from far away the clip holds the umbrella, and close by the arm does it in any move.
+  const name = p.umbrella && p.distance2 > 200 ? (p.walking > 0.4 ? "walkUmbrella" : "shelter")
+    : p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.talk ? converse(p) : p.stand;
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;
@@ -57,7 +59,7 @@ export function act(p, dt) {
 
 // people run faster than the one in the clip, with longer steps.
 export const leap = 1.35;
-const arm = ["rightCollar", "rightArm", "rightElbow", "rightHand", "rightFingers", "rightThumb"].map((name) => bone[name]);
+const [leftArm, rightArm] = ["left", "right"].map((side) => ["Collar", "Arm", "Elbow", "Hand", "Fingers", "Thumb"].map((name) => bone[side + name]));
 // the row of a move after a share of its cycle.
 function at(name, kind, share) {
   const [first, count] = moves[name][kind];
@@ -80,8 +82,9 @@ export function pose(p) {
   if (reply) {
     const [first, count, long] = moves.wave[kind], t = reply.age - 0.18;
     const share = fade(Math.min(t / 0.25, (long - t) / 0.3)) * reply.weight;
-    if (share > 0) over(first + (t / long) * (count - 1), share, arm);
+    if (share > 0) over(first + (t / long) * (count - 1), share, rightArm);
   }
+  if (p.umbrella) over(moves.walkUmbrella[kind][0], 1, leftArm);
   // a glance to the side now and then, and less from far away, where nobody has it.
   const calm = fade(1.4 - p.distance2 / 140) * (1 - (reply?.weight ?? 0));
   look((p.look || 0) + calm * 0.22 * Math.sin(p.style % 7 + p.seen * 0.9), reply ? 0.05 * reply.weight * Math.sin(6.5 * reply.age) : 0);
@@ -105,6 +108,8 @@ export function createPeople(scene, renderer, simulate) {
         p.walk = null;
       }
       p.seen = seconds;
+      // somebody on a platform or in a door has closed it.
+      p.umbrella = p.path && pose?.sky === "rain" ? umbrellaOf(p.style) : 0;
       act(p, dt);
     }
     list.draw(people, count);

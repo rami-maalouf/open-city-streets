@@ -56,8 +56,8 @@ const bottoms = colours("20252f 2b3a55 2b3a55 48618a 7f97b3 1d1d1f 1d1d1f 45464a
 const hairs = colours("14100e 14100e 221812" + (dark ? " 221812 7d7a76" : " 38271b 5a4029 8a6a42 b9945f 7d7a76 b8b4ae"));
 
 // the bodies that this city needs. each one is a download, so nobody comes along unseen.
-const heroes = { warm: "m06", cool: "m04", cold: "m04" };
-export const cast = [...new Set(words(`${warm} ${cool} ${office} ${Object.values(heroes).join(" ")}`))];
+const player = "m06";
+export const cast = [...new Set(words(`${warm} ${cool} ${office} ${player}`))];
 
 // cloth takes the brightness of a colour from its own folds, so the shader needs only the
 // ratio between the two. too large a ratio would show the noise of a dark picture.
@@ -73,20 +73,26 @@ export function wear(clothes, { r, g, b }) {
   clothes.top = tint([r, g, b], bodies[cast[clothes.who]].shade[0]);
 }
 
-// what the weather asks for. under the ground it is still the weather of the street above.
+// what the weather asks for. under the ground there is none, so it is still that of the
+// street above.
 let season = "warm";
-export function seasonOf({ sky, cold }) {
-  if (sky) season = !cool || (sky === "clear" && !cold) ? "warm" : cold ? "cold" : "cool";
+export function seasonOf(weather) {
+  if (weather?.sky) season = !cool || (weather.sky === "clear" && !weather.cold) ? "warm" : weather.cold ? "cold" : "cool";
   return season;
 }
 
-// the person that somebody plays wears orange, so that they find themselves in a crowd.
+// the person that somebody plays wears orange, so that they find themselves in a crowd. it is
+// the same person in any weather, in thicker clothes.
 export function hero() {
-  const clothes = { who: cast.indexOf(heroes[season]), top: 0, bottom: 0, hair: 0, girth: 1, coat: season === "cold" ? 0.02 : 0 };
+  const clothes = { who: cast.indexOf(player), top: 0, bottom: 0, hair: 0, girth: 1, coat: { warm: 0, cool: 0.008, cold: 0.026 }[season] };
   const [r, g, b] = colours("d9541f")[0];
   wear(clothes, { r, g, b });
   return clothes;
 }
+
+// two of three people have an umbrella with them when it rains, and most of these are black.
+const umbrellas = colours("15161a 15161a 15161a 1a2336 1a2336 5a5f66 6e1420 1d4a3a c9a227 e8e6df").map((colour) => tint(colour, 1));
+export const umbrellaOf = (seed) => (seed % 3 ? umbrellas[(seed >>> 5) % umbrellas.length] : 0);
 
 export function dress(seed, hour = 12) {
   const random = randomStream(seed), pick = (list) => list[Math.floor(random() * list.length)];

@@ -7,6 +7,7 @@ import { MeshoptDecoder } from "./meshopt.js";
 import { bodies, moves, poses } from "./people/cast.js";
 import { mobile } from "./mobile.js";
 import { begin, bones, mix, readPoses, write } from "./pose.js";
+import { umbrella } from "./umbrella.js";
 import { cast } from "./wardrobe.js";
 
 // a pose has two texels for each bone, and the table folds before it gets too long.
@@ -69,8 +70,10 @@ function createLibrary(renderer) {
 
   // all bodies stand in one set of buffers, so a change of body changes nothing else.
   function assemble(files) {
-    const points = cast.reduce((sum, name) => sum + bodies[name].points, 0);
-    const corners = cast.reduce((sum, name) => sum + bodies[name].corners.reduce((a, b) => a + b), 0);
+    // after the bodies an umbrella for the hand of each skeleton.
+    const held = ["men", "women"].map((kind) => umbrella(kind, reach));
+    const points = cast.reduce((sum, name) => sum + bodies[name].points, 0) + 2 * held[0].points;
+    const corners = cast.reduce((sum, name) => sum + bodies[name].corners.reduce((a, b) => a + b), 0) + 2 * held[0].index.length;
     const streams = empty(points);
     const index = new (points > 65535 ? Uint32Array : Uint16Array)(corners);
     let first = 0, start = 0;
@@ -91,6 +94,16 @@ function createLibrary(renderer) {
       }
       first += n;
     });
+    for (const thing of held) {
+      for (const [name, all] of Object.entries(streams)) all.set(thing[name], first * parts[name][0]);
+      thing.index.forEach((v, k) => (index[start + k] = v + first));
+      for (let level = 0; level < 3; level++) {
+        starts.push(start);
+        counts.push(thing.index.length);
+      }
+      start += thing.index.length;
+      first += thing.points;
+    }
     fill(streams, index);
     geometry.index.bytes = index.BYTES_PER_ELEMENT;
   }

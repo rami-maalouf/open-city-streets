@@ -1,7 +1,7 @@
 // the person that somebody plays: one of the people of the street, who does what the keys say.
 import { act, pose } from "./pedestrians.js";
 import { crowdIn } from "./people.js";
-import { hero, seasonOf } from "./wardrobe.js";
+import { hero, seasonOf, umbrellaOf } from "./wardrobe.js";
 
 // one after the other, for somebody who stands and has nothing to do.
 const idle = ["stand", "look", "rest", "wait"];
@@ -25,6 +25,7 @@ export function createPlayer(renderer) {
         list = crowd.join(pose);
         crowd.load();
       }
+      p.umbrella = !driver.room && driver.sky === "rain" ? umbrellaOf(p.style) : 0;
       const season = seasonOf(driver);
       if (p.season !== season) Object.assign(p, { season, clothes: hero() });
       if (p.y === undefined && !driver.room) alight(p, driver, now);

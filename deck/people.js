@@ -179,13 +179,31 @@ function createCrowd(scene, renderer) {
   const all = new Float32Array(16 * most), box = new T.Matrix4();
   let total = 0, stale = false, near = 3600;
 
+  function add(p, yaw, row, next, part, size, top, bottom, hair, who, girth, coat) {
+    const to = 16 * total++;
+    all[to] = p.x;
+    all[to + 1] = p.y;
+    all[to + 2] = p.z;
+    all[to + 3] = yaw;
+    all[to + 4] = row;
+    all[to + 5] = next;
+    all[to + 6] = part;
+    all[to + 7] = p.scale * size;
+    all[to + 8] = top;
+    all[to + 9] = bottom;
+    all[to + 10] = hair;
+    all[to + 11] = who;
+    all[to + 12] = p.present ?? 1;
+    all[to + 13] = girth;
+    all[to + 14] = coat;
+  }
   // copy everybody once for all views of a frame. who is close gets a pose of their own.
   function gather() {
     let bent = 0, boxes = 0, wanted = 0;
     total = 0;
     for (const { people, count, pose } of lists) for (let i = 0; i < count && total < most; i++) {
       const p = people[i], { who, top, bottom, hair, girth, coat } = p.clothes;
-      const { kind, size } = bodies[cast[who]], to = 16 * total++, yaw = p.fall?.yaw ?? p.yaw;
+      const { kind, size } = bodies[cast[who]], yaw = p.fall?.yaw ?? p.yaw;
       let row = p.row, next = row, part = 0;
       if ((p.distance2 < 200 || p.changing < 1 || p.fall || p.reply) && bent < close) {
         pose(p);
@@ -196,24 +214,13 @@ function createCrowd(scene, renderer) {
         next = row + 1;
         part = p.row - row;
       }
-      all[to] = p.x;
-      all[to + 1] = p.y;
-      all[to + 2] = p.z;
-      all[to + 3] = yaw;
-      all[to + 4] = row;
-      all[to + 5] = next;
-      all[to + 6] = part;
-      all[to + 7] = p.scale * size;
-      all[to + 8] = top;
-      all[to + 9] = bottom;
-      all[to + 10] = hair;
-      all[to + 11] = who;
-      all[to + 12] = p.present ?? 1;
-      all[to + 13] = girth;
-      all[to + 14] = coat;
+      add(p, yaw, row, next, part, size, top, bottom, hair, who, girth, coat);
+      // an umbrella bends like the body that holds it.
+      const covered = p.umbrella && !p.fall;
+      if (covered && total < most) add(p, yaw, row, next, part, size, p.umbrella, 0, 0, cast.length + (kind === "men" ? 0 : 1), 1, 0);
       if (p.distance2 > near) continue;
       wanted++;
-      if (boxes++ < movers) follow(p, box.makeRotationY(yaw).setPosition(p.x, p.y, p.z), middle, p.fall ? wide : slim);
+      if (boxes++ < movers) follow(p, box.makeRotationY(yaw).setPosition(p.x, p.y, p.z), middle, p.fall ? wide : covered ? high : slim);
     }
     // in a dense crowd only the nearest ones find room.
     near = Math.min(3600, Math.max(25, near * (wanted > movers ? 0.9 : 1.03)));
@@ -224,8 +231,8 @@ function createCrowd(scene, renderer) {
     renderer.initTexture(texture);
   }
 
-  // three levels of each body, and last the far ones again without a shade.
-  const bare = 3 * cast.length, kinds = 4 * cast.length, bucket = new Uint8Array(most), size = new Int32Array(kinds), start = new Int32Array(kinds);
+  // three levels of each body and of the two umbrellas, and last the far ones again without a shade.
+  const sorts = cast.length + 2, bare = 3 * sorts, kinds = 4 * sorts, bucket = new Uint8Array(most), size = new Int32Array(kinds), start = new Int32Array(kinds);
   const sizes = () => ({ corners: new Int32Array(kinds), offsets: new Int32Array(kinds), draws: 0 });
   const shown = sizes(), laid = sizes(), copies = new Int32Array(kinds), clip = new T.Matrix4();
 
@@ -312,4 +319,4 @@ function createCrowd(scene, renderer) {
     },
   };
 }
-const middle = [0, 0.9, 0], slim = [0.45, 0.95, 0.45], wide = [1.1, 1, 1.1];
+const middle = [0, 0.9, 0], slim = [0.45, 0.95, 0.45], high = [0.65, 1.2, 0.65], wide = [1.1, 1, 1.1];

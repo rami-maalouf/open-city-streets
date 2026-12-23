@@ -18,14 +18,12 @@ function frame(p, z, { speed = 0, turn = 0, hello = false, y = 0 } = {}) {
 }
 const joint = (p, name) => jointAt(bone[name]).map((n, k) => n + [p.x, p.y, p.z][k]);
 
-test("the player wears clothes for the weather, and the city brings them along", () => {
-  const worn = [{ sky: "clear" }, { sky: "rain" }, { sky: "snow", cold: true }].map((weather) => {
-    seasonOf(weather);
-    const { who, coat } = hero();
-    expect(cast[who]).toBeDefined();
-    return cast[who] + (coat ? " in a coat" : "");
-  });
-  expect(new Set(worn).size).toBe(3);
+test("the player is the same person in any weather, in thicker clothes when it is cold", () => {
+  const [sun, rain, snow] = [{ sky: "clear" }, { sky: "rain" }, { sky: "snow", cold: true }].map((weather) => seasonOf(weather) && hero());
+  expect(cast[sun.who]).toBeDefined();
+  expect([rain.who, snow.who]).toEqual([sun.who, sun.who]);
+  expect(sun.coat).toBe(0);
+  expect(snow.coat).toBeGreaterThan(rain.coat);
   seasonOf({ sky: "clear" });
 });
 
