@@ -1,10 +1,10 @@
 use exact_game::*;
 mod airports;
-mod airspace;
 mod controller;
 mod district;
 mod dynamics;
 mod flight;
+mod ground;
 mod location;
 mod physics;
 mod road;
@@ -226,7 +226,23 @@ impl Game for TorontoDrive {
     }
 
     fn tick(w: &mut World, input: &Input, options: &Options) {
-        if flight::travel(w, options) {
+        let grounded = {
+            let mut driver = w.resource_mut::<Driver>();
+            let start = driver.position;
+            let grounded = driver.grounded(input.messages());
+            // the ground can show that nobody can start there.
+            let moved = driver.position != start;
+            drop(driver);
+            if moved {
+                publish_position(w, w.tick_end().tick);
+            }
+            grounded
+        };
+        let travelled = flight::travel(w, options);
+        let [ground, roofs] = flight::wanted(w);
+        w.publish("ground", ground);
+        w.publish("roofs", roofs);
+        if travelled {
             publish_position(w, w.tick_end().tick);
             return;
         }
@@ -241,6 +257,10 @@ impl Game for TorontoDrive {
         if location::FLIGHT
             && flight::tick(w, input, &controls, &options.weather, &options.handling)
         {
+            return;
+        }
+        // the world waits for the map around the player.
+        if !grounded {
             return;
         }
         let dt = w.dt();

@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { characters, isPaint, vehicles } from "../deck/vehicle-options.js";
 import { coverage, home } from "./district.js";
 import { presence, withDeadline } from "./drive-budget.js";
-import { distanceSquared, exitRadius } from "./neighborhood.js";
+import { city, distanceSquared, exitRadius } from "./neighborhood.js";
 
 const models = new Set(vehicles.map(([id]) => id).filter(id => id !== "track"));
 const idleMs = 25_000;
@@ -18,8 +18,8 @@ function cleanPose(value) {
   } = value;
   if (![x, z, heading, carX, carZ, carHeading, speed, steering, slip, impact,
     rpm, gear, throttle, brake, roadY, roadPitch].every(Number.isFinite)) return;
-  // toronto district bounds in metres, shared by the street and raised carriageways.
-  if ([x, carX].some(v => v < -3630 || v > 380) || [z, carZ].some(v => v < -3000 || v > 1800)) return;
+  const [north, east, south, west] = city;
+  if ([x, carX].some(v => v < north || v > south) || [z, carZ].some(v => v < east || v > west)) return;
   if (typeof walking !== "boolean" || (!walking && (x !== carX || z !== carZ))) return;
   if (Math.abs(heading) > 1e6 || Math.abs(carHeading) > 1e6 || Math.abs(speed) > 100 ||
       Math.abs(steering) > 1.01 || [slip, impact, throttle, brake].some(v => v < 0 || v > 1.01) ||

@@ -1,20 +1,19 @@
 // the ground between the mapped streets, buildings and parks.
 //
-// ground.webp holds two shares of each five metre square: trees in green, from the
-// 2023 lidar flight, and railway gravel in red. see scene/massing.py. the trees
-// also tell a leafy street of houses, with its lawns, from the paved core.
+// a survey knows the share of trees in every square of five metres, from the 2023 lidar flight,
+// and where the gravel of the railway lies. see scene/massing.py and deck/ground-cover.js. the
+// trees also tell a leafy street of houses, with its lawns, from the paved core.
+import { coverCorners, coverLooks } from "./ground-cover.js";
+import { cellHere, nowhere } from "./held-cells.js";
 import { worldPoint } from "./lean.js";
 import { variation } from "./street-finish.js";
 
-// district bounds with the survey's 180 metre margin, x south and z west.
-export const survey = { x: -3810, z: -3180, width: 4370, height: 5160 };
-
 const point = `vec3 groundPoint = ${worldPoint};`;
 const read = `
-  vec2 groundAt = (groundPoint.xz - vec2(${survey.x}.,${survey.z}.)) / vec2(${survey.width}.,${survey.height}.);
+  vec2 covered = coverAt(groundPoint.xz);
   float patches = streetNoise(groundPoint.xz * .11);
   float mottle = streetNoise(groundPoint.xz * .42 + 7.);
-  float leaf = smoothstep(.22,.62,texture2D(groundCover,groundAt).g + .3*(mottle-.5));
+  float leaf = smoothstep(.22,.62,covered.y + .3*(mottle-.5));
   // crowns hide the ground from the air. underneath, they only shade it.
   float above = leaf*smoothstep(15.,70.,cameraPosition.y);
   float under = 1.-.3*leaf;
@@ -22,18 +21,22 @@ const read = `
 `;
 
 export const yards = (cover, turf) => ({
-  uniforms: { groundCover: { value: cover }, turf: { value: turf } },
+  prepare(shader) {
+    coverCorners(shader, cover);
+    shader.uniforms.turf = { value: turf };
+  },
   code: `
-  uniform sampler2D groundCover, turf;
+  uniform sampler2D turf;
+  ${coverLooks}
   ${variation}
   Look yardAt(vec3 groundPoint) {
     ${read}
     // a lawn ends at a clear edge up close, and far away at a soft one.
-    float leafy = textureLod(groundCover,groundAt,3.5).g*(.35+1.3*patches) + .05*(mottle-.5);
+    float leafy = coverAround(groundPoint.xz).y*(.35+1.3*patches) + .05*(mottle-.5);
     float pixel = max(fwidth(groundPoint.x),fwidth(groundPoint.z));
     float blur = mix(.012,.13,smoothstep(.1,3.,pixel));
     float lawn = smoothstep(.22-blur,.22+blur,leafy);
-    float gravel = smoothstep(.25,.6,texture2D(groundCover,groundAt).r);
+    float gravel = smoothstep(.25,.6,covered.x);
     vec3 grain = scan(WORN, groundPoint.xz/1.7);
     vec3 yard = mix(vec3(.125,.124,.123),vec3(.275,.262,.243),smoothstep(.3,.75,patches));
     yard *= clamp(grain.b*grain.b*4.,.72,1.3);
@@ -46,8 +49,8 @@ export const yards = (cover, turf) => ({
 });
 
 export function parkland(shader, cover) {
-  shader.uniforms.groundCover = { value: cover };
-  shader.fragmentShader = "uniform sampler2D groundCover;\n" + variation + shader.fragmentShader.replace(
+  coverCorners(shader, cover);
+  shader.fragmentShader = coverLooks + variation + shader.fragmentShader.replace(
     "#include <normal_fragment_begin>",
     `${point}
     ${read}
@@ -57,12 +60,15 @@ export function parkland(shader, cover) {
 }
 
 // the regional image has eight metre pixels. below that, suggest crowns and
-// roofs, and let them blend into their average before they can shimmer.
-export function suburbs(shader) {
-  shader.fragmentShader = variation + shader.fragmentShader.replace(
+// roofs, and let them blend into their average before they can shimmer. the land is open where
+// the real streets lie, see deck/held-cells.js.
+export function suburbs(shader, held = nowhere) {
+  Object.assign(shader.uniforms, held);
+  shader.fragmentShader = variation + cellHere + shader.fragmentShader.replace(
     "#include <map_fragment>",
     `#include <map_fragment>
     ${point}
+    if (cellHere(groundPoint.xz, 0.)) discard;
     // each octave fades as its patches approach the size of a pixel.
     float pixel = max(fwidth(groundPoint.x),fwidth(groundPoint.z));
     vec3 fade = 1.-smoothstep(vec3(4.,14.,60.),vec3(13.,48.,190.),vec3(pixel));

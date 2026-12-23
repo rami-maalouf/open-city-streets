@@ -156,7 +156,8 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
   props.forEach(({ kind, x, z, angle = 0, side = 1, detailed = false, sign = "" }, id) =>
     own("props", { id, kind: furniture.indexOf(kind), x, z, angle, side, detailed, sign }));
   parking.forEach(([x, z, angle], id) => own("parking", { id, x, z, angle }));
-  for (const [x, z] of trees) own("trees", { x, z });
+  // a tree without a kind gets one from the streets of its city, see deck/trees.js.
+  for (const [x, z, kind = "", height = 0] of trees) own("trees", { x, z, kind, height });
   if (raccoons) for (const site of habitat(district, footways)) own("raccoons", site);
   for (const { name, one, width, points: line } of roads) for (const { i, j, points: part } of pieces(line)) {
     write(cell(i, j), "streets", { name, one, width }, part);

@@ -3,6 +3,8 @@ import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
+const read = (name) => Bun.file(new URL(`../deck/${name}.json`, import.meta.url)).json();
+const [{ services }, { stations }] = await Promise.all(["streetcars", "subway"].map(read));
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const browser = await chromium.launch({
   headless: process.env.HEADED !== "1",
@@ -47,7 +49,7 @@ try {
   await page.locator('.rail-view[data-doors="open"] .rail-ticket').waitFor();
   assert.equal(await world.getAttribute("data-transit"), "tram");
   assert.equal(await page.locator(".rail-badge").textContent(), "501");
-  assert.equal(await route.locator("option").count(), 14);
+  assert.equal(await route.locator("option").count(), services.length);
   assert.ok(Number(await view.getAttribute("data-streetcars")) > 0);
   await page.waitForTimeout(1200);
   await photo("queen");
@@ -65,7 +67,7 @@ try {
   await wait("Next");
   await page.waitForTimeout(3100);
   await photo("departure");
-  for (let i = 1; i < 14; i++) {
+  for (let i = 1; i < services.length; i++) {
     await route.selectOption(String(i));
     await page.locator('.rail-view[data-doors="open"] .rail-ticket').waitFor({ timeout: 5000 });
     assert.equal(await route.inputValue(), String(i));
@@ -80,7 +82,7 @@ try {
   await page.locator(".metro-tab").tap();
   await wait("Arriving");
   assert.equal(await route.inputValue(), "Union");
-  assert.equal(await route.locator("option").count(), 14);
+  assert.equal(await route.locator("option").count(), stations.length);
   assert.equal(await world.getAttribute("data-transit"), "metro");
   await page.waitForTimeout(3650);
   await photo("platform");

@@ -66,7 +66,7 @@ export function createTrams(scene, renderer, data, sound) {
       to = car.sample(14.5);
     const heading = Math.atan2(to.x - from.x, to.z - from.z);
     const base = mode === 2 ? car.sample(15.16) : mode === 1 ? car.sample(-6) : car.sample(8);
-    const reserved = ["509", "510", "511"].includes(car.line.route);
+    const reserved = ["509", "510", "511", "512"].includes(car.line.route);
     const yaw = heading + angle + (mode === 0 ? (reserved ? -0.308 : -0.35) : mode === 1 ? Math.PI : 0);
     const reach = mode === 2 ? 0 : (mode === 0 ? (reserved ? 17.5 : 16.1) : 24) * range;
     const dx = Math.sin(yaw),

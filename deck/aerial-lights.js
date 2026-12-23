@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { light } from "./air.js";
+import { cellHere, nowhere } from "./held-cells.js";
 
 // kilometre-scale tiles keep the cost independent of the size of the country.
 // each source registers its local cells once, on the first flight after dusk.
@@ -13,14 +14,15 @@ const palette = [
   [0.25, 0.285, 0.32],
 ];
 
-function cityGlow(range) {
+function cityGlow(range, held) {
   return new T.ShaderMaterial({
-    uniforms: { ...light, night: { value: 0 }, reach: { value: range }, pixels: { value: 1 } },
+    uniforms: { ...light, ...held, night: { value: 0 }, reach: { value: range }, pixels: { value: 1 } },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
       #include <light>
+      ${cellHere}
       attribute vec4 radiance;
       varying vec3 lamp;
       varying float footprint;
@@ -52,6 +54,8 @@ function cityGlow(range) {
         footprint = 7. + 32. * (1.-smoothstep(620.,4700.,d));
         gl_PointSize = footprint*pixels;
         gl_Position = projectionMatrix*center;
+        // the streets that are here have lamps of their own.
+        if (cellHere((modelMatrix*vec4(position,1.)).xz, 0.)) gl_Position = vec4(2.,2.,2.,1.);
       }
     `,
     fragmentShader: `
@@ -94,12 +98,12 @@ function build(tile, material) {
   return points;
 }
 
-export function createAerialLights(parent, survey, range = 28000) {
+export function createAerialLights(parent, survey, range = 28000, held = nowhere) {
   const group = new T.Group();
   group.name = "flight lights";
   group.visible = false;
   parent.add(group);
-  const material = cityGlow(range);
+  const material = cityGlow(range, held);
   let tiles,
     pending = [],
     cx = Infinity,

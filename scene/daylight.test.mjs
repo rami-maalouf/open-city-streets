@@ -6,7 +6,11 @@ import { createDaylight } from "../deck/daylight.js";
 import { createSky } from "../deck/sky.js";
 import { mirrorSky } from "../deck/glass.js";
 import { place } from "../deck/location.js";
-import { parkland, suburbs, survey, yards } from "../deck/ground.js";
+import { cellOf, cellSize, coverSide } from "../deck/cells.js";
+import { parkland, suburbs, yards } from "../deck/ground.js";
+import { leavesOf } from "../deck/ground-cover.js";
+import { nowhere } from "../deck/held-cells.js";
+import { readCover } from "./pack/cover.mjs";
 
 const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
 
@@ -279,25 +283,28 @@ test("glass reflects the same sky that the dome draws", () => {
   expect(written.size).toBe(1);
 });
 
-test("the ground survey covers the mapped district in five metre squares", async () => {
-  const [north, east, south, west] = district.bounds;
-  expect(survey).toEqual({ x: north - 180, z: east - 180, width: south - north + 360, height: west - east + 360 });
-  // a lossy webp keeps its size in the first frame header.
-  const bytes = await Bun.file(new URL("../deck/ground.webp", import.meta.url)).bytes();
-  const header = new DataView(bytes.buffer, bytes.byteOffset);
-  expect(Buffer.from(bytes.subarray(8, 16)).toString()).toBe("WEBPVP8 ");
-  expect([header.getUint16(26, true) & 0x3fff, header.getUint16(28, true) & 0x3fff]).toEqual([
-    Math.floor(survey.width / 5), Math.floor(survey.height / 5),
-  ]);
+test("every cell knows the trees and the gravel on its ground", async () => {
+  const cover = await readCover(new URL("cover.webp", import.meta.url).pathname, district.bounds);
+  const at = (x, z) => cover(cellOf(x), cellOf(z))[Math.floor((z / cellSize - cellOf(z)) * coverSide) * coverSide + Math.floor((x / cellSize - cellOf(x)) * coverSide)];
+  // the railway to the west, and the park beside it.
+  expect([at(-50, 500) >> 7, at(-300, 500) >> 7]).toEqual([1, 0]);
+  // more trees grow in rosedale than between the towers of king and bay.
+  const mean = (x, z) => leavesOf(cover(cellOf(x), cellOf(z)));
+  expect(mean(-4000, -900)).toBeGreaterThan(2 * mean(-700, -900));
 
-  const cover = new T.DataTexture();
-  const between = yards(cover);
-  expect(between.code.split("float gravel")).toHaveLength(2);
-  expect(between.uniforms.groundCover.value).toBe(cover);
-  for (const [paint, mark] of [[parkland, "crown,above"], [suburbs, "vec3 land"]]) {
+  const uniforms = { ...nowhere, groundCover: { value: new T.DataTexture() }, coverCentre: { value: [0, 0] } };
+  expect(yards(uniforms).code.split("float gravel")).toHaveLength(2);
+  const between = (shader, cover) => yards(cover).prepare(shader);
+  for (const [paint, mark, part] of [[parkland, "crown,above", uniforms], [suburbs, "vec3 land", nowhere], [between, "", uniforms]]) {
     const shader = { ...ShaderLib.standard, uniforms: {} };
-    paint(shader, cover);
-    expect(shader.fragmentShader.split(mark)).toHaveLength(2);
-    if (paint === parkland) expect(shader.uniforms.groundCover.value).toBe(cover);
+    paint(shader, part);
+    if (mark) expect(shader.fragmentShader.split(mark)).toHaveLength(2);
+    // the corners bring the mean of their cell, because the pixels have no texture unit left.
+    if (part === uniforms) {
+      expect(shader.vertexShader.split("coverMean = cellLeaves(position.xz)")).toHaveLength(2);
+      expect(shader.fragmentShader).not.toContain("heldCells");
+    }
+    // the picture moves while the game runs, so a shader must hold the very same uniforms.
+    for (const name in part) expect([name, shader.uniforms[name] === part[name]]).toEqual([name, true]);
   }
 });

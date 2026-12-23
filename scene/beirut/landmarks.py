@@ -2,7 +2,6 @@
 
 import math
 import random
-from itertools import pairwise
 
 from shapely import LineString, Point, Polygon, box, prepare, union_all
 
@@ -172,47 +171,6 @@ def shore(b, city, sea, rng):
             b.surface("ivory", foam, -0.78, 3)
 
 
-def palm(b, p, height):
-    base = b.point(p)
-    crown = base + b.up * height + b.radial(height) * 0.55
-    mid = base.lerp(crown, 0.42) + b.radial(height) * 0.25
-    b.tube("wood", base, mid, 0.245, 8, 0.17)
-    b.tube("wood", mid, crown, 0.17, 8, 0.215)
-    b.tube("wood", crown - b.up * 0.6, crown, 0.225, 8, 0.43)
-    # split pinnate leaves along a bowed midrib. denser leaflets by the rocks.
-    steps = 14 if 100 < base.x < 900 and base.y < -2200 else 5
-    for i in range(15):
-        angle = i * 2.4 + height
-        direction = b.radial(angle)
-        across = b.radial(angle + math.pi / 2)
-        reach = 2.65 + 0.45 * math.cos(4.5 * i) - 0.65 * (i / 14) ** 4
-        lift = -1.48 + 3.2 * i / 14 + 0.32 * math.sin(height + i)
-
-        def stem(t, direction=direction, reach=reach, lift=lift):
-            return (
-                crown + direction * (t * reach) + b.up * (lift * t + 4.5 * t * (1 - t))
-            )
-
-        for j in range(steps):
-            t = j / steps
-            a = stem(t)
-            c = stem((j + 1) / steps)
-            spread = 0.08 + 0.43 * math.sin(math.pi * t) ** 0.65
-            for side in (-1, 1):
-                slope = across * side - b.up * (0.64 + 0.18 * math.sin(j + angle))
-                edge = a + slope * spread + direction * 0.42
-                tip = c.lerp(a, 0.38) + slope * (spread * 0.88) + direction * 0.42
-                b.quad("hedge" if i > 11 else "frond", a, c, tip, edge, 2)
-            if steps > 5:
-                b.quad(
-                    "frond",
-                    a - across * 0.035,
-                    c - across * 0.035,
-                    c + across * 0.035,
-                    a + across * 0.035,
-                )
-
-
 def build(b, city):
     rng = random.Random(961)
     detail = random.Random(1952)
@@ -231,48 +189,5 @@ def build(b, city):
             p, _ = city.pose(line, s, width / 2 + 2.6)
             if not city.clear(p, 1) or city.near_crossing(Point(p), 9):
                 continue
-            palm(b, p, rng.uniform(5.7, 9.5))
+            city.tree(p, "fanPalm", rng.uniform(9, 14.5))
             city.add_obstacle(p, 0.27)
-    # stone balconies, canvas shades and recessed storefronts along the coastal road.
-    coast = union_all([line for name, _, _, line in city.roads if "Gaulle" in name])
-    for shape, height, key in city.buildings:
-        if not shape.dwithin(coast, 48) or height < 8:
-            continue
-        for a, c in pairwise(shape.exterior.coords):
-            edge = LineString([a, c])
-            if edge.length < 9 or not edge.dwithin(coast, 35):
-                continue
-            mid = edge.interpolate(0.5, normalized=True)
-            angle = math.atan2(c[1] - a[1], c[0] - a[0])
-            out = b.radial(angle + (-1 if shape.exterior.is_ccw else 1) * math.pi / 2)
-            pivot = b.point(mid.coords[0])
-            if not Point((pivot + out)[:2]).distance(coast) < mid.distance(coast):
-                continue
-            if city.structures.contains(Point((pivot + out * 1.46)[:2])):
-                continue
-            span = min(25, edge.length - 1)
-            for z in range(5, int(height), 4):
-                b.box("ivory", pivot + out * 0.52 + b.up * z, span, 1.3, 0.24, angle)
-                b.box(
-                    "balustrade",
-                    pivot + out * 1.1 + b.up * (z + 0.55),
-                    span,
-                    0.06,
-                    0.93,
-                    angle,
-                )
-            b.box(
-                "awning" if key % 2 else "red",
-                pivot + out * 0.7 + b.up * 3.52,
-                span,
-                1.5,
-                0.19,
-                angle,
-            )
-            n = (
-                b.radial(angle)
-                * min(3.8, span / 2)
-                * (1 if shape.exterior.is_ccw else -1)
-            )
-            q = pivot + out * 1.46
-            b.wall("shop" + str(key % 4), q - n, q + n, 2.48, 3.55, fit=True)

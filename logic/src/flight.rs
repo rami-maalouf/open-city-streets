@@ -1,7 +1,7 @@
 use super::{
     airports::{self, BOUNDS, RUNWAYS},
-    airspace,
     controller::Controls,
+    ground::Ground,
     location,
 };
 use exact_game::*;
@@ -411,8 +411,14 @@ pub(super) struct Flight {
     rate_index: u8,
 }
 
+// the last journey that was made or refused, and the place of one that waits for its map: the
+// streets, or the roofs below a plane.
 #[derive(Default, Resource)]
-pub(super) struct Journey(String);
+pub(super) struct Journey {
+    done: String,
+    goal: Option<Vec2>,
+    aloft: bool,
+}
 
 fn disembark(driver: &mut super::Driver, point: Vec2, heading: f32, walking: bool) {
     driver.walking = walking;
@@ -434,13 +440,59 @@ fn inside(p: Vec2) -> bool {
     (north..south).contains(&p.x) && (east..west).contains(&p.y)
 }
 
+// the parts of the map that the page should send now, on the ground and for a plane.
+pub(super) fn wanted(w: &World) -> [String; 2] {
+    let driver = w.resource::<super::Driver>();
+    let flight = w.resource::<Flight>();
+    let journey = w.resource::<Journey>();
+    // the player goes on while a journey waits.
+    let [mut streets, mut roofs] = [Vec::new(), Vec::new()];
+    if flight.active {
+        roofs = driver.ground.roofs_ahead(flight.position, flight.altitude);
+    } else {
+        streets = driver.ground.streets_ahead(driver.position);
+    }
+    match journey.goal {
+        Some(goal) if journey.aloft => roofs.extend(driver.ground.roofs_ahead(goal, 0.)),
+        Some(goal) => streets.extend(driver.ground.streets_ahead(goal)),
+        None => {}
+    }
+    [streets, roofs].map(super::ground::names)
+}
+
+// whether the map of the place where a journey ends is still missing, and that place.
+fn unknown(command: &str, ground: &Ground) -> Option<(Vec2, bool)> {
+    let mut fields = command.split(',').skip(1);
+    let mode = fields.next()?;
+    let args: Vec<f32> = fields.filter_map(|s| s.parse().ok()).collect();
+    let place = |i: usize| Some(Vec2::new(*args.get(i)?, *args.get(i + 1)?));
+    let goal = place(0).filter(|p| p.is_finite())?;
+    let known = match mode {
+        "drive" | "walk" => ground.covers(goal),
+        "visit" => ground.covers(goal) && ground.covers(place(3).filter(|p| p.is_finite())?),
+        "cruise" => ground.clears(goal, 0., 0.),
+        _ => true,
+    };
+    (!known).then_some((goal, mode == "cruise"))
+}
+
 // contract inputs persist between ticks. consume each numbered journey only once.
 pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
     let command = options.journey.as_str();
-    if command == w.resource::<Journey>().0 {
+    if command == w.resource::<Journey>().done {
         return false;
     }
-    w.resource_mut::<Journey>().0 = command.to_owned();
+    let missing = unknown(command, &w.resource::<super::Driver>().ground);
+    if let Some((goal, aloft)) = missing {
+        let mut journey = w.resource_mut::<Journey>();
+        journey.goal = Some(goal);
+        journey.aloft = aloft;
+        return false;
+    }
+    *w.resource_mut::<Journey>() = Journey {
+        done: command.to_owned(),
+        ..Journey::default()
+    };
     let mut fields = command.split(',');
     let (Some(serial), Some(mode)) = (fields.next(), fields.next()) else {
         return false;
@@ -526,8 +578,9 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             f.position = position;
             f.heading = h;
             f.track_heading = h;
+            let roof = w.resource::<super::Driver>().ground.roof(x, z);
             f.altitude = y
-                .max(airports::roof(x, z).max(airspace::roof(x, z)) + 250.)
+                .max(airports::roof(x, z).max(roof) + 250.)
                 .clamp(150., CEILING);
             f.phase = Phase::Airborne;
             f.throttle = 0.86;
@@ -574,6 +627,7 @@ pub(super) fn tick(
         }
     }
     let mut flight = w.resource_mut::<Flight>();
+    let driver = w.resource::<super::Driver>();
     let brake = controls.brake || input.held("brake");
     let [departure, arrival] = preferred_runways(flight.runway);
     if bishop || pearson {
@@ -633,6 +687,14 @@ pub(super) fn tick(
             flight.rate_index = 0;
         }
         flight.select_rate(input, brake);
+        // hold the plane while the roofs in front of it are on their way.
+        let reach = 60. + flight.speed * f32::from(flight.rate()) * dt;
+        if !driver
+            .ground
+            .clears(flight.position, flight.altitude - 60., reach)
+        {
+            return true;
+        }
         // advance in normal physics steps so a fast frame cannot skip a roof,
         // the start of a stall or an automatic turn at the edge of the map.
         for _ in 0..flight.rate() {
@@ -640,7 +702,17 @@ pub(super) fn tick(
             if flight.speed == 0. && flight.throttle == 0. && drive.y <= 0. {
                 break;
             }
-            flight.step(drive, pitch, rudder, level, brake, handling, turb, dt);
+            flight.step(
+                drive,
+                pitch,
+                rudder,
+                level,
+                brake,
+                handling,
+                turb,
+                &driver.ground,
+                dt,
+            );
             if flight.guided_until_height > 0. && flight.altitude <= flight.guided_until_height {
                 flight.guided_until_height = 0.;
                 flight.rate_index = 0;
@@ -809,6 +881,7 @@ impl Flight {
         brake: bool,
         handling: Handling,
         weather_turb: f32,
+        ground: &Ground,
         dt: f32,
     ) {
         self.flight_time += dt;
@@ -825,6 +898,7 @@ impl Flight {
                 brake || self.guided_until_height > 0.,
                 handling,
                 weather_turb,
+                ground,
                 dt,
             ),
             Phase::Crashed => {}
@@ -914,6 +988,7 @@ impl Flight {
         brake: bool,
         handling: Handling,
         weather_turb: f32,
+        ground: &Ground,
         dt: f32,
     ) {
         let model = self.profile();
@@ -1132,7 +1207,7 @@ impl Flight {
         if self.altitude < 0. {
             self.altitude = 0.;
         }
-        if self.hits_building() {
+        if self.hits_building(ground) {
             self.crash();
         } else if self.altitude <= 0. {
             self.touch_down(stalled);
@@ -1183,7 +1258,7 @@ impl Flight {
         self.crash();
     }
 
-    fn hits_building(&self) -> bool {
+    fn hits_building(&self, ground: &Ground) -> bool {
         let model = self.profile();
         let [half_span, wing_root, rise, half_length, center] = if self.jet && location::REGIONAL {
             let airport = RUNWAYS[self.runway as usize][5] as usize;
@@ -1195,7 +1270,7 @@ impl Flight {
         let across = Vec2::new(-nose.y, nose.x) * math::cos(self.bank);
         let drop = math::sin(self.bank);
         let hits = |p: Vec2, height: f32| {
-            let floor = airspace::roof(p.x, p.y).max(airports::roof(p.x, p.y));
+            let floor = ground.roof(p.x, p.y).max(airports::roof(p.x, p.y));
             (floor > 0. && height <= floor) || height < 0.
         };
         if hits(self.position, self.altitude) {
@@ -1228,15 +1303,16 @@ mod tests {
     #[test]
     fn a_low_pass_intersects_the_tower_and_the_airport_control_building() {
         if location::REGIONAL {
-            let [x, z] = super::super::district::BUILDINGS
-                .iter()
-                .filter_map(|face| face.first().copied())
-                .find(|[x, z]| airspace::roof(*x, *z) > 5.)
+            let ground = Ground::default();
+            let [x, z] = Ground::all()
+                .flat_map(|block| block.walls())
+                .map(|wall| wall[0])
+                .find(|[x, z]| ground.roof(*x, *z) > 5.)
                 .expect("missing district skyline");
             let mut flight = Flight::final_approach(false, base(false));
             flight.position = Vec2::new(x, z);
             flight.altitude = 4.;
-            assert!(flight.hits_building());
+            assert!(flight.hits_building(&ground));
             return;
         }
         for (x, z, height) in [(-209., -357., 300.), (1147., 610., 20.)] {
@@ -1251,6 +1327,7 @@ mod tests {
                 false,
                 Handling::read(""),
                 0.08,
+                &Ground::default(),
                 1. / 60.,
             );
             assert!(flight.phase == Phase::Crashed, "{}", flight.pose(false));
@@ -1275,6 +1352,7 @@ mod tests {
                     true,
                     Handling::read(""),
                     0.08,
+                    &Ground::default(),
                     1. / 60.,
                 );
                 let suitable = if location::REGIONAL {

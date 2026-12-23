@@ -6,6 +6,7 @@ import city from "../deck/district.json";
 const { stations } = line;
 test("a continuous TTC line 1 trip crosses Union between St Andrew and King", () => {
   expect(stations.map((s) => s.name)).toEqual([
+    "Dupont",
     "Spadina",
     "St George",
     "Museum",
@@ -20,9 +21,14 @@ test("a continuous TTC line 1 trip crosses Union between St Andrew and King", ()
     "College",
     "Wellesley",
     "Bloor",
+    "Rosedale",
+    "Summerhill",
+    "St Clair",
+    "Davisville",
+    "Eglinton",
   ]);
   expect(stations[0].distance).toBe(0);
-  expect(stations.at(-1).distance).toBeGreaterThan(6900);
+  expect(stations.at(-1).distance).toBeGreaterThan(11600);
   for (const [i, station] of stations.entries()) {
     expect(station.x).toBeGreaterThan(city.bounds[0]);
     expect(station.x).toBeLessThan(city.bounds[2]);
@@ -32,7 +38,7 @@ test("a continuous TTC line 1 trip crosses Union between St Andrew and King", ()
     const previous = stations[i - 1];
     const interval = station.distance - previous.distance;
     expect(interval).toBeGreaterThan(350);
-    expect(interval).toBeLessThan(930);
+    expect(interval).toBeLessThan(1130);
   }
 });
 

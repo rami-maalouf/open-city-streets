@@ -37,7 +37,7 @@ routes = {
     r["route_id"]: r["route_short_name"]
     for r in read("routes")
     if r["route_type"] == "0"
-    and r["route_short_name"] in {"501", "504", "505", "506", "509", "510", "511"}
+    and r["route_short_name"] in {"501", "504", "505", "506", "509", "510", "511", "512"}
 }
 by = collections.defaultdict(collections.Counter)
 trips = {}
@@ -197,8 +197,8 @@ for route, direction, dest, shape, stops in result:
     services.append(
         {"route": route, "destination": dest, "points": points, "stops": ss}
     )
-if len(services) != 14:
-    raise ValueError("expected both directions of the seven downtown routes")
+if len(services) != 16:
+    raise ValueError("expected both directions of the eight routes")
 for service in services:
     # the tram bed on a private right of way is higher than rails set into asphalt.
     path = LineString(service["points"]).segmentize(7)
