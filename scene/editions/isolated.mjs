@@ -22,7 +22,7 @@ for (const [port, name] of builds) {
   const regional = name !== "toronto-drive";
   assert.equal(includes(/\/toronto-lamps\.bin$/), !regional);
   assert.ok(includes(/\/aerial-lights\.js$/));
-  assert.ok(includes(/\/night-windows\.js$/));
+  assert.ok(includes(/\/far-houses\.js$/));
   for (const file of [
     "street-lights.js",
     "lamp-layout.js",

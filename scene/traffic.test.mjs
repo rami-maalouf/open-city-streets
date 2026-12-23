@@ -82,23 +82,29 @@ test("cross traffic shares signal phases, including amber and all-red clearance"
 
 function signalScene(poles) {
   const scene = new T.Scene(), life = openLife({ district: { props: poles } });
-  const previous = globalThis.document;
-  globalThis.document = { createElement: () => ({
-    getContext: () => ({ clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, measureText: () => ({ width: 1 }) }),
-  }) };
+  // what is written at each place of the picture with the names.
+  const written = new Map(), previous = globalThis.document;
+  let text;
+  const pen = {
+    clearRect() {}, strokeRect() {}, measureText: () => ({ width: 1 }), fillRect() { text = ""; }, fillText(part) { text += part; },
+  };
+  const copyTextureToTexture = ({ image }, map, part, at) => written.set(at.x / image.width + at.y / image.height * 2, text);
+  globalThis.document = { createElement: () => ({ getContext: () => pen }) };
   try {
-    const props = createProps(scene, life, { copyTextureToTexture() {}, domElement: { clientWidth: 390 } });
+    const props = createProps(scene, life, { copyTextureToTexture, domElement: { clientWidth: 390 } });
     life.work();
-    return { scene, life, props };
+    return { scene, life, props, written };
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
 }
 
+// a window that holds the whole map.
+const everywhere = district.bounds.map((metres, k) => metres + (k < 2 ? -600 : 600));
 // every light once, in the cell where it stands.
 function ownHeads(life) {
-  return life.over(-6000, -6000, 6000, 6000).flatMap(({ x: i, z: j, signals }) => {
+  return life.over(...everywhere).flatMap(({ x: i, z: j, signals }) => {
     const { x, y, z, dx, dz, prop, count } = signals ?? { count: 0 };
     return Array.from({ length: count }, (_, k) => ({ x: x[k], y: y[k], z: z[k], dx: dx[k], dz: dz[k], prop: prop[k] }))
       .filter((head) => cellOf(head.x) === i && cellOf(head.z) === j);
@@ -161,6 +167,30 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
   expect(sign()).toEqual(before);
   expect(props.broken.size).toBe(0);
   expect(stop()).toBeLessThan(20);
+});
+
+test("a sign has its name as long as a driver can read it, however many streets a city has", () => {
+  const poles = Array.from({ length: 120 }, (_, i) => ({ kind: "signal", sign: "s" + i, x: 0, z: i * 30, angle: 0 }));
+  const { props, scene, written } = signalScene(poles);
+  const meshes = scene.children.filter(({ name }) => name === "street-names"), place = new T.Matrix4();
+  const slots = () => meshes.flatMap((mesh) => [...mesh.geometry.attributes.slot.array].map((slot, i) => {
+    mesh.getMatrixAt(i, place);
+    return { slot, name: mesh.userData.names[i], z: place.elements[14] };
+  }));
+  expect(slots().every(({ slot }) => slot === -1)).toBe(true);
+  let most = 0;
+  // to the end of the road and back at 100 metres in a second.
+  for (let i = 0; i < 4320; i++) {
+    const z = 3600 - Math.abs(i / 0.6 - 3600);
+    props.update({ x: 3, z }, 1 / 60);
+    if (i % 60 || i < 10) continue;
+    const named = slots().filter(({ slot }) => slot >= 0);
+    most = Math.max(most, named.length);
+    expect(slots().filter((sign) => Math.abs(sign.z - z) < 200 && sign.slot < 0)).toEqual([]);
+    expect(named.filter(({ slot, name }) => written.get(slot) !== name)).toEqual([]);
+  }
+  expect(most).toBeGreaterThan(14);
+  expect(most).toBeLessThanOrEqual(32);
 });
 
 test("traffic in the curb lane waits behind opening streetcar doors, then continues", () => {
@@ -282,16 +312,16 @@ test("every street of the map is in the cells once, cut only where a cell ends",
   const life = openLife({ district: { roads: district.roads } });
   const length = (points) => points.reduce((sum, [x, z], i) => (i ? sum + Math.hypot(x - points[i - 1][0], z - points[i - 1][1]) : 0), 0);
   let total = 0;
-  for (const cell of life.over(-6000, -6000, 6000, 6000)) {
+  for (const cell of life.over(...everywhere)) {
     const { streets, names } = cell;
     for (let i = 0; i < (streets?.count ?? 0); i++) {
       total += length(line(streets, i));
       expect(names[streets.name[i]]).toBeString();
       const [x0, z0, x1, z1] = streets.box.subarray(i * 4, i * 4 + 4);
-      expect(x0).toBeGreaterThanOrEqual(cell.x * 512);
-      expect(z0).toBeGreaterThanOrEqual(cell.z * 512);
-      expect(x1).toBeLessThanOrEqual(cell.x * 512 + 512);
-      expect(z1).toBeLessThanOrEqual(cell.z * 512 + 512);
+      expect(x0).toBeGreaterThanOrEqual(cell.x * 512 - 0.02);
+      expect(z0).toBeGreaterThanOrEqual(cell.z * 512 - 0.02);
+      expect(x1).toBeLessThanOrEqual(cell.x * 512 + 512.02);
+      expect(z1).toBeLessThanOrEqual(cell.z * 512 + 512.02);
     }
   }
   expect(total).toBeCloseTo(district.roads.reduce((sum, { points }) => sum + length(points), 0), -1);

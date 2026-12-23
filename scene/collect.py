@@ -4,8 +4,11 @@
 # ///
 """extract downtown from the Toronto BBBike OpenStreetMap regional snapshot.
 
-usage: uv run scene/collect.py Toronto.osm.pbf
+usage: uv run scene/collect.py Toronto.osm.pbf [--keep scene/toronto.json]
 legacy osm map.json exports can be appended to override individual ways.
+--keep lets the map grow. everything in the earlier extract stays as it is, and the
+snapshot adds only what lies outside its area. so the streets, the races and the
+buildings that players know do not move when the city gets larger.
 the compact extract in toronto.json is the only input needed for offline builds.
 """
 
@@ -15,8 +18,21 @@ from pathlib import Path
 
 from area import BOUNDS
 
+files = sys.argv[1:]
+earlier = None
+if "--keep" in files:
+    at = files.index("--keep")
+    earlier = json.loads(Path(files[at + 1]).read_bytes())
+    del files[at : at + 2]
 ways, nodes = {}, {}
 bounds = []
+
+
+def has_lights(tags):
+    """a crossing with traffic lights. some have the tag at the lines where the cars stop."""
+    return "traffic_signals" in (tags.get("highway"), tags.get("crossing"))
+
+
 # these ways form the mainland from west to east in lake ontario relation 1206310.
 coast = (216862026, 22952597, 1249107412, 1249107413, 1249107411)
 shorelines = {}
@@ -57,7 +73,7 @@ def load_pbf(path):
                 continue
             if not any(
                 k in entry.tags for k in ("natural", "entrance", "shop", "amenity")
-            ):
+            ) and not has_lights(entry.tags):
                 continue
             nodes[entry.id] = {
                 "lat": entry.lat,
@@ -83,7 +99,7 @@ def load_pbf(path):
     # covered by the direct link between their adjacent terminal vertices.
 
 
-for filename in sys.argv[1:]:
+for filename in files:
     if filename.endswith(".pbf"):
         load_pbf(filename)
         continue
@@ -288,6 +304,11 @@ trees = [
     for _, n in sorted(nodes.items())
     if n.get("tags", {}).get("natural") == "tree" and in_district(position(n), 15)
 ]
+lights = [
+    position(n)
+    for _, n in sorted(nodes.items())
+    if has_lights(n.get("tags", {})) and in_district(position(n), 15)
+]
 # keep only the position and broad use. upper floors and the underground
 # pedestrian network must not become street-facing businesses.
 retail = []
@@ -351,6 +372,62 @@ for way in coast:
     points = shorelines.get(way, [])
     if points:
         shore.extend(points[1:] if shore and points[0] == shore[-1] else points)
+
+
+def grown(old, new):
+    """the earlier extract, and beside it what the new one found outside its area."""
+    windows = [
+        (
+            (43.6407061 - north) * 111100,
+            (west + 79.3915229) * 80500,
+            (43.6407061 - south) * 111100,
+            (east + 79.3915229) * 80500,
+        )
+        for west, south, east, north in old["bounds"]
+    ]
+
+    def known(points, margin, tram=False):
+        # the same two questions that decided about a feature the first time: where its
+        # first node lies, and whether it comes near the district.
+        return any(
+            (tram or (x1 <= points[0][0] <= x2 and y1 <= points[0][1] <= y2))
+            and any(
+                x1 + 360 - margin <= x <= x2 - 360 + margin
+                and y1 + 360 - margin <= y <= y2 - 360 + margin
+                for x, y in points
+            )
+            for x1, y1, x2, y2 in windows
+        )
+
+    margins = {"paths": 20, "trees": 15, "lights": 15, "retail": 0}
+    joined = {}
+    for key, rows in new.items():
+        # the crossings of the first map have no list. scene/build.py knows their streets.
+        before = old.get(key, [])
+        if key == "bounds":
+            joined[key] = before + rows
+        elif not isinstance(rows, list) or key == "shore":
+            joined[key] = before
+        else:
+            margin = margins.get(key, 360)
+            ids = {r["id"] for r in before if isinstance(r, dict)}
+            added = []
+            for row in rows:
+                if isinstance(row, dict):
+                    points = row["points"]
+                    if row["id"] in ids:
+                        continue
+                elif key in ("trees", "lights", "retail"):
+                    points = [row[:2]]
+                else:
+                    points = row[1] if key == "rails" else row
+                if not known(points, margin, key == "rails" and row[0] == "tram"):
+                    added.append(row)
+            joined[key] = before + added
+            print(key, len(before), "kept,", len(added), "added")
+    return joined
+
+
 result = {
     "source": "© OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright",
     "origin": "metres south and east of 43.6407061,-79.3915229",
@@ -360,6 +437,7 @@ result = {
     "roads": roads,
     "buildings": buildings,
     "trees": trees,
+    "lights": lights,
     "shore": shore,
     "rails": rails,
     "paths": paths,
@@ -376,8 +454,10 @@ if retail:
     result["retail"] = retail
 if skyline:
     result["skyline"] = skyline
-if not details and not any(f.endswith(".pbf") for f in sys.argv[1:]):
+if not details and not any(f.endswith(".pbf") for f in files):
     result.pop("details")
+if earlier:
+    result = grown(earlier, result)
 if not all(result.values()):
     raise ValueError({key: len(val) for key, val in result.items()})
 Path(__file__).with_name("toronto.json").write_text(
