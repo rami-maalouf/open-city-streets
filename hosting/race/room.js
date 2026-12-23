@@ -29,7 +29,14 @@ export class RaceRoom extends DurableObject {
     if (saved.frame) {
       this.sim = this.makeGrid();
       this.frame = saved.frame;
-      this.sim.restore(this.frame);
+      try {
+        this.sim.restore(this.frame);
+      } catch {
+        // a release changed the cars during this race. close the room, or it
+        // would fail again every time it wakes.
+        this.clear();
+        return;
+      }
     }
     if (this.room.phase === "race") this.schedule();
   }
