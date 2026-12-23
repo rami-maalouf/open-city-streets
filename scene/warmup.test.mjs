@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { darkens, glows } from "../deck/air.js";
 import * as T from "../deck/three.js";
 import { share } from "../deck/shader-families.js";
 import { createWarmup } from "../deck/warmup.js";
@@ -234,4 +235,23 @@ test("materials with the same code share a shader, and only then get a white pic
   share([later]);
   expect(slots(later)).toBe("white,white");
   for (const { side, defines } of [bare, road]) expect([side, "DOUBLE_SIDED" in defines]).toEqual([T.FrontSide, true]);
+});
+
+test("opaque surfaces, glass, prints and glows run one shader, and a number says how each one ends", () => {
+  const basic = (more) => new T.MeshBasicMaterial(more), clear = { transparent: true };
+  const list = [basic(), basic(clear), darkens(basic(clear)), glows(basic(clear))];
+  share(list);
+  const shaders = list.map((material) => {
+    const fragmentShader = ["map", "opaque", "fog"].map((name) => `#include <${name}_fragment>`).join("\n");
+    const shader = { uniforms: {}, vertexShader: "#include <color_vertex>", fragmentShader };
+    material.onBeforeCompile(shader);
+    return shader;
+  });
+  expect(new Set(list.map((material) => material.customProgramCacheKey() + JSON.stringify(material.defines))).size).toBe(1);
+  expect(new Set(shaders.map(({ fragmentShader }) => fragmentShader)).size).toBe(1);
+  expect(shaders[0].fragmentShader).not.toMatch(/ifdef (OPAQUE|DARKENS|GLOWS)/);
+  expect(shaders.map(({ uniforms }) => uniforms.way.value)).toEqual([1, 0, 2, 3]);
+  // a surface can become glass later.
+  list[0].transparent = true;
+  expect(shaders[0].uniforms.way.value).toBe(0);
 });
