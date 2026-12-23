@@ -19,7 +19,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { applyMaterials, textures } from "./surfaces.js";
-import { streets } from "./street-finish.js";
+import { streets, underShoe } from "./street-finish.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
@@ -1180,6 +1180,7 @@ function mount(world) {
         streetClearance(district, { parking, radius: 0.24 }));
       raccoons = createRaccoons(scene);
     }
+    sound.walkOn(underShoe(surfaceHeight(scene)));
     lighting = createTime(scene, renderer, clouds, district);
     partitionScenery(asset.scene);
     weather = createWeather(scene, renderer, district);

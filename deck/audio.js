@@ -3,6 +3,14 @@ import { streetAudio } from "./street-audio.js";
 import { flightMix } from "./flight-audio.js";
 import { wheelAudio } from "./wheel-audio.js";
 
+// how a shoe lands on each ground: the heel, what is loose under the sole and for how
+// long it moves, and the tones of a plate.
+const soles = {
+  stone: { heel: 1, loose: 1, fade: 0.17, ring: [] },
+  metal: { heel: 0.8, loose: 0.6, fade: 0.1, ring: [612, 1470] },
+  grass: { heel: 0.3, loose: 2.6, fade: 0.27, ring: [] },
+};
+
 export function createAudio(button, signal) {
   let audio,
     master,
@@ -41,6 +49,7 @@ export function createAudio(button, signal) {
     lastShift = -1,
     nextFoot = 0,
     left = false,
+    footing = () => "stone",
     lastHorn = -1;
   const inCar = (p) => p && !p.walking && p.verticalSpeed === undefined && !p.kind;
 
@@ -204,9 +213,11 @@ export function createAudio(button, signal) {
     } else if (p.walking && speed > 0.35 && now >= nextFoot) {
       left = !left;
       nextFoot = now + Math.max(0.24, Math.min(0.52, 0.82 / speed));
-      pulse(shoe, left ? 0.23 : 0.19, 0.13);
-      pulse(grit, left ? 0.023 : 0.019, 0.17);
-      tone(left ? 94 : 87, 0.032, now, 0.12);
+      const { heel, loose, fade, ring } = soles[footing(p)];
+      pulse(shoe, heel * (left ? 0.23 : 0.19), 0.13);
+      pulse(grit, loose * (p.sky === "rain" ? 1.7 : 1) * (left ? 0.023 : 0.019), fade);
+      tone(left ? 94 : 87, 0.032 * heel, now, 0.12);
+      for (const hertz of ring) tone(left ? hertz : hertz * 1.06, 0.014, now, 0.16);
     } else if (inCar(previous) && previous.gear > 0 && p.gear > 0 && previous.gear !== p.gear && speed > 3) {
       if (p.gear > previous.gear) lastShift = now;
       pulse(shoe, 0.3, 0.11);
@@ -462,6 +473,10 @@ export function createAudio(button, signal) {
     rail,
     street,
     wheels,
+    // look says what the walker stands on.
+    walkOn(look) {
+      footing = look;
+    },
     leaveStreet,
     setPaused,
     radio,
