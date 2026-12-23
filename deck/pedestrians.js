@@ -87,6 +87,7 @@ export function createPeople(scene, renderer, simulate) {
   return {
     update,
     load: crowd.load,
+    guests: simulate.guests ?? [],
     reset: simulate.reset,
     dispose() {
       simulate.greet?.(null);

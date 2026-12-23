@@ -106,6 +106,7 @@ export function createTrams(scene, renderer, data, sound) {
           number: car.number,
         });
         vehicles.set(car, model);
+        model.group.name = "streetcar";
         scene.add(model.group);
         car.passengers ??= Array.from({ length: 4 }, (_, j) => passenger(car, j));
       }
@@ -125,6 +126,7 @@ export function createTrams(scene, renderer, data, sound) {
           speed: car.speed,
           doors: car.doors,
           dwelling: car.dwell > 0,
+          stuck: car.jam > 2,
         });
       }
       if (car.ring && distance < 55) sound.bell(distance);
@@ -157,6 +159,7 @@ export function createTrams(scene, renderer, data, sound) {
     cameraView,
     obstacles,
     lines: service.lines,
+    fleet: service.fleet,
     get focus() {
       return service.focus;
     },
