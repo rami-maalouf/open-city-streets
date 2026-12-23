@@ -2,6 +2,8 @@
 //
 // picture.js adds up a few frames and has to know where each point was in the frame before.
 // for the street the camera alone tells it. everything else says here where its box stands.
+import { Matrix4 } from "./three.js";
+
 export const capacity = 160;
 
 const last = new WeakMap();
@@ -31,4 +33,57 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
   const at = 24 * moving.count++;
   moving.boxes.set(seen.now, at);
   moving.boxes.set(seen.before, at + 12);
+}
+
+// the picture is cut into tiles, and each tile knows the nearest boxes that it may show, so
+// that a pixel asks a few of them and not all.
+export const across = 24, down = 14, most = 4;
+
+const box = new Matrix4(), before = new Matrix4(), inside = new Matrix4(), view = new Matrix4();
+const read = ({ elements: e }, from) => {
+  for (let i = 0; i < 3; i++) {
+    for (let k = 0; k < 3; k++) e[4 * i + k] = moving.boxes[from + 4 * i + k];
+    e[12 + i] = moving.boxes[from + 4 * i + 3];
+  }
+};
+
+// now and before are the lenses of this picture and of the last one: from the world to a
+// place on the screen, all from nought to one. rides gets six rows of four numbers for each
+// box: three tell where a place on the screen lies in the box, three where that was in the
+// last picture. who gets the boxes of each tile.
+export function spread(now, past, rides, who) {
+  who.fill(-1);
+  const seen = [];
+  for (let b = 0; b < moving.count; b++) {
+    read(box, 24 * b);
+    read(before, 24 * b + 12);
+    const { elements: e } = view.multiplyMatrices(now.lens, box);
+    let left = 1, right = 0, low = 1, high = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i & 1 ? 1 : -1, c = i & 2 ? 1 : -1, d = i & 4 ? 1 : -1, w = e[3] * a + e[7] * c + e[11] * d + e[15];
+      // a box around the camera can be everywhere.
+      const x = w > 0.05 ? (e[0] * a + e[4] * c + e[8] * d + e[12]) / w : NaN, y = (e[1] * a + e[5] * c + e[9] * d + e[13]) / w;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+    if (Number.isNaN(left)) [left, right, low, high] = [0, 1, 0, 1];
+    if (right < 0 || left > 1 || high < 0 || low > 1) continue;
+    seen.push({ b, left, right, low, high, away: e[15] });
+    const rows = [inside.copy(box).invert().multiply(now.inverse).elements, before.premultiply(past.lens).multiply(inside).elements];
+    [0, 1, 2, 0, 1, 3].forEach((row, i) => {
+      for (let k = 0; k < 4; k++) rides[24 * b + 4 * i + k] = rows[i < 3 ? 0 : 1][4 * k + row];
+    });
+  }
+  seen.sort((a, b) => a.away - b.away);
+  // the edge of a box may need the sample beside it.
+  const near = 0.004, tile = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v * n)));
+  for (const { b, left, right, low, high } of seen)
+    for (let y = tile(low - near, down); y <= tile(high + near, down); y++)
+      for (let x = tile(left - near, across); x <= tile(right + near, across); x++) {
+        const from = most * (y * across + x), free = who.indexOf(-1, from);
+        if (free >= from && free < from + most) who[free] = b;
+      }
+  return seen.length > 0;
 }

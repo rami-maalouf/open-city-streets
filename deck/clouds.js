@@ -156,6 +156,35 @@ export const cloudsAlong = `
   }
 `;
 
+// the clouds of a whole view. they are soft, so picture.js draws them small before the scene.
+export const cloudRays = {
+  vertexShader: `
+    uniform highp vec2 nudge;
+    varying highp vec3 way;
+    void main() {
+      gl_Position = vec4(position.xy, 0., 1.);
+      way = vec3((position.xy - nudge) / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.) * mat3(viewMatrix);
+    }`,
+  fragmentShader: `
+    #include <common>
+    #include <light>
+    ${cloudsAlong}
+    // the clouds of the time before, and what brings a place in the world onto them.
+    uniform sampler2D before;
+    uniform highp mat4 beforeLens;
+    varying highp vec3 way;
+    void main() {
+      highp vec3 ray = normalize(way);
+      highp float eye = max(cameraPosition.y, 2.), up = cloudHigh + 300. - eye;
+      gl_FragColor = cloudsAlong(ray, eye, ${mobile ? 18 : 30}, grain(gl_FragCoord.xy));
+      // the grain of each picture goes away when many of them add up.
+      highp float far = abs(up) < 400. ? 600. : min(heightAlong(ray.y, up), 60000.);
+      highp vec4 was = beforeLens * vec4(cameraPosition + ray * far, 1.);
+      was.xy /= was.w;
+      if (was.w > 0. && all(lessThan(abs(was.xy - .5), vec2(.5)))) gl_FragColor = mix(gl_FragColor, textureLod(before, was.xy, 0.), .8);
+    }`,
+};
+
 // the layer as a thing in the world: a sheet where each ray meets it first, so that a
 // mountain, a tower or the own aircraft can stand in front of a cloud or behind it.
 export function cloudLayer() {
@@ -197,10 +226,17 @@ export function cloudLayer() {
     fragmentShader: `
       #include <common>
       #include <light>
-      ${cloudsAlong}
+      uniform sampler2D cloudPicture;
+      uniform highp mat4 cloudLens;
       varying highp vec3 way;
       void main() {
-        gl_FragColor = cloudsAlong(normalize(way), max(cameraPosition.y, 2.), ${mobile ? 18 : 30}, grain(gl_FragCoord.xy)) * (1. - smoothstep(.4, .9, overcast));
+        float shown = cloudAmount > 0. ? 1. - smoothstep(.4, .9, overcast) : 0.;
+        if (shown <= 0.) discard;
+        highp vec4 p = cloudLens * vec4(way, 0.);
+        vec2 spot = p.xy / p.w;
+        // a mirror looks to another side. the small picture of the whole sky is enough for it.
+        bool here = p.w > 0. && all(lessThan(abs(spot - .5), vec2(.51)));
+        gl_FragColor = (here ? textureLod(cloudPicture, spot, 0.) : vec4(skyLight(normalize(way)), 1.)) * shown;
       }`,
   });
   const layer = new T.Mesh(geometry, material);
