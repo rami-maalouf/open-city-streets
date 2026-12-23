@@ -90,9 +90,9 @@ ShaderChunk.light = `
   uniform float reachBeyond, reachStrength, skyShade;
   uniform highp vec2 reachOrigin, reachStart, reachSpan, reachCentre;
   uniform highp sampler2D skyTable, reachMap;
-  uniform sampler2D skyPicture, lastPicture;
+  uniform sampler2D skyPicture, lastPicture, cloudPicture;
   uniform highp sampler2D cloudShape;
-  uniform highp mat4 lastLens;
+  uniform highp mat4 lastLens, cloudLens;
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }

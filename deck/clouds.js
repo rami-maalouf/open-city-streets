@@ -228,8 +228,6 @@ export function cloudLayer() {
     fragmentShader: `
       #include <common>
       #include <light>
-      uniform sampler2D cloudPicture;
-      uniform highp mat4 cloudLens;
       varying highp vec3 way;
       void main() {
         float shown = cloudAmount > 0. ? 1. - smoothstep(.4, .9, overcast) : 0.;
