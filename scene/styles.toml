@@ -12,7 +12,7 @@ far = [
   { style = "slab", high = [14, 80], wide = [250, 6000], often = 6 },
   { style = "condo", high = [36, 400], wide = [0, 5000], often = 4 },
   { style = "office", high = [9, 40], wide = [500, 9000], often = 2 },
-  { style = "main", high = [6, 13], wide = [0, 700], often = 2, street = "shops" },
+  { style = "main", high = [6, 13], wide = [0, 700], often = 2 },
   { style = "shed", high = [0, 26], wide = [700, 1000000], often = 7 },
 ]
 

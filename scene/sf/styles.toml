@@ -8,9 +8,9 @@ boards = ["7c1f1d", "1d3b2a", "b08a2e", "14181a", "1b3357", "d4cfc2", "8a2f22", 
 # of a house in a row face the street.
 far = [
   { style = "marina", high = [0, 13], wide = [0, 330], often = 7, ends = true },
-  { style = "painted", high = [0, 15], wide = [0, 330], often = 4, ends = true },
+  { style = "painted", high = [0, 15], wide = [0, 330], often = 4, ends = true, shops = "shops" },
   { style = "painted", high = [0, 11], wide = [0, 300], often = 4, roof = "gable" },
-  { style = "flats", high = [9, 26], wide = [150, 1800], often = 4 },
+  { style = "flats", high = [9, 26], wide = [150, 1800], often = 4, shops = "shops" },
   { style = "office", high = [8, 45], wide = [600, 12000], often = 3 },
   { style = "shed", high = [0, 22], wide = [900, 1000000], often = 8 },
   { style = "slab", high = [18, 80], wide = [200, 9000], often = 3 },
