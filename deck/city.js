@@ -95,7 +95,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
-  let boat, launch, foot, startWalking;
+  let boat, launch, foot, startWalking, callout;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
   let supply;
   let broken = "",
@@ -285,6 +285,7 @@ function mount(world) {
     driver.cold = replay ? sky === "snow" : conditions.cold;
     driver.windX = replay ? undefined : conditions.wind?.x;
     driver.windZ = replay ? undefined : conditions.wind?.z;
+    driver.steam = callout?.steam;
     const damage = replay?.broken ?? broken;
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
@@ -344,6 +345,7 @@ function mount(world) {
       walkers,
       races.closedRoad,
     );
+    callout?.update(driver, dt, !flight && !replay && !boat && !online && !driver.room && !races.closedRoad);
     if (foot) {
       const available = !races.open && !races.closedRoad && map.ariaExpanded !== "true" && el(".time-panel").hidden;
       foot.update(driver, dt, hour, roadRig.showPlayer, available);
@@ -380,7 +382,7 @@ function mount(world) {
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
-      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
+      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt, callout?.pin);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     const busy = Boolean(
       online ||
@@ -859,6 +861,7 @@ function mount(world) {
 
   function dispose() {
     foot?.dispose();
+    callout?.dispose();
     boat?.dispose();
     regional?.dispose();
     roadRig?.dispose();
@@ -1343,6 +1346,11 @@ function mount(world) {
     if (destination) initialTrip = () => teleport(destination);
     // startup observers may already have queued the first frame.
     schedule();
+    // the first call comes after the first minute, so the first drive does not wait for its code.
+    if (place.key === "toronto-drive")
+      import("./callout.js").then(({ createCallout }) => {
+        if (!signal.aborted) callout = createCallout({ view, scene, cars, transit, walkers, sound, focus });
+      });
   }
   function failed(error) {
     if (signal.aborted || status.childElementCount) return;
