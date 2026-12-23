@@ -45,15 +45,6 @@ import { createPicture } from "./picture.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 
-// the shape of the clouds comes from a photograph of a whole sky.
-function cloudPicture(renderer) {
-  const file = new URL("materials/kloofendal_48d_partly_cloudy_puresky_hdri.hdr", import.meta.url);
-  let clouds;
-  const loaded = new Promise((done, failed) => (clouds = new T.HDRLoader().load(file.href, done, undefined, failed)))
-    .then(() => renderer.initTexture(clouds));
-  return { clouds, loaded };
-}
-
 const loadingStreets = "Loading streets";
 
 function mount(world) {
@@ -903,7 +894,7 @@ function mount(world) {
     view.prepend(renderer.domElement);
     let surfaces, directions, arrived = false;
     const sign = place.citySigns ? null : squareSign();
-    const pictures = textures(renderer, signal), sky = cloudPicture(renderer), { maps } = pictures;
+    const pictures = textures(renderer, signal), { maps } = pictures;
     const settled = loadScenery(signal).then((scenery) => {
       if (signal.aborted) return;
       const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
@@ -934,7 +925,7 @@ function mount(world) {
       directions = createDirections(file("streets"), signal);
       // the shaders of the city take longest. they get ready while everything else arrives.
       surfaces = citySurfaces(maps, place.citySigns, sign?.map);
-      lighting = createTime(scene, renderer, sky.clouds, city, schedule);
+      lighting = createTime(scene, renderer, city, schedule);
       lighting.prepare(warmup.pass);
       weather = createWeather(scene, renderer, city);
       city.foresee();
@@ -955,7 +946,6 @@ function mount(world) {
           : {},
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
         pictures.loaded,
-        sky.loaded,
       ]);
     if (signal.aborted) return;
     if (place.flight && !place.regional) highwaySigns(scene);

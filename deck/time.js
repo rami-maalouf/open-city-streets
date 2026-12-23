@@ -12,6 +12,7 @@ import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
 import { sight } from "./blocks.js";
 import { light } from "./air.js";
+import { cloudLayer } from "./clouds.js";
 import { createSky, dome } from "./sky.js";
 import { mirrorSky } from "./glass.js";
 import { worldPoint } from "./lean.js";
@@ -80,11 +81,10 @@ function atmosphere(scene) {
       varying highp vec3 vDirection;
       void main() {
         highp vec3 ray = normalize(vDirection);
-        vec4 sky = wholeSky(ray, max(cameraPosition.y, 2.));
-        // the sun itself, and across from it a full moon, where the clouds leave them open.
+        // the sun itself, and across from it a full moon.
         float day = smoothstep(.0052, .0044, distance(ray, sun)), night = smoothstep(.0052, .0044, distance(ray, -sun));
-        vec3 discs = min(sunlight * 300., vec3(300.)) * day + vec3(14., 13.5, 12.) * night * lamplight * (1. - overcast);
-        gl_FragColor = vec4(sky.rgb + discs * (1. - sky.a) * step(0., ray.y), 1.);
+        vec3 discs = min(sunlight * 300., vec3(300.)) * day + vec3(14., 13.5, 12.) * night * lamplight;
+        gl_FragColor = vec4(openSky(ray, max(cameraPosition.y, 2.)) + discs * (1. - overcast) * step(0., ray.y), 1.);
       }
     `,
   });
@@ -93,7 +93,7 @@ function atmosphere(scene) {
   box.renderOrder = 10000;
   box.name = skyName;
   scene.background = null;
-  scene.add(box);
+  scene.add(box, cloudLayer());
   return material;
 }
 
@@ -253,7 +253,8 @@ function streetShader(material, uniforms) {
           vec3 glints = poolsAt(localPoint.xz - offset);
           float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
           float cool = min(1.,glints.b / max(.02,glints.r)) * (1.-deck);
-          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine;
+          // the wet road has a real mirror.
+          local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
         }
         if (range < -1.8 && range > -6. && abs(height) < .3) {
           float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));
@@ -419,9 +420,8 @@ function cityLights(scene, renderer, city) {
   return { dress, update, prepare: lamps.prepare };
 }
 
-// clouds is a photograph of the whole sky. it only lends the clouds their shape. changed asks
-// for another frame.
-export function createTime(scene, renderer, clouds, city, changed) {
+// changed asks for another frame.
+export function createTime(scene, renderer, city, changed) {
   // the lamp of three.js that stands for the sun. a white wall that faces it sends back
   // light.sunlight, so its strength is always the same.
   const sun = new T.DirectionalLight(0xffffff, Math.PI);
@@ -439,11 +439,9 @@ export function createTime(scene, renderer, clouds, city, changed) {
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  light.cloudPicture.value = clouds;
   const sky = createSky(renderer);
   atmosphere(scene).addEventListener("dispose", () => {
     sky.dispose();
-    clouds.dispose();
   });
   const lights = cityLights(scene, renderer, city);
   const reach = createDaylight(renderer, city, changed);

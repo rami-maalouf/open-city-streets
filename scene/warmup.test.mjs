@@ -22,9 +22,9 @@ function card() {
     setRenderTarget() {},
     initTexture: (picture) => seen.pictures.push(picture),
     properties: { get: (material) => ({ programs: programs.get(material) }) },
-    compile(shown, eye, scene) {
+    compile(shown, eye, scene = shown) {
       const lights = [];
-      for (const root of [scene, shown]) root.traverseVisible((node) => node.isLight && lights.push(node));
+      for (const root of new Set([scene, shown])) root.traverseVisible((node) => node.isLight && lights.push(node));
       shown.traverse((object) => {
         const { material } = object, own = programs.get(material) ?? programs.set(material, new Map()).get(material);
         own.set(material.version, { isReady: () => seen.translated, getUniforms() {}, getAttributes() {} });
@@ -152,7 +152,7 @@ test("a material that changed is prepared again, and only once", async () => {
 });
 
 test("a pass with a scene of its own is drawn once before the first picture", async () => {
-  const { seen, warmup, picture } = stand(box("tower")), sky = new T.ShaderMaterial();
+  const { seen, warmup, picture } = stand(box("tower")), sky = box("sky");
   let draws = 0;
   seen.busy = true;
   warmup.pass([sky], () => draws++);

@@ -101,7 +101,7 @@ function bulbs(geometry, brightness) {
         float core=1.-smoothstep(.052,.137,length(p*vec2(.55,1.6)));
         float glow=pow(max(0.,1.-r),3.)*.64;
         glow+=.28*max(0.,1.-abs(p.x))*exp(-26.*abs(p.y));
-        gl_FragColor=vec4(bulb,(core*9.+pow(glow,2.2)*1.4)*fade*brightness);
+        gl_FragColor=vec4(bulb,(core*24.+pow(glow,2.2)*1.4)*fade*brightness);
       }
     `,
     }),
@@ -195,7 +195,7 @@ export function streetLamps(scene, renderer, field) {
 
   return {
     halo, brightness,
-    prepare: (pass) => pass([floor.scene.children[0].material], () => {
+    prepare: (pass) => pass(floor.scene.children, () => {
       geometry.instanceCount = 1;
       draw(0);
       geometry.instanceCount = 0;

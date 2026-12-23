@@ -196,8 +196,11 @@ export function createWarmup(renderer, scene, signal, changed) {
       if (!arrivals.length) queueMicrotask(greet);
       arrivals.push({ objects, done });
     }),
-    // the same for passes with a scene of their own: their materials, and what draws them once.
-    pass: (materials, run) => queue([newJob({ run, materials })]),
+    // the same for a pass with a scene of its own: the meshes in it, and what draws them once.
+    pass(meshes, run) {
+      for (const mesh of meshes) renderer.compile(mesh, eye);
+      queue([newJob({ run, materials: meshes.map(({ material }) => material) })]);
+    },
     // true when the scene can be drawn without a pause. what is new in it is prepared now, and
     // changed asks for the picture once that is done.
     ready() {

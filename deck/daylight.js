@@ -133,12 +133,6 @@ function sweeper(renderer, city, changed) {
     const stem = new Float32Array([...place.tower.slice(0, 2), 8, 300]);
     plan.add(rangeMesh(city.geometry, heightMaterial(stem), shaft, choose));
   }
-  // translate all of these now, beside the shaders of the scene.
-  for (const material of [shrink, blur, step, finish]) {
-    sheet.material = material;
-    renderer.compile(stage, camera);
-  }
-  renderer.compile(plan, above);
   city.dress(({ name, material }) => {
     const list = name === "cnTower" ? shaft : solid;
     if (!material.transparent) lists[city.ids.get(name)] = { near: list, far: list };
@@ -234,7 +228,7 @@ function sweeper(renderer, city, changed) {
   // draw one of each pass, with nothing to read yet.
   function prepare(pass) {
     const passes = [shrink, blur, step, finish];
-    pass([...passes, ...plan.children.map(({ material }) => material)], () => {
+    pass([...passes.map((material) => new T.Mesh(sheet.geometry, material)), ...plan.children], () => {
       for (const material of passes) {
         sheet.material = material;
         draw(stage, material === finish ? field : swept[0]);

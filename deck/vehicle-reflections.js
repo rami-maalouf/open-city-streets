@@ -100,9 +100,15 @@ const reflection = `
   // clear layer catches much sharper roof edges and passing light fixtures.
   radiance *= carIndoors ? .08 : .97;
   vec3 surroundings = mix(asphalt,street,above);
+  // what stands ahead of the car shows on its roof and its windows as it is.
+  vec4 seen = seenAlong(point, ray, .05);
+  surroundings = mix(surroundings, seen.rgb, seen.a);
   radiance += .16 * (surroundings + lamps);
   #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? street : mix(clearcoatRadiance,surroundings,.86) + lamps;
+    clearcoatRadiance = carIndoors ? mix(street, seen.rgb, seen.a) : mix(clearcoatRadiance,surroundings,mix(.86,1.,seen.a)) + lamps * (1. - seen.a);
+    // the lacquer of a car sends back more than the four hundredths of plain glass, and a
+    // window has two faces.
+    clearcoatRadiance *= mirrors;
   #endif
 `;
 
@@ -112,15 +118,16 @@ function polish(material, uniforms) {
   material.customProgramCacheKey = () => key;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { mirrors: { value: material.name === "Glass" ? 2 : 1.6 } });
     shader.fragmentShader =
       `
       uniform sampler2D roofline;
       uniform float carLights;
+      uniform float mirrors;
       uniform vec3 profileCentre, carLamps[4], carLampTints[4];
       uniform bool carIndoors;
     ` +
-      shader.fragmentShader
+      shader.fragmentShader.replace("void main() {", "#include <seen>\nvoid main() {")
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + reflection);
   };
   material.clearcoat = 1;
