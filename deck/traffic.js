@@ -2,6 +2,7 @@ import { splitWheels, trafficPaint } from "./wheels.js";
 import { cellOf } from "./cells.js";
 import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
+import { aroundCamera } from "./camera.js";
 import * as T from "./three.js";
 import { darkens, glows } from "./air.js";
 import { follow } from "./motion.js";
@@ -263,7 +264,8 @@ export function createTraffic(scene, life, cars, services, broken) {
         if (
           centre.z > radius ||
           Math.abs(centre.x) > marginX - centre.z * width ||
-          Math.abs(centre.y) > marginY - centre.z * height
+          Math.abs(centre.y) > marginY - centre.z * height ||
+          aroundCamera(camera, c.x, c.roadY ?? 0, c.z, c.dx, c.dz)
         )
           continue;
       }
