@@ -3,7 +3,7 @@
 // the streets themselves, see deck/town-map.js. north is up, like on every map of the game.
 import { deflateSync } from "node:zlib";
 import { cellSize } from "../../deck/cells.js";
-import { ground, layers } from "../../deck/street-map.js";
+import { ground, layers } from "../../deck/map-streets.js";
 import { spatialGrid } from "../../deck/spatial.js";
 
 // pixels along the side of a picture. on level one it shows two cells in each direction, so a

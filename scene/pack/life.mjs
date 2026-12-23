@@ -4,7 +4,7 @@ import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, points, readLife, reach, units } from "../../deck/life-file.js";
 import { furniture, signalHeads } from "../../deck/props.js";
-import { brim, layers } from "../../deck/street-map.js";
+import { brim, layers } from "../../deck/map-streets.js";
 import { habitat } from "./habitat.mjs";
 import { signalDelays } from "./phases.mjs";
 

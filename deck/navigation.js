@@ -5,7 +5,7 @@ import { place } from "./location.js";
 import { eventColor } from "./events.js";
 import { flightChart } from "./flight-deck.js";
 import { shortName as abbreviate } from "./route.js";
-import { ground } from "./street-map.js";
+import { ground } from "./map-streets.js";
 const landmarks = place.landmarks ?? [
   [-209, -357, "CN Tower"],
   [-92, -192, "Rogers Centre"],

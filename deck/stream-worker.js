@@ -5,7 +5,7 @@ import {
 } from "./cell-file.js";
 import { readLife } from "./life-file.js";
 import { MeshoptDecoder } from "./meshopt.js";
-import { drawCell } from "./street-map.js";
+import { drawCell } from "./map-streets.js";
 
 const running = new Map();
 

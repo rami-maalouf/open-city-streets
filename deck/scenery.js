@@ -15,7 +15,7 @@ import { createLife } from "./life.js";
 import { cityPavement } from "./pavement.js";
 import { cityRooflines } from "./rooflines.js";
 import { createStream } from "./stream.js";
-import { pictureDensity } from "./street-map.js";
+import { pictureDensity } from "./map-streets.js";
 import { createSurvey } from "./survey.js";
 import { castsShadow } from "./surfaces.js";
 

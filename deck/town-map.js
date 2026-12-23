@@ -7,7 +7,7 @@
 import { pictureFile, readText, townFile } from "./cell-file.js";
 import { cellSize } from "./cells.js";
 import { lines, readTables } from "./life-file.js";
-import { brim, ground, paintStreets, pictureDensity } from "./street-map.js";
+import { brim, ground, paintStreets, pictureDensity } from "./map-streets.js";
 import { patience } from "./survey.js";
 
 // a picture may be this much larger on the screen than it is.
