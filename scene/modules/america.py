@@ -1,7 +1,7 @@
 """north american bays: window walls, warehouses, main streets, houses and the towers of the banks."""
 
 from .kit import Module, arched, rect
-from .pieces import railing, sash, shopfront, surround
+from .pieces import flight, railing, sash, shopfront, surround
 
 
 def pane():
@@ -210,8 +210,7 @@ def escape():
     # the same windows behind a fire escape: a landing on every floor, and a stair down to the next one.
     m = tenement("escape")
     m.part("metal", (0.2, 3.6), (0.0, 0.07), (0, 1.0), 0.01)
-    m.plate("metal", [(0.95, 0.07), (1.2, 0.07), (2.95, 3.1), (2.7, 3.1)], (0.45, 0.9))
-    m.parts.append(("metal", (0.95, 2.95), (0.0, 0.16), (0.45, 0.9), -3.0))
+    flight(m, (0.85, 2.95), (0.42, 0.92))
     railing(m, (0.22, 3.58), (0.07, 0.98), 0.96, 0.15)
     return m
 

@@ -76,8 +76,10 @@ export function wallParts([x, z, u, v, bottom, top], number, rows, list, starts)
       codes.push(number, starts[module] + k | cell);
     });
     if (rail) {
+      // the stairs of a fire escape turn on every floor, and none leads past the last one.
+      const storey = Math.round((foot - building.foot) / building.tall);
       rails.push(...at);
-      railCodes.push(number, module | cell);
+      railCodes.push(number, module | (storey === building.floors - 1 ? 2 : storey & 1) << 10 | Math.round(high * 100) << 18);
     }
     if (spot && hung[0] >= 0 && share(h, 3) < hung[1]) {
       const { width, height } = list.modules[hung[0]], [left, low, wide_, high_] = spot;

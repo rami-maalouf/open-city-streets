@@ -61,6 +61,9 @@ def facts(module):
     if rail := module.facts.get("rail"):
         x0, x1, z0, z1, y, pitch = rail
         out["rail"] = [x0 / w, x1 / w, z0 / h, z1 / h, y, pitch]
+    if stair := module.facts.get("stair"):
+        x0, x1, *y = stair
+        out["stair"] = [x0 / w, x1 / w, *y]
     if spot := module.facts.get("spot"):
         # where something may hang, and how large it is there when it has to fit.
         x, z, *room = spot

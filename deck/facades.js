@@ -74,7 +74,8 @@ function book({ styles, streets, modules, boards }) {
   for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
-      rooms.indexOf(m.room), m.lining ?? 0, ...(m.rail ?? [0, 0, 0, 0, 0, 0]), m.width, 0, ...(m.spot ?? [-1, 0, 0, 0]), ...(m.board ?? [0, 0]));
+      rooms.indexOf(m.room), m.lining ?? 0, ...(m.rail ?? [0, 0, 0, 0, 0, 0]), m.width, 0, ...(m.spot ?? [-1, 0, 0, 0]),
+      ...(m.board ?? [0, 0]), 0, 0, ...(m.stair ?? [0, 0, 0, 0]));
   }
   for (let i = 0; i < boards.length; i += 8) {
     row(...boards.slice(i, i + 8).flatMap((code) => [...new T.Color("#" + code).toArray(), 0]));
@@ -381,6 +382,12 @@ const wallMain = `
       // past the real railings, their share of the picture.
       mask = mix(mask, vec4(0., 0., 0., 1.), (1. - parts) * .24);
     }
+    vec4 stair = booked(BAYS + which, 7);
+    if (stair.y > 0. && parts < 1. && storey < int(wallFloor.z + .5) - 1) {
+      float climb = (cell.x - stair.x) / (stair.y - stair.x);
+      if (climb == clamp(climb, 0., 1.) && abs(cell.y - .12 - ((storey & 1) == 1 ? 1. - climb : climb)) < .13)
+        mask = mix(mask, vec4(0., 0., 0., 1.), (1. - parts) * .5);
+    }
     paneSpot = vec3(spot, sunk);
   }
 
@@ -589,7 +596,8 @@ const partColours = `
   partAccent = vec4(shop ? shopBoard(die) : reflectance(row.z & 65535u), normal.z);
   partTrim = vec4(shop ? shopFrame(partAccent.rgb, die) : reflectance(row.y & 65535u), finish);
   partAt = vec4(on, position.xy * vec2(edge.y - edge.x, edge.w - edge.z) * vec2(wide, cellHigh));
-  partCoat = booked(int(row.x & 127u), 1).z == 3. ? -1. : 1.;
+  // below nought for bricks, and twice as much for a fire escape.
+  partCoat = (booked(int(row.x & 127u), 1).z == 3. ? -1. : 1.) * (booked(BAYS + int(partWall.w), 7).y > 0. ? 2. : 1.);
   // the board over a shop: its size, its name, and the die for the colour of the letters.
   partSign = vec4(0.);
   if (finish == 2. && more.w == 0. && booked(BAYS + int(partWall.w), 6).y > 0.)
@@ -611,7 +619,8 @@ const partMain = `
   vec3 brick = texture2D(coatBrick, plane / 1.25).rgb / vec3(.155, .0997, .0832);
   vec3 grain = partCoat < 0. ? mix(brick.ggg, brick, smoothstep(.35, .7, (partWall.r - partWall.b) / partWall.r)) : vec3(texture2D(coatPlain, plane / 3.4).g / .171);
   diffuseColor.rgb = (partWall.rgb * mix(grain, vec3(1.), smoothstep(.2, .6, fwidth(plane.y))) * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (mask.a + mask.b)) * grime;
-  vec3 partGlow = vec3(0.);
+  // the floor of a fire escape is a grating. the sky comes through it.
+  vec3 partGlow = abs(partCoat) > 1.5 && finish == 3. && partOut.y < -.5 ? mix(vec3(skyAbove.g), skyAbove, .5) * .13 : vec3(0.);
   if (partSign.x > 0. && isFront > .5) {
     vec2 stepX = dFdx(partAt.zw), stepY = dFdy(partAt.zw);
     float die = partSign.z, ink = letters(partAt.zw - partSign.xy * .5, partSign.xy - vec2(.18, .16), nameOf(int(partSign.w + .5), die), stepX, stepY);
@@ -650,7 +659,8 @@ function partsMaterial(maps, buildings) {
   return material;
 }
 
-// iron bars or a sheet of glass, blended by the share of a pixel that they cover.
+// iron bars, a sheet of glass or the stair of a fire escape, blended by the share of a
+// pixel that they cover.
 function railsMaterial(maps, buildings) {
   const material = new T.MeshStandardMaterial({
     name: "rails", roughness: 0.5, side: T.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
@@ -664,30 +674,46 @@ function railsMaterial(maps, buildings) {
         attribute vec2 way;
         attribute uvec2 code;
         uniform float partReach;
-        varying vec4 railAt, railTone;`)
+        varying vec4 railAt, railTone;
+        varying float railKind;`)
       .replace("#include <beginnormal_vertex>", `
         int module = BAYS + int(code.y & 1023u);
-        vec4 edge = booked(module, 3), more = booked(module, 4);
-        float wide = length(way), high = (edge.w - edge.z) * float(code.y >> 18u) * .01;
+        vec4 edge = booked(module, 3), more = booked(module, 4), stair = booked(module, 7);
+        float wide = length(way), cellHigh = float(code.y >> 18u) * .01, high = (edge.w - edge.z) * cellHigh;
         vec3 along = vec3(way.x, 0., way.y) / wide, out_ = vec3(-along.z, 0., along.x);
         float fold = 1. - smoothstep(partReach * .8, partReach * .97, distance(cameraPosition, spot));
         // position.x runs along the front, position.z back to the wall at both ends.
         float across = mix(edge.x, edge.y, position.x) * wide, stands = more.x * position.z * fold;
+        float rise = edge.z * cellHigh;
+        railKind = 0.;
+        if (position.z > 1.5) {
+          // the two sides of a stair, and its steps between them.
+          uint turn = code.y >> 10u & 3u;
+          railKind = normal.y > .5 ? 2. : 1.;
+          high = .95;
+          across = turn > 1u ? 0. : mix(stair.x, stair.y, turn == 1u ? 1. - position.x : position.x) * wide;
+          stands = mix(stair.z, stair.w, position.z - 2.) * fold;
+          rise = position.x * cellHigh;
+          more.y = .92;
+        }
         vec3 transformed = spot + along * across + out_ * stands;
-        transformed.y += edge.z * float(code.y >> 18u) * .01 + position.y * high;
-        railAt = vec4(abs(normal.z) > .5 ? across : stands, position.y * high, high, more.y);
+        transformed.y += rise + position.y * high;
+        railAt = vec4(abs(normal.x) < .5 ? across : stands, position.y * high, high, more.y);
         uvec4 row = buildingRow(code.x);
         railTone = vec4(mix(vec3(.05), reflectance(row.z & 65535u), .45), fold);
-        vec3 objectNormal = along * normal.x + out_ * normal.z;`)
+        vec3 objectNormal = along * normal.x + vec3(0., normal.y, 0.) + out_ * normal.z;`)
       .replace("#include <begin_vertex>", "");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec4 railAt, railTone;
+      .replace("#include <common>", `#include <common>\nvarying vec4 railAt, railTone;\nvarying float railKind;
         // the share of a pixel inside a bar, down to the plain average far away.
         float bars(float at, float half_, float pixel) { return clamp((half_ - abs(at)) / pixel + .5, 0., 1.); }`)
       .replace("#include <map_fragment>", `
         vec2 railPixel = max(fwidth(railAt.xy), vec2(1e-4));
         float beam = max(bars(railAt.z - .022 - railAt.y, .022, railPixel.y), bars(railAt.y - .09, .012, railPixel.y));
-        if (railAt.w > 0.) {
+        if (railKind > .5) beam = max(beam, bars(railAt.y - .08, .08, railPixel.y));
+        if (railKind > 1.5) {
+          diffuseColor = vec4(railTone.rgb, mix(bars((fract(railAt.x / .22) - .5) * .22, .075, railPixel.x), .68, smoothstep(.4, 1., railPixel.x / .22)) * railTone.w);
+        } else if (railAt.w > 0.) {
           float bar = bars((fract(railAt.x / railAt.w) - .5) * railAt.w, .008, railPixel.x);
           diffuseColor = vec4(railTone.rgb, max(beam, mix(bar, .13, smoothstep(.4, 1., railPixel.x / railAt.w))) * railTone.w);
         } else diffuseColor = mix(vec4(.30, .38, .38, .30 * railTone.w), vec4(.25, .25, .25, railTone.w), beam);`);
@@ -711,9 +737,13 @@ function box() {
 }
 function fence() {
   return {
-    corners: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1],
-    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0],
-    index: [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11],
+    // the front and both ends of a railing, then the inner side, the steps and the outer side of a stair.
+    corners: [
+      0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1,
+      0, 0, 2, 1, 0, 2, 1, 1, 2, 0, 1, 2, 0, 0, 2, 0, 0, 3, 1, 0, 3, 1, 0, 2, 0, 0, 3, 1, 0, 3, 1, 1, 3, 0, 1, 3,
+    ],
+    normals: [[0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], [0, 0, 1]].flatMap((n) => [n, n, n, n].flat()),
+    index: Array.from({ length: 6 }, (_, k) => [0, 1, 2, 0, 2, 3].map((i) => i + 4 * k)).flat(),
   };
 }
 

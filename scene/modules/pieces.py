@@ -13,6 +13,11 @@ def railing(m, x, z, y, pitch=0.12):
     m.facts["rail"] = [*x, *z, y, pitch]
 
 
+def flight(m, x, y):
+    """an open iron stair up to the next floor, between two distances from the wall."""
+    m.facts["stair"] = [*x, *y]
+
+
 def roller(m, x, z, y, down, finish="accent", box="trim"):
     """a roller shutter below its box, let down by a share of the opening."""
     m.box(box, x, (z[1] - 0.2, z[1]), (y - 0.08, y + 0.04))
