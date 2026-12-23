@@ -165,9 +165,9 @@ function createCrowd(scene, renderer) {
       const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
       pixel.set(2 / width, 2 / height);
       choose(camera, height);
-      mesh.visible = draws > 0;
+      mesh.visible = shown.draws > 0;
       const { r, g } = light.sunlight.value;
-      shade.visible = draws > 0 && light.sun.value.y > 0.04 && r + g > 0.02;
+      shade.visible = laid.draws > 0 && light.sun.value.y > 0.04 && r + g > 0.02;
     },
   });
   group.add(mesh, shade);
@@ -224,17 +224,17 @@ function createCrowd(scene, renderer) {
     renderer.initTexture(texture);
   }
 
-  const kinds = 3 * cast.length, bucket = new Uint8Array(most), size = new Int32Array(kinds), start = new Int32Array(kinds);
-  const sizes = () => ({ corners: new Int32Array(kinds), offsets: new Int32Array(kinds) });
+  // three levels of each body, and last the far ones again without a shade.
+  const bare = 3 * cast.length, kinds = 4 * cast.length, bucket = new Uint8Array(most), size = new Int32Array(kinds), start = new Int32Array(kinds);
+  const sizes = () => ({ corners: new Int32Array(kinds), offsets: new Int32Array(kinds), draws: 0 });
   const shown = sizes(), laid = sizes(), copies = new Int32Array(kinds), clip = new T.Matrix4();
-  let draws = 0;
 
   // who can be seen in this view, sorted by body and level of detail.
   function choose(camera, height) {
     const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
     const { elements: lens } = camera.projectionMatrix, pixels = 0.875 * height * lens[5];
     // two metres around the middle of a person, for the shade beside them too.
-    const wide = 2 * Math.hypot(lens[0], 1), tall = 2 * Math.hypot(lens[5], 1);
+    const wide = 2 * Math.hypot(lens[0], 1), tall = 2 * Math.hypot(lens[5], 1), eye = camera.matrixWorld.elements[13];
     size.fill(0);
     for (let i = 0; i < total; i++) {
       const at = 16 * i, x = all[at], y = all[at + 1] + 0.9, z = all[at + 2];
@@ -242,22 +242,26 @@ function createCrowd(scene, renderer) {
       bucket[i] = 255;
       if (depth < -2 || Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) > depth + wide ||
           Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) > depth + tall) continue;
-      const stands = pixels * all[at + 7] / Math.max(0.5, depth);
-      bucket[i] = 3 * all[at + 11] + (stands > detail[0] ? 0 : stands > detail[1] ? 1 : 2);
+      const near = Math.max(0.5, depth), stands = pixels * all[at + 7] / near, who = all[at + 11];
+      // seen from the street, a shade far away is thinner than a line.
+      bucket[i] = stands > detail[0] ? 3 * who : stands > detail[1] ? 3 * who + 1 : stands * (eye - y) > 4 * near ? 3 * who + 2 : bare + who;
       size[bucket[i]]++;
     }
     const data = rows.image.data, { bytes } = geometry.index;
-    draws = 0;
+    let draws = 0;
+    const put = (list, level) => {
+      list.corners[draws] = counts[level];
+      list.offsets[draws] = starts[level] * bytes;
+      list.draws = draws + 1;
+    };
+    shown.draws = laid.draws = 0;
     for (let k = 0, row = head; k < kinds; k++) {
       start[k] = row;
       if (!size[k]) continue;
+      put(shown, k < bare ? k : 3 * (k - bare) + 2);
       // the shade of a body needs less detail than the body.
-      const less = k % 3 < 2 ? k + 1 : k;
+      if (k < bare) put(laid, k % 3 < 2 ? k + 1 : k);
       data[draws] = row;
-      shown.corners[draws] = counts[k];
-      shown.offsets[draws] = starts[k] * bytes;
-      laid.corners[draws] = counts[less];
-      laid.offsets[draws] = starts[less] * bytes;
       copies[draws++] = size[k];
       row += size[k];
     }
@@ -265,12 +269,16 @@ function createCrowd(scene, renderer) {
       if (bucket[i] === 255) continue;
       const to = 16 * start[bucket[i]]++;
       for (let k = 0; k < 15; k++) data[to + k] = all[16 * i + k];
+      // far away one pose is enough. nobody sees the step to the next one.
+      if (bucket[i] < bare && bucket[i] % 3 < 2) continue;
+      if (data[to + 6] > 0.5) data[to + 4] = data[to + 5];
+      data[to + 6] = 0;
     }
     if (draws) send(rows);
   }
 
   // three.js binds the shader and the buffers and draws nothing. all people follow in one call.
-  function draw({ corners, offsets }, { material }) {
+  function draw({ corners, offsets, draws }, { material }) {
     const gl = renderer.getContext(), type = geometry.index.bytes === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
     if (many) many.multiDrawElementsInstancedWEBGL(gl.TRIANGLES, corners, 0, type, offsets, 0, copies, 0, draws);
     else {

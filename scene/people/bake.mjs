@@ -304,9 +304,9 @@ function means({ part, vertex, uv, slots, zone }, paper) {
 const steps = { place: 32767 / 2.2 / 8, uv: 2048 };
 function pack(levels) {
   const points = [], index = [], counts = [];
-  for (const level of levels) {
+  for (const [far, level] of levels.entries()) {
     const order = Uint32Array.from(level.index), [remap, n] = MeshoptEncoder.reorderMesh(order, true, true), first = points.length;
-    level.points.forEach((v, i) => { if (remap[i] < n) points[first + remap[i]] = v; });
+    level.points.forEach((v, i) => { if (remap[i] < n) points[first + remap[i]] = Object.assign(v, { far }); });
     index.push(...order.map((i) => i + first));
     counts.push(order.length);
   }
@@ -318,7 +318,8 @@ function pack(levels) {
     v.n.forEach((x, k) => (normal[4 * i + k] = Math.round(x * 31) * 4));
     if (v.colour) { const [r, g, b, a] = v.colour.map((x) => Math.round(255 * Math.min(1, Math.max(0, x)))); uv.set([r + 256 * g, b + 256 * a], 2 * i); }
     else v.uv.forEach((x, k) => (uv[2 * i + k] = Math.min(65535, Math.max(0, Math.round(x * steps.uv) * 65536 / steps.uv))));
-    const most = [...v.w.keys()].sort((a, b) => v.w[b] - v.w[a]).slice(0, 4), all = most.reduce((s, b) => s + v.w[b], 0);
+    // every bone that holds a point costs time, and down the avenue nobody sees more than one.
+    const most = [...v.w.keys()].sort((a, b) => v.w[b] - v.w[a]).slice(0, 4 >> v.far), all = most.reduce((s, b) => s + v.w[b], 0);
     let left = 15;
     most.forEach((b, k) => { const share = k === 0 ? 0 : Math.min(left, Math.round((v.w[b] / all) * 15)); hold[4 * i + k] = share * 17; bones[4 * i + k] = share || !k ? b : 0; left -= share; });
     hold[4 * i] = left * 17;
