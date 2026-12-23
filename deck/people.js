@@ -63,7 +63,7 @@ const flatten = `
   vec3 transformed, upwards = vec3(0., 1., 0.);
   int me = person();
   bend(me, spot.xyz * ${bodySize}, upwards, transformed);
-  float ground = texelFetch(rows, ivec2(0, me), 0).y + .012;
+  float ground = texelFetch(rows, ivec2(0, me), 0).y + .006;
   transformed -= sun * max(0., transformed.y - ground) / sun.y;
   transformed.y = ground;
   lies = transformed;
@@ -83,6 +83,7 @@ const darken = `
     open *= getShadow(directionalShadowMap[0], map.shadowMapSize, map.shadowIntensity, map.shadowBias, map.shadowRadius,
       directionalShadowMatrix[0] * vec4(lies, 1.));
   #endif
+  if (open < .02) discard;
   vec3 left = .15 * ambient(vec3(0., 1., 0.), lies), gone = .15 * sunlight * sun.y * open;
   gl_FragColor = vec4(air(left, lies) / air(left + gone, lies), 0.);
 `;
@@ -153,8 +154,22 @@ function createCrowd(scene, renderer) {
   });
   // before the glass, the smoke and everything else that lets light through.
   shade.renderOrder = -1;
-  const group = new T.Object3D();
-  group.name = "pedestrians";
+  // three.js lets a thing with levels of detail choose them right before a view is drawn. the
+  // numbers must be on the graphics card before that, because a texture that comes in the
+  // middle of a picture has the card start that picture twice.
+  const group = Object.assign(new T.Object3D(), {
+    name: "pedestrians", isLOD: true, autoUpdate: true,
+    update(camera) {
+      if (stale) gather();
+      stale = false;
+      const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
+      pixel.set(2 / width, 2 / height);
+      choose(camera, height);
+      mesh.visible = draws > 0;
+      const { r, g } = light.sunlight.value;
+      shade.visible = draws > 0 && light.sun.value.y > 0.04 && r + g > 0.02;
+    },
+  });
   group.add(mesh, shade);
 
   const lists = new Set();
@@ -200,7 +215,11 @@ function createCrowd(scene, renderer) {
     }
     // in a dense crowd only the nearest ones find room.
     near = Math.min(3600, Math.max(25, near * (wanted > movers ? 0.9 : 1.03)));
-    if (bent) live.needsUpdate = true;
+    if (bent) send(live);
+  }
+  function send(texture) {
+    texture.needsUpdate = true;
+    renderer.initTexture(texture);
   }
 
   const kinds = 3 * cast.length, bucket = new Uint8Array(most), size = new Int32Array(kinds), start = new Int32Array(kinds);
@@ -245,7 +264,7 @@ function createCrowd(scene, renderer) {
       const to = 16 * start[bucket[i]]++;
       for (let k = 0; k < 15; k++) data[to + k] = all[16 * i + k];
     }
-    rows.needsUpdate = true;
+    if (draws) send(rows);
   }
 
   // three.js binds the shader and the buffers and draws nothing. all people follow in one call.
@@ -261,23 +280,10 @@ function createCrowd(scene, renderer) {
     }
     for (let i = 0; i < draws; i++) renderer.info.update(corners[i], gl.TRIANGLES, copies[i]);
   }
-  mesh.onBeforeRender = (_, __, camera) => {
-    if (stale) gather();
-    stale = false;
-    const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
-    pixel.set(2 / width, 2 / height);
-    choose(camera, height);
-  };
-  mesh.onAfterRender = () => {
-    if (draws) draw(shown, mesh);
-  };
-  shade.onBeforeRender = () => {
-    shade.material.uniformsNeedUpdate = true;
-  };
-  shade.onAfterRender = () => {
-    const { r, g } = light.sunlight.value;
-    if (draws && light.sun.value.y > 0.04 && r + g > 0.02) draw(laid, shade);
-  };
+  mesh.onAfterRender = () => draw(shown, mesh);
+  shade.onAfterRender = () => draw(laid, shade);
+  // its numbers change with every view.
+  shade.onBeforeRender = () => (shade.material.uniformsNeedUpdate = true);
 
   return {
     // prepare builds the shaders of some things in the background.

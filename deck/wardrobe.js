@@ -19,7 +19,8 @@ const hairs = colours("14100e 221812 38271b 5a4029 8a6a42 b9945f 7d7a76 b8b4ae")
 // ratio between the two. too large a ratio would show the noise of a dark picture.
 function tint(colour, shade) {
   if (!shade) return 0;
-  const steps = colour.map((v) => Math.max(1, Math.round(255 * Math.sqrt(Math.min(6, v / shade) / 8))));
+  const ratio = Math.min(1 / shade, 6 / Math.max(...colour));
+  const steps = colour.map((v) => Math.max(1, Math.round(255 * Math.sqrt((v * ratio) / 8))));
   return steps[0] + 256 * steps[1] + 65536 * steps[2];
 }
 
