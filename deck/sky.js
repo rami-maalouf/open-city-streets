@@ -4,8 +4,8 @@
 // side. haze does the same without a colour, and mostly forwards. ozone keeps the zenith
 // blue after sunset. the method and its numbers follow hillaire, "a scalable and
 // production ready sky and atmosphere rendering technique" (2020). it runs on the
-// processor in a few milliseconds, only when the sun has moved, and leaves a small table.
-// a pixel reads that table, for the dome as well as for the air in front of a far tower.
+// processor, a small piece in each frame while the sun moves, and leaves a small table. a
+// pixel reads that table, for the dome as well as for the air in front of a far tower.
 //
 // lengths are metres. up to createSky the sun above the air counts as one.
 import * as T from "./three.js";
@@ -119,9 +119,9 @@ export function atmosphere(thick) {
   // the sky over a place, for a sun with this sine above the horizon. columns run from the
   // side of the sun to the far side, rows from the horizon to the zenith. the fourth number
   // is the haze that lights up around the sun, still without its shape.
-  function dome(high, h, table) {
+  function dome(high, h, table, from = 0, to = rows) {
     const flat = sqrt(max(0, 1 - high * high));
-    for (let j = 0; j < rows; j++) {
+    for (let j = from; j < to; j++) {
       const rise = max(0.0008, (j / (rows - 1)) ** 2), level = sqrt(1 - rise * rise);
       for (let i = 0; i < columns; i++) {
         const side = 1 - (2 * i) / (columns - 1), towards = side * level * flat + rise * high;
@@ -260,16 +260,42 @@ export function createSky(renderer) {
   paint.frustumCulled = false;
   const flat = new T.Camera();
   const clean = atmosphere(place.haze ?? 0.5e-4);
-  let last = "";
 
-  // work everything out from where the sun stands and from what the weather holds back.
+  // the clear sky depends on the height of the sun alone, and one table of it takes some
+  // milliseconds. keep one for every step of this many degrees and blend the two around the
+  // sun. a day passes in minutes, so the next one grows by a few rows in each frame.
+  const step = (1.5 * PI) / 180, kept = new Map();
+  function grow(k, more = rows) {
+    let sky = kept.get(k);
+    if (!sky) kept.set(k, (sky = { table: new Float32Array(values.length), done: 0 }));
+    if (sky.done < rows) clean.dome(Math.sin(k * step), 2, sky.table, sky.done, (sky.done = min(rows, sky.done + more)));
+    return sky.table;
+  }
+  let was = 0;
+  function clearSky(high) {
+    const at = Math.asin(max(-0.35, high)) / step, k = Math.floor(at + 1e-6), t = max(0, at - k), a = grow(k);
+    if (t < 1e-3) values.set(a);
+    else {
+      const b = grow(k + 1);
+      for (let i = 0; i < values.length; i++) values[i] = a[i] + (b[i] - a[i]) * t;
+    }
+    was = at;
+  }
+
+  // work everything out from where the sun stands and from what the weather holds back. the
+  // eye cannot see a smaller change than these, and each one costs a part of a frame.
+  const last = [9, 9, 9, 9, 9, 9], least = [8e-4, 5e-4, 8e-4, 0.004, 0.01, 0.01];
   function update() {
     const { x, y: high, z } = light.sun.value;
     const cover = light.overcast.value, rain = light.wetness.value, snow = light.snowfall.value;
-    const state = [x, high, z, cover, rain, snow].map((v) => v.toFixed(4)).join();
-    if (state === last) return;
-    last = state;
-    clean.dome(high, 2, values);
+    const next = [x, high, z, cover, rain, snow];
+    if (!next.some((v, i) => abs(v - last[i]) > least[i] || (v !== last[i] && v % 1 === 0))) {
+      const at = Math.asin(max(-0.35, high)) / step;
+      if (at !== was) grow(Math.floor(at) + (at > was ? 2 : -1), 2);
+      return;
+    }
+    next.forEach((v, i) => (last[i] = v));
+    clearSky(high);
     // after sunset an eye sees less red in the weak light.
     const dusk = min(1, max(0, (0.05 - high) / 0.09));
     for (let k = 0; k < values.length; k += 4) {
