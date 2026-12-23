@@ -4,7 +4,7 @@ import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
 import { darkens, glows } from "./air.js";
-import { follow } from "./motion.js";
+import { aroundEye, follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
@@ -143,7 +143,8 @@ export function createTraffic(scene, life, cars, services, broken) {
   const streetCapacity = 32;
   const elevatedCapacity = place.key === "toronto-drive" ? 32 : 0;
   const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity);
-  const capacity = streetCapacity + elevatedCapacity;
+  // with room for a car that broke down and the truck that comes for it.
+  const capacity = streetCapacity + elevatedCapacity + 2;
   const flow = trafficFlow(life, { capacity: streetCapacity, services, broken });
   const root = new T.Object3D();
   root.name = "traffic";
@@ -168,6 +169,7 @@ export function createTraffic(scene, life, cars, services, broken) {
     model.headlight = lampPosition(model.front, 1);
     model.taillight = lampPosition(model.rear, -1);
     model.indicator = lampPosition(model.rear, -1, 0.765);
+    model.roof = new T.Box3().setFromBufferAttribute(car.geometry.attributes.position).max.y;
     model.front = batch(model.front, lensMaterial);
     model.back = batch(model.rear, lensMaterial);
     return model;
@@ -184,7 +186,8 @@ export function createTraffic(scene, life, cars, services, broken) {
     lampRoom * 3,
   );
   const amber = batch(new T.BoxGeometry(0.095, 0.063, 0.039), lensMaterial);
-  const amberLight = new T.Color(0xffa50d);
+  const amberLight = new T.Color(0xffa50d),
+    amberPaint = new T.Color(0xf4ae1c);
   const red = new T.Color(0xff2824),
     green = new T.Color(0x26ffc9),
     off = new T.Color(0x2f2924);
@@ -264,6 +267,7 @@ export function createTraffic(scene, life, cars, services, broken) {
         )
           continue;
       }
+      if (aroundEye(c.x, c.roadY ?? 0, c.z, c.dx, c.dz, 2.6, 1.15)) continue;
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
       const m = models[Number(suv)];
@@ -273,7 +277,7 @@ export function createTraffic(scene, life, cars, services, broken) {
       follow(c, obj.matrix, [0, 0.9, 0], [1.1, 0.86, 2.5]);
       add(
         m.shapes[0],
-        suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],
+        c.beacon ? amberPaint : suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],
         0,
         0,
         0,
@@ -302,10 +306,24 @@ export function createTraffic(scene, life, cars, services, broken) {
           add(glow, backColor, side * taillight.x, taillight.y, taillight.z);
         }
       }
-      if (c.indicator && seconds % 0.82 < 0.41) {
+      const blink = seconds % 0.82 < 0.41;
+      if (c.indicator && blink) {
         const { x, y, z } = m.indicator;
         add(amber, amberLight, -c.indicator * x, y, z);
       }
+      // a car in trouble blinks at all four corners, and a truck at work on its roof.
+      if (c.hazard && blink)
+        for (const side of [-1, 1])
+          for (const { x, y, z } of [m.indicator, m.headlight]) {
+            add(amber, amberLight, side * x * 1.08, y, z, 0, 2);
+            if (lights > 0.01) add(glow, amberLight, side * x, y, z);
+          }
+      if (c.beacon)
+        for (const side of [-1, 1]) {
+          const on = (seconds * 2.6 + (side + 1) / 4) % 1 < 0.35;
+          add(amber, on ? amberLight : off, side * 0.36, m.roof + 0.12, -0.1, 0, on ? 3.4 : 3);
+          if (on && lights > 0.01) add(glow, amberLight, side * 0.36, m.roof + 0.12, -0.1, 0, 1.5);
+        }
     }
     count = fleet.length;
     for (const mesh of meshes) {
@@ -331,6 +349,8 @@ export function createTraffic(scene, life, cars, services, broken) {
     dispose,
     signal: flow.signal,
     obstacles: flow.obstacles,
+    guests: flow.guests,
+    flow,
     get fleet() {
       return fleet;
     },

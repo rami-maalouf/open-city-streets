@@ -369,7 +369,7 @@ function cityLights(scene, renderer, city) {
     scene.traverse(add);
     player = scene.getObjectByName("player-car");
     lenses = player && playerLenses(player);
-    reflections = player && vehicleReflections(city.rooflines, lamps);
+    reflections = player && vehicleReflections(city.rooflines, lamps, player);
     player?.children.forEach(finish);
   }
   // the paint of a car mirrors its street, and shines in the lights of others.

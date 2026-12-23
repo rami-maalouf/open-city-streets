@@ -253,6 +253,12 @@ Select **Subway** for Union or walk near a red subway entrance sign and press **
 
 These are local tours. Starting one ends an active race. **Street** or **Esc** returns to your car or walking position. Transit uses a simulated timetable, with no live vehicle locations or arrival predictions.
 
+### A blocked streetcar
+
+Now and then a car breaks down on the rails of Queen Street while you drive freely in Toronto, and the 501 has to wait behind it. A line at the top of the screen and an amber pin on the map show the way. Park off the tracks, get out with **E** and press **Q** to talk to the driver, who will ask you to call a tow. The truck drives around the queue, backs up to the car and pulls it away. The same streetcar rings its bell and goes on.
+
+There is no clock and no score. The cross leaves the call to a city crew, and the crew also comes by itself after four minutes. Your own car keeps the tow away for as long as it stands on the tracks. The next call comes some minutes later at another of six stops between Augusta Avenue and Sherbourne Street. Races, flights, transit tours and online rooms have clear rails.
+
 ## Flying
 
 Toronto loads the regional map and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
@@ -423,6 +429,8 @@ bun scene/check-walking.mjs
 bun scene/check-pause.mjs
 bun scene/check-world.mjs
 bun scene/check-transit.mjs
+# call a tow for a car on the rails of the 501, and leave another one to the city
+bun scene/check-callout.mjs
 bun scene/check-plane.mjs
 bun scene/check-aerial-scenery.mjs
 bun scene/check-flight-speed.mjs

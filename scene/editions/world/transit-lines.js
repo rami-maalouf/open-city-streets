@@ -1,5 +1,6 @@
 import * as THREE from "./three.js";
 import { sunlight } from "./time.js";
+import { aroundEye } from "./motion.js";
 
 const modulo = (n, period) => ((n % period) + period) % period;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -277,6 +278,7 @@ function visuals(scene, data, network, height, nearest, signal) {
       z = Math.cos(yaw);
     const y = height(p.x, p.z) + (raisedTrack ? 8.2 : 0.14);
     const length = line.bus ? 10.5 : line.tram ? 11.2 : 16.6;
+    if (aroundEye(p.x, y, p.z, x, z, length / 2 + 0.2, 1.5)) return;
     function part(side, up, along, w, h, l, ink, batch = moving) {
       box(batch, p.x + x * along + z * side, y + up, p.z + z * along - x * side, w, h, l, yaw, ink);
     }
