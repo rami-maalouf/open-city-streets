@@ -453,6 +453,11 @@ export function createAudio(button, signal) {
       }
     }
   }
+  // a truck that backs up.
+  function reversing(distance) {
+    if (!settings.enabled || !audio) return;
+    tone(1180, 0.03 / (1 + distance / 9), audio.currentTime, 0.42, "square");
+  }
   function rail(speed, distance) {
     if (!audio || !settings.enabled) return;
     const now = audio.currentTime;
@@ -470,6 +475,7 @@ export function createAudio(button, signal) {
     beep,
     countdown,
     bell,
+    reversing,
     rail,
     street,
     wheels,

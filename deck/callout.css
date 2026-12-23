@@ -1,0 +1,93 @@
+.road-view .call-out {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--hud-top, 20px) + 56px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 9px 9px 12px;
+  border-radius: 15px;
+  background: var(--glass);
+  box-shadow: var(--rim);
+  white-space: nowrap;
+  color: #fff;
+}
+.call-out .sign {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: #ffb02e2e;
+  color: #ffc25a;
+  display: grid;
+  place-items: center;
+}
+.call-out svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.call-out strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+}
+.call-out small {
+  display: block;
+  font-size: 12px;
+  color: #c2d4e3;
+}
+.road-view .call-out button {
+  width: 34px;
+  height: 34px;
+  padding: 0 !important;
+  border-radius: 11px;
+  background: #ffffff14 !important;
+  box-shadow: none;
+  color: #dbe7f0;
+  display: grid;
+  place-items: center;
+}
+.call-out button svg {
+  width: 16px;
+  height: 16px;
+}
+.call-out:has(button[hidden]) {
+  padding-right: 16px;
+}
+@media (max-width: 800px), (max-height: 520px) {
+  .road-view .call-out {
+    gap: 9px;
+    padding: 5px 6px 5px 7px;
+    border-radius: 13px;
+  }
+  .call-out strong {
+    font-size: 13px;
+  }
+  .call-out small {
+    font-size: 11px;
+  }
+  .call-out .sign,
+  .road-view .call-out button {
+    width: 30px;
+    height: 30px;
+  }
+}
+.road-view .call-out[hidden],
+.road-view .call-out button[hidden],
+.road-view:has(
+    .atlas[aria-expanded="true"],
+    .event-picker:not([hidden]),
+    .garage:not([hidden]),
+    .time-panel:not([hidden]),
+    .at-grid:not([hidden])
+  )
+  .call-out,
+:is([data-flight="true"], [data-transit], [data-room], [data-clean]) .call-out {
+  display: none !important;
+}

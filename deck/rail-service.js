@@ -48,7 +48,7 @@ export function serviceLine({ route, destination, points, stops }) {
 }
 
 export function depart(line, number, distance) {
-  const car = { line, number, speed: 6, doors: 0, dwell: 0, braking: false, signal: 0 };
+  const car = { line, number, speed: 6, doors: 0, dwell: 0, braking: false, signal: 0, jam: 0 };
   car.sample = (offset) => line.sample(car.s + offset);
   place(car, distance);
   return car;
@@ -60,6 +60,7 @@ function place(car, distance) {
   car.position = car.sample(0);
   car.dwell = 0;
   car.doors = 0;
+  car.jam = 0;
   car.speed = 6;
 }
 const stopTime = 10;
@@ -128,7 +129,8 @@ export function railService(services) {
       }
     }
   }
-  let focus = null;
+  let focus = null,
+    guests = [];
   function board(index) {
     const line = lines[index];
     const cars = fleet.filter((car) => car.line === line);
@@ -143,7 +145,7 @@ export function railService(services) {
         if (v === nearest || separation(v.position, location) >= 38) return false;
         return v.position.dx * location.dx + v.position.dz * location.dz > -0.5;
       });
-      if (!occupied) {
+      if (!occupied && !guests.some((v) => separation(v, location) < 38)) {
         callAt(nearest, stop);
         focus = nearest;
         break;
@@ -152,22 +154,29 @@ export function railService(services) {
     return focus;
   }
   function update(dt, pose, traffic, people) {
+    guests = traffic?.guests ?? [];
     for (const car of fleet) car.front = car.sample(15.1);
     for (const car of fleet) {
       const { front } = car;
       const near = separation(front, pose) < 210;
-      let block = Infinity;
+      let block = Infinity,
+        inWay = Infinity;
       if (near) {
         const light = traffic?.signal(front.x, front.z, front.dx, front.dz) ?? Infinity;
         // finish serving a stop just before the intersection when the light is red.
         const gap = car.line.stops[car.next]?.[0] - car.s;
         if (Number.isFinite(light) && !(gap > 0 && gap < light + 3)) block = light;
-        if (!pose.spectating) block = Math.min(block, ahead(car, pose, pose.walking ? 0.28 : 1.15));
-        for (const vehicle of traffic?.obstacles ?? [])
-          block = Math.min(block, ahead(car, vehicle, vehicle.radius));
+        if (!pose.spectating) inWay = ahead(car, pose, pose.walking ? 0.28 : 1.15);
+        // a player on foot may have left the car on the rails.
+        if (!pose.spectating && pose.walking && pose.carX !== undefined)
+          inWay = Math.min(inWay, ahead(car, { x: pose.carX, z: pose.carZ }, 1.15));
         for (const person of people ?? [])
           if (person.path?.crossing) block = Math.min(block, ahead(car, person, 0.24));
       }
+      // a car that broke down stops them in the whole city, other traffic only around the player.
+      // a truck that needs room to turn stands beside the rails, and a streetcar lets it go first.
+      for (const vehicle of (near && traffic?.obstacles) || guests)
+        inWay = Math.min(inWay, ahead(car, vehicle, vehicle.room ? 3 : (vehicle.radius ?? 2.1)) - (vehicle.room ?? 0));
       for (const other of fleet) {
         if (
           car === other ||
@@ -180,7 +189,12 @@ export function railService(services) {
         if (alignment < 0.65 && other.number > car.number) continue;
         for (let s = -14; s <= 14; s += 3.5) block = Math.min(block, ahead(car, other.sample(s), 1.3));
       }
-      advance(car, dt, Math.max(0, block));
+      // an operator who has to wait rings the bell, and starts with another ring on free rails.
+      if (car.jam > 2 && inWay < 40) inWay = 0;
+      advance(car, dt, Math.max(0, Math.min(block, inWay)));
+      const jam = inWay < 1 && car.speed < 0.1 && !car.dwell ? car.jam + dt : 0;
+      if (jam > 2 !== car.jam > 2) car.ring = true;
+      car.jam = jam;
     }
     if (focus && focus.s > focus.line.length - 22) board(lines.indexOf(focus.line) ^ 1);
   }

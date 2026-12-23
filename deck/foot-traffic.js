@@ -111,6 +111,13 @@ function seedWalkers(section, clock) {
   return people;
 }
 
+// someone who stays at one place and looks along a direction, a walk without a length.
+export function bystander(x, z, dx, dz, style) {
+  const path = route([[x, z], [x - 0.01 * dx, z - 0.01 * dz]], null);
+  return { path, from: 0, to: 0, duration: 0.01, wait: 1e9, phase: 1, cycle: 4e9, threshold: 0, lane: 0,
+    dodge: 0, walking: 0, pace: 1, style, speed: 1, gait: 0, scale: 1 };
+}
+
 // only react to a moving car headed towards the walker. people wait on
 // the near curb, hurry out of the crossing or lean away on the sidewalk.
 function move(p, driver, dt, player) {
@@ -199,7 +206,8 @@ export function footTraffic(footways, activity = () => 1, ground = () => 0, clea
     active = new Map(),
     originX = Infinity,
     originZ = Infinity;
-  const visible = [];
+  const visible = [],
+    guests = [];
   let previous, player;
   function update(pose, dt, flight, hour = 14) {
     clock += dt;
@@ -214,7 +222,7 @@ export function footTraffic(footways, activity = () => 1, ground = () => 0, clea
     if (flight && flight.y > 85) return visible;
     const { x, z } = flight || pose;
     if (Math.hypot(x - originX, z - originZ) > 12) {
-      const near = new Map();
+      const near = new Map([["guests", guests]]);
       originX = x;
       originZ = z;
       const u = Math.floor(x / cell),
@@ -256,6 +264,7 @@ export function footTraffic(footways, activity = () => 1, ground = () => 0, clea
     if (player) clearPlayer(visible, player);
     return visible;
   }
+  update.guests = guests;
   update.greeting = null;
   update.canGreet = (p) => {
     if (!player || !p?.path || p.fall || p.returnTo || (player.x - p.x) ** 2 + (player.z - p.z) ** 2 > 49)

@@ -254,6 +254,8 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     get active() {
       return !!mode;
     },
+    rail,
+    streets: traffic.flow,
     toggleSound() {
       sound.toggle(silent());
       if (subway.active) sound.rail(0, 120);

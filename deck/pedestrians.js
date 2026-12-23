@@ -312,7 +312,7 @@ export function legPose(phase, motion) {
 export function createPedestrians(scene, district, renderer, activity, footways, clearance) {
   if (!footways || footways.bounds.some((v, i) => v !== district.bounds[i])) {
     return {
-      count: 0, people: [], greeting: null,
+      count: 0, people: [], guests: [], greeting: null,
       update: () => false, canGreet: () => false, greet: () => false, dispose() {},
     };
   }
@@ -546,6 +546,7 @@ export function createPeople(scene, renderer, simulate) {
   }
   return {
     update,
+    guests: simulate.guests ?? [],
     reset: simulate.reset,
     dispose,
     canGreet,
