@@ -1,0 +1,53 @@
+// the people of the library that we use, and what must be said about their clothes.
+//
+// long clothes have one colour from the shoulders to the feet. a part named in keep keeps
+// the colours of its picture: a pattern, a suit or a uniform looks wrong in another one.
+export const cast = {
+  // women
+  w01: { from: "Female_Adult_01" },
+  w03: { from: "Female_Adult_03" },
+  w04: { from: "Female_Adult_04" },
+  w05: { from: "Female_Adult_05" },
+  w06: { from: "Female_Adult_06", long: true },
+  w07: { from: "Female_Adult_07" },
+  w08: { from: "Female_Adult_08" },
+  w09: { from: "Female_Adult_09" },
+  w10: { from: "Female_Adult_10", long: true, keep: ["top"] },
+  w12: { from: "Female_Adult_12" },
+  w13: { from: "Female_Adult_13" },
+  w14: { from: "Female_Adult_14" },
+  w15: { from: "Female_Adult_15" },
+  w17: { from: "Female_Adult_17" },
+  w22: { from: "Female_Party_02" },
+  w31: { from: "Business_Female_01" },
+  w42: { from: "Sports_Female_02" },
+  // men
+  m01: { from: "Male_Adult_01" },
+  m02: { from: "Male_Adult_02" },
+  m03: { from: "Male_Adult_03" },
+  m04: { from: "Male_Adult_04" },
+  m06: { from: "Male_Adult_06" },
+  m07: { from: "Male_Adult_07" },
+  m08: { from: "Male_Adult_08" },
+  m09: { from: "Male_Adult_09" },
+  m11: { from: "Male_Adult_11" },
+  m12: { from: "Male_Adult_12" },
+  m14: { from: "Male_Adult_14" },
+  m15: { from: "Male_Adult_15", long: true },
+  m16: { from: "Male_Adult_16" },
+  m18: { from: "Male_Adult_18" },
+  m19: { from: "Male_Adult_19", long: true },
+  m20: { from: "Male_Adult_20" },
+  m31: { from: "Business_Male_01" },
+  m32: { from: "Business_Male_02" },
+  m36: { from: "Business_Male_06" },
+  m44: { from: "Sports_Male_04" },
+  m48: { from: "Construction_Male_08", keep: ["top", "bottom"] },
+  m51: { from: "Delivery_Male_01" },
+  m52: { from: "Wood_Male_01" },
+  // children
+  g01: { from: "Female_Child_01" },
+  g02: { from: "Female_Child_02", long: true },
+  b01: { from: "Male_Child_01" },
+  b02: { from: "Male_Child_02" },
+};

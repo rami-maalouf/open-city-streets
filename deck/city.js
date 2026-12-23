@@ -362,6 +362,7 @@ function mount(world) {
     if (status.isConnected) {
       status.remove();
       focus();
+      walkers.load?.();
     }
     if (flight && !regional) drawMap.flight(flight, flightRegion);
     if (

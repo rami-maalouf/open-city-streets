@@ -227,7 +227,7 @@ export function createDaylight(renderer, model, district) {
             uniform float daylightShare;
           ` + shader.fragmentShader
             .replace("#include <common>", "$&\n#include <light>")
-            .replace("#include <lights_fragment_begin>", lookup(!shader.instancing) + directional)
+            .replace("#include <lights_fragment_begin>", lookup(!shader.instancing && !material.userData.small) + directional)
             .replace("#include <aomap_fragment>", `#include <aomap_fragment>
               reflectedLight.indirectDiffuse *= 1. - roofed;
               reflectedLight.indirectSpecular *= 1. - roofed;`)
