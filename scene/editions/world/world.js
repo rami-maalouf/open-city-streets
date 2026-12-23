@@ -61,6 +61,9 @@ export async function loadWorld(signal) {
   async function mount(context) {
     const { scene, city, view, signal, focus, schedule, reset, available } = context;
     const roads = roadIndex(data, height);
+    // the water of the land also fills the harbours of the city.
+    const lake = place.land && city.getObjectByName("lake");
+    if (lake) lake.visible = false;
     const terrain = place.land
       ? await createLand({
           ...place.land,

@@ -73,6 +73,12 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);
+  // the tiles of the land and the scans that lie on them. start clean, so nothing of an older cut stays.
+  for (const [from, name] of [[source("land"), "land"], [join(import.meta.dir, "world/earth"), "earth"]]) {
+    await rm(join(root, "deck", name), { recursive: true, force: true });
+    if (await Bun.file(join(from, name === "land" ? "far.bin" : "rock.webp")).exists())
+      await cp(from, join(root, "deck", name), { recursive: true });
+  }
   for (const name of ["location.js", "courses.js", "signs.js"]) await copy(source(name), "deck/" + name);
   // a city may supply a raised road simulation. the renderer and rust read
   // the same sampled cross sections so the tyres stay on the visible deck.

@@ -4,7 +4,8 @@
 export const side = 256,
   rim = 4,
   relief = 128,
-  spare = 4;
+  spare = 4,
+  samples = relief + 2 * spare + 1;
 export const pack = 4,
   far = 4,
   top = 7,
@@ -69,4 +70,17 @@ export function survey(bytes) {
 // from the south-west to the north-east.
 export function planar(a, b, h, s, e, d) {
   return a + b <= 1 ? (1 - a - b) * h + a * s + b * e : (a + b - 1) * d + (1 - a) * e + (1 - b) * s;
+}
+
+// the relief of a tile is a picture of what each sample differs from the plane through
+// three neighbours. this gives metres again.
+export function heights(d, base, unit) {
+  const h = new Float32Array(samples * samples);
+  h[0] = base / unit;
+  for (let k = 1; k < h.length; k++) {
+    const left = k % samples ? h[k - 1] : 0;
+    h[k] = d[4 * k] - 128 + left + (k < samples ? 0 : h[k - samples] - (k % samples ? h[k - samples - 1] : 0));
+  }
+  for (let k = 0; k < h.length; k++) h[k] *= unit;
+  return h;
 }

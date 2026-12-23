@@ -4,6 +4,7 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
+import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
 import { createGrowth } from "./growth.js";
@@ -15,14 +16,18 @@ const sharp = mobile ? 1.7 : 1.25;
 const jobs = 3;
 
 const vertexShader = `
+  #include <common>
+  #include <light>
   uniform sampler2DArray ground;
   attribute vec4 place;
   attribute vec4 tile;
   attribute vec4 before;
-  varying vec3 world;
+  varying vec3 world, through, added;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
   flat varying vec2 metre;
+  flat varying float stride;
+  uniform float pixel;
   const float cells = ${posts - 1}.;
   // the drawn relief, and the plain facets that the wheels feel.
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
@@ -43,25 +48,32 @@ const vertexShader = `
     which = vec3(tile.x, tile.w, before.z);
     // how far a metre reaches in the pictures. far tiles have nothing standing on them.
     metre = before.w * vec2(1. / place.w, 1. / place.z) * ${side}. / (cells * ${full}.);
+    // the way to the shore is stored in eighths of a pixel of the satellite.
+    stride = max(place.z * cells / ${side}., pixel) / 8. * 255.;
+    // the air changes slowly, so the corners are enough.
+    added = air(vec3(0.), world);
+    through = air(vec3(1.), world) - added;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
   }`;
 
 const fragmentShader = `
   #include <common>
   #include <light>
+  #include <water>
   uniform sampler2DArray paint, shape, earth;
   uniform float close;
-  varying vec3 world;
+  varying vec3 world, through, added;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
   flat varying vec2 metre;
+  flat varying float stride;
   vec4 look(sampler2DArray map) {
     vec4 now = texture(map, vec3(coord.yx, which.x));
     // a new tile fades in over the one it replaces.
     return which.z < 1. ? mix(texture(map, vec3(coordBefore.yx, which.y)), now, which.z) : now;
   }
   // a scan twice: at its own size, and larger and turned, so that nobody sees it repeat.
-  mat2x4 grain(vec2 at, vec2 dx, vec2 dy, float layer) {
+  mat2x4 scan(vec2 at, vec2 dx, vec2 dy, float layer) {
     const mat2 turn = mat2(.13, .04, -.04, .13);
     return mat2x4(textureGrad(earth, vec3(at, layer), dx, dy), textureGrad(earth, vec3(turn * at, layer), turn * dx, turn * dy));
   }
@@ -70,28 +82,31 @@ const fragmentShader = `
     vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
     lean *= abs(lean);
     vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
-    float open = face.z, bump = 0., away = distance(world, cameraPosition);
+    float open = face.z;
     vec3 albedo = soil.rgb / 1.5;
-    vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
-    if (away < close) {
-      // the satellite gives the colour. the scans say how each stone and each blade differs from it.
-      float green = smoothstep(.03, .2, (2. * soil.g - soil.r - soil.b) / (soil.r + soil.g + soil.b + .01)),
-        fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
-      mat2x4 bare = grain(at, dx, dy, 0.), grown = grain(at, dx, dy, 1.);
-      mat2x4 mixed = bare + (grown - bare) * smoothstep(.3, .7, green + .5 * (grown[0].a - bare[0].a));
-      float steep = smoothstep(.3, .55, length(lean));
-      if (steep > 0.) {
-        mat2x4 rock = grain(at * .5, dx * .5, dy * .5, 2.);
-        mixed += (rock - mixed) * smoothstep(.3, .7, steep + .5 * (rock[0].a - mixed[0].a));
+    if (close > 0.) {
+      float bump = 0., away = distance(world, cameraPosition);
+      vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
+      if (away < close) {
+        // the satellite gives the colour. the scans say how each stone and each blade differs from it.
+        float green = smoothstep(.03, .2, (2. * soil.g - soil.r - soil.b) / (soil.r + soil.g + soil.b + .01)),
+          fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
+        mat2x4 bare = scan(at, dx, dy, 0.), grown = scan(at, dx, dy, 1.);
+        mat2x4 mixed = bare + (grown - bare) * smoothstep(.3, .7, green + .5 * (grown[0].a - bare[0].a));
+        float steep = smoothstep(.3, .55, length(lean));
+        if (steep > 0.) {
+          mat2x4 rock = scan(at * .5, dx * .5, dy * .5, 2.);
+          mixed += (rock - mixed) * smoothstep(.3, .7, steep + .5 * (rock[0].a - mixed[0].a));
+        }
+        albedo *= mix(vec3(1.), mixed[0].rgb * mixed[1].rgb * 6.25, fade);
+        bump = (mixed[0].a * .05 * fine + mixed[1].a * .16) * fade;
+        open *= 1. - fade * (.45 - .6 * min(.75, mixed[0].a));
       }
-      albedo *= mix(vec3(1.), mixed[0].rgb * mixed[1].rgb * 6.25, fade);
-      bump = (mixed[0].a * .05 * fine + mixed[1].a * .16) * fade;
-      open *= 1. - fade * (.45 - .6 * min(.75, mixed[0].a));
+      // turn the surface by the slope of the grain.
+      vec3 px = dFdx(world), py = dFdy(world), r1 = cross(py, up), r2 = cross(up, px);
+      float det = dot(px, r1);
+      up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     }
-    // turn the surface by the slope of the grain.
-    vec3 px = dFdx(world), py = dFdy(world), r1 = cross(py, up), r2 = cross(up, px);
-    float det = dot(px, r1);
-    up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     float direct = max(0., dot(up, sun)) * sunReach(world);
     if (metre.x > 0.) {
       // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
@@ -110,7 +125,9 @@ const fragmentShader = `
     // the slopes around a hollow light it with what the sun sends them.
     vec3 bounce = (1. - open) * .22 * (sunlight * max(0., sun.y) + skyAbove * .6);
     vec3 lit = albedo * (ambient(up) * open + bounce + sunlight * direct);
-    gl_FragColor = vec4(air(lit, world), 1.);
+    float shore = (soil.a - .5) * stride, wet = clamp(.5 - shore / max(1., fwidth(shore)), 0., 1.);
+    if (wet > 0.) lit = mix(lit, water(world, soil.rgb / 1.5, max(0., -shore)), wet);
+    gl_FragColor = vec4(lit * through + added, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -168,18 +185,20 @@ function layers(size, options, count = 1, depth = shelves) {
 }
 
 // `earth` names the scans of bare, green and steep ground, `grass` and `stony` are shares.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, grass, stony, pale }) {
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, water, ...plants }) {
+  openWater(water);
   const { texture } = await loadHeights(profile);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 8 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
-    shape = layers(full, picture, 5),
+    shape = layers(full, { ...picture, anisotropy: 2 }, 5),
     ground = layers(posts, { format: T.RGFormat, type: T.FloatType }),
     earth = layers(scan, { ...picture, colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 3);
   const maps = { paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } };
   // how far away the scans still show. nought until they are here.
-  const close = { value: 0 };
-  const material = new T.ShaderMaterial({ uniforms: { ...light, ...maps, earth: { value: earth.map }, close }, vertexShader, fragmentShader });
+  const close = { value: 0 },
+    pixel = { value: 0 };
+  const material = new T.ShaderMaterial({ uniforms: { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel }, vertexShader, fragmentShader });
   const geometry = patch(),
     room = shelves * 4;
   const columns = ["place", "tile", "before"].map((name) => {
@@ -191,6 +210,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   const mesh = new T.Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.name = "land";
+  // the city and its floor hide a part of the land, so they come first.
+  mesh.renderOrder = 1;
   scene.add(mesh);
 
   const tiles = new Map(),
@@ -303,7 +324,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       paint.put(renderer, spot, data.paint);
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
-      Object.assign(tile, { layer: spot, low: data.low, high: data.high, crowns: data.crowns, born: now });
+      Object.assign(tile, { layer: spot, low: data.low, high: data.high, lush: data.lush, crowns: data.crowns, born: now });
       arrived.shift();
     }
   }
@@ -314,7 +335,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (data.survey) {
         index = survey(data.survey);
         grid = landGrid(profile, index);
-        growth = createGrowth({ scene, uniforms: maps, grid, finest, stony, pale });
+        pixel.value = grid.size(0)[0] / side;
+        growth = createGrowth({ scene, uniforms: maps, grid, finest, ...plants });
         ask(tileAt(top, 0, 0));
         return;
       }
@@ -328,7 +350,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass } });
+    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass } });
   });
   let grounded = false;
 
@@ -336,6 +358,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     const now = performance.now();
     frame++;
     settle(now);
+    moveWater(now);
     const root = tiles.get(key(top, 0, 0));
     count = 0;
     wishes = [];
@@ -343,15 +366,14 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       camera.updateMatrixWorld();
       eye.setFromMatrixPosition(camera.matrixWorld);
       flying = eye.y > terrainHeight(eye.x, eye.z) + 60;
-      growth.group.visible = !flying;
-      if (!flying) {
-        // most flights never need the scans.
-        if (!grounded) worker.postMessage({ earth: scans });
+      growth.update(camera, now, (i, j) => {
+        const tile = flying ? null : tiles.get(key(finest, i, j));
+        return tile?.lush && tile.layer >= 0 ? tile : null;
+      });
+      // most flights and most streets never need the scans.
+      if (growth.group.visible && !grounded) {
+        worker.postMessage({ earth: scans });
         grounded = true;
-        growth.update(camera, now, (i, j) => {
-          const tile = tiles.get(key(finest, i, j));
-          return tile?.layer >= 0 ? tile : null;
-        });
       }
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       // how many lengths of a tile away its pixels are as large as the screen needs them.

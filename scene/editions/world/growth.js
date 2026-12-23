@@ -68,6 +68,11 @@ const seek = `
     }
     return false;
   }
+  // most of what stands around the eye is beside or behind the picture.
+  bool unseen(vec2 spot) {
+    vec4 at = projectionMatrix * viewMatrix * vec4(spot.x, cameraPosition.y - 1., spot.y, 1.);
+    return at.w < -2. || abs(at.x) > at.w * 1.15 + 3.;
+  }
   // the square of a ring that this copy stands on.
   ivec3 square(int wide, float pitch, out float step, out float reach) {
     int ring = gl_InstanceID / (wide * wide), k = gl_InstanceID % (wide * wide);
@@ -100,7 +105,7 @@ const grassShader = `${common}${seek}
     vec3 foot, soil;
     float grass, slope;
     gl_Position = vec4(0.);
-    if (size <= 0. || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
+    if (size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
     float high = grass * size * (.5 + own.z) * (1. + .2 * ring);
     // a blade is never thinner than a pixel, or it would flicker.
     float thick = max(.005 * exp2(ring), away * .0009) * (.7 + .6 * own.w);
@@ -132,11 +137,11 @@ const stoneShader = `${common}${seek}
     vec3 foot, soil;
     float grass, slope;
     gl_Position = vec4(0.);
-    if (own.z > stony || size <= 0. || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
+    if (own.z > stony || size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
     // people have cleared the stones from flat land.
     if (own.z > stony * smoothstep(.04, .2, slope)) return;
     // every corner has its own length, so no two stones are the same.
-    vec4 rough = dice(ivec3(cell.xy * 16 + int(uv.x), cell.z + 40));
+    vec4 rough = dice(ivec3(cell.xy * 16 + gl_VertexID, cell.z + 40));
     float turn = 6.283 * own.x * 7.;
     vec3 at = position * (.65 + .7 * rough.x) * size * vec3(1.2, .75, .85);
     at.xz = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * at.xz;
@@ -194,22 +199,18 @@ function stoneShape() {
     corners = [];
   for (const a of [-1, 1]) for (const b of [-g, g]) corners.push([0, a, b], [a, b, 0], [b, 0, a]);
   const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 2.1;
-  const points = [],
-    which = [];
+  const index = [];
   for (let a = 0; a < 12; a++)
     for (let b = a + 1; b < 12; b++)
       for (let c = b + 1; c < 12; c++) {
         const [p, q, r] = [corners[a], corners[b], corners[c]];
         if (!near(p, q) || !near(q, r) || !near(p, r)) continue;
         const out = new T.Vector3(...q).cross(new T.Vector3(...r)).dot(new T.Vector3(...p)) > 0;
-        for (const k of out ? [a, b, c] : [a, c, b]) {
-          points.push(...corners[k].map((v) => v / 1.9));
-          which.push(k, 0);
-        }
+        index.push(...(out ? [a, b, c] : [a, c, b]));
       }
   const shape = new T.InstancedBufferGeometry();
-  shape.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-  shape.setAttribute("uv", new T.Float32BufferAttribute(which, 2));
+  shape.setAttribute("position", new T.Float32BufferAttribute(corners.flat().map((v) => v / 1.9), 3));
+  shape.setIndex(index);
   shape.instanceCount = stones * stones * 2;
   return shape;
 }
@@ -297,17 +298,21 @@ export function createGrowth({ scene, uniforms, grid, finest, stony, pale }) {
   scene.add(group);
 
   const eye = new T.Vector3(),
-    before = new T.Vector3(Infinity, 0, 0);
+    before = new T.Vector3(Infinity, 0, 0),
+    facing = new T.Vector2();
   let known = "";
 
-  // the nearest crowns, as many as there is room for.
+  // the nearest crowns in front of the eye, as many as there is room for.
   function gather(tiles) {
+    const { x: dx, y: dz } = facing;
     const ring = new Uint32Array(last.reach / 5);
     const each = (visit) => {
       for (const { crowns: rows } of tiles)
         for (let k = 0; k < rows.length; k += 8) {
-          const away = Math.hypot(rows[k] - eye.x, rows[k + 2] - eye.z);
-          if (away < last.reach) visit((away / 5) | 0, rows, k);
+          const x = rows[k] - eye.x,
+            z = rows[k + 2] - eye.z,
+            away = Math.hypot(x, z);
+          if (away < last.reach && x * dx + z * dz > 0.35 * away - 6) visit((away / 5) | 0, rows, k);
         }
     };
     each((away) => ring[away]++);
@@ -335,7 +340,7 @@ export function createGrowth({ scene, uniforms, grid, finest, stony, pale }) {
     eye.setFromMatrixPosition(camera.matrixWorld);
     const e = camera.matrixWorld.elements,
       flat = Math.hypot(e[8], e[10]) || 1;
-    shared.ahead.value.set(-e[8] / flat, -e[10] / flat);
+    const ahead = shared.ahead.value.set(-e[8] / flat, -e[10] / flat);
     if (!calm.matches) shared.clock.value = (now / 1000) % 3600;
     const [u, v] = grid.place(finest, eye.x, eye.z);
     // the four tiles around the nearest corner hold the grass.
@@ -349,10 +354,12 @@ export function createGrowth({ scene, uniforms, grid, finest, stony, pale }) {
         const here = tile(Math.floor(u) + i, Math.floor(v) + j);
         if (here) tiles.push(here);
       }
+    group.visible = tiles.length > 0;
     const names = tiles.map((here) => here.id).join();
-    if (names === known && before.distanceToSquared(eye) < 25) return;
+    if (names === known && before.distanceToSquared(eye) < 25 && ahead.dot(facing) > 0.985) return;
     known = names;
     before.copy(eye);
+    facing.copy(ahead);
     gather(tiles);
   }
 

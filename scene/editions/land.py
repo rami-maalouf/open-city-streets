@@ -15,6 +15,7 @@ import gzip
 import io
 import json
 import math
+import shutil
 import struct
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -243,7 +244,9 @@ class Land:
         near, wide = sources(cache, city.near), sources(cache, everything, 1500)
         self.wide = {kind: Mosaic(files) for kind, files in wide.items()}
         self.near = {kind: Mosaic(wide[kind] + files) for kind, files in near.items()}
-        self.out = SCENE / name / "land"
+        # a cut takes minutes, so the old tiles stay in place until the new ones are complete.
+        self.place = SCENE / name / "land"
+        self.out = SCENE / name / "land.part"
         survey = json.loads(gzip.open(deck / "world.json.gz").read())
         self.houses = np.empty((0, 6))
         if extract:
@@ -427,8 +430,8 @@ def cut(land, level, i, j, count):
             base, unit, relief = carve(tile, level)
             data = [
                 relief,
-                webp(colour[part], quality=60),
-                webp(np.hstack([shrink(crowns), shrink(shore), *side]), quality=50),
+                webp(colour[part], quality=50),
+                webp(np.hstack([shrink(crowns), shrink(shore), *side]), quality=45),
                 pack_houses(land, i + a, j + b) if level == 0 else b"",
             ]
             header += struct.pack("<4I2f", *map(len, data), base, unit)
@@ -459,9 +462,8 @@ def main():
     args = parser.parse_args()
     land = Land(args.city, args.cache, args.deck, args.map)
     print(f"{len(land.houses)} houses beside the survey", flush=True)
-    land.out.mkdir(parents=True, exist_ok=True)
-    for old in land.out.glob("*.bin"):
-        old.unlink()
+    shutil.rmtree(land.out, ignore_errors=True)
+    land.out.mkdir()
     jobs = [(level, 0, 0, 128 >> level) for level in range(FAR, 8)]
     for level in range(FAR):
         for i in range(0, 128 >> level, PACK):
@@ -490,6 +492,8 @@ def main():
         size = sum(file.stat().st_size for file in land.out.glob(f"{level}-*.bin"))
         print(f"level {level}: {sum(k[0] == level for k in kept)} tiles, {size / 1e6:.1f} mb")
     print(f"far {(land.out / 'far.bin').stat().st_size / 1e6:.2f} mb")
+    shutil.rmtree(land.place, ignore_errors=True)
+    land.out.rename(land.place)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,8 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, pack, far, finest, scan, posts, planes, planar, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
 
-const full = side + 2 * rim,
-  samples = relief + 2 * spare + 1;
+const full = side + 2 * rim;
 const canvas = (w, h) => new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
 const board = canvas(full, full),
   tall = canvas(full, full),
@@ -36,18 +35,6 @@ function unpack(buffer, start, count) {
       unit: table.getFloat32(row * k + 20, true),
     };
   });
-}
-
-// the relief is a picture of what each sample differs from the plane through three neighbours.
-export function heights(d, base, unit) {
-  const h = new Float32Array(samples * samples);
-  h[0] = base / unit;
-  for (let k = 1; k < h.length; k++) {
-    const left = k % samples ? h[k - 1] : 0;
-    h[k] = d[4 * k] - 128 + left + (k < samples ? 0 : h[k - samples] - (k % samples ? h[k - samples - 1] : 0));
-  }
-  for (let k = 0; k < h.length; k++) h[k] *= unit;
-  return h;
 }
 
 // eight bytes for a house, column by column: its place on the tile, its sides, its height and its angle.
@@ -211,7 +198,8 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   const shape = new Uint8Array(full * full * 4);
   const metres = [size[0] / side, size[1] / side];
   relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, shape);
-  let crowns = [];
+  let crowns = [],
+    lush = false;
   if (level < 0) {
     const inside = ([r, c, w, d]) => Math.max(-r, -c, r - size[0], c - size[1]) < (w + d) / 2;
     // the survey of the game holds the houses at the roads, the tile holds the others. those have
@@ -221,6 +209,8 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
       all = [...others, ...near];
     const marks = mark(flying ? all : near, strokes, size, corner);
     crowns = plant({ level, i, j, metres }, pixels, cover, shape, marks);
+    // grass is lower than anything else that stands here.
+    for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
     build(all, strokes, size, colour, { x, y, parts, row, col });
   } else {
@@ -230,7 +220,8 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   const painted = new Uint8Array(board.getImageData(0, 0, full, full).data.buffer);
   for (let k = 0; k < full * full; k++) painted[4 * k + 3] = cover[plane(3, k)];
   const drawn = ground(h, level, parts, row, col, nodes);
-  return { paint: levels(painted, full, 5), shape: levels(shape, full, 5, true), ...drawn, crowns: level === finest ? stand(crowns, corner, size, drawn.ground) : null };
+  const standing = level === finest ? stand(crowns, corner, size, drawn.ground) : null;
+  return { paint: levels(painted, full, 5), shape: levels(shape, full, 5, true), ...drawn, lush, crowns: standing };
 }
 
 // the crowns of the finest tiles stand on the ground: a place, a radius, a height, a tone and some luck.
