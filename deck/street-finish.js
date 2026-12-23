@@ -2,8 +2,7 @@
 // the list of what lies on them. there is no mesh for a seam, a repair or a line, so a
 // road costs the same with all of them.
 import * as T from "./three.js";
-import { light } from "./air.js";
-import { worldPoint } from "./lean.js";
+import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, roadLook, walkLook } from "./street-look.js";
@@ -116,9 +115,7 @@ function groundShader(shader, code, at) {
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = look.rough;")
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = look.metal;")
     .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-      normal = normalize(normal + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`)
-    .replace("#include <lights_fragment_maps>", "")
-    .replace("#include <lights_fragment_end>", skyOnGround);
+      normal = normalize(normal + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
 }
 // an expressway stands on its piers above the streets.
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
@@ -147,19 +144,6 @@ export function paving(shader, yards) {
   Object.assign(shader.uniforms, yards?.uniforms);
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
-
-// the ground looks straight up, so the light of the sky is one colour for all of it.
-// only steel and water are smooth enough to show what stands around them, and even the
-// darkest corner of the sky leaves a sheen on them.
-const skyOnGround = `
-  vec3 upward = inverseTransformDirection(normal, viewMatrix);
-  vec3 open = ambient(upward);
-  float grazing = 1. - saturate(dot(normal, geometryViewDir));
-  vec3 bright = material.specularColorBlended + max(vec3(0.), 1. - material.roughness - material.specularColorBlended) * pow4(grazing) * grazing;
-  vec3 around = material.roughness < .6 ? max(open * .7, getIBLRadiance(geometryViewDir, normal, material.roughness)) : open;
-  reflectedLight.indirectDiffuse += material.diffuseContribution * open;
-  reflectedLight.indirectSpecular += around * bright;
-`;
 
 // the lines that do not belong to a road: parking bays, paths, the expressway.
 export function roadPaint(shader) {
