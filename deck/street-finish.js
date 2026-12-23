@@ -6,7 +6,7 @@ import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
-import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
+import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
 
@@ -83,6 +83,7 @@ export function streetPictures(renderer, maps) {
   stack.source.dataReady = false;
   scans.forEach((name, layer) => renderer.copyTextureToTexture(maps["street" + name], stack, null, new T.Vector3(0, 0, layer)));
   street.streetScans.value = stack;
+  wear = maps.streetWear.image;
 }
 
 // the roads around the core of a city arrive later, cell by cell.
@@ -111,6 +112,40 @@ export function streets({ roads, tracks = [] }) {
 }
 // what lies under a wheel or a foot, from the same map.
 export const underfoot = () => groundAt(city(), map, rails);
+
+// the hollows of the ground, from the picture in which the shader finds them.
+const side = 64, tile = 37;
+let wear = null, shape = null;
+function hollow(x, z) {
+  if (!shape) {
+    const pen = new OffscreenCanvas(side, side).getContext("2d");
+    pen.drawImage(wear, 0, 0, side, side);
+    shape = pen.getImageData(0, 0, side, side).data;
+  }
+  const u = (z / tile) * side - 0.5, v = (x / tile) * side - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  const at = (i, j) => shape[(((j & (side - 1)) * side) + (i & (side - 1))) * 4 + 2] / 255;
+  return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+}
+// how much of the rain stands at a place, from nought to one.
+export function puddles() {
+  const deep = waterAt(map, hollow);
+  return (x, z, deck) => {
+    const wet = light.wetness.value;
+    return wet > 0.05 && wear ? Math.min(1, Math.max(0, deep(x, z, deck, wet) / 0.16)) : 0;
+  };
+}
+
+// what a shoe stands on. height says where the paving of the core lies: around it, the
+// ground is soft.
+const metal = new Set(["iron", "steel", "grate", "rail"]);
+export function underShoe(height) {
+  const under = underfoot(), out = {};
+  return ({ x, z, roadY }) => {
+    const name = grounds[under(x, z, out).ground];
+    if (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02) return "grass";
+    return metal.has(name) ? "metal" : "stone";
+  };
+}
 
 function groundShader(shader, code, at) {
   Object.assign(shader.uniforms, light, street);

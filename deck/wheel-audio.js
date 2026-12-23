@@ -14,12 +14,13 @@ const voices = {
   rail: { tones: [[61, 1, 0.045], [124, 0.7, 0.035], [688, 0.2, 0.04], [1490, 0.1, 0.03]], slap: [1900, 1, 0.011] },
   lid: { tones: [[68, 1, 0.05], [212, 0.4, 0.05], [431, 0.3, 0.06], [1130, 0.12, 0.05]], slap: [1600, 0.9, 0.014] },
   plate: { tones: [[52, 1, 0.12], [109, 0.8, 0.13], [243, 0.5, 0.15], [517, 0.3, 0.13], [968, 0.14, 0.09]], slap: [1500, 0.9, 0.02] },
+  water: { tones: [[74, 0.3, 0.05]], slap: [3400, 1, 0.13] },
   grate: { tones: [[71, 0.8, 0.05], [335, 0.4, 0.05], [782, 0.3, 0.045], [1660, 0.14, 0.03]], slap: [2100, 1.1, 0.024] },
 };
-const voiceOf = { steel: "plate", iron: "lid", grate: "grate", rail: "rail", concrete: "slab", setts: "slab", brick: "slab" };
+const voiceOf = { steel: "plate", iron: "lid", grate: "grate", rail: "rail", concrete: "slab", setts: "slab", brick: "slab", water: "water" };
 // how a rolling tyre sounds on what is not asphalt: how loud, its middle hertz, and the
 // metres between two stones or bars, which make it hum.
-const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850] };
+const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850], water: [0.7, 2300] };
 // seconds between a knock and its sound: about as long as its picture takes to the screen.
 const lead = 0.025;
 
@@ -97,8 +98,8 @@ export function wheelAudio(audio, output, noise) {
     next = now + 0.05;
     const pace = walking ? 0 : Math.min(1, Math.abs(speed) / 14);
     let level = 0, hertz = 0, humming = 0, pitch = 0;
-    for (const { ground } of corners) {
-      const [loud, middle, stone] = beds[grounds[ground]] ?? [0, 0];
+    for (const { ground, wading } of corners) {
+      const [loud, middle, stone] = wading ? beds.water : (beds[grounds[ground]] ?? [0, 0]);
       level += loud / 4;
       hertz += (loud * middle) / 4;
       if (stone) humming += loud / 4, pitch = Math.abs(speed) / stone;
