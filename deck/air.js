@@ -227,7 +227,8 @@ ShaderChunk.light = `
 ShaderChunk.seen = `
 #ifndef SEEN
 #define SEEN
-  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness) {
+  // the first look is that many metres away, and each one goes a third further than the one before.
+  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness, float first, int steps) {
     highp vec4 from = lastLens * vec4(world, 1.), way = lastLens * vec4(ray, 0.);
     // a ray that comes back to the eye would see the far side of things.
     float sure = smoothstep(-.35, .1, way.w);
@@ -235,8 +236,8 @@ ShaderChunk.seen = `
     float noise = grain(gl_FragCoord.xy), before = 0., off = 0., t = 0.;
     highp vec3 spot = vec3(0.);
     bool met = false;
-    for (int i = 0; i < 20 && !met; i++) {
-      t = .22 * exp2(.45 * (float(i) + noise));
+    for (int i = 0; i < steps && !met; i++) {
+      t = first * exp2(.45 * (float(i) + noise));
       highp vec4 p = from + way * t;
       vec3 next = vec3(p.xy / p.w * .5 + .5, p.w);
       if (p.w < .2 || any(greaterThan(abs(next.xy - .5), vec2(.5)))) break;
@@ -258,6 +259,8 @@ ShaderChunk.seen = `
     sure *= edge.x * edge.y * (met ? 1. : smoothstep(20., 60., before));
     if (sure <= 0.) return vec4(0.);
     float size = float(textureSize(lastPicture, 0).y), wide = min(1.2 * roughness * roughness * t / spot.z, .3), total = 0.;
+    // a clear mirror needs no blur.
+    if (wide * size < 2.) return vec4(textureLod(lastPicture, spot.xy, 0.).rgb, sure);
     float level = log2(1. + wide * size * .3);
     vec3 sum = vec3(0.);
     for (int k = -3; k <= 3; k++) {
@@ -267,6 +270,7 @@ ShaderChunk.seen = `
     }
     return vec4(sum / total, sure);
   }
+  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness) { return seenAlong(world, ray, roughness, .22, 20); }
 #endif
 `;
 
