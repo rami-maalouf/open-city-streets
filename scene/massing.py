@@ -55,7 +55,9 @@ LAT, LON, NORTH, EAST, RADIUS = 43.6407061, -79.3915229, 111100, 80500, 6378137
 # the city draws pitched roofs as triangle fans. below this height they are houses.
 LOW = 22
 LIDAR = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-lidar/TRCA-GTA_2023-1m-"
-WEST_, NORTH_, EAST_, SOUTH_ = -2000, -3900, 3300, 600
+# read the surveys a little past the edge of the map.
+WEST_, NORTH_ = BOUNDS[1] - 200, BOUNDS[0] - 270
+EAST_, SOUTH_ = BOUNDS[3] + 300, BOUNDS[2] + 220
 
 
 def ground(points):
@@ -154,8 +156,8 @@ class Lidar:
             project = pyproj.Transformer.from_crs(4326, top.crs, always_xy=True)
             corners = [
                 project.transform(LON + y / EAST, LAT - x / NORTH)
-                for x in (NORTH_, -1700, SOUTH_)
-                for y in (WEST_, 700, EAST_)
+                for x in (NORTH_, (NORTH_ + SOUTH_) / 2, SOUTH_)
+                for y in (WEST_, (WEST_ + EAST_) / 2, EAST_)
             ]
             xs, ys = zip(*corners)
             window = (
