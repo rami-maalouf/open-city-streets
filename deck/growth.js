@@ -209,7 +209,7 @@ function shade({ height, crown: { radius }, leaves }, sprays) {
     // they pass on to each other.
     for (const t of [0.2, 0.5, 0.8]) {
       const b = box(...add(at, out, size * t));
-      if (b >= 0) boxes[b] += (size * size * (leaves.wide ?? 1) * 0.07) / cell ** 3;
+      if (b >= 0) boxes[b] += (size * size * (leaves.wide ?? 1) * 0.1) / cell ** 3;
     }
   }
   return ([x, y, z]) => {
@@ -230,7 +230,7 @@ function shade({ height, crown: { radius }, leaves }, sprays) {
 }
 
 // bark is a tube around each limb. its picture is mirrored at every ring and half way
-// round, so one tile covers any length without a seam.
+// round, so one tile covers any length without a seam. the number of sides has to be even.
 function bark(mesh, { points, widths, level }, tile, lit, { flare = 0, sides }) {
   const n = sides[level], start = mesh.vertices.length;
   let [side] = frame(unit(add(points[1], points[0], -1)));
@@ -304,7 +304,7 @@ export function grow(kind, tiles, random) {
     const k = Math.floor(random() * (i + 1));
     [sprays[i], sprays[k]] = [sprays[k], sprays[i]];
   }
-  const tubes = { flare: kind.trunk.flare, sides: [9, 5, 3] };
+  const tubes = { flare: kind.trunk.flare, sides: [10, 6, 4] };
   for (const w of wood) if (w.level < 2) bark(mesh, w, tiles.bark, lit, tubes);
   sprays.forEach((spray, i) => {
     if (!fixed) mesh.ends.push(mesh.index.length);

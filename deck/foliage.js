@@ -106,7 +106,7 @@ const near = {
       vec3 own = tint(build.z) * (.84 + .32 * extra.z), straw = vec3(.23, .165, .09);
       upper = vec4(mix(leaves[2 * kind] * own, straw, dead), smoothstep(near * .82, near, far));
       lower = mix(leaves[2 * kind + 1] * own, straw * .8, dead);
-      glow = through[kind] * own * (1. - dead);
+      glow = 1.35 * through[kind] * own * (1. - dead);
       stem = barks[2 * kind];
       ridge = barks[2 * kind + 1];
       vec4 lit = vec4(turned(soft.xyz), soft.w);
@@ -129,13 +129,14 @@ const near = {
     flat varying vec3 lower, glow, stem, ridge;
     ${foliage}
     void main() {
-      vec4 texel = texture(pictures, at);
-      // thin leaves would vanish in the small copies of the picture. keep their weight.
-      float small = fwidth(at.x), whole = texel.a * (1. + .2 * log2(max(1., small * float(textureSize(pictures, 0).x))));
-      bool card = mean.x + mean.y > 0.;
+      // the frames add up to a finer picture than one of them, so take a sharper copy.
+      vec4 texel = texture(pictures, at, -1.);
+      float small = fwidth(at.x), size = small * float(textureSize(pictures, 0).x);
+      // near leaves have a clear edge. where several share a pixel, their cover is the chance
+      // to meet one, so the gaps between them stay open.
+      float cover = clamp((texel.a - .5) * max(1.25, 5. / max(size, 1.)) + .54, 0., 1.);
       // a card that you see from its edge would be a line.
-      if (card) whole *= smoothstep(.04, .28, abs(toEye.z) / length(toEye));
-      float cover = clamp((whole - .5) / max(fwidth(whole), .001) + .5, 0., 1.);
+      if (mean.x + mean.y > 0.) cover *= smoothstep(.04, .28, abs(toEye.z) / length(toEye));
       if (grain(gl_FragCoord.xy) >= cover * (1. - upper.a)) discard;
       texel.rgb /= max(texel.a, .004);
       bool leaf = texel.b > .25;
@@ -207,7 +208,7 @@ const far = {
       vec2 mean = .8 * scattered(dot(way, sun));
       vec3 own = tint(build.z), leaf = mix(leaves[2 * kind], leaves[2 * kind + 1], .4) + wax;
       bark = mix(barks[2 * kind], barks[2 * kind + 1], .45);
-      leafy = own * (leaf * mean.x + through[kind] * mean.y);
+      leafy = own * (leaf * mean.x + 1.35 * through[kind] * mean.y);
       green = own * (leaf + through[kind] * .2);
       Air between = airTo(world);
       thin = between.through;

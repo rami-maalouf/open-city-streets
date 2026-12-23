@@ -262,9 +262,11 @@ export function sprayModel({ way, ...shape }, size, random) {
 export const portraits = { around: 8, above: 7, high: ["0.03", "0.7", "1.5"], split: 213 / 768 };
 const inset = 3 / 1024;
 const tile = (x, y, w, h) => ({ x: x + inset, y: y + inset, w: w - 2 * inset, h: h - 2 * inset });
+const bark = tile(0.75, 0.5, 0.25, 0.5), rim = 0.02;
 export const tiles = {
   sprays: [tile(0, 0.5, 0.375, 0.5), tile(0.375, 0.5, 0.375, 0.5)],
-  bark: { ...tile(0.75, 0.5, 0.25, 0.5), wide: 0.8, high: 1.2 },
+  // trees wear the middle of the bark. in a small copy its rim holds a part of the leaves.
+  bark: { x: bark.x + rim, y: bark.y + rim, w: bark.w - 2 * rim, h: bark.h - 2 * rim, wide: 0.8, high: 1.2 },
 };
 
 // every pixel of a picture is the average of nine that were painted.
@@ -457,7 +459,7 @@ export async function paintPictures(renderer, pictures, trees, pause) {
       grain.value.set(...kind.bark.grain);
       deep.value = kind.bark.deep;
       show(sheet, inks.bark);
-      draw(eye, tiles.bark);
+      draw(eye, bark);
     });
   }
   const { around, above, high: tilts, split } = portraits;
