@@ -13,8 +13,9 @@ const row = [
   [0xa5c5c8, 0x4d6c75],
   [0xe7c070, 0x8a4434],
 ];
+// the ground floor is plaster, scored like blocks of stone. null stands for the colour of the house.
+const foots = [0xb9b2a5, null, 0xd9d2c4, 0x9a958c, null, 0xc9b79c, 0xe3ddd0];
 const white = 0xffffff,
-  stone = 0xb9b2a5,
   roof = 0x544e50;
 
 export function house({ face }, height, lot, detailed) {
@@ -31,6 +32,7 @@ export function house({ face }, height, lot, detailed) {
     ? row[sister - 1]
     : [colors[seed % colors.length], [0x465461, 0x4e6265, 0x663f39, 0x394847][seed % 4]];
   const trim = seed % 7 === 0 && !sister ? 0xc7c2b7 : 0xfff4de;
+  const stone = foots[seed % foots.length] ?? clapboard;
   const gable = !!sister || (area === 1 && width < 10 && seed % 4 !== 0) || (seed % 6 === 1 && width < 10);
   const floors = sister ? 2 : Math.max(2, Math.round((h - 2.65) / 3.15));
   const top = sister ? 9.4 : gable ? h - 1.8 : h;

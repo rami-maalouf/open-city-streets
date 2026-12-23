@@ -1,9 +1,8 @@
 import { test, expect } from "bun:test";
 import { departure, advance, distance, quay, island } from "../deck/seamanship.js";
 import { createHarbour } from "../deck/harbour.js";
-import district from "../deck/district.json";
 
-const { contact } = createHarbour(district);
+const { contact } = createHarbour();
 const open = () => null;
 function run(p, seconds, x = 0, y = 0, brake = false, wall = open, fps = 60) {
   for (let i = 0; i < seconds * fps; i++) advance(p, { x, y, brake }, 1 / fps, wall);

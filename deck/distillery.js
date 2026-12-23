@@ -223,15 +223,16 @@ function locks(c, rand) {
     "#ad292a",
     "#d8c29e",
   ];
+  // each letter with the columns it takes.
   const strokes = [
-    "M255 447 C202 371 53 270 53 159 C53 5 208 8 255 126 C327 -1 470 25 470 159 C470 259 324 371 255 447Z",
-    "M557 44 L557 408 L811 408",
-    "M1182 228 A156 184 0 1 1 870 228 A156 184 0 1 1 1182 228Z",
-    "M1254 46 L1410 405 L1565 46",
-    "M1983 410 L1693 410 L1693 60 L1983 60 M1695 225 L1940 225",
+    ["M255 447 C202 371 53 270 53 159 C53 5 208 8 255 126 C327 -1 470 25 470 159 C470 259 324 371 255 447Z", 53, 470],
+    ["M557 44 L557 408 L811 408", 557, 811],
+    ["M1182 228 A156 184 0 1 1 870 228 A156 184 0 1 1 1182 228Z", 870, 1182],
+    ["M1254 46 L1410 405 L1565 46", 1254, 1565],
+    ["M1983 410 L1693 410 L1693 60 L1983 60 M1695 225 L1940 225", 1693, 1983],
   ];
-  for (const s of strokes) {
-    const shape = new Path2D(s);
+  for (const [path, from, to] of strokes) {
+    const shape = new Path2D(path);
     c.lineWidth = 57;
     c.lineJoin = "round";
     c.lineCap = "round";
@@ -241,7 +242,7 @@ function locks(c, rand) {
     for (let i = 0; i < 13600; i++) {
       const x = rand() * 2048,
         y = rand() * 512;
-      if (!c.isPointInStroke(shape, x, y)) continue;
+      if (x < from - 34 || x > to + 34 || !c.isPointInStroke(shape, x, y)) continue;
       c.save();
       c.translate(x, y);
       c.rotate((rand() - 0.5) * 2.6);

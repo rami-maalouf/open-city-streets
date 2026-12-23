@@ -2,7 +2,7 @@ import * as T from "./three.js";
 import { planRacingLine, guidance } from "./racing-line.js";
 import { surfaceHeight } from "./spatial.js";
 
-export function racingGuide(scene, district, parking, eye) {
+export function racingGuide(scene, eye) {
   // the trailing edge stays on the asphalt. pitching each panel independently
   // preserves a clear gap even under full braking.
   const geometry = new T.BufferGeometry();
@@ -35,7 +35,7 @@ export function racingGuide(scene, district, parking, eye) {
     const vehicle = pose.track ? "track" : pose.vehicle;
     const damage = pose.damage || 0;
     if (route !== lastRoute || weather !== lastWeather || vehicle !== lastVehicle || damage !== lastDamage) {
-      plan = planRacingLine(route, district, { vehicle, weather, parking, damage, height });
+      plan = planRacingLine(route, { vehicle, weather, damage });
       lastDamage = damage;
       lastRoute = route;
       lastVehicle = vehicle;

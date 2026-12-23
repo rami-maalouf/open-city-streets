@@ -76,6 +76,12 @@ try {
     const { startGrid } = await import("/deck/drive-controls.js");
     startGrid({ x: -53.11, z: -1179.74, heading: -0.45 });
   });
+  // the player goes on at the old place until the ground of the new one is here.
+  await page.waitForFunction(
+    () => Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[1]) < -1100,
+    null,
+    { timeout: 10000 },
+  );
   await page.locator(".place-go:disabled").waitFor({ timeout: 10000 });
   await world.focus();
   await press("e");

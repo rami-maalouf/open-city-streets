@@ -82,7 +82,7 @@ Start beside Rogers Centre on Bremner Boulevard. Follow the teal route along Bre
 
 For a first flight, press **F** or click **Fly** for a Porter Dash 8-400 at Billy Bishop. Press **P** or select **YYZ** for an Air Canada A220-300 at Pearson. Hold **W** through liftoff, then release it. Press **C** for the cockpit or **T** for a terminal panorama while stopped. Starting the takeoff roll brings the camera back to the plane.
 
-The playable web district covers 19.25 km² of central Toronto, from the waterfront north to Bloor and beyond. Press **M** and choose a gold landmark label for directions to Kensington, U of T, Queen’s Park, the ROM, St. Lawrence Market or the Distillery District. The map contains 11,811 mapped building shapes, 174 parks and 415 street names across 240.8 km of roads, counting each side of a divided road separately. The roads and footprints come from local map extracts. The skyline, glass atrium, storefronts, props and road widths are artistic reconstructions. Four Queen Street blocks marked for construction use their open alignment in the game. You can drive above Lake Shore on the Gardiner, park under Bremner and take a lift to the roof.
+The playable web district covers 39.7 km² of central Toronto, from the waterfront north to Eglinton Avenue. Drive up Yonge Street through Yorkville, Rosedale and Davisville, or take Spadina Road past Casa Loma to Forest Hill. Press **M** and choose a gold landmark label for directions to Kensington, U of T, Queen’s Park, the ROM, St. Lawrence Market or the Distillery District. The map contains 32,510 mapped building shapes, 265 parks and 808 street names across 461 km of roads, counting each side of a divided road separately. The roads and footprints come from local map extracts. The skyline, glass atrium, storefronts, props and road widths are artistic reconstructions. Four Queen Street blocks marked for construction use their open alignment in the game. You can drive above Lake Shore on the Gardiner, park under Bremner and take a lift to the roof.
 
 ### Existing SSD launcher
 
@@ -229,13 +229,13 @@ Toronto's traffic lights also break away on a hard hit. The arm, street sign and
 
 For a night flight, set the clock to 23:00. Distant lights follow mapped streets and settlements, and fade into the detailed lamps and windows as you descend. Lamp spacing, color, and which rooms are occupied are simulated. Toronto loads a compact street survey on the first night flight. The regional games reuse their own road networks and terrain heights. The lights have no dependency on a live service.
 
-Pedestrians walk along 1,708 sidewalk routes and 3,185 crossing paths. They walk alone or in pairs, pause at curbs and react to nearby cars. Crowd density changes by time of day and location. The game uses historical pedestrian counts at 557 intersections, weighted by survey age and proximity. Walkers run locally near the player. Crossings use individual timing, independent of signal phases.
+Pedestrians walk along 6,549 sidewalk routes and 5,723 crossing paths. They walk alone or in pairs, pause at curbs and react to nearby cars. Crowd density changes by time of day and location. The game uses historical pedestrian counts at 908 intersections, weighted by survey age and proximity. Walkers run locally near the player. Crossings use individual timing, independent of signal phases.
 
 If a walker cannot get out of the way, the speed and direction of your car determine how far they tumble and slide. They can roll off the hood, bounce off a building, get back up and walk to their route. The web game simulates each impacted body at 120 Hz and animates its limbs around the hips. This response applies to local street pedestrians. Other players and transit passengers are separate.
 
 Look for two raccoons on the right sidewalk as you pull away from the Bremner start. Others forage alone or in pairs on sidewalks and in parks throughout Toronto. They look up when you approach on foot and scamper away from traffic. Visit at dusk or night to see more of them. Each browser simulates nearby wildlife locally, with a maximum of 32 animals on screen.
 
-Traffic density follows historical vehicle counts at the same 557 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A centred rear impact slows you down and pushes the other driver forward. Clipping a corner can turn both cars. The outcome depends on the two masses, the relative speed at the point of contact and how far that point is from each centre. Traffic and computer opponents steer back toward their lanes as they recover.
+Traffic density follows historical vehicle counts at the same 908 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A centred rear impact slows you down and pushes the other driver forward. Clipping a corner can turn both cars. The outcome depends on the two masses, the relative speed at the point of contact and how far that point is from each centre. Traffic and computer opponents steer back toward their lanes as they recover.
 
 ### Road conditions
 
@@ -247,9 +247,9 @@ Click the clock and choose **Clear**, **Overcast**, **Rain**, **Snow** or **Live
 
 Press **B** or select **Transit** from the street to see the 501 Queen at John Street. Select the destination on the ticket to change direction or try the 504 King, 505 Dundas, 506 Carlton, 509 Harbourfront, 510 Spadina or 511 Bathurst. Try the 509 at sunset for a view along the water. **C** cycles through Trackside, Follow and Front. Drag to look around, scroll to zoom in the exterior views, and press **N** to change the light.
 
-The five-section Flexity model follows the rails through curves. Watch for the pantograph under the contact wire, boarding passengers, four opening doors and the double bell at departure. The 215 stop calls count each route and direction separately. The destination display names the full service, while the simulation covers the downtown tracks. At the edge of the district the camera picks up the return service. This is a passenger view. It does not let you drive the streetcar.
+The five-section Flexity model follows the rails through curves. Watch for the pantograph under the contact wire, boarding passengers, four opening doors and the double bell at departure. The 229 stop calls count each route and direction separately. The destination display names the full service, while the simulation covers the tracks inside the district, from the waterfront to St. Clair Avenue West. At the edge of the district the camera picks up the return service. This is a passenger view. It does not let you drive the streetcar.
 
-Select **Subway** for Union or walk near a red subway entrance sign and press **B**. Use **Board train** to ride a six-car Toronto Rocket. **Platform** puts you on the current or approaching platform. The 7 km Line 1 segment connects 14 stations between Spadina and Bloor via Union. Street signs mark 50 entrances at 13 stations. Museum is available through the station picker. The stations share an interior design with local signs and colours.
+Select **Subway** for Union or walk near a red subway entrance sign and press **B**. Use **Board train** to ride a six-car Toronto Rocket. **Platform** puts you on the current or approaching platform. The 11.7 km Line 1 segment connects 20 stations between Dupont and Eglinton via Union. Street signs mark 70 entrances at 19 stations. Museum is available through the station picker. The stations share an interior design with local signs and colours.
 
 These are local tours. Starting one ends an active race. **Street** or **Esc** returns to your car or walking position. Transit uses a simulated timetable, with no live vehicle locations or arrival predictions.
 
@@ -345,27 +345,40 @@ In Street scramble, posts and cars score only once each. Drive fast enough to br
 
 ## How it works
 
-Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. The [drivetrain](logic/src/drive.rs) and [four tyre contacts](logic/src/dynamics.rs) advance four times per tick. Five overlapping discs approximate each vehicle body for fixed street and parked car collisions. Moving traffic and race opponents use oriented boxes with a lever arm for off-centre hits. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 5,495 streetlights, 856 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
+Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. The [drivetrain](logic/src/drive.rs) and [four tyre contacts](logic/src/dynamics.rs) advance four times per tick. Five overlapping discs approximate each vehicle body for fixed street and parked car collisions. Moving traffic and race opponents use oriented boxes with a lever arm for off-centre hits. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 10,745 streetlights, 1,206 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
 
 The web renderer uses the impact velocity and angle to throw each broken object into the air. The base, shaft and lamp head can strike building edges and fixed obstacles. If a falling pole comes to rest on your car, it drops when you pull away. Poles that land on the ground stay there until restart. They no longer block driving, and debris can pass through other vehicles. A wheel can briefly intersect a curb because the car follows the surface height at its centre. The native fallback is the earlier simplified environment.
 
-`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against a 3 m grid generated from the [packed city](scene/airspace.mjs), plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. The grid records the highest surface in each cell, so there is no flying under overhangs.
+`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against squares of 4 m that hold [the highest point of the city](scene/pack/roofs.mjs), plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. Each square records its highest surface, so there is no flying under overhangs.
 
 The simulation publishes speed and pose through `app.contract`. The web renderer in `deck/city.js` uses this pose to update the camera, vehicle, sound, moving minimap and street name. Street geometry, collision locations and the map use one coordinate system. Local X points south and Z points west, with the origin at 43.6407061, -79.3915229. Nearby trees use the full crown mesh. More distant blocks use fewer leaves or are culled. Static shadows refresh as the player crosses the district.
 
 Each mapped building keeps its street outline and takes its roof levels from [measured heights](scene/massing.json). The [finish](deck/building-finish.js) picks brick, stone or glass tones per building. A sharp shadow map covers about two blocks around the player. Beyond it, [the light field](deck/daylight.js) draws each cell of the city once from above into a height map. When the sun moves, a few full-screen passes sweep that map along the sun's direction. One small texture then tells every surface whether the sun reaches it and how much sky it sees. [Glass](deck/glass.js) reflects the same [sky](deck/air.js) that the dome draws. The [ground](deck/ground.js) between buildings shows lawns, paving, tree cover and rail gravel. Devices that cannot draw to float textures keep the plain lighting.
 
-The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) splits the model into two files per cell. The base has streets, shells and landmarks. The detail has storefronts, railings and road markings. [The renderer](deck/scenery.js) asks for what the player can see and [a worker](deck/stream-worker.js) unpacks it. The cells share [one block of graphics memory](deck/arena.js) that never grows, so a material stays one draw however many cells are here. A cell that the player leaves stays until something nearer needs its place. A jump across town drops requests that no longer matter and keeps the last picture until the new streets arrive. Each cell also brings the [height of its pavement](deck/pavement.js) and the [roof edges](deck/rooflines.js) for the reflections on a car. The start fetches only the cells around the player, and a larger map needs no more graphics memory and no more draws.
+The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) splits it into three files per cell. The base has streets, shells, landmarks and street lamps. The detail has storefronts and railings. The life file has tables of everything that stands, grows or moves there. [The renderer](deck/scenery.js) asks for what the player can see and [a worker](deck/stream-worker.js) unpacks it. The cells share [one block of graphics memory](deck/arena.js) that never grows, so a material stays one draw however many cells are here. A cell that the player leaves stays until something nearer needs its place. A jump across town drops requests that no longer matter and keeps the last picture until the new streets arrive. Each cell also brings the [height of its pavement](deck/pavement.js), the [roof edges](deck/rooflines.js) for the reflections on a car, and the [pieces of road and track](deck/ways.js) that the [street shader](deck/street-finish.js) and the wheels read. The start fetches only the cells around the player, and a larger map needs no more graphics memory and no more draws.
+
+A plane sees further than that memory holds. From the air every house of the city also exists as [a box of 32 bytes](deck/far-city.js) with its place, height, roof and colours. [A small table](deck/held-cells.js) with one point for each cell tells the graphics card which cells are here in full. It leaves out the boxes, the plain land and the distant lamps there, so nothing shows twice and no house has to be moved when a cell comes or goes. The trees and the gravel on the ground come with each cell too, and lie in [one picture of a fixed size](deck/ground-cover.js) that wraps around the player.
+
+[The life of a cell](deck/life.js) has its trees, parked cars, lamp posts, signals, streets, sidewalks and building outlines. Every system that needs them registers once with `life.use({ add, remove })` and hears about each cell that comes or goes. `add` may be a generator, so a frame only does as much of the work as it has time for. A system that asks what stands near a place calls `life.near` or `life.over` instead of keeping a list of its own. [The lamps](deck/lamps.js) draw their pools of light into four windows around the player, each wider and coarser than the one before.
+
+Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/town-map.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
+
+The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the whole map](logic/src/ground.rs) and gives the same drive, to the last digit.
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
-On a first visit the browser has to compile every shader. The [warm-up](deck/warmup.js) starts all shaders of the first view together, and the loading screen stays until they are ready. Shaders that differ only in numbers cost the player time, so put such numbers in uniforms: all glazed walls share one shader, and so do the named office towers. The [mirrors](deck/mirrors.js) in the driver view use the same shaders as the windscreen.
+On a first visit the graphics card has to build every shader, one after the other, about 50 ms for each kind of surface. The [warm-up](deck/warmup.js) hands them over while the files are still on their way, and the loading screen stays until all are ready. Later the last picture stays for a moment when something new comes into the scene, for example the first plane. Exact draws its own view of the world behind the city, so [empty shaders](deck/hidden-picture.js) stand in for that. Four rules keep the start short:
+
+- Put the differences between surfaces into uniforms. Surfaces with the same code share a shader: all glazed walls do, and so do the named office towers. Materials with the same code form [a family](deck/shader-families.js), and a white picture stands in for one that only some of them have.
+- Create a thing with everything that it will ever have, for example a first colour for each instance. Whatever comes later needs another shader.
+- Ask the card for nothing while it builds. An answer comes only after everything before it is done. Keep a canvas that is read again in normal memory, and let `createImageBitmap` unpack pictures.
+- Give each picture that is drawn aside the format of the main one, as the [mirrors](deck/mirrors.js) do.
 
 ## Rebuilding
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
-`scene/massing.py` measures the roofs in `scene/massing.json` and the ground cover in `deck/ground.webp`. Run it again only when the building outlines or the surveys change. `scene/build.py` stops if the outlines no longer match. Download and unpack the [multipatch geodatabase](https://open.toronto.ca/dataset/3d-massing/) first. The script fetches the part of the lidar mosaic that it needs and keeps it in the cache folder.
+`scene/massing.py` measures the roofs in `scene/massing.json` and the ground cover in `scene/cover.webp`, which the packer cuts into the cells. Run it again only when the building outlines or the surveys change, or with `--cover` for the ground cover alone. `scene/build.py` stops if the outlines no longer match. Download and unpack the [multipatch geodatabase](https://open.toronto.ca/dataset/3d-massing/) first. The script fetches the part of the lidar mosaic that it needs and keeps it in the cache folder.
 
 ```sh
 bun install --cwd scene --frozen-lockfile
@@ -373,12 +386,11 @@ bun run --cwd scene build
 uv run scene/massing.py /path/to/3DMassingMultipatch_2026_WGS84.gdb /path/to/cache
 uv run scene/build.py
 uv run scene/footways.py
-bun scene/pack/scenery.mjs target/city.glb deck/city
+uv run scene/traffic.py
+bun scene/pack/scenery.mjs toronto target/city.glb deck/city
 uv run scene/streetcars.py /path/to/opendata_ttc_schedules.zip
 uv run scene/subway.py /path/to/opendata_ttc_schedules.zip /path/to/Toronto.osm.pbf
-uv run scene/traffic.py
 bun scene/collisions.mjs
-bun scene/airspace.mjs
 uv run scene/airports.py /path/to/Toronto.osm.pbf
 uv run scene/region.py /path/to/Toronto.osm.pbf
 uv run scene/flight-lamps.py /path/to/Toronto.osm.pbf
@@ -386,7 +398,7 @@ bun scene/airports.mjs
 bun exact.mjs web-build
 ```
 
-Blender writes its model to `target/city.glb`, which stays out of the repository. The game and the scripts after it read the cells in `deck/city/`. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
@@ -398,7 +410,6 @@ A parked car is one mesh. Traffic reuses its indices for the two rolling axles a
 
 ```sh
 bun scene/collisions.mjs --check
-bun scene/airspace.mjs --check
 bun scene/airports.mjs --check
 bun test scene/
 bun exact.mjs test-rust
@@ -417,6 +428,9 @@ bun scene/check-aerial-scenery.mjs
 bun scene/check-flight-speed.mjs
 TOUCH=1 bun scene/check-flight-speed.mjs http://127.0.0.1:8785/
 bun scene/check-handling.mjs
+# the two knocks of a seam, against the toronto game and against the new york game
+bun scene/check-seam.mjs
+bun scene/check-seam.mjs http://127.0.0.1:8785/
 bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs

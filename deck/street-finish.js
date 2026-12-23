@@ -4,9 +4,9 @@
 import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
-import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
+import { cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackSize } from "./street-map.js";
 import { lookCode, roadLook, scanCode, scans, walkLook } from "./street-look.js";
-import { cities, groundAt, kindOf, touch, vec, workCode } from "./street-surface.js";
+import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
 
@@ -32,7 +32,8 @@ function pictured(table, { texels, across, down, layers }) {
   }
   // fill the cells around a place, the nearest first, and say if more wait. two
   // milliseconds in a frame are enough, except where nothing is known around the place.
-  function follow(rowsOf, touch, x, z) {
+  // a cell whose file is still on its way has its turn when that arrives.
+  function follow(has, rowsOf, touch, x, z) {
     const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
     if (i !== corner.x || j !== corner.y) {
       for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
@@ -44,7 +45,12 @@ function pictured(table, { texels, across, down, layers }) {
     }
     const start = performance.now();
     while (queue.length && (urgent > 0 || performance.now() - start < 2)) {
-      parts ??= table.fill(...queue[0], rowsOf(...queue[0]), touch);
+      if (!parts) {
+        const next = queue.findIndex((cell) => has(...cell));
+        if (next < 0) return false;
+        queue.unshift(...queue.splice(next, 1));
+        parts = table.fill(...queue[0], rowsOf(...queue[0]), touch);
+      }
       const { done, value: layer } = parts.next();
       if (!done) continue;
       send(layer);
@@ -72,16 +78,23 @@ const street = {
   streetScans: { value: null },
 };
 
-// a material may read sixteen pictures, so four of them become one.
-export function streetPictures(renderer, maps) {
-  const [{ image }] = scans.map((name) => maps["street" + name]);
-  const stack = new T.DataArrayTexture(null, image.width, image.height, scans.length);
+// a material may read sixteen pictures, so four of them become one. read(name) brings one.
+export async function streetPictures(renderer, read) {
+  const images = await Promise.all(scans.map((name) => read("street-" + name.toLowerCase())));
+  const [{ width, height }] = images, stack = new T.DataArrayTexture(null, width, height, images.length);
   Object.assign(stack, {
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter,
     generateMipmaps: true, anisotropy: 4, needsUpdate: true,
   });
   stack.source.dataReady = false;
-  scans.forEach((name, layer) => renderer.copyTextureToTexture(maps["street" + name], stack, null, new T.Vector3(0, 0, layer)));
+  renderer.initTexture(stack);
+  images.forEach((image, layer) => {
+    // the smaller copies of all four are made once, with the last one.
+    stack.generateMipmaps = layer === images.length - 1;
+    renderer.copyTextureToTexture(Object.assign(new T.Texture(), { image }), stack, null, new T.Vector3(0, 0, layer));
+    if (scans[layer] === "Wear") keep(image);
+    image.close();
+  });
   street.streetScans.value = stack;
 }
 
@@ -94,23 +107,55 @@ export function regionStreets(rowsOf) {
 }
 export const kinds = () => kindOf(city());
 
-// keep the map around the player.
-export function streets({ roads, tracks = [] }) {
-  const roadCells = byCell(roadRows(roads, kinds())), works = touch(city());
-  const railCells = byCell(trackRows(tracks, city().tracks), 0);
-  const near = (cells) => (i, j) => cells.get(i + "," + j) ?? [];
+// keep the map around the player. the files of the cells bring the pieces, see deck/ways.js.
+export function streets({ has, roads, tracks }) {
+  const works = touch(city());
   const mark = (rows, set, i, j) => {
     works(rows, set);
-    touchTracks(near(railCells)(i, j), set);
+    touchTracks(tracks(i, j), set);
   };
-  const around = (i, j) => [...near(roadCells)(i, j), ...(region?.(i, j) ?? [])];
+  const around = (i, j) => [...roads(i, j), ...(region?.(i, j) ?? [])];
   return (x, z) => {
-    const waits = tracks.length > 0 && trackTable.follow(near(railCells), null, x, z);
-    return streetTable.follow(around, mark, x, z) || waits;
+    const waits = city().tracks && trackTable.follow(has, tracks, null, x, z);
+    return streetTable.follow(has, around, mark, x, z) || waits;
   };
 }
 // what lies under a wheel or a foot, from the same map.
 export const underfoot = () => groundAt(city(), map, rails);
+
+// the hollows of the ground, from the picture in which the shader finds them.
+const side = 64, tile = 37;
+let wear = null, shape = null;
+function keep(image) {
+  wear = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+  wear.drawImage(image, 0, 0, side, side);
+}
+function hollow(x, z) {
+  shape ??= wear.getImageData(0, 0, side, side).data;
+  const u = (z / tile) * side - 0.5, v = (x / tile) * side - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  const at = (i, j) => shape[(((j & (side - 1)) * side) + (i & (side - 1))) * 4 + 2] / 255;
+  return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+}
+// how much of the rain stands at a place, from nought to one.
+export function puddles() {
+  const deep = waterAt(map, hollow);
+  return (x, z, deck) => {
+    const wet = light.wetness.value;
+    return wet > 0.05 && wear ? Math.min(1, Math.max(0, deep(x, z, deck, wet) / 0.16)) : 0;
+  };
+}
+
+// what a shoe stands on. height says where the paving of the core lies: around it, the
+// ground is soft.
+const metal = new Set(["iron", "steel", "grate", "rail"]);
+export function underShoe(height) {
+  const under = underfoot(), out = {};
+  return ({ x, z, roadY }) => {
+    const name = grounds[under(x, z, out).ground];
+    if (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02) return "grass";
+    return metal.has(name) ? "metal" : "stone";
+  };
+}
 
 function groundShader(shader, code, at) {
   Object.assign(shader.uniforms, light, street);
@@ -147,7 +192,7 @@ export const regionRoad = (shader) => {
 };
 // one mesh holds the pavements and, just under street level, what lies between them.
 export function paving(shader, yards) {
-  Object.assign(shader.uniforms, yards?.uniforms);
+  yards?.prepare(shader);
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 

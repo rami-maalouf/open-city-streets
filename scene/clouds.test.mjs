@@ -21,19 +21,21 @@ test("the clouds are painted once, and the mirrored sky follows them without wor
   light.sun.value.set(0.6, 0.7, 0.39).normalize();
   weather(0);
   const sky = createSky(renderer);
-  expect(renderer.passes).toBe(1);
-  sky.update();
+  // the warm-up paints the clouds, and then a first sky with them.
+  sky.prepare((materials, draw) => draw());
   expect(renderer.passes).toBe(2);
+  sky.update();
+  expect(renderer.passes).toBe(3);
   const { version } = light.skyTable.value;
   // a sky at rest costs nothing.
   for (let i = 0; i < 100; i++) sky.update();
-  expect(renderer.passes).toBe(2);
-  light.cloudDrift.value.y += 50;
-  sky.update();
-  expect(renderer.passes).toBe(2);
+  expect(renderer.passes).toBe(3);
   light.cloudDrift.value.y += 50;
   sky.update();
   expect(renderer.passes).toBe(3);
+  light.cloudDrift.value.y += 50;
+  sky.update();
+  expect(renderer.passes).toBe(4);
   expect(light.skyTable.value.version).toBe(version);
   expect(renderer.getRenderTarget()).toBeNull();
   sky.dispose();

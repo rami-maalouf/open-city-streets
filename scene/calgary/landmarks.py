@@ -3,7 +3,6 @@
 from itertools import pairwise
 from math import acos, atan2, cos, exp, pi, radians, sin, tau
 
-import storefronts
 from shapely import LineString, Point, Polygon, get_parts
 
 TOWER, CENTRE, BOW, BROOKFIELD = 25719793, 259692476, 127741499, 252560101
@@ -52,7 +51,6 @@ def build(b, city):
     arena(b, centre(ARENA))
     library(b, outlines[LIBRARY])
     bridges(b, city)
-    storefronts.build(b, city, exclude=custom_ids(city.data))
 
 
 def podium(b, shape):

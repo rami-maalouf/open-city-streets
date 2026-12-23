@@ -28,7 +28,6 @@ export const place = {
   regional: true,
   utcOffset: -6,
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
   neighborhoods: async (context) => (await import("./campus.js")).campus(context),

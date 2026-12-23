@@ -14,7 +14,7 @@ function skyline(scene, renderer, city) {
   const target = new T.WebGLRenderTarget(size * 4, size, { type: T.HalfFloatType });
   const eye = new T.PerspectiveCamera(53.13, 4, 1, 5000);
   const lists = [], look = cityView(city.files, lists);
-  for (const name of ["facade", "tower", "cnTower", "firstCanadian", "scotiaPlaza", "tdCentre", "glass"]) {
+  for (const name of ["wall", "facade", "tower", "cnTower", "firstCanadian", "scotiaPlaza", "tdCentre", "glass"]) {
     if (!city.has(name)) continue;
     const list = rangeList();
     lists[city.ids.get(name)] = { near: list, far: list };

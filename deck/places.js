@@ -97,7 +97,7 @@ const inside = {
 
 export function createPlaces(view, scene, camera, cars, controls) {
   if (!site && place.key !== "toronto-drive") return;
-  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, city, held, shown, airfield } =
+  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, nursery, city, held, shown, airfield } =
     controls;
   const world = view.parentNode;
   const css = document.createElement("link");
@@ -202,7 +202,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
     outdoor = room === "roof" || room === "island";
     if (!layers.has(room)) {
       const [origin, x, y, z, turn] = levels[room];
-      const model = buildPlace(room, cars, maps, site && { ...site, city: place.city }, origin);
+      const model = buildPlace(room, cars, maps, site && { ...site, city: place.city }, origin, nursery);
       model.group.position.set(x, y, z);
       model.group.rotation.y = turn;
       model.group.updateMatrix();
@@ -266,7 +266,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
         crossing = Math.max(0, crossing - dt);
         airfield(camera.position, dt, hour);
       }
-      trees?.({ x: x - origin, z });
+      trees?.follow(camera, dt, conditions);
       camera.far = site?.roofRange ?? 8500;
       camera.updateProjectionMatrix();
     }

@@ -11,9 +11,9 @@ const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 // how much of a knock the head of the driver takes over, and the camera behind the car.
 const neck = 0.6, tow = 0.3;
 
-export function createCameraRig(scene, camera, cars, district, parking, gt, renderer, view) {
-  const clearance = streetClearance(district, { parking });
-  const walls = streetClearance(district, { parking, staticOnly: true });
+export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
+  const clearance = streetClearance(life, { parking });
+  const walls = streetClearance(life, { staticOnly: true });
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });

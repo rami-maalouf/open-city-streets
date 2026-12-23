@@ -3,6 +3,10 @@
 // everything that grows with the map belongs to one cell, so the game only ever keeps
 // what lies around the player. a larger city adds files, not memory.
 export const cellSize = 512;
+// the boxes for the houses far away come in larger squares, see deck/far-city.js.
+export const farTile = 4 * cellSize;
+// points along a side of a cell that say what covers its ground, see deck/ground-cover.js.
+export const coverSide = 96;
 
 export const cellOf = (metres) => Math.floor(metres / cellSize);
 export const cellKey = (i, j) => i + "_" + j;
@@ -10,9 +14,9 @@ export const cellKey = (i, j) => i + "_" + j;
 export const cellNumber = (i, j) => (i + 128) * 256 + j + 128;
 
 // how far a point lies from the nearest edge of a cell. zero inside it.
-export function cellDistance(i, j, x, z) {
-  const dx = Math.max(0, i * cellSize - x, x - (i + 1) * cellSize);
-  const dz = Math.max(0, j * cellSize - z, z - (j + 1) * cellSize);
+export function cellDistance(i, j, x, z, size = cellSize) {
+  const dx = Math.max(0, i * size - x, x - (i + 1) * size);
+  const dz = Math.max(0, j * size - z, z - (j + 1) * size);
   return Math.hypot(dx, dz);
 }
 
@@ -20,6 +24,8 @@ export function cellDistance(i, j, x, z) {
 // pages can lie far apart, so each of them holds whole triangles.
 export const vertexPage = 512;
 export const cornerPage = 3 * 512;
+// and the ordinary buildings, four numbers each, in pages of this many.
+export const rowPage = 64;
 
 // how many metres the surface of each coarser copy may stray from the original.
 export const levelErrors = [0, 0.6, 1.5, 4];

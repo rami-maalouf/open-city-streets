@@ -1,8 +1,9 @@
 import { test, expect } from "bun:test";
 import { pavementOf } from "../deck/cell-file.js";
 import { cityPavement } from "../deck/pavement.js";
-import { spatialGrid, streetClearance, surfaceHeight } from "../deck/spatial.js";
+import { openGround, plan, spatialGrid, streetClearance, surfaceHeight } from "../deck/spatial.js";
 import * as T from "../deck/three.js";
+import { openLife } from "./pack/life.mjs";
 import { packModel, shape } from "./pack/model.mjs";
 test("a camera arm sees candidates across cell boundaries in all quadrants", () => {
   const grid = spatialGrid(32);
@@ -13,9 +14,10 @@ test("a camera arm sees candidates across cell boundaries in all quadrants", () 
   expect(grid.at(500, -900)).toEqual([]);
   expect([...new Set(grid.overlap(-37, -4, 44, 47))]).toEqual(["wall", "tree"]);
 });
-test("a sweep returns the outward wall or corner normal and permits sliding away", () => {
-  const wall = [[32, 0], [32, 6], [45, 6], [45, 0]];
-  const sweep = streetClearance({ buildings: [wall] }, { radius: 0.5 });
+const wall = [[32, 0], [32, 6], [45, 6], [45, 0]];
+test.each([["a street", openLife({ district: { buildings: [wall] } })], ["a room", plan({ buildings: [wall] })]])(
+  "a sweep in %s returns the outward wall or corner normal and permits sliding away", (_, place) => {
+  const sweep = streetClearance(place, { radius: 0.5 });
   const normal = {};
   expect(sweep(30, 2, 1, 0, 5, normal)).toBeCloseTo(1.5);
   expect(normal.x).toBeCloseTo(-1);
@@ -26,20 +28,11 @@ test("a sweep returns the outward wall or corner normal and permits sliding away
   expect(normal.x).toBeCloseTo(-0.8);
   expect(normal.z).toBeCloseTo(-0.6);
 });
-test("camera, pedestrians and debris share an index with optional live parked cars", () => {
-  let builds = 0;
-  const district = { obstacles: [[-4, 0, 0.25]] };
-  const car = [-2, 0, 1];
-  const parking = {
-    cameraObstacles(fixed) {
-      builds++;
-      return { fixed, moving: [car] };
-    },
-  };
-  const camera = streetClearance(district, { parking });
-  const walker = streetClearance(district, { parking, radius: 0.28 });
-  const prop = streetClearance(district, { parking, radius: 0.16, staticOnly: true });
-  expect(builds).toBe(1);
+test("camera and pedestrians meet the parked cars where they are now, and debris does not", () => {
+  const life = openLife({ district: { obstacles: [[-4, 0, 0.25]] } }), car = [-2, 0, 1], parking = { circles: [car] };
+  const camera = streetClearance(life, { parking });
+  const walker = streetClearance(life, { parking, radius: 0.28 });
+  const prop = streetClearance(life, { parking, radius: 0.16, staticOnly: true });
   const normal = {};
   expect(camera(0, 0, -1, 0, 5)).toBeCloseTo(0.66);
   expect(walker(0, 0, -1, 0, 5, normal)).toBeCloseTo(0.72);
@@ -47,6 +40,17 @@ test("camera, pedestrians and debris share an index with optional live parked ca
   expect(prop(0, 0, -1, 0, 5)).toBeCloseTo(3.59);
   car[1] = 10;
   expect(camera(0, 0, -1, 0, 5)).toBeCloseTo(3.41);
+});
+test("a car can stand beside everything on the street, but not in it, also at the edge of a cell", () => {
+  const lake = [[400, 400], [400, 900], [900, 900], [900, 400]];
+  const life = openLife({ district: { buildings: [wall], water: [lake], obstacles: [[-4, 0, 0.25]], props: [{ kind: "lamp", x: 0, z: 100 }] } });
+  const clear = openGround(life, [-1000, -1000, 1000, 1000]);
+  // inside the house, beside its wall, and one car width further.
+  expect([clear(38, 3), clear(31, 3), clear(30.7, 3)]).toEqual([false, false, true]);
+  expect([clear(-4, 1.4), clear(-4, 1.5), clear(0, 101.3), clear(0, 101.5)]).toEqual([false, true, false, true]);
+  // the lake covers four cells.
+  for (const [x, z] of [[401, 401], [511.9, 512.1], [512, 700], [899, 899]]) expect(clear(x, z)).toBe(false);
+  for (const [x, z] of [[398, 512], [512, 398], [902, 512], [999.5, 0]]) expect(clear(x, z)).toBe(x < 999);
 });
 // the pavement of a small model, once its city has been packed and read back.
 async function pavement(...parts) {
