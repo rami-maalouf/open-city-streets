@@ -22,6 +22,8 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
+import { supplyMap } from "./map-supply.js";
+import { facadeDetail } from "./facades.js";
 import { streets, underShoe } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
@@ -94,7 +96,8 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town, laying, nursery;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
+  let supply;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -354,6 +357,7 @@ function mount(world) {
       if (view.dataset.raccoons !== String(animals.length)) view.dataset.raccoons = String(animals.length);
     }
     regional?.light(camera, hour, flight);
+    detail?.update(camera.position);
     const precipitation = weather.update(camera, dt, sky, flight, eye, conditions.wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
@@ -485,6 +489,7 @@ function mount(world) {
     // exact reconciles the canvas children when the flight controls mount or unmount.
     // keep the same renderer and its loaded scene through that transition.
     if (view.parentNode !== world) world.append(view);
+    supply?.();
     const rawFlight = world.querySelector("[data-testid=flight]")?.textContent || "";
     const room = world.querySelector("[data-testid=room]")?.textContent || "";
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
@@ -900,9 +905,13 @@ function mount(world) {
     const growing = growTrees(renderer, signal);
     const sign = place.citySigns ? null : squareSign();
     const pictures = textures(renderer, signal), { maps } = pictures;
-    const settled = loadScenery(signal).then((scenery) => {
+    const settled = Promise.all([loadScenery(signal), pictures.known]).then(([scenery]) => {
       if (signal.aborted) return;
       const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
+      // a journey may start before anything shows, and it waits for the streets of its place.
+      const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
+      supply = supplyMap({ pieces: index.pieces, directory, asked, signal });
+      supply();
       city = createScenery(scenery, {
         renderer, scene, mobile, signal, prepare: warmup.add,
         surfaces: (name) => surfaces(name),
@@ -923,16 +932,20 @@ function mount(world) {
           schedule();
         },
       });
+      // the land and the boxes far away leave a place open for the cells that are here.
+      maps.held = city.held;
+      maps.ground = city.ground;
       // the streets around the start arrive together with everything else.
       const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
       city.seek({ x, z });
       town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
       directions = createDirections(file("streets"), signal);
       // the shaders of the city take longest. they get ready while everything else arrives.
-      surfaces = citySurfaces(maps, place.citySigns, sign?.map);
+      surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings);
       lighting = createTime(scene, renderer, city, schedule);
       lighting.prepare(warmup.pass);
       weather = createWeather(scene, renderer, city);
+      detail = facadeDetail(city, maps);
       city.foresee();
       growing.then((garden) => warmup.add(garden.samples()), () => {}); // who leaves early needs no trees.
       return readText(file("courses"), signal).then(readCourses);
@@ -1114,6 +1127,7 @@ function mount(world) {
           scene,
           view,
           signal,
+          maps,
           camera,
           cars,
           trees,
@@ -1139,7 +1153,7 @@ function mount(world) {
             flightRegion = models.region;
             airspace = new T.Object3D();
             setAircraft(models, flightRegion.airports);
-            airfield = models.createAirfield(scene, airspace, flightRegion);
+            airfield = models.createAirfield(scene, airspace, flightRegion, maps, city);
             airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
           },
           releaseChart: drawMap.releaseChart,

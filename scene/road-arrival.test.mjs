@@ -128,7 +128,8 @@ function legalLane({ roads }, p) {
         dz = v - z,
         length = Math.hypot(dx, dz);
       const travel = dx * fx + dz * fz;
-      if (!length || Math.abs(travel) < length - 1e-6 || (one && travel < 0)) return false;
+      // the cells keep every corner of a street to the centimetre, so a short piece turns a little.
+      if (!length || Math.abs(travel) < length - 1e-3 || (one && travel < 0)) return false;
       const along = (p.x - x) * fx + (p.z - z) * fz;
       const side = (p.z - z) * fx - (p.x - x) * fz;
       return (

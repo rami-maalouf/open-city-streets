@@ -320,6 +320,7 @@ function cityLights(scene, renderer, city) {
     "hedge",
     "entryglass",
     "door",
+    "parts",
   ];
   // signs, shops and windows follow the hour.
   function shine(lights) {

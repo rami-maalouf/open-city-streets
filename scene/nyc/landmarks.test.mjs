@@ -14,12 +14,11 @@ test("the extract retains the historic sites and ground-floor businesses", () =>
 });
 
 const output = process.env.MIDTOWN_OUTPUT;
-test.if(!!output)("the built scene batches shops and landmark displays with mapped textures", async () => {
+test.if(!!output)("the built scene batches ordinary walls and landmark displays", async () => {
   const { batch } = await readCity(output + "/deck/city");
-  // two textured faces per shop, spread through the full district.
-  const shops = batch("shopfront");
-  expect(shops.triangles).toBeGreaterThan(2000 * 4);
-  expect(shops.max[0] - shops.min[0]).toBeGreaterThan(2400);
+  const walls = batch("wall");
+  expect(walls.triangles).toBeGreaterThan(50000);
+  expect(walls.max[0] - walls.min[0]).toBeGreaterThan(2400);
   expect(batch("nycampaign").triangles).toBeGreaterThan(8);
   const displays = batch("nydisplay");
   expect(displays.min[2]).toBeLessThan(-570); // plaza flags

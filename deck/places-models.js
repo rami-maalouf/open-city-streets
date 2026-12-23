@@ -389,7 +389,8 @@ function harbour(parts, maps, nursery) {
     positions.push([sign * (66 + random() * 54), -21 + random() * 110]);
   }
   const garden = createLife(), [x, z] = [0, 1].map((k) => positions.map((place) => place[k]));
-  garden.add({ x: 0, z: 0, trees: { count: positions.length, x, z } });
+  // these have no kind and no height of their own.
+  garden.add({ x: 0, z: 0, names: [], trees: { count: positions.length, x, z, kind: [], height: [] } });
   const trees = plantTrees(group, garden, nursery);
   const boat = new T.Object3D();
   const deck = kit(boat, maps);

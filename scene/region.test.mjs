@@ -24,9 +24,11 @@ for (const [name, suffix, metres, bytes] of [
       const v = Math.floor((x - survey.north) / metres);
       return (v * width + u) * 4;
     }
-    for (const [x, z] of [[0, 0], [2800, 2100], [1275, 378]]) {
-      expect(pixels[offset(x, z) + 3]).toBe(0); // downtown, lake, billy bishop runway
+    for (const [x, z] of [[2800, 2100], [1275, 378]]) {
+      expect(pixels[offset(x, z) + 3]).toBe(0); // lake, billy bishop runway
     }
+    // the land goes on below downtown, for the cells that are not here.
+    expect(pixels[offset(0, 0) + 3]).toBe(255);
     expect(pixels[offset(1960, 380) + 3]).toBe(255);
 
     // the woods south of the airfield used to have the same flat fill as the east end.

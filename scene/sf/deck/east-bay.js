@@ -30,7 +30,7 @@ function lettering() {
 }
 
 function district(model, height, material) {
-  const walls = surfaces(),
+  const walls = surfaces(true),
     signs = surfaces(),
     grove = [];
   const sheet = lettering();

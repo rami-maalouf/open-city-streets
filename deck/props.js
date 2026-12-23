@@ -58,8 +58,11 @@ function signTexture(banner) {
 }
 
 // the names of the streets around the player share one picture, white letters on blue. a sign
-// knows its place in it, and only a new name goes to the graphics card.
+// knows its place in it, and only a new name goes to the graphics card. a sign that nobody can
+// read yet is plain blue, so the picture has room for the names of any part of any city.
 const columns = 2, rows = 16;
+// metres from which a name can be read, and how many signs get theirs in one frame.
+const legible = 260, written = 2;
 function streetSigns(renderer) {
   const face = new T.PlaneGeometry(2.76, 0.6).translate(0, 5.92, 0.25), places = [];
   const height = mobile ? 128 : 192, width = Math.round(height * 4.6);
@@ -81,7 +84,8 @@ function streetSigns(renderer) {
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float slot;")
         .replace("#include <uv_vertex>", `#include <uv_vertex>
-          vMapUv = (vec2(mod(slot, ${columns}.0), floor(slot / ${columns}.0)) + vMapUv) / vec2(${columns}.0, ${rows}.0);`);
+          // the corner of the picture is empty.
+          vMapUv = slot < 0.0 ? vec2(-1.0) : (vec2(mod(slot, ${columns}.0), floor(slot / ${columns}.0)) + vMapUv) / vec2(${columns}.0, ${rows}.0);`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
         "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), texture2D(map, vMapUv).r);");
     };
@@ -94,28 +98,33 @@ function streetSigns(renderer) {
     renderer.copyTextureToTexture(picture, map, null, at);
     picture.dispose();
   }
+  function take(name) {
+    let i = places.findIndex((place) => place.name === name);
+    if (i < 0) {
+      i = places.findIndex(({ uses }) => !uses);
+      if (i < 0) i = places.length;
+      if (i >= columns * rows) return -1;
+      places[i] = { name, uses: 0 };
+      paint(name, i);
+    }
+    places[i].uses++;
+    return i;
+  }
   return {
-    take(name) {
-      let i = places.findIndex((place) => place.name === name);
-      if (i < 0) {
-        i = places.findIndex(({ uses }) => !uses);
-        if (i < 0) i = places.length;
-        if (i >= columns * rows) throw Error("too many street names in one place");
-        places[i] = { name, uses: 0 };
-        if (name) paint(name, i);
-      }
-      places[i].uses++;
-      return i;
-    },
-    give(i) {
-      places[i].uses--;
-    },
-    // a face and a material for some signs, from their numbers in the picture.
-    parts(slots) {
+    // a face and a material for some signs. they start without their names.
+    parts(count) {
       if (!material) open();
       const geometry = face.clone();
-      geometry.setAttribute("slot", new T.InstancedBufferAttribute(new Float32Array(slots), 1));
+      geometry.setAttribute("slot", new T.InstancedBufferAttribute(new Float32Array(count).fill(-1), 1));
       return [geometry, material];
+    },
+    // give the signs of a mesh their names, a few in each frame, or take the places back.
+    write({ geometry: { attributes: { slot } }, userData: { names } }, near, most = written) {
+      for (let i = 0; i < names.length; i++) if (near ? slot.array[i] < 0 && most-- > 0 : slot.array[i] >= 0) {
+        if (!near) places[slot.array[i]].uses--;
+        slot.array[i] = near ? take(names[i]) : -1;
+        slot.needsUpdate = true;
+      }
     },
   };
 }
@@ -288,9 +297,11 @@ function street(scene, renderer) {
         const key = designOf(kind, detailed);
         if (detailed === (key !== kind) && stock.includes(key)) for (const part of design(kind, detailed).parts) one(key, ...part);
       }
-      if (stock.includes("names")) one("names", ...signs.parts([0]));
+      if (stock.includes("names")) one("names", ...signs.parts(1));
       return group;
     },
+    // write the names on the signs of a mesh when the player comes near.
+    read: signs.write,
     // the things of one cell, as { items, meshes }.
     build({ names, props }) {
       const blocks = new Map(), items = [];
@@ -318,10 +329,11 @@ function street(scene, renderer) {
         // a signal can have the name of its street.
         const named = list.filter(({ sign }) => sign);
         if (!named.length) continue;
-        const slots = named.map(({ sign }) => signs.take(sign)), mesh = batch("street-names", ...signs.parts(slots), named);
+        const mesh = batch("street-names", ...signs.parts(named.length), named);
+        mesh.userData.names = named.map(({ sign }) => sign);
         mesh.addEventListener("dispose", () => {
+          signs.write(mesh, false);
           mesh.geometry.dispose();
-          slots.forEach(signs.give);
         });
         meshes.push(mesh);
       }
@@ -639,7 +651,7 @@ function particles(scene, random) {
 }
 
 export function createProps(scene, life, renderer) {
-  const { build, samples } = street(scene, renderer);
+  const { build, samples, read } = street(scene, renderer);
   const random = randomStream(548);
   const effects = particles(scene, random);
   const clearance = streetClearance(life, { staticOnly: true, radius: 0.16 });
@@ -702,9 +714,12 @@ export function createProps(scene, life, renderer) {
 
   function update(pose, dt) {
     for (const { meshes } of cells.values()) for (const mesh of meshes) {
-      if (mesh.name !== "street-lamp") continue;
-      const { center, radius } = mesh.boundingSphere;
-      mesh.visible = (pose.x - center.x) ** 2 + (pose.z - center.z) ** 2 <= (550 + radius) ** 2;
+      const lamp = mesh.name === "street-lamp";
+      if (!lamp && mesh.name !== "street-names") continue;
+      const { center, radius } = mesh.boundingSphere, away = Math.hypot(pose.x - center.x, pose.z - center.z) - radius;
+      if (lamp) mesh.visible = away <= 550;
+      // a sign keeps its name a little longer, so a turn at the edge does not paint it again.
+      else if (away < legible || away > legible + 60) read(mesh, away < legible);
     }
     const elapsed = Math.min(0.1, Math.max(0, dt));
     // a lamp resting on the roof falls again when the driver pulls away.
