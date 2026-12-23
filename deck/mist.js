@@ -16,6 +16,8 @@ export const room = 150;
 export const mist = {
   // how far the near cloud reaches, in metres. nought when there is none.
   mistFar: { value: 0 },
+  // the foot and the top of the layer that is near.
+  mistBand: { value: new Vector2() },
   mistEye: { value: new Vector3() },
   // the deck of a rainy day: its field, how far that has drifted, and how thick it is.
   mistField: { value: null },
@@ -28,19 +30,24 @@ export const mist = {
 // the room that the deck of a rainy day leaves. flight-clouds.js says it.
 export const deck = { room: 0 };
 
+// says whether there is any.
 export function findMist(camera) {
   const eye = mist.mistEye.value.setFromMatrixPosition(camera.matrixWorld);
-  const close = (low, high, far) => eye.y > low - far && eye.y < high + far;
-  const base = light.cloudHigh.value;
-  if (mist.mistThick.value > 0 && close(cloudBase, cloudTop, deck.room)) mist.mistFar.value = deck.room;
-  else mist.mistFar.value = light.cloudAmount.value > 0 && light.overcast.value < 0.9 && close(base, base + cloudDepth, room) ? room : 0;
+  const base = light.cloudHigh.value, fair = light.cloudAmount.value > 0 && light.overcast.value < 0.9;
+  mist.mistFar.value = 0;
+  for (const [there, low, high, far] of [[mist.mistThick.value > 0, cloudBase, cloudTop, deck.room], [fair, base, base + cloudDepth, room]]) {
+    if (mist.mistFar.value || !there || eye.y < low - far || eye.y > high + far) continue;
+    mist.mistFar.value = far;
+    mist.mistBand.value.set(low, high);
+  }
+  return mist.mistFar.value > 0;
 }
 
 const steps = mobile ? 6 : 9;
 export const mistTo = `
   uniform float mistFar, mistThick;
   uniform highp vec3 mistEye;
-  uniform highp vec2 mistDrift;
+  uniform highp vec2 mistDrift, mistBand;
   uniform highp sampler3D mistField;
   uniform highp vec4 mistLamps[4];
   uniform vec3 mistTints[4];
@@ -61,6 +68,11 @@ export const mistTo = `
     float h = high / ${cloudDepth}., gathered = cloudGathered(p.xz), body = cloudBody(q, h, 0., gathered);
     if (body <= 0.) return vec4(0.);
     return vec4(cloudLight(q, h, 0., gathered, ahead), .03 * wisp * cloudThick(body, q, high, 0.) * (1. - smoothstep(.4, .9, overcast)));
+  }
+  // whether the way to a place comes into the layer before the mist ends.
+  bool mistReaches(highp vec3 place) {
+    highp float rise = normalize(place - mistEye).y * mistFar;
+    return mistEye.y + max(rise, 0.) > mistBand.x && mistEye.y + min(rise, 0.) < mistBand.y;
   }
   // the cloud between the eye and five places around one pixel: its light, and in alpha what is
   // left of the view behind it. the cabin around the eye stays clear.

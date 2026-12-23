@@ -270,8 +270,9 @@ export function makeAirframe(scene, parent = scene, renderer) {
       lastSun.copy(towards);
       moved = key;
     }
-    // the shadow that runs over the land.
+    // the shadow that runs over the land, down to forty metres below the lake.
     flyerFrom.copy(plane.matrix).invert();
+    flyer.flyerFar.value = light.sunlight.value.r > 0 ? (y + 40) / Math.max(light.sun.value.y, 0.02) / reachOf(spec) : 0;
     for (const c of ["r", "g", "b"]) {
       const direct = light.sunlight.value[c] * Math.max(0, light.sun.value.y);
       flyer.flyerSun.value[c] = direct / (direct + light.skyAbove.value[c] + 1e-4);
