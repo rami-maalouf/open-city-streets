@@ -85,76 +85,77 @@ for (const [name, label] of Object.entries({
   streetNames[name] = [label, "#fff", "#13558b", 4.6];
 for (let i = 5; i <= 9; i++) signs["gate" + i] = ["GATE   " + i, "#fff", "#0d326c", 4.6];
 
-function lettering([text, ink, background, ratio], height = 256) {
+function lettering(sign, height = 256) {
   if (mobile) height = Math.round(height / 2);
-  return canvasMap(Math.round(height * ratio), height, (ctx, w, h) => {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, h);
-    if (text === "TORONTO") {
-      ctx.fillStyle = "#006fb2";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, h);
-      ctx.lineTo(w, h * 0.65);
-      ctx.fill();
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = "#da2837";
-      ctx.font = "bold 42px Georgia";
-      ctx.fillText("T", w * 0.35, h * 0.28);
-      ctx.translate(w * 0.5, h * 0.65);
-      ctx.rotate(-Math.PI / 2);
-      ctx.font = "bold 30px Arial";
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.fillText(text, 0, 10, h * 0.59);
-      return;
-    }
-    ctx.fillStyle = ink;
-    ctx.textAlign = "center";
-    ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
-    if (text.startsWith("CF  ")) {
-      ctx.textAlign = "left";
-      ctx.font = "bold 169px Georgia";
-      ctx.fillText("CF", 91, 185, 226);
-      ctx.font = "162px Arial";
-      ctx.fillText(text.slice(4), 363, 183, w - 458);
-      return;
-    }
-    if (text === "H&M") {
-      ctx.font = "italic bold 219px Georgia";
-      ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
-      return;
-    }
-    if (text === "CF" || text === "ENTRANCE") {
-      ctx.textBaseline = "middle";
-      ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
-      ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
-      ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
-      return;
-    }
-    if (text === "ROGERS CENTRE") {
-      ctx.shadowColor = "#372621";
-      ctx.shadowOffsetY = 9;
-      ctx.shadowOffsetX = -5;
-      ctx.shadowBlur = 7;
-      ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
-    } else {
-      ctx.strokeStyle = ink;
-      const border = h * 0.035;
-      ctx.lineWidth = h * 0.02;
-      ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
-      ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
-    }
-  });
+  return canvasMap(Math.round(height * sign[3]), height, (ctx, w, h) => write(ctx, sign, w, h));
 }
 
-export function streetNameMap(name) {
-  const map = lettering(streetNames[name]);
-  map.flipY = true;
-  return map;
+function write(ctx, [text, ink, background], w, h) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  if (text === "TORONTO") {
+    ctx.fillStyle = "#006fb2";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(w, h * 0.65);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#da2837";
+    ctx.font = "bold 42px Georgia";
+    ctx.fillText("T", w * 0.35, h * 0.28);
+    ctx.translate(w * 0.5, h * 0.65);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "bold 30px Arial";
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.fillText(text, 0, 10, h * 0.59);
+    return;
+  }
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
+  if (text.startsWith("CF  ")) {
+    ctx.textAlign = "left";
+    ctx.font = "bold 169px Georgia";
+    ctx.fillText("CF", 91, 185, 226);
+    ctx.font = "162px Arial";
+    ctx.fillText(text.slice(4), 363, 183, w - 458);
+    return;
+  }
+  if (text === "H&M") {
+    ctx.font = "italic bold 219px Georgia";
+    ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
+    return;
+  }
+  if (text === "CF" || text === "ENTRANCE") {
+    ctx.textBaseline = "middle";
+    ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
+    ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
+    ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
+    return;
+  }
+  if (text === "ROGERS CENTRE") {
+    ctx.shadowColor = "#372621";
+    ctx.shadowOffsetY = 9;
+    ctx.shadowOffsetX = -5;
+    ctx.shadowBlur = 7;
+    ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
+  } else {
+    ctx.strokeStyle = ink;
+    const border = h * 0.035;
+    ctx.lineWidth = h * 0.02;
+    ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
+    ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
+  }
+}
+
+// the name of a street as white letters on black, for the signs in deck/props.js.
+export function streetName(ctx, name, w, h) {
+  write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
 }
 
 // a warm, lit display behind the mall's dark curtain wall.

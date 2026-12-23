@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { ShaderLib } from "three";
+import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
 import { createWeather } from "../deck/weather.js";
@@ -28,7 +29,7 @@ test("asphalt and paint share a continuous scan across meshes with distinct wear
     const [road, white, yellow, path] = meshes.map((mesh) => mesh.material);
     expect(road.customProgramCacheKey()).not.toBe(white.customProgramCacheKey());
     expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
-    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, { dress: (add) => meshes.forEach(add) });
+    weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { life: createLife(), dress: (add) => meshes.forEach(add) });
     const asphalt = compile(road);
     expect(asphalt.vertexShader).toContain("modelMatrix * vec4(position");
     expect(asphalt.fragmentShader).toContain("#define WHEEL_SNOW");

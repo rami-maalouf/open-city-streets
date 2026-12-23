@@ -34,7 +34,6 @@ export const place = {
   flight: true,
   regional: true,
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
 };

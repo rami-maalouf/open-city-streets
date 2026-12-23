@@ -9,9 +9,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 
-export function createCameraRig(scene, camera, cars, district, parking, gt, renderer, view) {
-  const clearance = streetClearance(district, { parking });
-  const walls = streetClearance(district, { parking, staticOnly: true });
+export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
+  const clearance = streetClearance(life, { parking });
+  const walls = streetClearance(life, { staticOnly: true });
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });

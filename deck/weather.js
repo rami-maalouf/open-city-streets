@@ -214,9 +214,9 @@ function coat(shader, kind) {
     );
 }
 
-export function createWeather(scene, renderer, district, city) {
+export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
-  const tracks = snowTracks(district.roads, compact ? 512 : 768);
+  const tracks = snowTracks(city.life, compact ? 512 : 768);
   const uniforms = {
     ...light,
     trackOrigin: { value: tracks.origin },

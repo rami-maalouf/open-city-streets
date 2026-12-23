@@ -24,7 +24,6 @@ export const place = {
   regional: true,
   utcOffset: -8,
   rail: false,
-  surveys: false,
   ghosts: false,
   citySigns,
   customBuilding: ([x, z]) => Math.hypot(x + 929.4, z - 778.1) < 1 || Math.hypot(x + 3621.9, z - 2284) < 1,

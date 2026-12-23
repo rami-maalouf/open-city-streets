@@ -355,7 +355,11 @@ The simulation publishes speed and pose through `app.contract`. The web renderer
 
 Each mapped building keeps its street outline and takes its roof levels from [measured heights](scene/massing.json). The [finish](deck/building-finish.js) picks brick, stone or glass tones per building. A sharp shadow map covers about two blocks around the player. Beyond it, [the light field](deck/daylight.js) draws each cell of the city once from above into a height map. When the sun moves, a few full-screen passes sweep that map along the sun's direction. One small texture then tells every surface whether the sun reaches it and how much sky it sees. [Glass](deck/glass.js) reflects the same [sky](deck/air.js) that the dome draws. The [ground](deck/ground.js) between buildings shows lawns, paving, tree cover and rail gravel. Devices that cannot draw to float textures keep the plain lighting.
 
-The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) splits the model into two files per cell. The base has streets, shells and landmarks. The detail has storefronts, railings and road markings. [The renderer](deck/scenery.js) asks for what the player can see and [a worker](deck/stream-worker.js) unpacks it. The cells share [one block of graphics memory](deck/arena.js) that never grows, so a material stays one draw however many cells are here. A cell that the player leaves stays until something nearer needs its place. A jump across town drops requests that no longer matter and keeps the last picture until the new streets arrive. Each cell also brings the [height of its pavement](deck/pavement.js) and the [roof edges](deck/rooflines.js) for the reflections on a car. The start fetches only the cells around the player, and a larger map needs no more graphics memory and no more draws.
+The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) splits it into three files per cell. The base has streets, shells, landmarks and street lamps. The detail has storefronts, railings and road markings. The life file has tables of everything that stands, grows or moves there. [The renderer](deck/scenery.js) asks for what the player can see and [a worker](deck/stream-worker.js) unpacks it. The cells share [one block of graphics memory](deck/arena.js) that never grows, so a material stays one draw however many cells are here. A cell that the player leaves stays until something nearer needs its place. A jump across town drops requests that no longer matter and keeps the last picture until the new streets arrive. Each cell also brings the [height of its pavement](deck/pavement.js) and the [roof edges](deck/rooflines.js) for the reflections on a car. The start fetches only the cells around the player, and a larger map needs no more graphics memory and no more draws.
+
+[The life of a cell](deck/life.js) has its trees, parked cars, lamp posts, signals, streets, sidewalks and building outlines. Every system that needs them registers once with `life.use({ add, remove })` and hears about each cell that comes or goes. `add` may be a generator, so a frame only does as much of the work as it has time for. A system that asks what stands near a place calls `life.near` or `life.over` instead of keeping a list of its own. [The lamps](deck/lamps.js) draw their pools of light into four windows around the player, each wider and coarser than the one before.
+
+Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/atlas.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
@@ -373,10 +377,10 @@ bun run --cwd scene build
 uv run scene/massing.py /path/to/3DMassingMultipatch_2026_WGS84.gdb /path/to/cache
 uv run scene/build.py
 uv run scene/footways.py
-bun scene/pack/scenery.mjs target/city.glb deck/city
+uv run scene/traffic.py
+bun scene/pack/scenery.mjs toronto target/city.glb deck/city
 uv run scene/streetcars.py /path/to/opendata_ttc_schedules.zip
 uv run scene/subway.py /path/to/opendata_ttc_schedules.zip /path/to/Toronto.osm.pbf
-uv run scene/traffic.py
 bun scene/collisions.mjs
 bun scene/airspace.mjs
 uv run scene/airports.py /path/to/Toronto.osm.pbf
@@ -386,7 +390,7 @@ bun scene/airports.mjs
 bun exact.mjs web-build
 ```
 
-Blender writes its model to `target/city.glb`, which stays out of the repository. The game and the scripts after it read the cells in `deck/city/`. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 

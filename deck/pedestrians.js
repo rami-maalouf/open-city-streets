@@ -309,14 +309,8 @@ export function legPose(phase, motion) {
   };
 }
 
-export function createPedestrians(scene, district, renderer, activity, footways, clearance) {
-  if (!footways || footways.bounds.some((v, i) => v !== district.bounds[i])) {
-    return {
-      count: 0, people: [], greeting: null,
-      update: () => false, canGreet: () => false, greet: () => false, dispose() {},
-    };
-  }
-  return createPeople(scene, renderer, footTraffic(footways, activity, surfaceHeight(scene), clearance));
+export function createPedestrians(scene, life, renderer, clearance) {
+  return createPeople(scene, renderer, footTraffic(life, surfaceHeight(scene), clearance));
 }
 
 export function createPeople(scene, renderer, simulate) {

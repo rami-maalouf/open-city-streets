@@ -22,6 +22,7 @@ export {
   Raycaster,
   Float32BufferAttribute,
   FogExp2,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MaxEquation,

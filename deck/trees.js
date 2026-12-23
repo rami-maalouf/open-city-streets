@@ -4,7 +4,7 @@ import { mobile } from "./mobile.js";
 import { randomStream, canvasMap } from "./surfaces.js";
 
 // each crown is a collection of angled sprays built from a photographed branch
-export function plantTrees(scene, positions, maps) {
+export function plantTrees(scene, life, maps) {
   const random = randomStream(327);
   const vector = (x, y, z) => new T.Vector3(x, y, z);
   const up = vector(0, 1, 0);
@@ -142,60 +142,78 @@ export function plantTrees(scene, positions, maps) {
   }
   sparse.setIndex(indices.slice(0, farPoints.length / 2));
 
-  // separate spatial batches let three cull blocks outside the camera frustum.
-  const cells = new Map();
-  const tree = new T.Object3D();
-  const span = 112;
-  for (const [x, z] of positions) {
-    const u = (Math.floor(x / span) + 0.5) * span,
-      v = (Math.floor(z / span) + 0.5) * span;
-    const key = u + "," + v;
-    if (!cells.has(key)) cells.set(key, { u, v, items: [] });
-    tree.position.set(x, -0.15, z);
-    tree.rotation.y = random() * Math.PI * 2;
-    const height = 0.82 + random() * 0.61;
-    const spread = 0.55 + height * 0.55 + 0.22 * Math.sin(x * 13 + z * 7);
-    tree.scale.set(spread, height, spread * (0.92 + 0.13 * Math.cos(z)));
-    tree.updateMatrix();
-    const matrix = tree.matrix.clone();
-    const colour = new T.Color(0.82 + random() * 0.6, 0.82 + random() * 0.26, 0.72 + random() * 0.25);
-    cells.get(key).items.push({ matrix, colour });
-  }
-  for (const cell of cells.values()) {
-    const n = cell.items.length;
+  // a block at a time, so that three.js leaves out what is behind the camera.
+  const cells = new Map(), blocks = new Set(), tree = new T.Object3D(), limb = new T.Matrix4();
+  const span = 128;
+  function plant(u, v, places) {
+    const n = places.length;
     const leaves = new T.InstancedMesh(crown, foliage, n);
     const trunks = new T.InstancedMesh(trunk, bark, mobile ? n : n * limbs.length);
     const shadows = new T.InstancedMesh(patch, shadow, n);
-    cell.items.forEach(({ matrix, colour }, i) => {
-      leaves.setMatrixAt(i, matrix);
-      leaves.setColorAt(i, colour);
-      if (mobile) trunks.setMatrixAt(i, matrix);
-      else
-        limbs.forEach((limb, j) =>
-          trunks.setMatrixAt(i * limbs.length + j, new T.Matrix4().multiplyMatrices(matrix, limb)),
-        );
-      matrix.elements[13] = 0.166;
-      shadows.setMatrixAt(i, matrix);
+    places.forEach(([x, z], i) => {
+      // the same tree grows here on every visit.
+      const random = randomStream((Math.imul(x * 100, 73856093) ^ Math.imul(z * 100, 19349663)) >>> 0);
+      tree.position.set(x, -0.15, z);
+      tree.rotation.y = random() * Math.PI * 2;
+      const height = 0.82 + random() * 0.61;
+      const spread = 0.55 + height * 0.55 + 0.22 * Math.sin(x * 13 + z * 7);
+      tree.scale.set(spread, height, spread * (0.92 + 0.13 * Math.cos(z)));
+      tree.updateMatrix();
+      leaves.setMatrixAt(i, tree.matrix);
+      leaves.setColorAt(i, new T.Color(0.82 + random() * 0.6, 0.82 + random() * 0.26, 0.72 + random() * 0.25));
+      if (mobile) trunks.setMatrixAt(i, tree.matrix);
+      else limbs.forEach((m, j) => trunks.setMatrixAt(i * limbs.length + j, limb.multiplyMatrices(tree.matrix, m)));
+      tree.matrix.elements[13] = 0.166;
+      shadows.setMatrixAt(i, tree.matrix);
     });
     leaves.castShadow = trunks.castShadow = true;
     leaves.receiveShadow = trunks.receiveShadow = true;
-    scene.add(leaves, trunks, shadows);
-    Object.assign(cell, { leaves, trunks, shadows });
-    delete cell.items;
+    return { u, v, leaves, trunks, shadows };
   }
-  let lastX = Infinity,
-    lastZ = Infinity;
-  return ({ x, z }) => {
-    if (Math.hypot(x - lastX, z - lastZ) < 12) return;
-    lastX = x;
-    lastZ = z;
-    for (const { u, v, leaves, trunks, shadows } of cells.values()) {
-      const distance = Math.hypot(x - u, z - v);
-      leaves.visible = distance < 570;
-      const close = distance < (mobile ? 132 : 230);
-      leaves.geometry = close ? crown : sparse;
-      trunks.geometry = close ? trunk : distantTrunk;
-      trunks.visible = shadows.visible = distance < 320;
-    }
+  let eye = { x: 0, z: 0 }, lastX = Infinity, lastZ = Infinity;
+  function choose({ u, v, leaves, trunks, shadows }) {
+    const distance = Math.hypot(eye.x - u, eye.z - v);
+    leaves.visible = distance < 570;
+    const close = distance < (mobile ? 132 : 230);
+    leaves.geometry = close ? crown : sparse;
+    trunks.geometry = close ? trunk : distantTrunk;
+    trunks.visible = shadows.visible = distance < 320;
+  }
+  life.use({
+    *add(cell) {
+      if (!cell.trees) return;
+      const { count, x, z } = cell.trees, places = new Map(), here = [];
+      cells.set(cell, here);
+      for (let i = 0; i < count; i++) {
+        const key = Math.floor(x[i] / span) + "," + Math.floor(z[i] / span);
+        if (!places.has(key)) places.set(key, []);
+        places.get(key).push([x[i], z[i]]);
+      }
+      for (const [key, list] of places) {
+        const [u, v] = key.split(",").map((n) => (Number(n) + 0.5) * span), block = plant(u, v, list);
+        choose(block);
+        scene.add(block.leaves, block.trunks, block.shadows);
+        blocks.add(block);
+        here.push(block);
+        yield;
+      }
+    },
+    remove(cell) {
+      for (const block of cells.get(cell) ?? []) {
+        blocks.delete(block);
+        for (const mesh of [block.leaves, block.trunks, block.shadows]) mesh.removeFromParent().dispose();
+      }
+      cells.delete(cell);
+    },
+  });
+  return {
+    // show each block as finely as its distance asks for.
+    follow({ x, z }) {
+      if (Math.hypot(x - lastX, z - lastZ) < 12) return;
+      eye = { x: (lastX = x), z: (lastZ = z) };
+      blocks.forEach(choose);
+    },
+    // one tree, so that its shaders are ready before the first street has one.
+    samples: () => new T.Object3D().add(...Object.values(plant(0, 0, [[0, 0]])).filter((part) => part.isMesh)),
   };
 }

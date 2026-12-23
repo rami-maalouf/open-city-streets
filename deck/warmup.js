@@ -8,7 +8,7 @@ export function shaderWarmup(renderer, signal) {
   let state;
   return {
     // true when the view can be drawn. until then changed() reports the end of the
-    // wait. hidden() returns an object that is not on show yet but will be soon.
+    // wait. hidden() lists the objects that are not on show yet but will be soon.
     ready(scene, camera, changed, hidden) {
       if (state) return state === "ready";
       state = "compiling";
@@ -18,7 +18,7 @@ export function shaderWarmup(renderer, signal) {
       const shown = {
         traverse(visit) {
           scene.traverseVisible(visit);
-          soon.traverse(visit);
+          for (const object of soon) object.traverse(visit);
         },
         traverseVisible() {},
       };

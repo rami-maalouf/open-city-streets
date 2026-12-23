@@ -209,13 +209,13 @@ export function createInstruments(view, signal) {
 
 export const flightBounds = [-14400, -8800, 8600, 25700];
 
-// the full chart shows the flight boundary. the inset follows the aircraft.
-export function flightChart(button, atlas, bounds, region) {
+// the full chart shows the flight boundary. the inset follows the aircraft. atlas has the
+// streets, see deck/atlas.js.
+export function flightChart(button, atlas, region) {
   const canvas = button.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
   const strips = runwayGeometry(region.airports);
-  const [north, east, south, west] = bounds;
   const [airNorth, airEast, airSouth, airWest] = flightBounds;
   const airWidth = airWest - airEast,
     airHeight = airSouth - airNorth;
@@ -239,7 +239,6 @@ export function flightChart(button, atlas, bounds, region) {
   );
   g.fillStyle = "#081a32ad";
   g.fillRect(0, 0, airWidth, airHeight);
-  g.drawImage(atlas, airWest - west, north - airNorth, west - east, south - north);
   for (const site of region.airports) {
     g.beginPath();
     for (const [x, z] of site.outline) g.lineTo(airWest - z, x - airNorth);
@@ -281,6 +280,7 @@ export function flightChart(button, atlas, bounds, region) {
       !force &&
       revision === last?.revision &&
       last &&
+      last.streets === atlas.version &&
       last.full === full &&
       last.w === w &&
       last.h === h &&
@@ -288,7 +288,7 @@ export function flightChart(button, atlas, bounds, region) {
       Math.abs(p.heading - last.heading) < 0.01
     )
       return;
-    last = { ...p, w, h, full, revision };
+    last = { ...p, w, h, full, revision, streets: atlas.version };
     const dpr = Math.min(2, devicePixelRatio);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -315,7 +315,7 @@ export function flightChart(button, atlas, bounds, region) {
     ctx.fillStyle = "#0c1725";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(map, left, top, airWidth * scale, airHeight * scale);
-    if (camera) ctx.drawImage(atlas, X(west), Y(north), (west - east) * scale, (south - north) * scale);
+    atlas.paint(ctx, { X, Y, scale, w, h, dpr });
     ctx.strokeStyle = "#eabb73";
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1;
