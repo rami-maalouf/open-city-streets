@@ -186,7 +186,7 @@ function varyWindows(material, air) {
   const program = "windows/" + material.name;
   material.customProgramCacheKey = () => program;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = "flat varying float occupancy;\n" + shader.vertexShader.replace(
+    shader.vertexShader = "varying float occupancy;\n" + shader.vertexShader.replace(
       "#include <uv_vertex>",
       `#include <uv_vertex>
       float wall = floor(dot(normal, position) + .5) + floor(normal.x * 51.);
@@ -197,7 +197,7 @@ function varyWindows(material, air) {
     );
     if (tinted) {
       // read the building's number, then drop it so the texture keeps its precision.
-      shader.vertexShader = "flat varying vec3 finishTint;\n" + shader.vertexShader.replace(
+      shader.vertexShader = "varying vec3 finishTint;\n" + shader.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
         ${lot}
@@ -206,14 +206,14 @@ function varyWindows(material, air) {
         finishTint = ${tint};
         `,
       );
-      shader.fragmentShader = "flat varying vec3 finishTint;\n" + shader.fragmentShader.replace(
+      shader.fragmentShader = "varying vec3 finishTint;\n" + shader.fragmentShader.replace(
         "#include <map_fragment>",
         `#include <map_fragment>
         diffuseColor.rgb *= ${glazed ? "finishTint" : "mix(finishTint,vec3(1.),smoothstep(-.06,-.01,diffuseColor.b - diffuseColor.r))"};
         `,
       );
     }
-    shader.fragmentShader = "flat varying float occupancy;\n" + shader.fragmentShader.replace(
+    shader.fragmentShader = "varying float occupancy;\n" + shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
       "#include <emissivemap_fragment>\n totalEmissiveRadiance *= occupancy;",
     );

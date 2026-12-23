@@ -1,6 +1,11 @@
 // scene/build.py offsets each building's texture by whole repeats of 64 tiles.
 // the image is unchanged, and the shader can read back a number per building.
 // zero is a wall without a number: keep its authored colour.
+//
+// every corner of a triangle works out the same tint, so pass it on as an ordinary
+// varying. a flat one looks the same but costs far more on apple's gpus: they read
+// it from the other end of a triangle than webgl does, so the browser rewrites the
+// indices of the whole draw to swap them.
 export const lot = `
   float lot = floor((uv.x + 32.) / 64.);
   vec3 lotSeed = fract(sin(lot * vec3(12.9898, 78.233, 37.719)) * 4375.85);
@@ -111,7 +116,7 @@ export function flatRoof(canvasMap, randomStream, mobile) {
 
 // membrane, gravel and tar on the blocks. houses use a second range of numbers.
 export function roofTones(shader) {
-  shader.vertexShader = "flat varying vec3 roofTone;\n" + shader.vertexShader.replace(
+  shader.vertexShader = "varying vec3 roofTone;\n" + shader.vertexShader.replace(
     "#include <uv_vertex>",
     `#include <uv_vertex>
     ${lot}
@@ -122,7 +127,7 @@ export function roofTones(shader) {
       : vec3(.30,.31,.33) * mix(.8,1.4,lotSeed.y);
     `,
   );
-  shader.fragmentShader = "flat varying vec3 roofTone;\n" + shader.fragmentShader.replace(
+  shader.fragmentShader = "varying vec3 roofTone;\n" + shader.fragmentShader.replace(
     "#include <map_fragment>",
     "#include <map_fragment>\n diffuseColor.rgb *= roofTone;",
   );
