@@ -20,6 +20,8 @@ export function cellDistance(i, j, x, z) {
 // pages can lie far apart, so each of them holds whole triangles.
 export const vertexPage = 512;
 export const cornerPage = 3 * 512;
+// and the ordinary buildings, four numbers each, in pages of this many.
+export const rowPage = 64;
 
 // how many metres the surface of each coarser copy may stray from the original.
 export const levelErrors = [0, 0.6, 1.5, 4];

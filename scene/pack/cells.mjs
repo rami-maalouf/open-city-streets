@@ -10,6 +10,10 @@ const fine = new Set([
   "dark", "datepalm", "entryglass", "frond", "gutter", "hedge", "ivory", "red",
   "rim", "seam", "shopfront", "steel", "stone", "white", "wood", "yellow",
 ]);
+// what stands on the ordinary roofs counts as fine work too: louvres, iron and tanks, but not
+// the barrels that make a skyline. the numbers come from scene/architecture.py.
+const louvre = 2, timber = 4;
+const loose = ({ node, houses }, v) => node.name === "roofing" && houses[v] >>> 16 >= louvre && houses[v] >>> 16 !== timber;
 // metres. a taller or wider piece shows from beyond the reach of the fine work.
 const tall = 16, wide = 64;
 // roads, lawns and the lake are drawn in long flat triangles.
@@ -22,7 +26,7 @@ const spread = (a, b, c) => Math.max(a, b, c) - Math.min(a, b, c);
 export function cutGround(mesh) {
   const { node, positions: p, normals, uv, indices } = mesh, count = p.length / 3;
   // the pattern of a wall is worked out from its corners, so a wall stays whole.
-  if (walls.has(node.name)) return mesh;
+  if (walls.has(node.name) || mesh.houses) return mesh;
   const added = [], faces = [], cuts = new Map();
   const vertex = v => v < count ? [
     p[v * 3], p[v * 3 + 1], p[v * 3 + 2], normals[v * 4], normals[v * 4 + 1], normals[v * 4 + 2], uv[v * 2], uv[v * 2 + 1],
@@ -93,7 +97,7 @@ export function shareOut(mesh, cells) {
     const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
     const low = Math.min(p[a + 1], p[b + 1], p[c + 1]), height = spread(p[a + 1], p[b + 1], p[c + 1]);
     // flat stone roofs belong to their buildings.
-    const near = fine.has(node.name) && height < tall && !(node.name === "stone" && low > 1 && height === 0) &&
+    const near = (fine.has(node.name) || loose(mesh, indices[i])) && height < tall && !(node.name === "stone" && low > 1 && height === 0) &&
       Math.max(spread(p[a], p[b], p[c]), spread(p[a + 2], p[b + 2], p[c + 2])) < wide;
     const x = cellOf((p[a] + p[b] + p[c]) / 3), z = cellOf((p[a + 2] + p[b + 2] + p[c + 2]) / 3);
     const key = cellKey(x, z), kind = near ? "detail" : "base";
@@ -111,6 +115,8 @@ export function shareOut(mesh, cells) {
 // screen can show, and the zeros compress away.
 export const trim = (n, steps) => Math.round(n * steps) / steps;
 export const placeSteps = 512, textureSteps = 4096;
+// the outline of an ordinary building is not known to the millimetre.
+const houseSteps = 64;
 
 // number the vertices in the order the triangles use them, and leave out the rest.
 // neighbours in the city are then neighbours in memory and in the file. a seam or a hard
@@ -130,15 +136,16 @@ export function gather(pieces) {
     }
   }
   const positions = new Float32Array(order.length * 3), normals = new Int16Array(order.length * 4);
-  const uv = new Float32Array(order.length * 2);
+  const uv = new Float32Array(order.length * 2), houses = pieces[0].mesh.houses && new Uint32Array(order.length);
   order.forEach(([mesh, v], i) => {
     for (let k = 0; k < 3; k++) {
-      positions[i * 3 + k] = trim(mesh.positions[v * 3 + k], placeSteps);
+      positions[i * 3 + k] = trim(mesh.positions[v * 3 + k], houses ? houseSteps : placeSteps);
       normals[i * 4 + k] = mesh.normals[v * 4 + k];
     }
     for (let k = 0; k < 2; k++) uv[i * 2 + k] = trim(mesh.uv[v * 2 + k], textureSteps);
+    if (houses) houses[i] = mesh.houses[v];
   });
-  return { positions, normals, uv, indices };
+  return { positions, normals, uv, indices, ...(houses && { houses }) };
 }
 
 // one material of one cell. the walls that face the street come first.

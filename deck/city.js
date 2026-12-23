@@ -22,6 +22,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
+import { facadeDetail } from "./facades.js";
 import { streets, underShoe } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
@@ -94,7 +95,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, town, laying;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -354,6 +355,7 @@ function mount(world) {
       if (view.dataset.raccoons !== String(animals.length)) view.dataset.raccoons = String(animals.length);
     }
     regional?.light(camera, hour, flight);
+    detail?.update(camera.position);
     const precipitation = weather.update(camera, dt, sky, flight, eye, conditions.wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
@@ -898,7 +900,7 @@ function mount(world) {
     let surfaces, directions, arrived = false;
     const sign = place.citySigns ? null : squareSign();
     const pictures = textures(renderer, signal), { maps } = pictures;
-    const settled = loadScenery(signal).then((scenery) => {
+    const settled = Promise.all([loadScenery(signal), pictures.known]).then(([scenery]) => {
       if (signal.aborted) return;
       const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
       city = createScenery(scenery, {
@@ -927,10 +929,11 @@ function mount(world) {
       town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
       directions = createDirections(file("streets"), signal);
       // the shaders of the city take longest. they get ready while everything else arrives.
-      surfaces = citySurfaces(maps, place.citySigns, sign?.map);
+      surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings);
       lighting = createTime(scene, renderer, city, schedule);
       lighting.prepare(warmup.pass);
       weather = createWeather(scene, renderer, city);
+      detail = facadeDetail(city, maps);
       city.foresee();
       return readText(file("courses"), signal).then(readCourses);
     });

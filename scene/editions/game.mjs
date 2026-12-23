@@ -86,7 +86,7 @@ export async function stageGame(repo, root, city) {
     throw error;
   });
   for (const name of extras) {
-    if (/\.(js|bin)$/.test(name)) await copy(source("deck/" + name), "deck/" + name);
+    if (/\.(js|bin|json|webp)$/.test(name)) await copy(source("deck/" + name), "deck/" + name);
     if (name.endsWith(".bin")) await copy(source("deck/" + name), "logic/src/" + name);
   }
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");

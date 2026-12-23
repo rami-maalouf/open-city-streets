@@ -1,0 +1,180 @@
+# what beirut is built of. scene/styles.py reads this table and picks a style for each building.
+#
+# a district lists its styles with a weight, and the share of its street fronts that hold shops.
+# a style takes buildings inside its floors and years only. sizes are metres, and front, side
+# and top name the modules in scene/modules. a front may have a second module for a share of
+# its bays, and another one for the middle bay. the bays above each other are the same, but not
+# in a loose style. what hangs on a share of the bays comes last.
+# a colour is what the surface sends back in even light, so white paint is not #ffffff.
+
+# the colours of the boards over the shops.
+boards = ["1f2a2c", "7c1f1d", "23492f", "c9c4b4", "1c3a63", "b98a2c", "3a2a20", "8a8f91"]
+
+[districts]
+hamra = "Hamra, Jamia, Ras Beirut, Qantari, Snoubra, Sanayeh, Qoreitem, Manara, Ain El Mraisseh, Raoucheh, Jounblat, Ain el Tineh, Batrakieh, Zarif, Dar al Fatwa, Tallet el Khayat, Tallet Drouze"
+achrafieh = "Achrafieh, Nasra, Furn el Hayek, Yesouieh, Mar Mitr, Mar Nkoula, Sioufi, Adlieh (Palais de Justice), Hotel Dieu, Mustashfa El-Roumi, Jeitaoui, Hikmeh, Corniche El-Nahr, Qobayat"
+gemmayze = "Gemmayzeh, Mar Mikhael, Rmeil, Mar Maroun, Khodr"
+downtown = "Marfaa, Nejmeh, Majidieh, Bab Idris, Serail, Mina El-Hosn, Jisr"
+south = "*"
+
+[mix]
+hamra = { shops = 0.86, slab = 5, flats = 3, office = 2, house = 0.5, tower = 1 }
+achrafieh = { shops = 0.45, slab = 3, flats = 4, office = 0.6, house = 1.6, tower = 1 }
+gemmayze = { shops = 0.62, slab = 1.5, flats = 3, house = 5, tower = 1 }
+downtown = { shops = 0.7, stone = 6, office = 1, tower = 2 }
+south = { shops = 0.55, slab = 4, flats = 5, office = 0.4, house = 0.5, tower = 0.6 }
+
+[names]
+# invented names. a bar parts two languages on one board.
+shops = [
+  "صيدلية الزيتون | Pharmacie de l'Olivier", "فرن الياسمين | Boulangerie Jasmin", "مكتبة القمر | Librairie de la Lune", "عصير الليمون | Citron Frais",
+  "مطعم البحر | Le Grand Bleu", "حلويات الورد", "أزياء ليلى | Layla Mode", "Salon Élégance | صالون الأناقة",
+  "بصريات النور | Optique Lumière", "محمصة البن", "Café du Phare | قهوة المنارة", "ألبسة السلام",
+  "مجوهرات الشمس | Bijoux Soleil", "Le Jardin Market | سوبرماركت", "Électro Cèdre | كهرباء الأرز", "Boucherie du Village | لحمة الضيعة",
+  "Atelier Grenade", "زهور الربيع | Fleurs de Printemps", "La Rue Bleue", "كتب وقرطاسية", "Papeterie Moderne", "Meubles d'Orient | مفروشات الشرق",
+  "Copy & Print", "صرافة | Exchange", "Chaussures Ville | أحذية المدينة", "دكان الحي | Mini Market", "Cordonnerie", "مناقيش عالصاج",
+  "فلافل | Falafel", "شاورما | Shawarma", "Jus & Cocktails | عصير", "Téléphones & Accessoires", "هواتف وخدمات", "حلاق | Coiffeur pour Hommes",
+  "خياط | Couture", "ستوديو تصوير | Photo Studio", "Voyages Horizon | سفريات الأفق", "Livres & Jouets | كتب وألعاب", "La Petite Épicerie", "Maison du Café",
+  "بن ومكسرات", "Antiquités | أنتيكا", "Galerie des Arts", "تنظيف ثياب | Pressing Express", "Quincaillerie | عدة وخرضوات", "Fleur d'Oranger", "ملحمة ومشاوي", "Dentelle & Soie",
+]
+
+[streets]
+# what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
+# canvas hangs over some of the shops. goods are what they sell, see scene/modules/goods.py.
+shops = { wide = ["souk-shop", "souk-closed", "souk-market", "souk-boutique"], narrow = ["souk-small", "souk-small", "souk-small", "entrance"], door = "entrance", hang = ["awning", 0.4], goods = ["dresses", "fruit", "books", "bags", "cakes", "radios", "watches", "care"], names = "shops" }
+home = { wide = ["grille", "grille", "grille", "grille"], narrow = ["grille", "grille", "garage", "grille"], door = "entrance", single = true }
+lobby = { wide = ["souk-boutique", "souk-boutique", "souk-boutique", "souk-boutique"], narrow = ["glazed", "glazed", "glazed", "glazed"], door = "entrance", goods = ["furniture", "bags", "cafe", "watches", "dresses", "plants", "antiques", "sale"], names = "shops" }
+
+[style.slab]
+glass = 0.06
+about = "concrete frames of the fifties to the eighties. every flat has a deep room open to the street, with a canvas curtain on some."
+floors = [3, 16]
+years = [1945, 1998]
+bay = 3.6
+floor = 3.1
+ground = 4.2
+top = ["parapet", 1.0]
+front = ["loggia", "drawn", 0.3]
+loose = true
+side = "service"
+hang = ["cooler", 0.3]
+coat = "render"
+walls = ["d9cdb3", "d7ceb9", "d0bf9c", "e0dacb", "cdbb96", "d5c4ad", "c7beae"]
+trims = ["d6d1c6", "cfc8b8", "bdb6a8"]
+accents = ["7f8f7c", "b9ac8a", "9b6b4a", "57736b", "a8a39a", "8c9aa6"]
+roofs = ["a39d92", "918c83", "b0aa9e"]
+rooftop = ["stair", "tanks", "dishes"]
+dirt = 5
+
+[style.flats]
+about = "narrower blocks of flats: a slab with an iron railing before each double door, shutters, plain windows between."
+floors = [2, 12]
+years = [1930, 2024]
+bay = 3.3
+floor = 3.1
+ground = 4.0
+top = ["parapet", 0.9]
+front = ["balcony", "window", 0.4]
+side = "service"
+hang = ["cooler", 0.5]
+coat = "render"
+walls = ["dbcdac", "d3bd94", "e1d8c4", "d7c5b1", "cbb184", "ddd4c1", "d1b69a"]
+trims = ["d9d6cd", "cfcabd", "c4bca9"]
+accents = ["3f6b5c", "5d7f73", "6b4a35", "7d8f98", "9d9786", "2f5560"]
+roofs = ["a39d92", "918c83", "a6846e"]
+rooftop = ["stair", "tanks", "dishes"]
+dirt = 4
+
+[style.office]
+about = "offices of the sixties: concrete blades before aluminium windows, a cooler on every ledge."
+floors = [4, 20]
+years = [1955, 1992]
+bay = 3.2
+floor = 3.3
+ground = 4.6
+top = ["parapet", 1.1]
+front = ["fins"]
+side = "service"
+hang = ["cooler", 0.75]
+coat = "concrete"
+walls = ["d4cbb6", "cac1b1", "ddd5c4", "c0b7a3"]
+trims = ["b9b9b4", "a8a79f", "8d8a82"]
+accents = ["7f8f7c", "a8a39a"]
+roofs = ["a39d92", "918c83"]
+rooftop = ["stair", "tanks", "plant"]
+dirt = 5
+
+[style.house]
+about = "the houses of gemmayze: a hall with three pointed arches between rooms with tall windows, under a red tiled roof."
+floors = [1, 5]
+years = [1860, 1945]
+bay = 2.9
+floor = 4.1
+ground = 4.2
+top = ["moulding", 0.8]
+front = ["tall"]
+middle = "arches"
+side = "tall"
+coat = "render"
+walls = ["dfc188", "d9b476", "e6d7b3", "d9997a", "d9c6a7", "c7ad8d", "d6c197"]
+trims = ["ddd8cc", "d5cbb6"]
+accents = ["3e6a58", "2f5f73", "7a4a38", "7f9a86", "d2ccbd"]
+roofs = ["a85a3c", "9c4f36", "b06748"]
+roof = "hip"
+rooftop = ["dishes"]
+dirt = 4
+
+[style.stone]
+about = "the rebuilt centre: cut sandstone, tall windows with a stone frame, arcades at the foot."
+floors = [2, 9]
+years = [1900, 2024]
+bay = 2.9
+floor = 3.7
+ground = 5.2
+top = ["moulding", 1.0]
+front = ["tall"]
+side = "tall"
+coat = "ashlar"
+walls = ["dcc193", "d7bb8c", "e0cba3", "d3b380"]
+trims = ["d6c7a6", "cfbd97"]
+accents = ["d0c8b8", "5f6f62", "6d5a48"]
+roofs = ["a39d92", "a85a3c"]
+rooftop = ["stair", "plant"]
+dirt = 1
+
+[style.tower]
+about = "the new towers: floor after floor of glass behind a glass balustrade and a white edge."
+floors = [11, 60]
+years = [1994, 2030]
+bay = 3.6
+floor = 3.5
+ground = 5.6
+top = ["parapet", 1.4]
+front = ["glazed"]
+side = "glazed"
+street = "lobby"
+coat = "render"
+walls = ["e1ded6", "ddd9d0", "d7cdbc"]
+trims = ["dedcd6", "cbc6bb", "bdb09a"]
+accents = ["8c8f8e", "6f6a62"]
+roofs = ["a39d92", "b9b6ae"]
+rooftop = ["stair", "plant"]
+dirt = 0
+
+[style.shell]
+about = "towers that wait since the war or for money: bare floors, bare columns, nothing behind them."
+floors = [2, 60]
+only = ["rising", "empty"]
+bay = 4.2
+floor = 3.2
+ground = 4.0
+top = ["parapet", 0.5]
+front = ["frame"]
+side = "frame"
+coat = "concrete"
+walls = ["b5ada1", "a9a194", "bdb6a8"]
+trims = ["a8a196"]
+accents = ["7a6f60"]
+roofs = ["918c83"]
+rooftop = []
+dirt = 6
