@@ -11,7 +11,7 @@ afterAll(() => {
   else globalThis.devicePixelRatio = dpr;
 });
 
-// read the world width from the rendered atlas, including cached frames.
+// read the world width from the drawn map, including cached frames.
 function fixture(lifecycle) {
   let span,
     closed = 0,
@@ -43,8 +43,8 @@ function fixture(lifecycle) {
   try {
     globalThis.document = { createElement: () => canvas };
     const life = { version: 1, over: () => [{ x: -1, z: -1, picture: {} }] };
-    const atlas = { version: 1, labels: new Map(), over: () => [], close: () => closed++, paint: (_, { scale }) => (span = canvas.clientWidth / scale) };
-    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], life, atlas }, lifecycle);
+    const town = { version: 1, labels: new Map(), over: () => [], close: () => closed++, paint: (_, { scale }) => (span = canvas.clientWidth / scale) };
+    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], life, town }, lifecycle);
   } finally {
     if (document) globalThis.document = document;
     else delete globalThis.document;
