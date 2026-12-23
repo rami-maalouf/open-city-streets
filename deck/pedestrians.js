@@ -5,7 +5,7 @@ import { bodies, moves } from "./people/cast.js";
 import { crowdIn } from "./people.js";
 import { begin, bone, look, mix, over, tumble } from "./pose.js";
 import { surfaceHeight } from "./spatial.js";
-import { cast, dress } from "./wardrobe.js";
+import { cast, dress, seasonOf } from "./wardrobe.js";
 
 const tau = 2 * Math.PI;
 const fade = (x) => Math.max(0, Math.min(1, x));
@@ -80,8 +80,14 @@ export function createPeople(scene, renderer, simulate) {
     if (closedRoad && count) simulate.reset?.();
     people = closedRoad ? [] : simulate(pose, dt, flight, hour, lights);
     count = people.length;
+    const season = seasonOf(pose);
     for (const p of people) {
-      p.clothes ??= dress(p.style);
+      // whoever comes in clothes of their own keeps them in any weather.
+      if (p.season ? p.season !== season : !p.clothes) {
+        p.clothes = dress(p.style, hour);
+        p.season = season;
+        p.walk = null;
+      }
       p.seen = seconds;
       act(p, dt);
     }

@@ -1,19 +1,62 @@
-// who walks in this city, and what they wear.
+// who walks in this city, and what they wear in its weather.
+import { place } from "./location.js";
 import { bodies } from "./people/cast.js";
 import { randomStream } from "./surfaces.js";
 
-// the bodies that this city needs. each one is a download, so nobody comes along unseen.
-export const cast = ["w01", "w03", "w05", "w08", "w12", "w13", "w15", "w17", "w31", "w22",
-  "m01", "m04", "m06", "m08", "m09", "m11", "m14", "m16", "m31", "m36", "m52", "b02"];
+// by photographs of each city: bodies for a warm day, bodies for a cool or wet one, and the
+// colours of the clothes above on a warm day. a name comes twice where more people look so.
+const cities = {
+  Toronto: [
+    "w01 w03 w08 w08 w17 w22 w42 w06 m01 m06 m08 m09 m09 m11 m16 m16 m36 b02 g01",
+    "w04 w05 w07 w07 w09 w14 m02 m04 m04 m07 m08 m12 m18",
+    "f2efe9 1c1d20 1c1d20 8f9296 23304a a3372f 8fb0cf d8736a 4d7a52 2f5fa8 d9b84a",
+  ],
+  "New York": [
+    "w01 w03 w08 w08 w17 w22 w42 w06 m01 m06 m08 m09 m09 m11 m16 m16 m36 m52 b02",
+    "w04 w05 w07 w07 w09 w14 m02 m03 m04 m04 m07 m08 m12 m18",
+    "1c1d20 1c1d20 26282c f2efe9 e6e2da 8f9296 55585c 23304a 6b6a45 c98a94 a3372f",
+  ],
+  Beirut: [
+    "w01 w03 w08 w15 w17 w22 w06 w06 m06 m08 m08 m09 m11 m11 m14 m16 m36 m36 b02 g01",
+    "w04 w05 w07 w14 w15 w06 m02 m04 m07 m07 m08 m12",
+    "1c1d20 1c1d20 f2efe9 f2efe9 23304a 6f2430 3f5d86 b98a8c a3372f 8fb0cf",
+  ],
+  Dubai: [
+    "w01 w15 w17 w22 w06 w06 w10 w10 m01 m08 m08 m11 m14 m15 m15 m16 m19 m19 m36 m36 m36 m48 m52 b02 g02",
+    "",
+    "f2efe9 f2efe9 e6e2da bcd0e2 bcd0e2 8fb0cf 1c1d20 c8b48e 6f2430 3f7f78",
+  ],
+  "San Francisco": [
+    "w04 w05 w07 w08 w09 w12 w14 w17 m02 m04 m06 m07 m08 m09 m12 m16 m20 m52 b01 g01",
+    "w04 w05 w07 w07 w09 w14 m02 m04 m04 m07 m07 m08 m12 m18 b01",
+    "1c1d20 1c1d20 23304a 5d2233 5d2233 b08a5a 55585c 7a2f66 6b6a45 8fb0cf",
+  ],
+  Calgary: [
+    "w01 w03 w08 w08 w17 w22 w42 m01 m06 m08 m09 m11 m16 m16 m36 m51 m52 b02 g01",
+    "w04 w05 w07 w07 w09 w14 m02 m04 m04 m07 m08 m12 m18 m51 b01",
+    "b3262b b3262b f2efe9 f2efe9 23304a 8f9296 1c1d20 2f5fa8 8fb0cf",
+  ],
+};
+// they come to the offices by day.
+const office = "w31 m31 m32 m36";
+// clothes that people wear in their own colours.
+const known = new Set(["w10", "m15", "m19", "m48", "g02"]);
 
 const channel = (hex, at) => {
   const v = parseInt(hex.slice(at, at + 2), 16) / 255;
   return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92;
 };
 const colours = (list) => list.split(" ").map((hex) => [0, 2, 4].map((at) => channel(hex, at)));
-const tops = colours("f2efe9 d9d4c8 8f9296 3a3d42 1f2126 23304a 3f5d86 8fb0cf 6f2430 a3372f 3f5a46 6b6a45 c8a46a d8a7a0 5a4636");
-const bottoms = colours("20252f 2b3a55 48618a 7f97b3 1d1d1f 45464a 8b8069 b9aa8a 5b4a38");
-const hairs = colours("14100e 221812 38271b 5a4029 8a6a42 b9945f 7d7a76 b8b4ae");
+const words = (list) => list.split(" ").filter(Boolean);
+
+const [warm, cool, tops] = cities[place.city];
+const shirts = colours(tops), dark = ["Beirut", "Dubai"].includes(place.city);
+const coats = colours("1a1b1e 1a1b1e 1a1b1e 20283c 20283c 3a3d42 4d4f38 6a2434 a9807a a98258 d9d2c4 2e4a6b");
+const bottoms = colours("20252f 2b3a55 2b3a55 48618a 7f97b3 1d1d1f 1d1d1f 45464a 8b8069 b9aa8a 5b4a38");
+const hairs = colours("14100e 14100e 221812" + (dark ? " 221812 7d7a76" : " 38271b 5a4029 8a6a42 b9945f 7d7a76 b8b4ae"));
+
+// the bodies that this city needs. each one is a download, so nobody comes along unseen.
+export const cast = [...new Set(words(`${warm} ${cool} ${office}`))];
 
 // cloth takes the brightness of a colour from its own folds, so the shader needs only the
 // ratio between the two. too large a ratio would show the noise of a dark picture.
@@ -29,15 +72,25 @@ export function wear(clothes, { r, g, b }) {
   clothes.top = tint([r, g, b], bodies[cast[clothes.who]].shade[0]);
 }
 
-export function dress(seed) {
+// what the weather asks for. under the ground it is still the weather of the street above.
+let season = "warm";
+export function seasonOf({ sky, cold }) {
+  if (sky) season = !cool || (sky === "clear" && !cold) ? "warm" : cold ? "cold" : "cool";
+  return season;
+}
+
+export function dress(seed, hour = 12) {
   const random = randomStream(seed), pick = (list) => list[Math.floor(random() * list.length)];
-  const who = Math.floor(random() * cast.length), [top, bottom, hair] = bodies[cast[who]].shade;
+  const outfit = (season === "warm" ? warm : cool) + (hour > 7 && hour < 19 ? " " + office : "");
+  const name = pick(words(outfit)), [top, bottom, hair] = bodies[name].shade;
+  const own = (share) => known.has(name) || random() < share;
   return {
-    who,
-    top: random() < 0.3 ? 0 : tint(pick(tops), top),
-    bottom: random() < 0.3 ? 0 : tint(pick(bottoms), bottom),
-    hair: random() < 0.5 ? 0 : tint(pick(hairs), hair),
+    who: cast.indexOf(name),
+    top: own(0.3) ? 0 : tint(pick(season === "warm" ? shirts : coats), top),
+    bottom: own(0.3) ? 0 : tint(pick(bottoms), bottom),
+    hair: own(dark ? 0 : 0.5) ? 0 : tint(pick(hairs), hair),
     girth: 0.96 + 0.1 * random(),
-    coat: 0,
+    // a winter coat over everything.
+    coat: season === "cold" && !known.has(name) ? 0.018 + 0.017 * random() : 0,
   };
 }

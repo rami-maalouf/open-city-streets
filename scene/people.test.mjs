@@ -7,7 +7,7 @@ import { act, pose } from "../deck/pedestrians.js";
 import { bodies, moves } from "../deck/people/cast.js";
 import { begin, bone, bones, jointAt, mix, readPoses, write } from "../deck/pose.js";
 import { gravity, rejoin, tumble } from "../deck/walker-impacts.js";
-import { cast, dress } from "../deck/wardrobe.js";
+import { cast, dress, seasonOf } from "../deck/wardrobe.js";
 import { openLife } from "./pack/life.mjs";
 
 readPoses(new Uint8Array(gunzipSync(readFileSync(new URL("../deck/people/moves.gz", import.meta.url)))));
@@ -122,11 +122,32 @@ test("nobody takes a step too many: on a route, on the way back to it, or as ano
   }
 });
 
+test("everybody dresses for the weather, and nobody comes along unworn", () => {
+  const worn = new Set(), street = (sky, cold = false) => {
+    seasonOf({ sky, cold });
+    const clothes = Array.from({ length: 1500 }, (_, i) => dress(Math.imul(i + 1, 2654435761) >>> 0, 14));
+    for (const { who } of clothes) worn.add(who);
+    return clothes;
+  };
+  const names = (clothes) => new Set(clothes.map(({ who }) => cast[who]));
+  const summer = street("clear"), rain = street("rain"), snow = street("snow", true);
+  expect(summer.every(({ coat }) => coat === 0)).toBe(true);
+  expect(snow.every(({ coat }) => coat > 0.01)).toBe(true);
+  // no bare arms in the snow, and no jackets in the sun.
+  for (const name of ["w03", "w17", "w42", "m01", "m09"]) {
+    expect(names(summer).has(name)).toBe(true);
+    expect(names(snow).has(name) || names(rain).has(name)).toBe(false);
+  }
+  for (const name of ["w04", "m04", "m12"]) expect(names(summer).has(name)).toBe(false);
+  expect(worn.size).toBe(cast.length);
+  seasonOf({ sky: "clear" });
+});
+
 test("neighbours have walks of their own", () => {
   const people = Array.from({ length: 200 }, (_, i) => person(Math.imul(i + 1, 2654435761) >>> 0, { speed: 1.15 + (i % 10) * 0.045 }));
   for (const p of people) act(p, 0);
   expect(new Set(people.map((p) => p.walk)).size).toBeGreaterThan(2);
-  expect(new Set(people.map((p) => p.clothes.who)).size).toBe(cast.length);
+  expect(new Set(people.map((p) => p.clothes.who)).size).toBeGreaterThan(12);
   for (const p of people) {
     const [, , long, reach] = moves[p.walk][kindOf(p)];
     const pace = p.speed / bodies[cast[p.clothes.who]].size / (reach / long);
