@@ -4,9 +4,12 @@ import math
 import random
 from itertools import pairwise
 
+import numpy as np
 from shapely import LineString, Point, Polygon, box, prepare, union_all
 
 from . import raouche
+
+CORNICHE = ("Général de Gaulle Avenue", "Paris Avenue", "Avenue de Paris", "Corniche")
 
 
 def custom_ids(data):
@@ -32,47 +35,40 @@ def outcrop(b, base, radius, height, rng, material):
 
 
 def shore(b, city, sea, rng):
-    # leave the surveyed shoreline and the promenade clear. vary the colour
-    # and scale of the exposed limestone between the pavement and the surf.
+    # the shelf between the railing and the surf: plates of limestone that the sea has broken
+    # up, wet at the edge, and a little green where the wind leaves some soil. the surveyed
+    # shoreline and the promenade stay clear.
     area = box(175, -3220, 900, -2400)
     water = area.intersection(sea)
-    rock = (
-        area.difference(Polygon(sea.exterior))
-        .difference(city.asphalt)
-        .difference(city.structures)
-    )
-    beach = rock.difference(city.walk)
-    b.surface("limestone", beach, -0.015, 38)
-    b.surface("stone", beach.intersection(water.buffer(5)), 0.005, 4)
-    prepare(beach)
-    for _ in range(1650):
-        p = Point(rng.uniform(175, 900), rng.uniform(-3150, -2450))
-        if not beach.contains(p):
+    land = area.difference(union_all([Polygon(sea.exterior), city.asphalt, city.structures, city.walk]))
+    shelf = union_all([part for part in city.parts(land) if part.dwithin(water, 1)])
+    b.surface("limestone", shelf, -0.015, 38)
+    b.surface("stone", shelf.intersection(water.buffer(5)), 0.005, 4)
+    prepare(shelf)
+    west, south, east, north = shelf.bounds
+    for _ in range(1500):
+        p = Point(rng.uniform(west, east), rng.uniform(south, north))
+        if not shelf.contains(p):
             continue
-        shrub = rng.random() < 0.47
-        radius = rng.uniform(0.45, 1.2) if shrub else rng.uniform(0.6, 3.4)
-        if shrub:
-            patch = p.buffer(radius * 2.1, quad_segs=2).intersection(beach)
-            b.surface("grass", patch, 0.012, 4)
-        for i in range(rng.randint(2, 5)):
-            pos = b.point(p.coords[0]) + b.radial(i * 2.4) * i * radius * 0.78
-            if not beach.contains(Point(pos[:2])):
-                continue
-            h = rng.uniform(0.25, 0.96)
-            material = (
-                rng.choice(("frond", "hedge"))
-                if shrub
-                else rng.choice(("limestone", "stone", "concrete"))
-            )
-            outcrop(b, pos, radius * rng.uniform(0.45, 1), h, rng, material)
-            if shrub:
-                for j in range(6):
-                    a = b.radial(j * 2.4)
-                    across = b.radial(j * 2.4 + math.pi / 2) * 0.11
-                    tip = pos + a * radius * 0.8 + b.up * (h + 0.19)
-                    b.quad(
-                        "frond", pos - across, pos + across, tip + across * 0.1, tip, 2
-                    )
+        # most plates lie at the water, most shrubs under the railing.
+        if rng.random() < p.distance(water) / 150:
+            radius = rng.uniform(0.4, 1.1)
+            for i in range(rng.randint(1, 3)):
+                pos = b.point(p.coords[0]) + b.radial(i * 2.4) * i * radius
+                outcrop(b, pos, radius, rng.uniform(0.3, 0.9), rng, "hedge")
+            continue
+        size, top, turn = rng.uniform(2, 8), 0, rng.uniform(0, math.tau)
+        for _ in range(rng.randint(1, 3)):
+            ring = [
+                (p.x + r * math.cos(t), p.y + r * math.sin(t))
+                for t in (turn + i * math.tau / 9 for i in range(9))
+                for r in [size * rng.uniform(0.62, 1.1)]
+            ]
+            low, top = top, top + rng.uniform(0.16, 0.46)
+            for plate in city.parts(Polygon(ring).buffer(0).intersection(shelf)):
+                b.surface("limestone", plate, top, 7)
+                b.edges("stone", plate, low - 0.03, top, 3)
+            size *= rng.uniform(0.5, 0.8)
     # broken runs of pale surf on the water side only.
     for line in city.parts(area.intersection(sea.boundary), LineString):
         for d in range(0, int(line.length), 4):
@@ -83,19 +79,58 @@ def shore(b, city, sea, rng):
             b.surface("ivory", foam, -0.78, 3)
 
 
+def seaside(city, sea):
+    # the outer edge of the pavement where nothing stands between it and the water.
+    shore = sea.boundary
+    walks = union_all([
+        line.buffer(width / 2 + 5.4) for name, width, _, line in city.roads if name in CORNICHE
+    ])
+    for line in city.parts(city.walk.boundary.intersection(walks), LineString):
+        run = []
+        for d in np.arange(0, line.length, 1.5):
+            p = line.interpolate(d)
+            view = LineString([p, shore.interpolate(shore.project(p))])
+            if view.length > 70 or view.intersects(city.asphalt) or view.intersects(city.structures):
+                yield run
+                run = []
+            else:
+                run.append((p.x, p.y))
+        yield run
+
+
+def railing(b, city, sea):
+    # blocks of pale stone with three white tubes between them.
+    for run in seaside(city, sea):
+        if len(run) < 12:
+            continue
+        line = LineString(run).simplify(0.12)
+        bays = round(line.length / 8.6)
+        for i in range(bays + 1):
+            p, angle = city.pose(line, line.length * i / bays)
+            b.box("limestone", b.point(p, 0.56), 0.46, 0.86, 1.12, angle, 2)
+            b.box("stone", b.point(p, 1.15), 0.54, 0.94, 0.07, angle, 2)
+        posts = 4 * bays
+        steps = [line.interpolate(i / posts, normalized=True).coords[0] for i in range(posts + 1)]
+        for a, c in pairwise(steps):
+            for high, thick in ((1.02, 0.035), (0.68, 0.022), (0.36, 0.022)):
+                b.tube("white", b.point(a, high), b.point(c, high), thick, 4)
+        for i, p in enumerate(steps):
+            if i % 4:
+                b.tube("white", b.point(p), b.point(p, 1.0), 0.026, 4)
+        # a car meets it as one long rail.
+        for d in np.arange(0, line.length, 0.9):
+            city.add_obstacle(line.interpolate(d).coords[0], 0.4)
+
+
 def build(b, city):
     rng = random.Random(961)
     detail = random.Random(1952)
     sea = union_all([Polygon(p) for p in city.data["water"]])
     raouche.build(b, sea)
     shore(b, city, sea, detail)
+    railing(b, city, sea)
     for name, width, _, line in city.roads:
-        if name not in (
-            "Général de Gaulle Avenue",
-            "Paris Avenue",
-            "Avenue de Paris",
-            "Corniche",
-        ):
+        if name not in CORNICHE:
             continue
         for s in range(9, int(line.length) - 5, 18):
             p, _ = city.pose(line, s, width / 2 + 2.6)
