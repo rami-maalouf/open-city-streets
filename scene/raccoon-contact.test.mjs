@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { strikeRaccoon, tumbleRaccoon } from "../deck/raccoon-contact.js";
 import { streetClearance } from "../deck/spatial.js";
 import { carSweep } from "../deck/walker-impacts.js";
+import { openLife } from "./pack/life.mjs";
 
 const road = () => 0;
 function contact(speed, x = 0) {
@@ -53,9 +54,8 @@ test("the same animal tumbles, bounces, slides and lands on its feet at differen
 
 test("a wall and a braking car deflect a raccoon without trapping it or lifting it instantly", () => {
   const { a } = contact(12);
-  const clearance = streetClearance({
-    buildings: [[[-10, -4], [10, -4], [10, -6], [-10, -6]]],
-  }, { radius: 0.19 });
+  const block = [[-10, -4], [10, -4], [10, -6], [-10, -6]];
+  const clearance = streetClearance(openLife({ district: { buildings: [block] } }), { radius: 0.19 });
   const car = { carHeading: 0, carX: 0, carZ: 2.2 };
   let closest = Infinity, rise = 0;
   for (let i = 0; i < 4 * 60 && a.fall; i++) {

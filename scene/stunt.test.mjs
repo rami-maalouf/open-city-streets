@@ -49,10 +49,11 @@ test("starts on driving motion and ends after exactly 5400 ticks, including idle
 });
 
 test("full snapshots do not rescore old objects, repeated ids, nudges or rotation alone", () => {
-  const run = stunt([
-    [10, 5, 0],
-    [-20, -5, 2],
-  ]);
+  const bays = [
+    [10, 5],
+    [-20, -5],
+  ];
+  const run = stunt((id) => bays[id]);
   run.update(pose(0, { speed: 0 }), "9,2,5");
   run.update(pose(1), "9,2,5;8,1,9,0,-1;8,1,9,0,-1", "0,10,5,2");
   expect(run.score).toBe(100);

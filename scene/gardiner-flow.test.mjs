@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { carriageways } from "../deck/carriageways.js";
 import { gardinerFlow } from "../deck/gardiner-flow.js";
-import { deckLamps } from "../deck/time.js";
+import { deckLamps } from "./pack/lamps.mjs";
 
 test("elevated lamps follow the pole arms up the ramps and onto the deck", () => {
-  const lamps = deckLamps();
+  const lamps = deckLamps(carriageways);
   let next = 0;
   for (const road of carriageways) {
     for (let i = 8; i < road.length - 5; i += 8) {

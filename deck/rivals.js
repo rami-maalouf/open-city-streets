@@ -201,7 +201,7 @@ function model(scene, sedan, driver, index) {
   };
 }
 
-export function createRivals(scene, car, district, parking) {
+export function createRivals(scene, car) {
   let models,
     field,
     previous = 0;
@@ -217,7 +217,7 @@ export function createRivals(scene, car, district, parking) {
     start(course, tier = tierFor(course), selection = {}) {
       clear();
       models ??= labels(drivers.map((driver, i) => model(scene, car, driver, i)));
-      field = rivalField(course, district, parking, tier, selection, reportImpact);
+      field = rivalField(course, tier, selection, reportImpact);
       return field.state;
     },
     update(pose, elapsedTicks, along, phase, weather) {

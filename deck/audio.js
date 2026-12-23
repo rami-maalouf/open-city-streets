@@ -12,7 +12,9 @@ const soles = {
 };
 
 export function createAudio(button, signal) {
+  // audio is there once somebody has touched the game, ready may be there before.
   let audio,
+    ready,
     master,
     output,
     motor,
@@ -53,19 +55,25 @@ export function createAudio(button, signal) {
     lastHorn = -1;
   const inCar = (p) => p && !p.walking && p.verticalSpeed === undefined && !p.kind;
 
-  function init() {
-    audio = new AudioContext();
-    // keep safari's session in playback mode during a drive.
+  // opening the sound of the device stops the page for a tenth of a second. do that while the
+  // game loads. it stays silent until somebody touches the game.
+  function prepare() {
+    if (settings.enabled && window.AudioContext) ready ??= build();
+  }
+  // keep safari's session in playback mode during a drive.
+  function playback() {
     const session = navigator.audioSession;
-    if (session) {
-      const original = session.type;
-      try {
-        session.type = "playback";
-        signal.addEventListener("abort", () => {
-          session.type = original;
-        });
-      } catch {}
-    }
+    if (!session) return;
+    const original = session.type;
+    try {
+      session.type = "playback";
+      signal.addEventListener("abort", () => {
+        session.type = original;
+      });
+    } catch {}
+  }
+  function build() {
+    const audio = new AudioContext();
     master = audio.createGain();
     master.gain.value = 0;
     const limiter = audio.createDynamicsCompressor();
@@ -150,6 +158,7 @@ export function createAudio(button, signal) {
     electric.start();
     tread = wheelAudio(audio, output, noise);
     noise.start();
+    return audio;
   }
   // the knocks of the wheels come from the same frame that moves the car.
   function wheels(ride, pose, inside) {
@@ -351,7 +360,11 @@ export function createAudio(button, signal) {
       current = pose;
       return;
     }
-    if (!audio) init();
+    if (!audio) {
+      prepare();
+      playback();
+      audio = ready;
+    }
     if (audio.state !== "running") audio.resume().catch(reflect);
     master.gain.setTargetAtTime(1, audio.currentTime, 0.02);
     output.gain.setTargetAtTime(1.8 * settings.effects ** 2, audio.currentTime, 0.025);
@@ -388,7 +401,7 @@ export function createAudio(button, signal) {
   }
   reflect();
   document.addEventListener("visibilitychange", syncAudio, { signal });
-  signal.addEventListener("abort", () => audio?.close());
+  signal.addEventListener("abort", () => ready?.close());
   function tone(frequency, level, start, duration, kind = "sine") {
     const gain = audio.createGain();
     gain.connect(output);
@@ -462,6 +475,7 @@ export function createAudio(button, signal) {
     rolling.setTargetAtTime(proximity * speed * 0.009, now, 0.16);
   }
   return {
+    prepare,
     activate,
     update,
     flightView,

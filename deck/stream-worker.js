@@ -1,34 +1,54 @@
 // fetch and unpack the cells of the city away from the page, so a frame never waits for
 // them. the page only copies the finished numbers to the graphics card.
 import {
-  bounds, copyParts, drawable, pavementOf, positions, readCell, repage, rooflinesOf,
+  bounds, copyParts, drawable, lampsOf, pavementOf, positions, readCell, repage, rooflinesOf,
 } from "./cell-file.js";
+import { openTables, readLife } from "./life-file.js";
 import { MeshoptDecoder } from "./meshopt.js";
+import { drawCell } from "./map-streets.js";
 
 const running = new Map();
 
-async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied }) {
+// hand the memory over instead of copying it.
+function send(result) {
+  const large = new Set();
+  (function find(item) {
+    if (ArrayBuffer.isView(item)) large.add(item.buffer);
+    else if (item instanceof ImageBitmap) large.add(item);
+    else if (item && typeof item === "object") Object.values(item).forEach(find);
+  })({ ...result, parts: null, copies: null });
+  postMessage(result, [...large]);
+}
+
+async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied, density }) {
   const control = new AbortController();
   running.set(id, control);
   try {
     const response = await fetch(url, { signal: control.signal });
     if (!response.ok) throw Error(url + " returned " + response.status);
-    const plain = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const plain = new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
+    if (kind === "life") {
+      const life = readLife(await plain.text(), x, z);
+      if (control.signal.aborted) return;
+      life.picture = drawCell(life, density);
+      send({ id, life });
+      return;
+    }
+    const packed = await plain.arrayBuffer();
     await MeshoptDecoder.ready;
     if (control.signal.aborted) return;
-    const cell = readCell(plain, MeshoptDecoder), metres = positions(cell, x, z);
+    const cell = readCell(packed, MeshoptDecoder), metres = positions(cell, x, z);
     const result = {
       id, positions: metres, normals: cell.normals, uv: cell.uv, corners: cell.corners,
       box: bounds(cell.parts), parts: drawable(cell.parts, cornerPages),
       copies: copied.length ? copyParts(cell, metres, new Set(copied)) : [],
       ...(kind === "base" && {
-        pavement: pavementOf(cell, metres, x, z), rooflines: rooflinesOf(cell, metres, x, z),
+        pavement: pavementOf(cell, metres, x, z), rooflines: rooflinesOf(cell, metres, x, z), lamps: lampsOf(cell, x, z),
+        ways: openTables(cell.ways, x, z),
       }),
     };
     repage(cell.corners, vertexPages);
-    // hand the memory over instead of copying it.
-    const large = [result, result.pavement, result.rooflines].flatMap(item => Object.values(item ?? {}));
-    postMessage(result, large.filter(ArrayBuffer.isView).map(array => array.buffer));
+    send(result);
   } catch (error) {
     if (!control.signal.aborted) postMessage({ id, error: String(error?.message ?? error) });
   } finally {

@@ -60,6 +60,8 @@ export function playerLenses(car) {
   glow.name = "player-lenses";
   glow.visible = false;
   glow.frustumCulled = false;
+  // the shader reads the colours, so they are there before it gets ready.
+  glow.setColorAt(0, new T.Color());
   car.add(glow);
   const matrix = new T.Matrix4();
   const head = new T.Color(0xe2f7ff);

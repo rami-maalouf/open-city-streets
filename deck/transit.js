@@ -6,7 +6,7 @@ import { mobile } from "./mobile.js";
 
 export function transitData(signal) {
   return Promise.all(
-    ["streetcars", "subway", "traffic"].map(async (name) => {
+    ["streetcars", "subway"].map(async (name) => {
       const response = await fetch(new URL(name + ".json", import.meta.url), { signal });
       if (!response.ok) throw Error("Missing " + name + " data");
       return response.json();
@@ -18,11 +18,11 @@ const front =
 function label(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
-export function cityTransit(view, scene, renderer, cars, district, assets, controls) {
+export function cityTransit(view, scene, renderer, cars, life, assets, controls) {
   // the cockpit also renders the traffic behind us into the mirrors.
   const trafficCamera = (camera) => (mobile && view.dataset.camera !== "driver" ? camera : null);
   if (!assets) {
-    const traffic = createTraffic(scene, district, cars, { sites: [] }, [], controls.signals);
+    const traffic = createTraffic(scene, life, cars, [], controls.broken);
     return {
       active: false,
       underground: () => false,
@@ -36,11 +36,11 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       },
     };
   }
-  const [routes, metro, volumes] = assets;
+  const [routes, metro] = assets;
   const { signal, focus, schedule, clock, sound, home, rig, picture } = controls;
   const rail = createTrams(scene, renderer, routes, sound);
   const subway = createSubway(scene, metro);
-  const traffic = createTraffic(scene, district, cars, volumes, routes.services, controls.signals);
+  const traffic = createTraffic(scene, life, cars, routes.services, controls.broken);
   const world = view.parentNode;
   const css = document.createElement("link");
   css.rel = "stylesheet";
