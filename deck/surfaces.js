@@ -1,6 +1,6 @@
 import { mobile } from "./mobile.js";
 import * as T from "./three.js";
-import { asphalt, paving, roadPaint } from "./street-finish.js";
+import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
 import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
@@ -19,11 +19,13 @@ export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 }
 
+// these pictures are drawn once and handed over. a canvas in the graphics card would have to come
+// back first, and the page would wait for everything the card has to do until then.
 export function canvasMap(width, height, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext("2d"), width, height);
+  draw(canvas.getContext("2d", { willReadFrequently: true }), width, height);
   const map = new T.CanvasTexture(canvas);
   map.flipY = false;
   map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -85,76 +87,77 @@ for (const [name, label] of Object.entries({
   streetNames[name] = [label, "#fff", "#13558b", 4.6];
 for (let i = 5; i <= 9; i++) signs["gate" + i] = ["GATE   " + i, "#fff", "#0d326c", 4.6];
 
-function lettering([text, ink, background, ratio], height = 256) {
+function lettering(sign, height = 256) {
   if (mobile) height = Math.round(height / 2);
-  return canvasMap(Math.round(height * ratio), height, (ctx, w, h) => {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, h);
-    if (text === "TORONTO") {
-      ctx.fillStyle = "#006fb2";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, h);
-      ctx.lineTo(w, h * 0.65);
-      ctx.fill();
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = "#da2837";
-      ctx.font = "bold 42px Georgia";
-      ctx.fillText("T", w * 0.35, h * 0.28);
-      ctx.translate(w * 0.5, h * 0.65);
-      ctx.rotate(-Math.PI / 2);
-      ctx.font = "bold 30px Arial";
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.fillText(text, 0, 10, h * 0.59);
-      return;
-    }
-    ctx.fillStyle = ink;
-    ctx.textAlign = "center";
-    ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
-    if (text.startsWith("CF  ")) {
-      ctx.textAlign = "left";
-      ctx.font = "bold 169px Georgia";
-      ctx.fillText("CF", 91, 185, 226);
-      ctx.font = "162px Arial";
-      ctx.fillText(text.slice(4), 363, 183, w - 458);
-      return;
-    }
-    if (text === "H&M") {
-      ctx.font = "italic bold 219px Georgia";
-      ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
-      return;
-    }
-    if (text === "CF" || text === "ENTRANCE") {
-      ctx.textBaseline = "middle";
-      ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
-      ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
-      ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
-      return;
-    }
-    if (text === "ROGERS CENTRE") {
-      ctx.shadowColor = "#372621";
-      ctx.shadowOffsetY = 9;
-      ctx.shadowOffsetX = -5;
-      ctx.shadowBlur = 7;
-      ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
-    } else {
-      ctx.strokeStyle = ink;
-      const border = h * 0.035;
-      ctx.lineWidth = h * 0.02;
-      ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
-      ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
-    }
-  });
+  return canvasMap(Math.round(height * sign[3]), height, (ctx, w, h) => write(ctx, sign, w, h));
 }
 
-export function streetNameMap(name) {
-  const map = lettering(streetNames[name]);
-  map.flipY = true;
-  return map;
+function write(ctx, [text, ink, background], w, h) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  if (text === "TORONTO") {
+    ctx.fillStyle = "#006fb2";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(w, h * 0.65);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#da2837";
+    ctx.font = "bold 42px Georgia";
+    ctx.fillText("T", w * 0.35, h * 0.28);
+    ctx.translate(w * 0.5, h * 0.65);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "bold 30px Arial";
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.fillText(text, 0, 10, h * 0.59);
+    return;
+  }
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
+  if (text.startsWith("CF  ")) {
+    ctx.textAlign = "left";
+    ctx.font = "bold 169px Georgia";
+    ctx.fillText("CF", 91, 185, 226);
+    ctx.font = "162px Arial";
+    ctx.fillText(text.slice(4), 363, 183, w - 458);
+    return;
+  }
+  if (text === "H&M") {
+    ctx.font = "italic bold 219px Georgia";
+    ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
+    return;
+  }
+  if (text === "CF" || text === "ENTRANCE") {
+    ctx.textBaseline = "middle";
+    ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
+    ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
+    ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
+    return;
+  }
+  if (text === "ROGERS CENTRE") {
+    ctx.shadowColor = "#372621";
+    ctx.shadowOffsetY = 9;
+    ctx.shadowOffsetX = -5;
+    ctx.shadowBlur = 7;
+    ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
+  } else {
+    ctx.strokeStyle = ink;
+    const border = h * 0.035;
+    ctx.lineWidth = h * 0.02;
+    ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
+    ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
+  }
+}
+
+// the name of a street as white letters on black, for the signs in deck/props.js.
+export function streetName(ctx, name, w, h) {
+  write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
 }
 
 // a warm, lit display behind the mall's dark curtain wall.
@@ -412,20 +415,32 @@ function windows(name) {
   });
 }
 
-export async function textures() {
-  const loader = new T.TextureLoader();
+// the pictures of the materials. they are there at once, so the shaders that read them do not have
+// to wait, and show something when loaded comes true.
+export function textures(renderer, signal) {
   const entries = {};
   const pending = [];
-  function add(name, file, colour, anisotropy = 8) {
-    pending.push(
-      loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
-        map.wrapS = map.wrapT = T.RepeatWrapping;
-        map.flipY = false;
-        map.anisotropy = anisotropy;
-        if (colour) map.colorSpace = T.SRGBColorSpace;
-        entries[name] = map;
-      }),
-    );
+  const material = (name) => `materials/${mobile ? "mobile/" : ""}${name}.jpg`;
+  // the browser takes a picture apart beside the page.
+  async function read(file) {
+    const response = await fetch(new URL(file, import.meta.url), { signal });
+    if (!response.ok) throw Error(`${file}: ${response.status}`);
+    return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  }
+  // its pixels are not needed twice.
+  async function load(map, file) {
+    map.image = await read(file);
+    map.needsUpdate = true;
+    if (!signal.aborted) renderer.initTexture(map);
+    map.image.close();
+  }
+  function add(name, file, colour) {
+    const map = (entries[name] = new T.Texture());
+    map.flipY = false;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    if (colour) map.colorSpace = T.SRGBColorSpace;
+    pending.push(load(map, material(file)));
   }
   for (const [key, name] of Object.entries({
     paving: "concrete_pavement_02",
@@ -436,20 +451,16 @@ export async function textures() {
     add(key, name + "_Diffuse", true);
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
-  for (const kind of ["Worn", "Smooth", "Concrete", "Wear"]) add("street" + kind, "street-" + kind.toLowerCase(), false, kind === "Wear" ? 2 : 4);
+  pending.push(streetPictures(renderer, (name) => read(material(name))));
   add("leaves", "tree_small_02_leaves_diff", true);
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
   if (place.key === "toronto-drive") {
-    pending.push(
-      loader.loadAsync(new URL("ground.webp", import.meta.url).href).then((map) => {
-        map.flipY = false;
-        entries.ground = map;
-      }),
-    );
+    entries.ground = new T.Texture();
+    entries.ground.flipY = false;
+    pending.push(load(entries.ground, "ground.webp"));
   }
-  await Promise.all(pending);
-  return entries;
+  return { maps: entries, loaded: Promise.all(pending) };
 }
 
 // flat on the ground, so nothing falls into their shade.

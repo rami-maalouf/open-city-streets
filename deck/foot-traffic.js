@@ -1,11 +1,10 @@
 // each walker has a stable route seed. simulate the blocks around the player,
 // rebuilding the distant walkers from their own movement clocks on re-entry.
+import { line } from "./life-file.js";
 import { place } from "./location.js";
 import { carSweep, rejoin, strike, tumble } from "./walker-impacts.js";
 
 const tau = 2 * Math.PI;
-const cell = 96;
-const key = (x, z) => x * 2048 + z;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const ramp = (x) => clamp(x, 0, 1);
 const mix = (a, b, t) => a + (b - a) * t;
@@ -71,8 +70,10 @@ function sample(person) {
 }
 
 function seedWalkers(section, clock) {
-  const { path, from, to, density, id } = section;
-  const r = random(Math.imul(id + 7, 2654435761));
+  const { path, density, seed } = section;
+  const from = 0,
+    to = path.length;
+  const r = random(seed);
   const crossing = Boolean(path.crossing);
   const n = crossing ? 1 : Math.max(1, Math.round(((to - from) * density) / 14));
   const speed = 1.15 + r() * 0.45,
@@ -179,28 +180,34 @@ function respond(p, player, dt) {
   if (!player && !reply.weight && Math.abs(delta) < 0.035) p.reply = null;
 }
 
-export function footTraffic(footways, activity = () => 1, ground = () => 0, clearance) {
+// a section of a pavement or a crossing. its place says who walks there, so the same people
+// are back when its street is.
+function section(paths, i) {
+  const points = line(paths, i);
+  const path = route(points, paths.to[i] ? [paths.from[i], paths.to[i]] : null);
+  const [x, z] = point(path, path.length / 2);
+  const seed = [points[0], points.at(-1)].flat()
+    .reduce((sum, metres, k) => sum ^ Math.imul(Math.round(metres * 100), [73856093, 19349663, 83492791, 50331653][k]), 7);
+  return { path, x, z, seed, density: paths.density[i] };
+}
+
+export function footTraffic(life, ground = () => 0, clearance) {
   const cells = new Map();
-  let id = 0;
-  function add(path) {
-    const n = Math.ceil(path.length / 90);
-    for (let i = 0; i < n; i++) {
-      const from = (i * path.length) / n,
-        to = ((i + 1) * path.length) / n;
-      const [x, z] = point(path, (from + to) / 2);
-      const k = key(Math.floor(x / cell), Math.floor(z / cell));
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push({ path, from, to, x, z, id: id++, density: activity(x, z) });
-    }
-  }
-  for (const points of footways.walks) add(route(points, null));
-  for (const [a, b, first, last] of footways.crossings) add(route([a, b], [first, last]));
   let clock = 0,
     active = new Map(),
     originX = Infinity,
     originZ = Infinity;
   const visible = [];
   let previous, player;
+  life.use({
+    add(cell) {
+      const { paths } = cell;
+      if (!paths) return;
+      cells.set(cell, Array.from({ length: paths.count }, (_, i) => section(paths, i)));
+      originX = Infinity;
+    },
+    remove: (cell) => { cells.delete(cell); },
+  });
   function update(pose, dt, flight, hour = 14) {
     clock += dt;
     visible.length = 0;
@@ -217,16 +224,10 @@ export function footTraffic(footways, activity = () => 1, ground = () => 0, clea
       const near = new Map();
       originX = x;
       originZ = z;
-      const u = Math.floor(x / cell),
-        v = Math.floor(z / cell);
-      for (let a = u - 2; a <= u + 2; a++)
-        for (let b = v - 2; b <= v + 2; b++) {
-          const sections = cells.get(key(a, b));
-          if (!sections) continue;
-          for (const s of sections) {
-            if (Math.hypot(x - s.x, z - s.z) > 175) continue;
-            near.set(s.id, active.get(s.id) ?? seedWalkers(s, clock));
-          }
+      for (const sections of cells.values())
+        for (const s of sections) {
+          if (Math.hypot(x - s.x, z - s.z) > 175) continue;
+          near.set(s, active.get(s) ?? seedWalkers(s, clock));
         }
       active = near;
     }

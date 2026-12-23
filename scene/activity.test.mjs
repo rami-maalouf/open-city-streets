@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { crowdActivity } from "../deck/activity.js";
+import { crowdActivity } from "./pack/crowd.mjs";
 import survey from "../deck/activity.json";
 test("the city counts favour busy crossings and fade to neutral elsewhere", () => {
   const activity = crowdActivity(survey.sites);

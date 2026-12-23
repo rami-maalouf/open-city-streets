@@ -3,12 +3,17 @@ import { career, cityEvents, eventRun } from "../deck/events.js";
 import { objective } from "../deck/event-board.js";
 import { conditionsAt } from "../deck/conditions.js";
 import { place } from "../deck/location.js";
-import { districtArrivals, districtClearance } from "../deck/road-arrival.js";
+import { roadArrival } from "../deck/road-arrival.js";
+import { openGround } from "../deck/spatial.js";
+import { eventWays } from "./pack/courses.mjs";
+import { openLife } from "./pack/life.mjs";
 import { distance, eaton, start, streetGraph } from "../deck/routes.js";
 import district from "../deck/district.json";
 
 const directions = streetGraph(district.roads);
-const events = cityEvents(directions);
+const events = cityEvents(eventWays(district));
+const life = openLife({ district });
+const arrive = (point) => roadArrival(point, life, district.bounds);
 const { queen, west, port, garden, crown, lastboat, gallery, express, dundas, slide, pickup } =
   Object.fromEntries(events.map((c) => [c.id, c]));
 
@@ -61,7 +66,6 @@ test("every event has a distinct road grid facing forward and ordered checkpoint
 });
 
 test("the starting grid offers nine distinct drivable locations with preview images", async () => {
-  const arrive = districtArrivals(district);
   const positions = new Set();
   expect(place.spawns[0].id).toBe("");
   for (const { id } of place.spawns) {
@@ -81,8 +85,7 @@ test("the starting grid offers nine distinct drivable locations with preview ima
 });
 
 test("every place has a connected road, with clear walking viewpoints near the parked car", () => {
-  const arrive = districtArrivals(district);
-  const clear = districtClearance(district);
+  const clear = openGround(life, district.bounds);
   for (const { road, walk } of place.sights) {
     const { x, z } = arrive(road);
     expect(Math.hypot(x - road.x, z - road.z)).toBeLessThan(1);
@@ -190,7 +193,7 @@ test("timed jobs expire even while stopped, and the ferry rewards faster deliver
 test("the clinton street link reaches the pizza job and both handoffs require braking", () => {
   const pizza = events.find((c) => c.id === "bitondos");
   const link = place.starts.find((s) => s.id === pizza.id);
-  const arrival = districtArrivals(district)(link.road);
+  const arrival = arrive(link.road);
   expect(arrival.name).toBe("Clinton Street");
   expect(arrival.heading).toBeCloseTo(pizza.grid.heading, 2);
   const { route, stops } = pizza;
