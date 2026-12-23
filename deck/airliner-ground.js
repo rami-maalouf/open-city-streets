@@ -16,6 +16,8 @@ export const flyer = {
   flyerShade: { value: null },
   flyerFrame: { value: new Float32Array(9) },
   flyerCentre: { value: new Vector3() },
+  // how far the shadow reaches, in the measure of that picture.
+  flyerFar: { value: 0 },
   // height of the axis of the body, its radius, half of its length.
   flyerBody: { value: new Vector3() },
   // half of the span, the middle of the wing, half of its chord, its height.

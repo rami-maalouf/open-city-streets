@@ -28,25 +28,26 @@ export function createPropellerDisc(hubs) {
     transparent: true,
     depthWrite: false,
     vertexShader: `
+      #include <common>
+      #include <light>
       attribute vec2 offset;
-      uniform vec3 sun;
       varying vec2 at;
-      varying vec3 world, toEye;
-      varying vec3 toSun;
+      varying vec3 toEye, toSun;
+      flat varying vec3 fromAbove, fromBelow;
       void main() {
         at = offset;
+        fromAbove = ambient(vec3(0., .5, 0.));
+        fromBelow = ambient(vec3(0., -.5, 0.));
         toEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - position;
         toSun = transpose(mat3(modelMatrix)) * sun;
-        world = (modelMatrix * vec4(position, 1.)).xyz;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      #include <common>
-      #include <light>
       uniform float pitch, phase, solid;
-      uniform vec3 lamp;
+      uniform vec3 lamp, sunlight;
       varying vec2 at;
-      varying vec3 world, toEye, toSun;
+      varying vec3 toEye, toSun;
+      flat varying vec3 fromAbove, fromBelow;
 
       // how long a blade of this width covers a point this far from the middle of its sweep.
       float stay(float away, float width, float sweep) {
@@ -68,20 +69,20 @@ export function createPropellerDisc(hubs) {
         float away = mod(atan(at.x, at.y) - phase + .5 * gap, gap) - .5 * gap;
         float there = 0.;
         for (float k = -1.; k < 2.; k++) there += .76 * stay(away + k * gap, width, .15) + .24 * stay(away + k * gap, width, .9);
+        float alpha = min(1., there) * (1. - smoothstep(1. - rim, 1. + rim, share));
+        if (alpha <= max(solid, .004)) discard;
 
         vec3 face = cos(angle) * nose - sin(angle) * ahead;
         face *= sign(dot(face, eye));
         float yellow = smoothstep(.8, .9, share) * (1. - smoothstep(.965, .985, share));
         vec3 paint = mix(vec3(.026, .029, .034), vec3(.7, .36, .01), yellow * .8) + vec3(.03) * smoothstep(.55, .6, share);
         float facing = max(0., dot(face, toSun));
-        vec3 colour = paint * (ambient(vec3(0., face.y * .5, 0.)) + sunlight * facing + lamp);
+        vec3 colour = paint * (mix(fromBelow, fromAbove, .5 + .5 * face.y) + sunlight * facing + lamp);
         // the faces are curved, so the flash is a broad one.
         vec3 middle = normalize(eye + toSun);
         float peak = max(0., dot(face, middle)), slope = peak * peak * (.05 - 1.) + 1.;
         colour += sunlight * facing * .05 / (slope * slope) * .07;
-        float alpha = min(1., there) * (1. - smoothstep(1. - rim, 1. + rim, share));
-        if (alpha <= solid) discard;
-        gl_FragColor = vec4(air(colour, world), alpha);
+        gl_FragColor = vec4(colour, alpha);
       }`,
   });
   const mesh = new T.Mesh(geometry, material);

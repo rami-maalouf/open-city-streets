@@ -55,14 +55,32 @@ const followFragment = `
     gl_FragColor = vec4(last * .5 + .5 - at, 1., 1.);
   }`;
 
+// the corners of the boxes for a flight: the column of the shadow, the ground below, or the eye.
+const aloftVertex = `
+  uniform bool whole;
+  uniform highp vec3 mistEye;
+  uniform highp mat4 lens, flyerHome;
+  uniform highp mat3 flyerFrame;
+  uniform float flyerFar;
+  uniform vec3 flyerCentre, flyerBody;
+  uniform vec4 flyerWing;
+  void main() {
+    highp vec3 place = gl_InstanceID == 0
+      ? inverse(flyerFrame) * vec3(1.05 * position.xy, position.z > 0. ? 1. : -flyerFar) + flyerCentre
+      : vec3(position.x * (flyerWing.x + 12.), 9. * position.y - 5., position.z * (flyerBody.z + 12.));
+    gl_Position = lens * (whole ? vec4(mistEye + position, 1.) : flyerHome * vec4(place, 1.));
+    // nothing of a box is too near or too far.
+    gl_Position.z = 0.;
+  }`;
+
 const gather = `
-  #include <common>
-  #include <light>
   uniform sampler2D light, past, motion, contact;
   uniform highp sampler2D depth;
   uniform vec4 frame;
-  uniform highp mat4 back, unlens;
+  uniform highp mat4 back;
+  #ifndef ALOFT
   varying vec2 at;
+  #endif
   // how many frames count, how far the past may differ from what stands around the pixel
   // now, how narrow the filter over the new samples is and how sharp the one over the old.
   const float memory = 7., slack = 1.5, narrow = 3., cubic = .5;
@@ -71,8 +89,14 @@ const gather = `
   vec3 split(vec3 c) { return vec3(dot(c, vec3(.25, .5, .25)), c.r - c.b, c.g - .5 * (c.r + c.b)); }
   vec3 join(vec3 c) { float t = c.x - .5 * c.z; return vec3(t + .5 * c.y, t + c.z, t - .5 * c.y); }
 
+  // in flight: the shadow of the own aircraft, and the cloud around it.
+  #ifdef ALOFT
+  #include <common>
+  #include <light>
+  uniform highp mat4 unlens;
   ${beneath}
   ${mistTo}
+  #endif
 
   // the last picture through a sharp filter, so that moving it does not blur it.
   vec4 remember(vec2 uv) {
@@ -94,43 +118,52 @@ const gather = `
   }
 
   void main() {
+    #ifdef ALOFT
+    vec2 at = gl_FragCoord.xy / vec2(textureSize(past, 0));
+    #endif
     vec2 here = at * frame.xy + frame.zw;
     ivec2 mid = ivec2(here), edge = ivec2(frame.xy) - 1;
     // alpha holds the share of the light that a dark corner cannot take away.
     vec2 spot = here / frame.xy, texel = 1. / vec2(textureSize(contact, 0));
     float open = .25 * (textureLod(contact, spot + texel * vec2(-.5, -1.), 0.).r + textureLod(contact, spot + texel * vec2(1., -.5), 0.).r
       + textureLod(contact, spot + texel * vec2(.5, 1.), 0.).r + textureLod(contact, spot + texel * vec2(-1., .5), 0.).r);
+    #ifdef ALOFT
     // the shadow of the own aircraft, whose skin knows its shade already and says so with an
     // alpha of two.
-    bool shaded = flyerThere > 0. && beneathReaches(vec3(spot, texelFetch(depth, mid, 0).r));
-    float noise = grain(gl_FragCoord.xy);
-    // the cloud around the own aircraft.
+    bool shaded = flyerThere > 0. && beneathReaches(vec3(spot, texelFetch(depth, mid, 0).r)), misty = false;
+    float noise = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
+    highp vec3 places[5];
     vec4 veil[5];
     if (mistFar > 0.) {
-      highp vec3 places[5];
       for (int i = 0; i < 5; i++) {
         ivec2 p = clamp(mid + around[i], ivec2(0), edge);
         highp vec4 place = unlens * vec4((vec2(p) + .5 - frame.zw) / frame.xy * 2. - 1., texelFetch(depth, p, 0).r * 2. - 1., 1.);
         places[i] = place.xyz / place.w;
+        if (i == 0 && !(misty = mistReaches(places[0]))) break;
       }
-      mistTo(places, noise, veil);
+      if (misty) mistTo(places, noise, veil);
     }
+    #endif
     vec3 colour = vec3(0.), mean = vec3(0.), square = vec3(0.);
-    float total = 0., near = 2., trust = 0., least = 1., most = 0.;
+    float total = 0., near = 2., trust = 0.;
     ivec2 nearest = mid;
     for (int i = 0; i < 5; i++) {
       ivec2 p = clamp(mid + around[i], ivec2(0), edge);
       vec4 s = texelFetch(light, p, 0);
-      float z = texelFetch(depth, p, 0).r, sunny = clamp(s.a, 0., 1.);
-      vec3 kept = vec3(mix(open, 1., sunny));
+      float z = texelFetch(depth, p, 0).r;
+      vec3 kept = vec3(mix(open, 1., clamp(s.a, 0., 1.)));
+      #ifdef ALOFT
       if (shaded && s.a < 1.5) {
         vec2 left = beneath(vec3((vec2(p) + .5 - frame.zw) / frame.xy, z), noise + float(i) * .2);
-        kept = keeps(sunny, open, left);
-        least = min(least, left.x);
-        most = max(most, left.x);
+        kept = keeps(clamp(s.a, 0., 1.), open, left);
+        darkest = min(darkest, left.x);
+        brightest = max(brightest, left.x);
       }
+      #endif
       s.rgb *= kept;
-      if (mistFar > 0.) s.rgb = s.rgb * veil[i].a + veil[i].rgb;
+      #ifdef ALOFT
+      if (misty) s.rgb = s.rgb * veil[i].a + veil[i].rgb;
+      #endif
       vec3 c = split(tame(s.rgb));
       vec2 d = vec2(p) + .5 - here;
       float w = exp(-dot(d, d) * narrow);
@@ -145,10 +178,14 @@ const gather = `
     mean /= 5.;
     vec3 spread = sqrt(max(square / 5. - mean * mean, 0.));
 
-    // follow the nearest thing around the pixel, so that its edge moves with it. the edge of
-    // the shadow moves with the aircraft.
+    // follow the nearest thing around the pixel, so that its edge moves with it.
     spot = (vec2(nearest) + .5 - frame.zw) / frame.xy;
-    highp vec4 was = (most - least > .1 ? flyerBack : back) * vec4(spot * 2. - 1., near * 2. - 1., 1.);
+    highp mat4 way = back;
+    #ifdef ALOFT
+    // the edge of the shadow moves with the aircraft.
+    if (brightest - darkest > .1) way = flyerBack;
+    #endif
+    highp vec4 was = way * vec4(spot * 2. - 1., near * 2. - 1., 1.);
     highp vec3 last = was.xyz / was.w * .5 + .5;
     vec3 own = texelFetch(motion, nearest, 0).rgb;
     bool rides = own.b > .5;
@@ -163,10 +200,10 @@ const gather = `
       // keep only what the samples around the pixel allow. what was far from them has
       // little to say: something else stood there.
       vec3 over = abs(old - mean) / (spread * slack + .002);
-      float far = max(over.x, max(over.y, over.z));
-      if (far > 1.) {
-        old = mean + (old - mean) / far;
-        kept /= .8 + .2 * far;
+      float most = max(over.x, max(over.y, over.z));
+      if (most > 1.) {
+        old = mean + (old - mean) / most;
+        kept /= .8 + .2 * most;
       }
     }
     float weight = kept + trust;
@@ -355,12 +392,29 @@ export function createPicture(renderer) {
   const lens = { now: new T.Matrix4(), last: new T.Matrix4(), inverse: new T.Matrix4() }, flown = new T.Matrix4();
   const unlens = { value: lens.inverse };
   const given = {
-    ...light, ...shared, unlens,
+    ...shared,
     light: { value: drawn.texture }, past: { value: null }, motion: { value: motion.texture }, contact: { value: shade.texture },
     back: { value: new T.Matrix4() },
-    ...flyer, ...mist,
   };
   const add = pass(given, gather);
+  // a flight needs more of this pass, but only where the shadow of the aircraft and the ground
+  // close below it are. boxes around them pick these pixels. in a cloud the box stands around
+  // the eye and picks all. until the shader is built, the plain pass goes on.
+  let aloft, ready = false;
+  const reach = { whole: { value: false }, lens: { value: lens.now }, flyerHome: { value: new T.Matrix4() } };
+  function fly() {
+    if (!aloft) {
+      aloft = new T.Mesh(new T.InstancedBufferGeometry().copy(new T.BoxGeometry(2, 2, 2)), new T.ShaderMaterial({
+        uniforms: { ...light, ...given, ...flyer, ...mist, ...reach, unlens },
+        vertexShader: aloftVertex, fragmentShader: "#define ALOFT\n" + gather, side: T.BackSide, depthTest: false, depthWrite: false,
+      }));
+      aloft.frustumCulled = false;
+      renderer.compileAsync(aloft, flat).then(() => { ready = true; });
+    }
+    flyer.flyerLens.value.multiplyMatrices(flyerFrom, lens.inverse);
+    flyer.flyerBack.value.multiplyMatrices(lens.last, flown).multiply(flyer.flyerLens.value);
+    reach.flyerHome.value.copy(flown.copy(flyerFrom).invert());
+  }
   const seen = { ...shared, lens: { value: new Float32Array(4) }, near: { value: 0 }, far: { value: 0 } };
   const darken = pass(seen, corners);
   const shown = { picture: { value: null }, glare: { value: null }, turn: light.turn, lamplight: light.lamplight };
@@ -456,10 +510,6 @@ export function createPicture(renderer) {
       darken(shade);
 
       given.back.value.multiplyMatrices(lens.last, lens.inverse);
-      findMist(camera);
-      flyer.flyerLens.value.multiplyMatrices(flyerFrom, lens.inverse);
-      flyer.flyerBack.value.multiplyMatrices(lens.last, flown).multiply(flyer.flyerLens.value);
-      flown.copy(flyerFrom).invert();
       given.past.value = history[1 - k].texture;
       const fresh = from !== scene;
       if (fresh) {
@@ -468,7 +518,18 @@ export function createPicture(renderer) {
         renderer.clear();
       }
       from = scene;
-      add(history[k]);
+      const misty = findMist(camera);
+      if (misty || flyer.flyerThere.value > 0) fly();
+      if (!misty || !ready) add(history[k]);
+      if (ready && (misty || flyer.flyerThere.value > 0)) {
+        reach.whole.value = misty;
+        // the ground matters only when the aircraft is low.
+        aloft.geometry.instanceCount = misty || reach.flyerHome.value.elements[13] > 60 ? 1 : 2;
+        renderer.autoClear = false;
+        renderer.setRenderTarget(history[k]);
+        renderer.render(aloft, flat);
+        renderer.autoClear = true;
+      }
 
       source.picture.value = shown.picture.value = history[k].texture;
       start(bright);
@@ -486,6 +547,8 @@ export function createPicture(renderer) {
       for (const { material } of passes) material.dispose();
       triangle.dispose();
       boxes.dispose();
+      aloft?.geometry.dispose();
+      aloft?.material.dispose();
     },
   };
   return view;
