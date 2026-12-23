@@ -8,7 +8,7 @@
 // texel then holds the height below which its column stands in shade, and the
 // average height around it. one texture read per pixel gives both answers.
 import * as T from "./three.js";
-import { haze } from "./air.js";
+import { haze, light } from "./air.js";
 import { lean, sameRepeat, shadowCoord, shareNormalUv, worldPoint } from "./lean.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
@@ -170,58 +170,40 @@ function sweeper(renderer, model, district) {
 // read the open ground in front of a wall, not the building behind it. a leaf or
 // a wheel has no such side.
 const lookup = (solid) => `
-  vec3 daylightPoint = ${worldPoint};
-  vec2 daylightAt = (daylightPoint.xz - daylightOrigin) / daylightSpan;
-  ${solid ? "daylightAt += (nonPerturbedNormal*mat3(viewMatrix)).xz * 5. / daylightSpan;" : ""}
-  vec2 daylightEdge = min(daylightAt, 1.-daylightAt);
-  float mapped = smoothstep(0.,.02,min(daylightEdge.x,daylightEdge.y));
+  vec3 daylightPoint = ${worldPoint}, daylightFace = daylightPoint;
+  ${solid ? "daylightFace.xz += (nonPerturbedNormal*mat3(viewMatrix)).xz * 5.;" : ""}
   // the street shadow map is sharper wherever it reaches.
-  float beyond = mapped * daylightStrength * max(daylightShare, smoothstep(145.,185.,distance(daylightPoint.xz,daylightCentre)));
-  float sunReach = 1.;
-  if (beyond > 0.) {
-    // compare the four nearest columns before blending them. blending the heights
-    // first would draw every diagonal shadow as a staircase.
-    vec2 cellAt = daylightAt * vec2(textureSize(daylightField,0)) - .5;
-    ivec2 corner = ivec2(floor(cellAt));
-    vec2 part = fract(cellAt);
-    vec4 shade = vec4(
-      texelFetch(daylightField,corner,0).r, texelFetch(daylightField,corner+ivec2(1,0),0).r,
-      texelFetch(daylightField,corner+ivec2(0,1),0).r, texelFetch(daylightField,corner+ivec2(1,1),0).r);
-    vec4 open = smoothstep(-3.,0.,daylightPoint.y-shade);
-    sunReach -= beyond * (1.-mix(mix(open.x,open.y,part.x),mix(open.z,open.w,part.x),part.y));
-  }
-  // past the edge of the map everything counts as open ground, so no seam shows.
-  float enclosed = smoothstep(-25.,72.,mapped*textureLod(daylightField,daylightAt,0.).g-daylightPoint.y);
+  float beyond = max(daylightShare, smoothstep(145.,185.,distance(daylightPoint.xz,daylightCentre)));
+  float sunlit = 1.;
+  if (beyond > 0.) sunlit -= beyond * (1. - sunReach(daylightFace));
+  float roofed = enclosed(daylightFace);
 `;
 
 // the shadow map has nothing to add once a climb has faded it out.
 const directional = T.ShaderChunk.lights_fragment_begin
-  .replace("getDirectionalLightInfo( directionalLight, directLight );", "$&\n directLight.color *= sunReach;")
-  .replace("directLight.visible && receiveShadow )", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunReach > 0.
+  .replace("getDirectionalLightInfo( directionalLight, directLight );", "$&\n directLight.color *= sunlit;")
+  .replace("directLight.visible && receiveShadow )", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunlit > 0.
     #ifndef USE_CLEARCOAT
       && dot( geometryNormal, directLight.direction ) > 0.
     #endif
   )`)
   .replace(...shadowCoord);
-if (!directional.includes("sunReach") || directional.includes("vDirectionalShadowCoord")) {
+if (!directional.includes("sunlit") || directional.includes("vDirectionalShadowCoord")) {
   throw Error("three.js moved its directional light");
 }
 
-export function createDaylight(renderer, model, district, { hazeSun, hazeGlow }) {
+export function createDaylight(renderer, model, district) {
   const supported = renderer.isWebGLRenderer && model &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
   if (!supported) return { attach() {}, turn() {}, update() {} };
   const field = sweeper(renderer, model, district);
+  light.reachMap.value = field.texture;
+  light.reachSpan.value.copy(field.span);
+  for (const corner of [light.reachOrigin, light.reachStart]) corner.value.copy(field.origin);
   const uniforms = {
-    daylightField: { value: field.texture },
-    daylightOrigin: { value: field.origin },
-    daylightSpan: { value: field.span },
+    ...light,
     daylightCentre: { value: new T.Vector2() },
     daylightShare: { value: 0 },
-    daylightStrength: { value: 1 },
-    skyShade: { value: 0 },
-    hazeSun,
-    hazeGlow,
   };
   const attached = new Set();
   function attach(root) {
@@ -241,18 +223,14 @@ export function createDaylight(renderer, model, district, { hazeSun, hazeGlow })
           lean(shader);
           shader.fragmentShader = `
             #define CITY_DAYLIGHT
-            uniform sampler2D daylightField;
-            uniform vec2 daylightOrigin;
-            uniform vec2 daylightSpan;
             uniform vec2 daylightCentre;
             uniform float daylightShare;
-            uniform float daylightStrength;
-            uniform float skyShade;
           ` + shader.fragmentShader
+            .replace("#include <common>", "$&\n#include <light>")
             .replace("#include <lights_fragment_begin>", lookup(!shader.instancing) + directional)
             .replace("#include <aomap_fragment>", `#include <aomap_fragment>
-              reflectedLight.indirectDiffuse *= 1. - enclosed * skyShade;
-              reflectedLight.indirectSpecular *= 1. - enclosed * skyShade;`)
+              reflectedLight.indirectDiffuse *= 1. - roofed;
+              reflectedLight.indirectSpecular *= 1. - roofed;`)
             .replace("#include <clipping_planes_pars_fragment>", `#include <clipping_planes_pars_fragment>
               #ifdef USE_FOG
               ${haze}
@@ -275,8 +253,8 @@ export function createDaylight(renderer, model, district, { hazeSun, hazeGlow })
     update(centre, share, strength, sky) {
       uniforms.daylightCentre.value.set(centre.x, centre.z);
       uniforms.daylightShare.value = share;
-      uniforms.daylightStrength.value = strength;
-      uniforms.skyShade.value = sky;
+      light.reachStrength.value = strength;
+      light.skyShade.value = sky;
     },
   };
 }

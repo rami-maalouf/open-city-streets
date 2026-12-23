@@ -1,5 +1,5 @@
 import * as T from "./three.js";
-import { skyName } from "./time.js";
+import { light } from "./air.js";
 import { mobile } from "./mobile.js";
 
 // the distant skyline moves slowly across the water. capture only the tall
@@ -54,11 +54,10 @@ function skyline(scene, renderer) {
 // the airborne lake is drawn at sky depth. at the helm we need a true
 // waterline to occlude submerged hulls, with ripples measured in metres.
 export function harbourWater(scene, renderer) {
-  const sky = scene.getObjectByName(skyName).material.uniforms;
   const reflection = skyline(scene, renderer);
   const uniforms = {
     city: { value: reflection.texture },
-    clouds: sky.clouds, sunDirection: sky.sunDirection, daylight: sky.daylight, twilight: sky.twilight,
+    clouds: light.skyPicture, sunDirection: light.sun, daylight: light.daylight, twilight: light.twilight,
     waves: { value: scene.getObjectByName("lake").material.normalMap },
     seconds: { value: 0 }, rough: { value: 0 }, haze: { value: scene.fog.color },
   };

@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
-import { skyName, smooth } from "./time.js";
+import { light } from "./air.js";
+import { smooth } from "./time.js";
 import { cloudBase as base, cloudTop as top } from "./weather.js";
 
 // measure actual frame delivery, including the city, before reserving any gpu memory.
@@ -123,12 +124,11 @@ const composite = `
 `;
 
 function makeLayer(scene, renderer, field, camera) {
-  const sky = scene.getObjectByName(skyName).material.uniforms;
   const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
   const geometry = new T.PlaneGeometry(2, 2);
   const uniforms = {
     field: { value: field }, drift: { value: new T.Vector2(0.28, 0.235) },
-    sunDirection: sky.sunDirection,
+    sunDirection: light.sun,
     steps: { value: 0 }, clearance: { value: 0 }, thickness: { value: 0 },
   };
   const lighting = {
@@ -169,7 +169,7 @@ function makeLayer(scene, renderer, field, camera) {
     const drift = uniforms.drift.value;
     drift.x -= dt * (wind?.x ?? 1.8) / 1600;
     drift.y -= dt * (wind?.z ?? 0.7) / 1600;
-    const day = sky.daylight.value, dusk = sky.twilight.value;
+    const day = light.daylight.value, dusk = light.twilight.value;
     lighting.shade.value.setRGB(.09 + .34 * day + .19 * dusk, .12 + .39 * day + .13 * dusk, .19 + .44 * day + .1 * dusk);
     lighting.sunlit.value.setRGB(.24 + .70 * day + .46 * dusk, .29 + .67 * day + .26 * dusk, .37 + .61 * day + .11 * dusk);
     lighting.strength.value = strength;
