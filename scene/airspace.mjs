@@ -1,11 +1,11 @@
-// rasterize the actual exported skyline in metres, including the stadium dome and tower antenna.
+// rasterize the skyline of the packed city in metres, including the stadium dome and tower antenna.
 // a vertical clearance lookup stays constant time even over a block with many buildings.
 import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-const binary = await readFile(new URL("../deck/bremner.glb", import.meta.url));
-const end = 20 + binary.readUInt32LE(12);
-const gltf = JSON.parse(binary.toString("utf8", 20, end));
-const { bounds } = JSON.parse(await readFile(new URL("../deck/district.json", import.meta.url), "utf8"));
+import { readCity } from "./pack/read.mjs";
+const deck = (name) => new URL("../deck/" + name, import.meta.url);
+const read = async (name) => JSON.parse(await readFile(deck(name), "utf8"));
+const { bounds } = await read("district.json");
 const [north, east, south, west] = bounds;
 const regional = process.argv.includes("--regional");
 const cell = regional ? 4 : 3,
@@ -15,21 +15,17 @@ const originX = Math.floor((north - margin) / cell) * cell,
   width = Math.ceil((south + margin - originX) / cell),
   depth = Math.ceil((west + margin - originZ) / cell);
 const grid = Buffer.alloc(width * depth * 2);
-function attribute(id) {
-  const a = gltf.accessors[id],
-    view = gltf.bufferViews[a.bufferView];
-  const Type = { 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType];
-  assert.ok(!view.byteStride && Type);
-  return new Type(
-    binary.buffer,
-    binary.byteOffset + end + 8 + (view.byteOffset || 0) + (a.byteOffset || 0),
-    a.count * (a.type === "VEC3" ? 3 : 1),
-  );
-}
 function mark(x, z, h) {
   if (x < 0 || x >= width || z < 0 || z >= depth) return;
   const i = 2 * (x * depth + z);
   if (h > grid.readUInt16LE(i)) grid.writeUInt16LE(Math.ceil(h), i);
+}
+function edge(ax, ay, az, bx, by, bz) {
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az))));
+  for (let n = 0; n <= steps; n++) {
+    const t = n / steps;
+    mark(Math.floor(ax + (bx - ax) * t), Math.floor(az + (bz - az) * t), ay + (by - ay) * t);
+  }
 }
 function triangle(p, i, j, k) {
   const ay = p[i + 1],
@@ -42,14 +38,10 @@ function triangle(p, i, j, k) {
     bz = (p[j + 2] - originZ) / cell;
   const cx = (p[k] - originX) / cell,
     cz = (p[k + 2] - originZ) / cell;
-  // the edge walk includes a and b. c may be a spire tip between cell centres.
-  mark(Math.floor(cx), Math.floor(cz), cy);
-  // sample thin walls, masts and parapets which need not contain a cell centre.
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(bz - az))));
-  for (let n = 0; n <= steps; n++) {
-    const t = n / steps;
-    mark(Math.floor(ax + (bx - ax) * t), Math.floor(az + (bz - az) * t), ay + (by - ay) * t);
-  }
+  // walk every edge. thin walls, masts and parapets need not contain a cell centre.
+  edge(ax, ay, az, bx, by, bz);
+  edge(bx, by, bz, cx, cy, cz);
+  edge(cx, cy, cz, ax, ay, az);
   const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
   if (Math.abs(det) < 0.001) return;
   const maxX = Math.max(ax, bx, cx),
@@ -63,16 +55,11 @@ function triangle(p, i, j, k) {
       if (u >= 0 && v >= 0 && u + v <= 1) mark(x, z, ay + u * (by - ay) + v * (cy - ay));
     }
 }
-for (const node of gltf.nodes) {
-  if (node.mesh == null) continue;
-  assert.ok(!node.translation && !node.rotation && !node.scale && !node.matrix);
-  for (const part of gltf.meshes[node.mesh].primitives) {
-    const p = attribute(part.attributes.POSITION),
-      ids = attribute(part.indices);
-    for (let i = 0; i < ids.length; i += 3) triangle(p, ids[i] * 3, ids[i + 1] * 3, ids[i + 2] * 3);
-  }
+const { materials, pieces } = await readCity(deck("city").pathname);
+for (const name of materials) for (const corners of pieces(name)) {
+  for (let i = 0; i < corners.length; i += 15) triangle(corners, i, i + 5, i + 10);
 }
-for (const [x, z] of JSON.parse(gltf.nodes.find((n) => n.name === "grass").extras.trees)) {
+for (const [x, z] of (await read("city/planted.json")).trees) {
   mark(Math.floor((x - originX) / cell), Math.floor((z - originZ) / cell), 9);
 }
 const lookup = (x, z) =>

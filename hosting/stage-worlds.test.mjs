@@ -25,7 +25,7 @@ beforeEach(async () => {
       await fixture(build, name, build);
     }
     const assets = [];
-    for (const name of [...runtime, "bremner.glb", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"]) {
+    for (const name of [...runtime, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"]) {
       const path = name === "location.js" ? "../scene/" + id : "../deck";
       const value = runtime.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);

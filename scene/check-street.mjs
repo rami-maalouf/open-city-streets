@@ -40,6 +40,7 @@ const code = `#version 300 es
   precision highp float; precision highp int;
   uniform highp sampler2D places;
   layout(location = 0) out vec4 road; layout(location = 1) out vec4 track;
+  const float wetness = 1.;
   ${streetCode}${trackCode}${workCode}
   void main() {
     vec2 world = texelFetch(places, ivec2(gl_FragCoord.xy), 0).xy;

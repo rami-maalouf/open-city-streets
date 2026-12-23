@@ -50,8 +50,10 @@ export const lookCode = `
   struct Look { vec3 colour; float rough, metal; vec2 lean; };
 
   // rain darkens what drinks it and smooths the rest. where it stands, only water shows.
-  Look soaked(Look look, float drinks, float pool) {
-    float film = smoothstep(0., .5, wetness), water = pool * smoothstep(.3, 1., wetness);
+  float standing = 0.;
+  Look soaked(Look look, float drinks, float water) {
+    float film = min(1., wetness * 1.8);
+    standing = water;
     look.colour *= (1. - drinks * film) * (1. - .4 * water);
     look.rough = mix(mix(look.rough, min(look.rough, .34), film), .05, water);
     look.metal *= 1. - water;

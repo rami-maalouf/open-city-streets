@@ -220,12 +220,13 @@ export function groundAt(city, streets, tracks) {
   };
 }
 
-// how deep the water of a long rain stands, above nought where it covers the stones:
-// kerb is the metres to the kerb, bands how far a place lies in the rut of the wheels, and
-// hollow the shape of the ground from nought to one.
-const pools = { gutter: 0.75, rut: 0.3, hollow: 1.5, dry: 1.12 };
-export const pooled = (kerb, bands, hollow) =>
-  pools.gutter * Math.min(1, Math.max(0, 1 - kerb / 0.9)) + pools.rut * bands + pools.hollow * hollow - pools.dry;
+// how deep the rain stands, above nought where it covers the stones: kerb is the metres
+// to the kerb, bands how far a place lies in the rut of the wheels, hollow the shape of
+// the ground from nought to one, and wet the wetness of the street. the low places fill
+// first and dry last.
+const pools = { gutter: 0.75, rut: 0.3, hollow: 1.5, dry: 1.12, rise: 0.7 };
+export const pooled = (kerb, bands, hollow, wet) =>
+  pools.gutter * Math.min(1, Math.max(0, 1 - kerb / 0.9)) + pools.rut * bands + pools.hollow * hollow - pools.dry - pools.rise * (1 - wet);
 
 // numbers in the language of the shader.
 export const num = (x) => (Number.isInteger(x) ? x + "." : String(x));
@@ -236,7 +237,7 @@ export const vec = (list) => `vec${list.length}(${list.map(num).join(", ")})`;
 // city becomes one call, in the order of the list, for the squares that it touches.
 export const workCode = `
   float pooled(float kerb, float bands, float hollow) {
-    return ${num(pools.gutter)} * clamp(1. - kerb / .9, 0., 1.) + ${num(pools.rut)} * bands + ${num(pools.hollow)} * hollow - ${num(pools.dry)};
+    return ${num(pools.gutter)} * clamp(1. - kerb / .9, 0., 1.) + ${num(pools.rut)} * bands + ${num(pools.hollow)} * hollow - ${num(pools.dry)} - ${num(pools.rise)} * (1. - wetness);
   }
   uint roll;
   float rolled(int shift) { return float(roll >> shift & 63u) / 63.; }

@@ -151,7 +151,7 @@ export async function rockies(context) {
         // the lens that makes the mountains taller also brings them nearer.
         highp vec3 way = terrain - cameraPosition;
         highp float far = length(way) * .5;
-        vec3 through = exp(-far * (airThin + airThick * exp(-.5 * max(cameraPosition.y, 300.) / 1200.)));
+        vec3 through = passes(far, cameraPosition.y, 2200.);
         vec3 behind = clearSky(normalize(vec3(way.x, max(way.y, 0.), way.z)));
         float edge = max(smoothstep(86000.,104000.,abs(terrain.x)), smoothstep(49000.,68000.,-terrain.z));
         colour = mix(behind, colour, through * (1. - edge));
