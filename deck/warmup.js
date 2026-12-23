@@ -32,7 +32,7 @@ function standIn(object) {
   return copy(object, {
     geometry: copy(object.geometry, { drawRange, instanceCount: 1 }),
     visible: true, frustumCulled: false, children: [], count: 1, boundingSphere: point,
-    onBeforeRender: nothing, onAfterRender: nothing, onBeforeShadow: nothing, onAfterShadow: nothing,
+    onBeforeRender: nothing, onAfterRender: nothing, onBeforeShadow: plainShade, onAfterShadow: nothing,
   });
 }
 // everything below these that can be drawn.
@@ -54,6 +54,14 @@ function shadeOf({ customDepthMaterial }, material) {
   const [list, key, changes] = known;
   if (!list.has(key)) list.set(key, new T.MeshDepthMaterial(changes));
   return list.get(key);
+}
+
+// it hands the picture of every surface to its one material for solid shade, and the shader would
+// change with the object that comes first. solid shade needs no picture.
+const nobody = { get: () => null, set: nothing };
+function plainShade(renderer, { customDepthMaterial }, camera, light, geometry, material) {
+  if (customDepthMaterial || material.alphaTest || Object.hasOwn(material, "plainShade")) return;
+  Object.defineProperties(material, { map: nobody, alphaMap: nobody, plainShade: { value: true } });
 }
 
 // bytes of pictures that travel to the card at once. it has room for sixteen million on the way.

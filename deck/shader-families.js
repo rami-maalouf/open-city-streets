@@ -45,6 +45,23 @@ const usual = ({ ior, specularIntensity, specularColor }) =>
   ior === 1.5 && specularIntensity === 1 && specularColor.getHex() === 0xffffff;
 
 const guard = (chunk, trait) => [`#include <${chunk}>`, `if (${trait} > 0.) {\n#include <${chunk}>\n}`];
+// an opaque surface, a dark print and a glow end in ways of their own, see air.js. here a number
+// says which way it is, and zero is a surface that lets light through.
+const ways = ["OPAQUE", "DARKENS", "GLOWS"];
+const solid = ({ transparent, blending, alphaToCoverage }) => !transparent && blending === T.NormalBlending && !alphaToCoverage;
+const ends = edit(T.ShaderChunk.opaque_fragment, [
+  ["#ifdef DARKENS\n  diffuseColor.a = 1. - pow(1. - min(diffuseColor.a, 1.), 2.2);\n#endif",
+    "if (way == 2.) diffuseColor.a = 1. - pow(1. - min(diffuseColor.a, 1.), 2.2);"],
+  ["#ifdef GLOWS\n  diffuseColor.a = pow(diffuseColor.a, 2.2);\n#endif", "if (way == 3.) diffuseColor.a = pow(diffuseColor.a, 2.2);"],
+  ["#ifdef OPAQUE\n  #ifdef STANDARD", "if (way == 1.) {\n  #ifdef STANDARD"],
+  ["    diffuseColor.a = 1.;\n  #endif\n#endif", "    diffuseColor.a = 1.;\n  #endif\n}"],
+]);
+const haze = edit(T.ShaderChunk.fog_fragment, [
+  ["#ifdef GLOWS\n    gl_FragColor.rgb = left;\n  #else\n    gl_FragColor.rgb = left + between.added;\n  #endif",
+    "gl_FragColor.rgb = way == 3. ? left : left + between.added;"],
+  ["#ifdef OPAQUE\n    gl_FragColor.a", "if (way == 1.)\n    gl_FragColor.a"],
+  ["1e-5);\n  #endif", "1e-5);"],
+]);
 const colours = edit(T.ShaderChunk.color_vertex, [
   ["vColor *= color;", "if (traits.w > 0.) vColor *= color;"],
   ["vColor.rgb *= color;", "if (traits.w > 0.) vColor.rgb *= color;"],
@@ -59,7 +76,9 @@ function makePlain(material) {
   }
   material.map ??= lit && real(material.normalMap) ? whiteLike(material.normalMap) : white;
   // a copy of the material starts without the code for colours.
+  const painted = Object.keys(material.defines ?? {}).find((name) => ways.includes(name));
   material.defines = { ...material.defines, USE_COLOR: "" };
+  for (const name of ways) delete material.defines[name];
   if (material.isMeshPhysicalMaterial && usual(material)) delete material.defines.PHYSICAL;
   runOne(material, "plain", (shader) => {
     shader.uniforms.traits = {
@@ -69,7 +88,14 @@ function makePlain(material) {
       },
     };
     shader.vertexShader = "uniform vec4 traits;\n" + edit(shader.vertexShader, [["#include <color_vertex>", colours]]);
-    shader.fragmentShader = "uniform vec4 traits;\n" + edit(shader.fragmentShader, [guard("map_fragment", "traits.x")]);
+    shader.uniforms.way = {
+      get value() {
+        return painted ? 1 + ways.indexOf(painted) : +solid(material);
+      },
+    };
+    shader.fragmentShader = "uniform vec4 traits;\nuniform float way;\n" + edit(shader.fragmentShader, [
+      guard("map_fragment", "traits.x"), ["#include <opaque_fragment>", ends], ["#include <fog_fragment>", haze],
+    ]);
     if (!lit) return;
     for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
     shader.fragmentShader = edit(shader.fragmentShader, [

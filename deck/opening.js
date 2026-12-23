@@ -22,6 +22,14 @@ import { vehicleFiles } from "./vehicle-options.js";
 import { createWarmup } from "./warmup.js";
 import { createWeather } from "./weather.js";
 
+// three.js asks how the card reads a picture before it copies a part of one, and the answer waits
+// behind the shaders. it does not ask for what it has set itself.
+function knowPictures(renderer) {
+  const gl = renderer.getContext();
+  for (const name of ["ROW_LENGTH", "IMAGE_HEIGHT", "SKIP_PIXELS", "SKIP_ROWS", "SKIP_IMAGES"])
+    renderer.state.pixelStorei(gl["UNPACK_" + name], 0);
+}
+
 function createRenderer() {
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   // the scene writes plain light. picture.js makes the colours of the screen from it.
@@ -32,11 +40,7 @@ function createRenderer() {
   // a shader may read sixteen pictures for its corners and sixteen more for its pixels. three.js
   // counts them together, and would complain about the seventeenth in every picture.
   renderer.capabilities.maxTextures += renderer.capabilities.maxVertexTextures;
-  // it would also ask how the card reads a picture before it copies a part of one, and wait for the
-  // answer behind the shaders. it does not ask for what it has set itself.
-  const gl = renderer.getContext();
-  for (const name of ["ROW_LENGTH", "IMAGE_HEIGHT", "SKIP_PIXELS", "SKIP_ROWS", "SKIP_IMAGES"])
-    renderer.state.pixelStorei(gl["UNPACK_" + name], 0);
+  knowPictures(renderer);
   return renderer;
 }
 
@@ -76,6 +80,8 @@ export function openCity() {
         schedule();
       },
     });
+    // the buffers of the city made three.js forget what it had set.
+    knowPictures(renderer);
     // what has arrived goes to the card between the shaders, before the view asks for it.
     let landing = false;
     function land() {
