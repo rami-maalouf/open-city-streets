@@ -1,3 +1,4 @@
+import { holds } from "./close-car.js";
 import { splitWheels, trafficPaint } from "./wheels.js";
 import { cellOf } from "./cells.js";
 import { transfer } from "./traffic-contact.js";
@@ -209,7 +210,7 @@ export function createTraffic(scene, life, cars, services, broken) {
     count = 0,
     lastSignal = -1,
     lastBroken;
-  function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
+  function update(pose, dt, flight, hour, people, trams, closedRoad, camera, eye) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
     if (dt > 0)
@@ -255,6 +256,7 @@ export function createTraffic(scene, life, cars, services, broken) {
       marginY = radius * Math.hypot(1, height);
     }
     for (const c of fleet) {
+      if (eye && holds(eye, c.x, c.roadY ?? 0, c.z, c.dx, c.dz)) continue;
       if (camera) {
         centre.set(c.x, (c.roadY ?? 0) + 0.8, c.z).applyMatrix4(camera.matrixWorldInverse);
         if (

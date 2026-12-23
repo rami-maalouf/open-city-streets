@@ -1,3 +1,4 @@
+import { holds } from "./close-car.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
 import { place } from "./location.js";
@@ -273,7 +274,7 @@ function continuation(lane, graph) {
   return next;
 }
 
-export function createRoadLife({ scene, data, height, roads, cars, signal }) {
+export function createRoadLife({ scene, camera, data, height, roads, cars, signal }) {
   const root = new T.Group();
   root.name = "regional street life";
   root.visible = false;
@@ -612,6 +613,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
+    if (holds(camera, x, y, z, dx, dz)) return;
     const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
     const f = Math.min(1, 1 / s.length);
     const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
