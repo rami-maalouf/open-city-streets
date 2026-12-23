@@ -348,7 +348,7 @@ export function createSky(renderer) {
     // the eye follows the light of the hour, but not all the way.
     const flatSun = sqrt(max(0, 1 - high * high)), level = PI * (weight(up) + 0.5 * weight(beam) * (max(0, high) + (high > 0 ? flatSun : 0)));
     // a dull day looks duller than the numbers of a camera.
-    const key = min(brightest, (0.62 / level) ** 0.78 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key * (1 - 0.5 * dusk);
+    const key = min(brightest, (0.65 / level) ** 0.85 * mix(1, mix(0.84, 0.7, rain), cover)), scale = wall * PI * key * (1 - 0.5 * dusk);
     // lamps gain on the day as fast as the eye opens.
     const night = sqrt(key / brightest);
 
@@ -374,8 +374,9 @@ export function createSky(renderer) {
     set("skySide", (c) => ((near[c] + far[c] - up[c]) / 2) * scale);
     set("skyTilt", (c) => ((near[c] - far[c]) / 2) * scale);
     // walls send back about a third of what they get. only their tops stand in the sun, so
-    // the light down in a street is nearly neutral.
-    const reached = 0.18 * min(1, max(0, high) * 4);
+    // the light down in a street is nearly neutral. a low sun meets them squarely, and for an
+    // hour the golden walls light the street.
+    const reached = (0.18 + 0.14 * exp(-(((high - 0.16) / 0.1) ** 2))) * min(1, max(0, high) * 4);
     set("streetLight", (c) => 0.36 * [1.01, 1, 0.98][c] * (0.62 * above[c] + 0.4 * below[c] + reached * beam[c] * scale) + 0.6 * lamps[c]);
     set("cloudSun", (c) => (aloft[c] / PI) * scale * direct);
     set("cloudShade", (c) => (0.75 * up[c] + 0.12 * beam[c] * max(0, high)) * scale + 0.03 * glow[c] * 20);
