@@ -3,6 +3,23 @@
 
 boards = ["14181a", "1c3a28", "6a1a1c", "1b2c4a", "c9bfa6", "9a7a2c", "3a2a20", "8a2f22"]
 
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "brownstone", high = [0, 14], wide = [0, 320], often = 6, ends = true },
+  { style = "brownstone", high = [0, 12], wide = [0, 220], often = 6, roof = "gable" },
+  { style = "tenement", high = [9, 24], wide = [90, 700], often = 5, ends = true },
+  { style = "low", high = [0, 10], wide = [220, 2600], often = 3, street = "shops" },
+  { style = "prewar", high = [14, 70], wide = [250, 12000], often = 5 },
+  { style = "sixties", high = [16, 120], wide = [250, 12000], often = 5 },
+  { style = "loft", high = [14, 60], wide = [500, 9000], often = 2 },
+  { style = "shed", high = [0, 24], wide = [1200, 1000000], often = 8 },
+  { style = "condo", high = [40, 400], often = 2 },
+  { style = "setback", high = [60, 700], often = 3 },
+  { style = "glass", high = [60, 700], often = 5 },
+]
+
 [districts]
 kitchen = "Hell's Kitchen, Clinton, Chelsea, Hudson Yards, Columbus Circle"
 lofts = "Garment District, NoMad, Koreatown, Midtown South"

@@ -75,7 +75,7 @@ const rooms = ["", "home", "office", "shop", "lobby"];
 function book({ styles, streets, modules, boards }) {
   const rows = [];
   const row = (...numbers) => rows.push(...numbers, ...Array(32 - numbers.length).fill(0));
-  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge, s.base, s.cap);
+  for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge, s.base, s.cap, s.bay);
   for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
@@ -175,24 +175,54 @@ const wallPassed = `
   varying vec3 wallAge;
 `;
 
-const wallVertex = `
-  uvec4 row = buildingRow(house.y);
-  uint number = house.y >> 16u;
-  wallSpot = vec4(placeOf(house.x), float(number >> 6u & 63u), 1.2 * pow(1.11, float(number >> 12u)));
+const wallLook = `
   wallTone = vec4(reflectance(row.x >> 16u), float((row.x >> 7u & 511u) ^ (number >> 6u)));
   wallTrim = vec4(reflectance(row.y & 65535u), float(row.x & 127u));
   wallAccent = vec4(reflectance(row.z & 65535u), float(number & 63u));
   wallFloor = vec4(float(row.z >> 26u) * .2, 2. + .02 * float(row.w >> 20u & 255u), float(row.z >> 16u & 255u), float(row.y >> 16u & 8191u) * .1);
   wallAge = vec3(float(row.y >> 29u) / 7., float(row.w >> 28u & 7u) / 7., float(row.z >> 24u & 1u));
 `;
+const wallVertex = `
+  uvec4 row = buildingRow(house.y);
+  uint number = house.y >> 16u;
+  wallSpot = vec4(placeOf(house.x), float(number >> 6u & 63u), 1.2 * pow(1.11, float(number >> 12u)));
+  ${wallLook}
+`;
 
-const wallShared = `
-  precision highp sampler2DArray;
-  uniform sampler2DArray facadeFace, facadeForm, facadeInside;
-  uniform sampler2D coatPlain, coatPlainNormal, coatBrick, coatBrickNormal;
-  uniform float partReach;
+// a house beyond the survey is a box with a roof: its place and its turn, then its width,
+// its depth, the height of its eaves and how far the roof climbs above them. below nought
+// the roof has four slopes, else two slopes and two gables. see deck/far-houses.js.
+const farVertex = `
+  float climb = abs(size.w), hip = step(size.w, -.001);
+  bool cover = normal.y > .75 || normal.y > .25 && hip > .5;
+  vec3 farPlace = vec3(position.x * size.x, size.z, position.z * size.y);
+  if (position.y < .5) farPlace.y = -max(2., .1 * size.x);
+  else if (position.y > 1.5) farPlace = vec3(position.x * (size.x - hip * size.y), size.z + climb, 0.);
+  else if (cover && climb > 0.) farPlace += vec3(sign(position.x) * .3, -.6 * climb / size.y, sign(position.z) * .3);
+  vec3 farNormal = !cover ? vec3(normal.x, 0., normal.z)
+    : normalize(normal.y > .75 ? vec3(0., size.y * .5, normal.z * climb) : vec3(normal.x * climb, size.y * .5, 0.));
+  // the long sides of a house in a row look at the next one.
+  uint number = uint(row.w >> 31u == 1u && abs(normal.z) > .5) | (row.w >> 16u & 15u) << 2u;
+  ${wallLook}
+  if (cover) {
+    wallSpot = vec4(normal.y > .75 ? farPlace.xz : farPlace.zx, climb > 0. ? -2. : -1., 1.);
+    wallSpot.y *= length(vec2(size.y * .5, climb)) / (size.y * .5);
+    wallTone.rgb = reflectance(row.w & 65535u);
+    wallFloor.w = 9999.;
+  } else {
+    float far = abs(normal.x) > .5 ? size.y : size.x, bays = normal.y > .1 ? 0. : max(1., floor(far / booked(int(row.x & 127u), 3).z + .5));
+    float steps = bays > 0. ? bays : far / 3.07;
+    wallSpot = vec4((.5 + dot(position.xz, vec2(farNormal.z, -farNormal.x))) * steps, farPlace.y, bays, far / steps);
+  }
+  float turnCos = cos(spot.w), turnSin = sin(spot.w);
+  mat2 turned = mat2(turnCos, turnSin, -turnSin, turnCos);
+  farPlace.xz = turned * farPlace.xz;
+  farPlace += spot.xyz;
+  farNormal.xz = turned * farNormal.xz;
+`;
 
-  // four dice for a bay of a floor. facade-parts.js throws the same ones.
+// four dice for a bay of a floor. facade-parts.js throws the same ones.
+const throwing = `
   vec4 dice(int bay, int storey, int seed) {
     uint h = uint(bay + 64) + (uint(storey + 8) << 8u) + (uint(seed) << 16u);
     h = (h ^ h >> 16u) * 0x7feb352du;
@@ -200,7 +230,46 @@ const wallShared = `
     h ^= h >> 16u;
     return vec4(h & 255u, h >> 8u & 255u, h >> 16u & 255u, h >> 24u) / 255.;
   }
+`;
 
+// what covers a roof, in metres along it. the kinds are those of scene/architecture.py.
+const covering = `
+  uniform sampler2D coatPlain;
+  vec3 roofing(int kind, vec2 at, vec3 tone, int seed, float pixel) {
+    vec3 paint = tone * mix(1., texture2D(coatPlain, at * .037 + float(seed) * .37).g / .171, .8)
+      * mix(1., texture2D(coatPlain, at * .23).g / .171, .8);
+    if (kind == 0) {
+      // from the air a flat roof is never empty: hatches, coolers and skylights, each with its shade.
+      vec2 place = at / 5.5, mine = floor(place);
+      vec4 die = dice(int(mine.x) & 63, int(mine.y) & 63, seed);
+      vec2 away = abs((fract(place) - .5) * 5.5 + (die.zw - .5) * 1.8) - vec2(.45 + 1.2 * die.x, .4 + .8 * die.y);
+      float edge = max(away.x, away.y), here = step(.5, fract(die.z * 9.)) * (1. - smoothstep(.8, 2.6, pixel));
+      paint *= 1. - here * .5 * (1. - smoothstep(0., .9, edge));
+      paint = mix(paint, vec3(.36, .36, .35) * (fract(die.w * 5.) < .3 ? .2 : .6 + .6 * die.w), here * clamp(-edge / pixel + .5, 0., 1.));
+    } else if (kind == 1) {
+      // rows of clay tiles, each one a little darker or lighter.
+      vec2 tile = at / vec2(.24, .36), in_ = fract(tile);
+      vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));
+      v += dot(v, v.yzx + 33.33);
+      paint *= mix((.74 + .5 * fract((v.x + v.y) * v.z)) * smoothstep(0., .22, in_.y) * (.66 + .34 * sin(in_.x * 3.14159)), .82, smoothstep(.08, .2, pixel));
+    } else if (kind == 2) {
+      paint *= mix(smoothstep(0., .5, fract(at.y / .16)) * 1.1 + .25, .95, smoothstep(.05, .14, pixel));
+    } else if (kind == 4) {
+      // staves, and the iron hoops around them.
+      float stave = smoothstep(0., .2, .5 - abs(fract(at.x / .15) - .5)) * .5 + .62;
+      float hoop = step(.05, abs(fract(at.y / .55) - .5) * .55);
+      paint *= mix(stave * mix(.35, 1., hoop), .95, smoothstep(.05, .14, pixel));
+    }
+    return paint;
+  }
+`;
+
+const wallShared = `
+  precision highp sampler2DArray;
+  uniform sampler2DArray facadeFace, facadeForm, facadeInside;
+  uniform sampler2D coatPlainNormal, coatBrick, coatBrickNormal;
+  uniform float partReach;
+  ${throwing}${covering}
   // the coat of a wall around one: paint on render or concrete, or bricks and their joints.
   // the photograph shows red bricks. pale and painted ones keep its light and dark only.
   vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks, vec3 tone) {
@@ -281,7 +350,7 @@ const wallMain = `
     at.y = 1. - (top - high) / crownHigh;
     size.y = crownHigh;
     hangs.x = -1.;
-  } else if (bays > 0 && high < head) {
+  } else if (bays > 0 && high > 0. && high < head) {
     // the bays above each other are the same in most houses.
     float die = hangs.z > .5 ? luck.x : dice(bay, 0, seed).x;
     which = sort == 1 || storey < 0 ? int(finish.x) : die < front.z ? int(front.y) : int(front.x);
@@ -414,6 +483,7 @@ const wallMain = `
   float bare = max(0., 1. - dot(mask, vec4(1.)));
   vec3 paint = wallTone.rgb * grain * bare + trim * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
+  if (wallSpot.z < -.5) paint = roofing(int(-wallSpot.z) - 1, wallSpot.xy + 99., wallTone.rgb, seed, pixel);
   vec3 behind = vec3(0.);
   if (shop && mask.g > .5 && which >= 0) {
     vec2 board = booked(BAYS + which, 6).xy;
@@ -512,14 +582,21 @@ const uniformsOf = (maps, buildings) => ({
   partReach: { value: reach },
 });
 
+// without a table of buildings every wall is a part of an instance, a house beyond the survey.
 export function wallMaterial(maps, buildings) {
   const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
+  if (!buildings) uniforms.partReach = { value: 0.001 };
   return {
     onBeforeCompile(shader) {
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = shader.vertexShader
+      shader.vertexShader = buildings ? shader.vertexShader
         .replace("#include <common>", `#include <common>\nattribute uvec2 house;\n${reading}${wallPassed}`)
-        .replace("#include <uv_vertex>", `#include <uv_vertex>\n${wallVertex}`);
+        .replace("#include <uv_vertex>", `#include <uv_vertex>\n${wallVertex}`)
+        : shader.vertexShader
+          .replace("#include <common>", `#include <common>\nattribute vec4 spot, size;\nattribute uvec4 row;\n${reading}${known}${wallPassed}`)
+          .replace("#include <uv_vertex>", `#include <uv_vertex>\n${farVertex}`)
+          .replace("#include <beginnormal_vertex>", "vec3 objectNormal = farNormal;")
+          .replace("#include <begin_vertex>", "vec3 transformed = farPlace;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${lettering}${wallPassed}${wallShared}`)
         .replace("#include <map_fragment>", wallMain)
@@ -533,24 +610,7 @@ export function wallMaterial(maps, buildings) {
 
 const roofMain = `
   #include <map_fragment>
-  float roofPixel = max(length(dFdx(roofSpot.xy)), length(dFdy(roofSpot.xy)));
-  vec3 paint = roofTone * mix(1., texture2D(coatPlain, roofSpot.xy * .037 + roofSpot.w).g / .171, .8)
-    * mix(1., texture2D(coatPlain, roofSpot.xy * .23).g / .171, .8);
-  if (roofSpot.z > .5 && roofSpot.z < 1.5) {
-    // rows of clay tiles, each one a little darker or lighter.
-    vec2 tile = roofSpot.xy / vec2(.24, .36), in_ = fract(tile);
-    vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));
-    v += dot(v, v.yzx + 33.33);
-    paint *= mix((.74 + .5 * fract((v.x + v.y) * v.z)) * smoothstep(0., .22, in_.y) * (.66 + .34 * sin(in_.x * 3.14159)), .82, smoothstep(.08, .2, roofPixel));
-  } else if (roofSpot.z > 1.5 && roofSpot.z < 2.5) {
-    paint *= mix(smoothstep(0., .5, fract(roofSpot.y / .16)) * 1.1 + .25, .95, smoothstep(.05, .14, roofPixel));
-  } else if (roofSpot.z > 3.5 && roofSpot.z < 4.5) {
-    // staves, and the iron hoops around them.
-    float stave = smoothstep(0., .2, .5 - abs(fract(roofSpot.x / .15) - .5)) * .5 + .62;
-    float hoop = step(.05, abs(fract(roofSpot.y / .55) - .5) * .55);
-    paint *= mix(stave * mix(.35, 1., hoop), .95, smoothstep(.05, .14, roofPixel));
-  }
-  diffuseColor.rgb = paint;
+  diffuseColor.rgb = roofing(int(roofSpot.z + .5), roofSpot.xy, roofTone, int(roofSpot.w + .5), max(length(dFdx(roofSpot.xy)), length(dFdy(roofSpot.xy))));
 `;
 
 export function roofMaterial(maps, buildings) {
@@ -564,14 +624,14 @@ export function roofMaterial(maps, buildings) {
         .replace("#include <uv_vertex>", `#include <uv_vertex>
           uvec4 row = buildingRow(house.y);
           uint number = house.y >> 16u;
-          roofSpot = vec4(placeOf(house.x), float(number), float(row.x >> 7u & 511u) * .37);
+          roofSpot = vec4(placeOf(house.x), float(number), float(row.x >> 7u & 511u));
           // louvres, iron, the wood of a water tank, pale and dark plastic look the same on
           // every house.
           roofTone = number < 2u ? reflectance(row.w & 65535u) : number == 2u ? vec3(.30, .31, .31)
             : number == 3u ? vec3(.12, .11, .10) : number == 4u ? vec3(.15, .10, .07)
             : number == 5u ? vec3(.58, .59, .58) : vec3(.035, .045, .06);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\n${passed}\nuniform sampler2D coatPlain;`)
+        .replace("#include <common>", `#include <common>\n${passed}${throwing}${covering}`)
         .replace("#include <map_fragment>", roofMain);
     },
   };

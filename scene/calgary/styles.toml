@@ -3,6 +3,22 @@
 
 boards = ["17191b", "6a1f1c", "1d3a4a", "2f4a35", "c9c4b4", "a5752a", "3a2a20", "4a5a66"]
 
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "house", high = [0, 11], wide = [0, 420], often = 9 },
+  { style = "garage", high = [0, 4.6], wide = [0, 90], often = 40 },
+  { style = "walkup", high = [7, 17], wide = [220, 2600], often = 4 },
+  { style = "strip", high = [0, 10], wide = [420, 5000], often = 4, street = "shops" },
+  { style = "shed", high = [0, 24], wide = [1200, 1000000], often = 8 },
+  { style = "slab", high = [14, 60], wide = [250, 6000], often = 3 },
+  { style = "office", high = [9, 45], wide = [500, 20000], often = 3 },
+  { style = "condo", high = [30, 200], often = 2 },
+  { style = "precast", high = [40, 300], often = 2 },
+  { style = "blue", high = [45, 300], often = 3 },
+]
+
 [districts]
 core = "Downtown Commercial Core, Eau Claire, Downtown West End, Downtown East Village"
 china = "Chinatown"

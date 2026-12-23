@@ -3,6 +3,19 @@
 
 boards = ["17191b", "5e1a1a", "1d3b2a", "d4cfc2", "1b3357", "a5752a", "33251c", "6f7578"]
 
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "house", high = [0, 9], wide = [0, 500], often = 8 },
+  { style = "walkup", high = [7, 16], wide = [200, 2500], often = 3 },
+  { style = "slab", high = [14, 80], wide = [250, 6000], often = 6 },
+  { style = "condo", high = [36, 400], wide = [0, 5000], often = 4 },
+  { style = "office", high = [9, 40], wide = [500, 9000], often = 2 },
+  { style = "main", high = [6, 13], wide = [0, 700], often = 2, street = "shops" },
+  { style = "shed", high = [0, 26], wide = [700, 1000000], often = 7 },
+]
+
 [districts]
 cityplace = "CityPlace and Fort York, The Waterfront, Harbourfront-CityPlace, Fort York-Liberty Village"
 bank = "Financial District"
