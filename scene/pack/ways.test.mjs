@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { openTables } from "../../deck/life-file.js";
 import { byCell, cellSize, roadRows, trackRows } from "../../deck/street-map.js";
 import { cities, ground, kindOf } from "../../deck/street-surface.js";
-import { streets, underfoot } from "../../deck/street-finish.js";
+import { regionStreets, streets, underfoot } from "../../deck/street-finish.js";
 import { cityWays } from "../../deck/ways.js";
 import { packTables } from "./life.mjs";
 import { cutWays } from "./ways.mjs";
@@ -33,6 +33,8 @@ test("a cell brings the pieces of its streets and tracks as the whole map has th
 test("a street shows when its file arrives, and the end of the city keeps nobody waiting", () => {
   const ways = cityWays([{ x: 0, z: 0 }]), follow = streets(ways), feel = underfoot(), out = {};
   const road = { name: "a", one: false, width: 8, points: [[20, 100], [480, 100]] };
+  // another test may have left its streets in the table.
+  regionStreets(null);
   expect([ways.has(0, 0), ways.has(0, 1)]).toEqual([false, true]);
   // the cells around it are empty, so they are done. nothing is left that this moment could do.
   for (let i = 0; i < 40 && follow(256, 100); i++);

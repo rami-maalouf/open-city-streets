@@ -3,6 +3,8 @@ import { ShaderLib } from "three";
 import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
+import { kinds, streets, underShoe } from "../deck/street-finish.js";
+import { byCell, roadRows } from "../deck/street-map.js";
 import { createWeather } from "../deck/weather.js";
 
 function compile(material) {
@@ -79,4 +81,18 @@ test("shop displays move behind fixed frames while the original sign atlas stays
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
+});
+
+test("a shoe finds stone on the road, metal on a grate and grass beside the paving", () => {
+  const cells = byCell(roadRows([{ points: [[20, 60], [480, 60]], width: 14 }], kinds()));
+  const laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] });
+  while (laying(250, 60));
+  // the paving ends sixteen metres from the middle of the road.
+  const shoe = underShoe((x, z) => (Math.abs(z - 60) < 16 ? 0.14 : 0));
+  const walk = (z) => new Set(Array.from({ length: 4000 }, (_, i) => shoe({ x: 50 + i / 10, z })));
+  expect(walk(60)).toEqual(new Set(["stone"]));
+  // the drains lie in the gutter.
+  expect(walk(53.3)).toEqual(new Set(["stone", "metal"]));
+  expect(walk(70)).toEqual(new Set(["stone"]));
+  expect(walk(90)).toEqual(new Set(["grass"]));
 });

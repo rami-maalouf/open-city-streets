@@ -34,9 +34,9 @@ function settle(spring, to, { rate, damping }, seconds) {
 
 const flat = () => 0;
 
-// under says what lies at a place.
-export function createRide(under) {
-  const here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, base: 0, lift: 0, far: 1, x: 0, v: 0, knock: null }));
+// under says what lies at a place, and water how much rain stands there, up to one.
+export function createRide(under, water = flat) {
+  const here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, wading: false, base: 0, lift: 0, far: 1, x: 0, v: 0, knock: null }));
   const shudder = { x: 0, v: 0 };
   const ride = { corners, knocks: [], heave: 0, pitch: 0, roll: 0, shake: 0, seat: 0, moving: false };
   let last = null;
@@ -109,6 +109,12 @@ export function createRide(under) {
         Object.assign(corner, { ground: kind, piece, high });
       }
       corner.far += way;
+      // a wheel that rolls into standing water throws it up. it is out again where the
+      // water hardly covers the stones, so a shallow place in a pool makes no second splash.
+      const wading = way > 0 ? water(x1, z1, deck) > (corner.wading ? 0.25 : 0.5) : corner.wading;
+      if (wading && !corner.wading)
+        ride.knocks.push({ at: car.ticks, wheel: i, front, left, force: Math.min(24, 1.5 * speed), speed, ground: ground.water, from: corner.ground });
+      corner.wading = wading;
       corner.base = level(x1, z1);
       // a round tyre needs some centimetres to climb a kerb.
       const lift = corner.base + corner.high / 1000;

@@ -22,7 +22,7 @@ import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { carLoader } from "./vector.js";
 import { citySurfaces, textures } from "./surfaces.js";
-import { streets } from "./street-finish.js";
+import { streets, underShoe } from "./street-finish.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
@@ -1241,6 +1241,7 @@ function mount(world) {
         streetClearance(life, { parking, radius: 0.24 }), openGround(life, bounds));
       raccoons = createRaccoons(scene);
     }
+    sound.walkOn(underShoe(surfaceHeight(scene)));
     lighting.dress();
     weather.dress();
     places = createPlaces(view, scene, camera, cars, {

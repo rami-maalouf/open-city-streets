@@ -167,3 +167,22 @@ test("a car that stops astride a rail waits for the second knock, and one beside
   expect((rear.at - front.at) / 60).toBeGreaterThan(2);
   expect(onRails(way.drive(-40, 5.2, 60, () => 9))).toHaveLength(0);
 });
+
+test("a wheel throws up the water that it rolls into, and only once", () => {
+  // a pool from ten to thirteen metres, across the whole lane.
+  const [a, b] = [avenue.points[2], avenue.points[3]], long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const along = (x, z) => ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / long;
+  const pool = (x, z) => +(along(x, z) > 10 && along(x, z) < 13);
+  for (const speed of [3, 12]) {
+    const ride = createRide(seventh, pool), splashes = [];
+    for (let tick = 0; (tick / 60) * speed < 24; tick++) {
+      const [x, z] = spotOn((tick / 60) * speed, 0);
+      ride.advance({ x, z, heading, ticks: tick }, wheels, 1 / 60);
+      splashes.push(...ride.knocks.filter((knock) => knock.ground === ground.water));
+    }
+    expect(splashes.length).toBe(4);
+    const [front, rear] = [true, false].map((end) => splashes.filter((s) => s.front === end));
+    expect(front.length).toBe(2);
+    expect((rear[0].at - front[0].at) / 60).toBeCloseTo((wheels[2].position.z - wheels[0].position.z) / speed, 1);
+  }
+});
