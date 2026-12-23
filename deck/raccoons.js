@@ -192,6 +192,8 @@ export function createRaccoons(scene) {
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.receiveShadow = name !== "shadow";
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    if (name !== "shadow") mesh.setColorAt(0, new T.Color());
     group.add(mesh);
     batches[name] = mesh;
   }

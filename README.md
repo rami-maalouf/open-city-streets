@@ -363,7 +363,12 @@ Nothing that the game fetches at the start grows with the city, except the list 
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
-On a first visit the browser has to compile every shader. The [warm-up](deck/warmup.js) starts all shaders of the first view together, and the loading screen stays until they are ready. Shaders that differ only in numbers cost the player time, so put such numbers in uniforms: all glazed walls share one shader, and so do the named office towers. The [mirrors](deck/mirrors.js) in the driver view use the same shaders as the windscreen.
+On a first visit the graphics card has to build every shader, one after the other, about 50 ms for each kind of surface. The [warm-up](deck/warmup.js) hands them over while the files are still on their way, and the loading screen stays until all are ready. Later the last picture stays for a moment when something new comes into the scene, for example the first plane. Exact draws its own view of the world behind the city, so [empty shaders](deck/hidden-picture.js) stand in for that. Four rules keep the start short:
+
+- Put the differences between surfaces into uniforms. Surfaces with the same code share a shader: all glazed walls do, and so do the named office towers. Materials with the same code form [a family](deck/shader-families.js), and a white picture stands in for one that only some of them have.
+- Create a thing with everything that it will ever have, for example a first colour for each instance. Whatever comes later needs another shader.
+- Ask the card for nothing while it builds. An answer comes only after everything before it is done. Keep a canvas that is read again in normal memory, and let `createImageBitmap` unpack pictures.
+- Give each picture that is drawn aside the format of the main one, as the [mirrors](deck/mirrors.js) do.
 
 ## Rebuilding
 

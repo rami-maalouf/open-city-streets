@@ -153,6 +153,8 @@ export function createTraffic(scene, life, cars, services, broken) {
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.receiveShadow = material.isMeshStandardMaterial;
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    mesh.setColorAt(0, new T.Color());
     root.add(mesh);
     meshes.push(mesh);
     return mesh;

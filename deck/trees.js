@@ -145,8 +145,8 @@ export function plantTrees(scene, life, maps) {
   // a block at a time, so that three.js leaves out what is behind the camera.
   const cells = new Map(), blocks = new Set(), tree = new T.Object3D(), limb = new T.Matrix4();
   const span = 128;
-  function plant(u, v, places) {
-    const n = places.length;
+  function plant(places) {
+    const n = places.length, middle = (k) => places.reduce((sum, place) => sum + place[k], 0) / n;
     const leaves = new T.InstancedMesh(crown, foliage, n);
     const trunks = new T.InstancedMesh(trunk, bark, mobile ? n : n * limbs.length);
     const shadows = new T.InstancedMesh(patch, shadow, n);
@@ -168,13 +168,13 @@ export function plantTrees(scene, life, maps) {
     });
     leaves.castShadow = trunks.castShadow = true;
     leaves.receiveShadow = trunks.receiveShadow = true;
-    return { u, v, leaves, trunks, shadows };
+    return { u: middle(0), v: middle(1), leaves, trunks, shadows };
   }
   let eye = { x: 0, z: 0 }, lastX = Infinity, lastZ = Infinity;
   function choose({ u, v, leaves, trunks, shadows }) {
     const distance = Math.hypot(eye.x - u, eye.z - v);
     leaves.visible = distance < 570;
-    const close = distance < (mobile ? 132 : 230);
+    const close = distance < (mobile ? 124 : 226);
     leaves.geometry = close ? crown : sparse;
     trunks.geometry = close ? trunk : distantTrunk;
     trunks.visible = shadows.visible = distance < 320;
@@ -189,8 +189,8 @@ export function plantTrees(scene, life, maps) {
         if (!places.has(key)) places.set(key, []);
         places.get(key).push([x[i], z[i]]);
       }
-      for (const [key, list] of places) {
-        const [u, v] = key.split(",").map((n) => (Number(n) + 0.5) * span), block = plant(u, v, list);
+      for (const list of places.values()) {
+        const block = plant(list);
         choose(block);
         scene.add(block.leaves, block.trunks, block.shadows);
         blocks.add(block);
@@ -214,6 +214,6 @@ export function plantTrees(scene, life, maps) {
       blocks.forEach(choose);
     },
     // one tree, so that its shaders are ready before the first street has one.
-    samples: () => new T.Object3D().add(...Object.values(plant(0, 0, [[0, 0]])).filter((part) => part.isMesh)),
+    samples: () => new T.Object3D().add(...Object.values(plant([[0, 0]])).filter((part) => part.isMesh)),
   };
 }

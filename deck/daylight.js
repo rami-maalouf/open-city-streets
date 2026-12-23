@@ -133,6 +133,12 @@ function sweeper(renderer, city, changed) {
     const stem = new Float32Array([...place.tower.slice(0, 2), 8, 300]);
     plan.add(rangeMesh(city.geometry, heightMaterial(stem), shaft, choose));
   }
+  // translate all of these now, beside the shaders of the scene.
+  for (const material of [shrink, blur, step, finish]) {
+    sheet.material = material;
+    renderer.compile(stage, camera);
+  }
+  renderer.compile(plan, above);
   city.dress(({ name, material }) => {
     const list = name === "cnTower" ? shaft : solid;
     if (!material.transparent) lists[city.ids.get(name)] = { near: list, far: list };
@@ -225,8 +231,20 @@ function sweeper(renderer, city, changed) {
       }
     late = true;
   });
+  // draw one of each pass, with nothing to read yet.
+  function prepare(pass) {
+    const passes = [shrink, blur, step, finish];
+    pass([...passes, ...plan.children.map(({ material }) => material)], () => {
+      for (const material of passes) {
+        sheet.material = material;
+        draw(stage, material === finish ? field : swept[0]);
+      }
+      draw(plan, heights, above);
+    });
+  }
   return {
     advance,
+    prepare,
     texture: field.texture,
     turn(direction) {
       sun.copy(direction);
@@ -249,7 +267,7 @@ function sweeper(renderer, city, changed) {
 export function createDaylight(renderer, city, changed) {
   const supported = renderer.isWebGLRenderer &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
-  if (!supported) return { attach() {}, turn() {}, follow() {}, update() {}, settle() {}, dispose() {} };
+  if (!supported) return { attach() {}, prepare() {}, turn() {}, follow() {}, update() {}, settle() {}, dispose() {} };
   const field = sweeper(renderer, city, changed);
   light.reachMap.value = field.texture;
   light.reachSpan.value.set(span, span);
@@ -277,6 +295,7 @@ export function createDaylight(renderer, city, changed) {
   }
   return {
     attach,
+    prepare: field.prepare,
     turn: field.turn,
     follow: field.follow,
     // finish all the work before the first picture.

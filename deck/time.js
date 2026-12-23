@@ -284,11 +284,8 @@ function streetShader(material, uniforms) {
 
 function cityLights(scene, renderer, city) {
   const lamps = streetLamps(scene, renderer, city.lamps);
-  const player = scene.getObjectByName("player-car");
-  const lenses = player && playerLenses(player);
   const painted = new WeakSet();
-  const reflections = player && vehicleReflections(city.rooflines, lamps);
-  let lastRig, body;
+  let player, lenses, reflections, lastRig, body;
   const uniforms = {
     ...lamps.uniforms,
     carPosition: { value: new T.Vector2() },
@@ -364,10 +361,28 @@ function cityLights(scene, renderer, city) {
     }
     if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
   }
-  scene.traverse(add);
   city.dress(add);
+  // the rest of the scene, once it is there.
+  function dress() {
+    scene.traverse(add);
+    player = scene.getObjectByName("player-car");
+    lenses = player && playerLenses(player);
+    reflections = player && vehicleReflections(city.rooflines, lamps);
+    player?.children.forEach(finish);
+  }
+  // the paint of a car mirrors its street, and shines in the lights of others.
+  function finish(rig) {
+    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint").material;
+    if (paint && !painted.has(paint)) {
+      streetShader(paint, uniforms);
+      paint.needsUpdate = true;
+      painted.add(paint);
+    }
+    if (body) reflections.dress(body);
+    return body;
+  }
   let outskirts = false;
-  return (pose, lights, broken, flight) => {
+  function update(pose, lights, broken, flight) {
     // flight creates the outlying buildings on demand with a clone of the facade.
     if (flight && !outskirts) {
       scene.traverse((node) => {
@@ -386,15 +401,9 @@ function cityLights(scene, renderer, city) {
       const active = player.children.find((node) => node.isGroup && node.visible);
       if (active !== lastRig) {
         lastRig = active;
-        body = active?.getObjectByName("Chassis");
-        const paint = body?.getObjectByName("Paint").material;
-        if (paint && !painted.has(paint)) {
-          streetShader(paint, uniforms);
-          paint.needsUpdate = true;
-          painted.add(paint);
-        }
+        body = finish(active);
       }
-      if (player.visible && !flight) reflections(body, player.position, pose.room === "garage");
+      if (player.visible && !flight) reflections.update(body, player.position, pose.room === "garage");
       lenses(body, flight || pose.walking ? 0 : lights);
     }
     const heading = flight ? flight.heading : pose.carHeading;
@@ -406,7 +415,8 @@ function cityLights(scene, renderer, city) {
     uniforms.beamStrength.value = flight ? 1 - smooth(4, 28, flight.y) : pose.walking ? 0 : 1;
     uniforms.tailGlow.value =
       flight || pose.walking ? 0 : pose.brake > 0.02 || pose.impact > 0.08 ? 2.6 : 0.73;
-  };
+  }
+  return { dress, update, prepare: lamps.prepare };
 }
 
 // clouds is a photograph of the whole sky. it only lends the clouds their shape. changed asks
@@ -446,9 +456,15 @@ export function createTime(scene, renderer, clouds, city, changed) {
     sun.color.copy(light.sunlight.value);
     light.airEnd.value = Math.max(1900, view[2].far);
   };
-  const player = scene.getObjectByName("player-car");
-  for (const node of scene.children) if (node !== player) reach.attach(node);
   city.dress(reach.attach);
+  // the player's car stays out, its paint has a light of its own.
+  function reachAll() {
+    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  }
+  function dress() {
+    lights.dress();
+    reachAll();
+  }
   let airborne = false, stale = true;
   // draw the street shadow map again when a part of the city inside it comes or goes.
   const seen = new T.Matrix4();
@@ -491,13 +507,18 @@ export function createTime(scene, renderer, clouds, city, changed) {
     }
     reach.follow(flight || pose);
     reach.update(sun.target.position, climb, 1, mix(0.85, 0.62, climb));
-    lights(pose, lit, broken, flight);
+    lights.update(pose, lit, broken, flight);
     if (flight && !airborne) {
       // the first take-off adds the outskirts and both airports.
-      for (const node of scene.children) if (node !== player) reach.attach(node);
+      reachAll();
       airborne = true;
     }
     return lit;
   }
-  return { update, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
+  function prepare(pass) {
+    sky.prepare(pass);
+    reach.prepare(pass);
+    lights.prepare(pass);
+  }
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
 }

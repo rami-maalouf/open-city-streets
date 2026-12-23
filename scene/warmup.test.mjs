@@ -1,52 +1,190 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
-import { shaderWarmup } from "../deck/warmup.js";
+import { share } from "../deck/shader-families.js";
+import { createWarmup } from "../deck/warmup.js";
 
-function stand() {
-  const scene = new T.Scene();
-  const mesh = (name) => Object.assign(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()), { name });
-  const hidden = mesh("garage");
-  hidden.visible = false;
-  const cabin = mesh("cabin");
-  cabin.visible = false;
-  scene.add(mesh("tower"), hidden, cabin, new T.DirectionalLight());
-  const calls = [];
-  const programs = [{ isReady: () => true }, { isReady: () => programs.done }];
+// a graphics card that notes what it gets. it is busy until busy is false, and a shader is
+// translated once translated is true.
+function card() {
+  const seen = { compiled: [], drawn: [], pictures: [], busy: false, translated: true };
+  const programs = new Map();
+  const gl = {
+    SIGNALED: 1,
+    fenceSync: () => ({}),
+    getSyncParameter: () => (seen.busy ? 0 : 1),
+    deleteSync() {},
+    flush() {},
+  };
   const renderer = {
-    info: { programs },
-    compile(shown, camera, target) {
-      const call = { meshes: [], lights: 0, target };
-      // three.js reads the lights of the target and of the subset, then the materials.
-      for (const root of [target, shown]) root.traverseVisible((node) => (call.lights += node.isLight ? 1 : 0));
-      shown.traverse((node) => node.isMesh && call.meshes.push(node.name));
-      calls.push(call);
+    shadowMap: {},
+    getContext: () => gl,
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    initTexture: (picture) => seen.pictures.push(picture),
+    properties: { get: (material) => ({ programs: programs.get(material) }) },
+    compile(shown, eye, scene) {
+      const lights = [];
+      for (const root of [scene, shown]) root.traverseVisible((node) => node.isLight && lights.push(node));
+      shown.traverse((object) => {
+        const { material } = object, own = programs.get(material) ?? programs.set(material, new Map()).get(material);
+        own.set(material.version, { isReady: () => seen.translated, getUniforms() {}, getAttributes() {} });
+        seen.compiled.push(object.name);
+        // three.js draws such a surface in two steps, and each changes the material.
+        if (material.transparent) material.needsUpdate = true;
+      });
+      seen.lights = lights.length;
+    },
+    render(scene) {
+      const list = scene.children.filter((node) => node.material);
+      seen.drawn.push(list.map(({ name }) => name));
+      seen.last = list;
     },
   };
-  return { scene, cabin, renderer, programs, calls };
+  return { seen, renderer };
 }
 
-test("the first view waits for all of its shaders and compiles them once", async () => {
-  const { scene, cabin, renderer, programs, calls } = stand();
-  const warmup = shaderWarmup(renderer, new AbortController().signal);
-  const drawn = Promise.withResolvers();
-  expect(warmup.ready(scene, null, drawn.resolve, () => [cabin])).toBe(false);
-  expect(warmup.ready(scene, null, drawn.resolve, () => [cabin])).toBe(false);
+const box = (name, more) => Object.assign(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial(more)), { name });
+
+function stand(...objects) {
+  const scene = new T.Scene(), closing = new AbortController(), { seen, renderer } = card();
+  scene.add(...objects, new T.DirectionalLight());
+  let asked = Promise.withResolvers();
+  const warmup = createWarmup(renderer, scene, closing.signal, () => asked.resolve());
+  // wait until the warm-up asks for a picture.
+  const picture = async () => {
+    await asked.promise;
+    asked = Promise.withResolvers();
+  };
+  return { scene, seen, warmup, picture, closing };
+}
+
+test("the first picture waits until the card has every shader, also of what is hidden", async () => {
+  const garage = box("garage");
+  garage.visible = false;
+  const { seen, warmup, picture } = stand(box("tower"), garage, box("glass", { transparent: true, side: T.DoubleSide }));
+  seen.translated = false;
+  expect(warmup.ready()).toBe(false);
+  expect(seen.compiled).toEqual(["tower", "garage", "glass"]);
   // a light counted twice would compile shaders that no frame ever uses.
-  expect(calls).toEqual([{ meshes: ["tower", "cabin"], lights: 1, target: scene }]);
-  programs.done = true;
-  await drawn.promise;
-  expect(warmup.ready(scene, null, drawn.resolve, () => [cabin])).toBe(true);
-  expect(calls).toHaveLength(1);
+  expect(seen.lights).toBe(1);
+  await Bun.sleep(20);
+  expect(seen.drawn).toEqual([]);
+  expect(warmup.ready()).toBe(false);
+  seen.translated = true;
+  await picture();
+  expect(seen.drawn).toEqual([["tower", "garage", "glass"]]);
+  expect(warmup.ready()).toBe(true);
+  expect(warmup.ready()).toBe(true);
+  expect(seen.compiled).toHaveLength(3);
+});
+
+test("the card gets the next shaders once it is done with the last ones", async () => {
+  const { seen, warmup, picture } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i)));
+  warmup.ready();
+  while (!seen.drawn.length) await Bun.sleep(1);
+  seen.busy = true;
+  await Bun.sleep(30);
+  expect(seen.drawn.map((list) => list.length)).toEqual([6]);
+  seen.busy = false;
+  await picture();
+  expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
+});
+
+test("a drawing for the shader takes one triangle and leaves the object alone", async () => {
+  const crowd = Object.assign(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 500), { name: "crowd" });
+  let calls = 0;
+  crowd.onBeforeRender = () => calls++;
+  crowd.visible = false;
+  const { seen, warmup, picture } = stand(crowd);
+  warmup.ready();
+  await picture();
+  const [drawn] = seen.last;
+  drawn.onBeforeRender();
+  expect([drawn.visible, drawn.count, drawn.geometry.drawRange.count, calls]).toEqual([true, 1, 3, 0]);
+  expect([crowd.visible, crowd.count, crowd.geometry.drawRange.count]).toEqual([false, 500, Infinity]);
+  // an object that is the prototype of another one is slow to read from then on.
+  expect(Object.getPrototypeOf(drawn)).toBe(T.InstancedMesh.prototype);
+  expect([drawn.id, drawn.geometry.id, drawn.modelViewMatrix]).toEqual([crowd.id, crowd.geometry.id, crowd.modelViewMatrix]);
+  // the renderer listens to the drawing, and has to hear about the end of the object.
+  const ends = [];
+  drawn.addEventListener("dispose", () => ends.push("crowd"));
+  drawn.geometry.addEventListener("dispose", () => ends.push("geometry"));
+  crowd.dispose();
+  crowd.geometry.dispose();
+  expect(ends).toEqual(["crowd", "geometry"]);
+});
+
+test("something new in the scene holds the picture, and what is prepared for later does not", async () => {
+  const { scene, seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  expect(warmup.ready()).toBe(true);
+
+  seen.busy = true;
+  let later = false;
+  warmup.add([box("next street")]).then(() => (later = true));
+  expect(warmup.ready()).toBe(true);
+  const plane = box("plane");
+  scene.add(plane);
+  expect(warmup.ready()).toBe(false);
+  seen.busy = false;
+  await picture();
+  expect(warmup.ready()).toBe(true);
+  expect(seen.compiled).toEqual(["tower", "next street", "plane"]);
+  await Bun.sleep(10);
+  expect(later).toBe(true);
+
+  // the same material again needs nothing, another one does, also deep inside of something.
+  scene.add(Object.assign(plane.clone(), { name: "second plane" }));
+  expect(warmup.ready()).toBe(true);
+  scene.add(new T.Group().add(new T.Group().add(box("pilot"))));
+  expect(warmup.ready()).toBe(false);
+});
+
+test("a material that changed is prepared again, and only once", async () => {
+  const { seen, warmup } = stand(), wall = box("wall");
+  await warmup.add([wall, wall]);
+  await warmup.add([wall]);
+  expect(seen.compiled).toEqual(["wall"]);
+  wall.material.needsUpdate = true;
+  await warmup.add([wall]);
+  expect(seen.compiled).toEqual(["wall", "wall"]);
+});
+
+test("a pass with a scene of its own is drawn once before the first picture", async () => {
+  const { seen, warmup, picture } = stand(box("tower")), sky = new T.ShaderMaterial();
+  let draws = 0;
+  seen.busy = true;
+  warmup.pass([sky], () => draws++);
+  expect(warmup.ready()).toBe(false);
+  seen.busy = false;
+  await picture();
+  expect(draws).toBe(1);
+  expect(warmup.ready()).toBe(true);
 });
 
 test("a view that closes while it compiles is never drawn", async () => {
-  const { scene, cabin, renderer, programs } = stand();
-  const closing = new AbortController();
-  const warmup = shaderWarmup(renderer, closing.signal);
-  let drawn = 0;
-  warmup.ready(scene, null, () => drawn++, () => [cabin]);
+  const { seen, warmup, closing } = stand(box("tower"));
+  seen.translated = false;
+  warmup.ready();
   closing.abort();
-  programs.done = true;
-  await Bun.sleep(40);
-  expect(drawn).toBe(0);
+  seen.translated = true;
+  await Bun.sleep(30);
+  expect(seen.drawn).toEqual([]);
+});
+
+test("materials with the same code share a shader, and only then get a white picture", () => {
+  const picture = new T.Texture();
+  const make = (more, code) => Object.assign(new T.MeshStandardMaterial(more), code && { customProgramCacheKey: () => code });
+  const slots = ({ map, emissiveMap }) => [map, emissiveMap].map((own) => (own === picture ? "own" : own ? "white" : "none")).join();
+  const [bare, painted, glowing] = [{}, { map: picture }, { emissiveMap: picture }].map((more) => make(more));
+  const [road, pipe] = [make({ map: picture }, "road"), make({}, "pipe")];
+  share([bare, painted, glowing, road, pipe]);
+  expect([bare, painted, glowing].map(slots)).toEqual(["white,white", "own,white", "white,own"]);
+  // a picture that helps nobody would only cost time in every frame.
+  expect([road, pipe].map(slots)).toEqual(["own,none", "none,none"]);
+  const later = make();
+  share([later]);
+  expect(slots(later)).toBe("white,white");
+  for (const { side, defines } of [bare, road]) expect([side, "DOUBLE_SIDED" in defines]).toEqual([T.FrontSide, true]);
 });

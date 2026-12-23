@@ -15,12 +15,13 @@ export async function readText(url, signal) {
   return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
-// every file of the index, with what the game must know before it arrives.
+// every file of the index, with what the game must know before it arrives. surfaces are the
+// numbers of its materials.
 export function cityFiles({ kinds, cells }) {
   return cells.flatMap(([x, z, ...rows]) => kinds.flatMap((kind, i) => {
     if (!rows[i]) return [];
-    const [hash, vertices, corners, bytes, top] = rows[i];
-    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top };
+    const [hash, vertices, corners, bytes, top, surfaces = []] = rows[i];
+    return { kind, x, z, name: `${x}_${z}.${kind}.${hash}.bin`, vertices, corners, bytes, top, surfaces };
   }));
 }
 

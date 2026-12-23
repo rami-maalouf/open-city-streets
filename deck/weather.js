@@ -246,8 +246,9 @@ export function createWeather(scene, renderer, city) {
     };
     m.needsUpdate = true;
   }
-  scene.traverse(prepare);
   city.dress(prepare);
+  // the rest of the scene, once it is there.
+  const dress = () => scene.traverse(prepare);
   let airports = false,
     active;
   let cloudSession, drawClouds;
@@ -302,5 +303,5 @@ export function createWeather(scene, renderer, city) {
     particles.dispose();
     tracks.map.dispose();
   }
-  return { update, dispose };
+  return { update, dress, dispose };
 }

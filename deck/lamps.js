@@ -195,6 +195,11 @@ export function streetLamps(scene, renderer, field) {
 
   return {
     halo, brightness,
+    prepare: (pass) => pass([floor.scene.children[0].material], () => {
+      geometry.instanceCount = 1;
+      draw(0);
+      geometry.instanceCount = 0;
+    }),
     uniforms: { lampPools: { value: target.texture }, lampWindows: { value: windows } },
     // grows whenever another set of lamps shines.
     get version() { return seen; },

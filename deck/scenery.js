@@ -110,7 +110,8 @@ export function roomFor(files, size) {
 }
 
 // copies says who wants to read the shape of a few small parts, by the name of the material.
-export function createScenery({ index, directory }, { renderer, scene, surfaces, copies = {}, mobile, signal, view, changed, arrived }) {
+// prepare gets the shaders of new meshes ready.
+export function createScenery({ index, directory }, { renderer, scene, surfaces, copies = {}, mobile, signal, prepare, changed, arrived }) {
   const size = mobile ? "phone" : "desktop";
   const arena = createArena(renderer, index.room[size]), { geometry } = arena;
   const root = new T.Group(), files = { list: [], version: 0 };
@@ -123,7 +124,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
   const meshes = new Map(), dressers = [], watchers = [];
   // what the camera and the sun draw of each material. every solid one casts the same kind of
   // shade, so all of those share a single draw.
-  const shown = [], shade = [], solid = sheet();
+  const shown = [], shade = [], solid = sheet(), expected = new Set();
   let live = false, last, since = performance.now(), until = Infinity;
 
   const look = cityView(files, shown), shine = cityView(files, shade);
@@ -193,15 +194,23 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     meshes.set(name, mesh);
     root.add(mesh);
     for (const dress of dressers) dress(mesh);
+    // the first picture waits for all of its shaders. later a material shows once it has its own.
     if (!live) shown[id] = list;
-    // draw with it once the graphics card has the shader ready.
-    else renderer.compileAsync(mesh, view, scene).then(() => {
-      if (signal.aborted) return;
+    if (dressers.length) prepare([mesh]).then(() => {
+      if (signal.aborted || shown[id]) return;
       shown[id] = list;
       settle();
       changed();
     });
     return mesh;
+  }
+  // make the materials of the files on their way.
+  function foresee(most = Infinity) {
+    for (const id of expected) {
+      if (!most--) return;
+      expected.delete(id);
+      surface(index.materials[id]);
+    }
   }
 
   // water, airports and suburbs borrow a material by its name, wherever the player is.
@@ -222,7 +231,11 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     for (const list of shown) list?.box?.getBoundingSphere(list.bounds);
   }
 
-  const all = cityFiles(index), open = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
+  const all = cityFiles(index), unpack = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
+  function open(file, ...where) {
+    for (const id of file.surfaces) if (!meshes.has(index.materials[id])) expected.add(id);
+    return unpack(file, ...where);
+  }
   const survey = createSurvey({
     files: all.filter(({ kind }) => kind === "life"), open, life, most: looked[size], signal, changed,
   });
@@ -298,6 +311,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
       dressers.push(add);
       for (const mesh of [...meshes.values()]) add(mesh);
     },
+    foresee,
     // hear about every file that is here, comes or goes.
     watch(heard) {
       watchers.push(heard);
@@ -307,6 +321,7 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     // follow the player and show what has arrived. without a place it goes on with the last one.
     follow(place) {
       if (place) seek(place);
+      if (live) foresee(1);
       const landing = stream.land(until ? Infinity : share[size]);
       if (life.work(until ? Infinity : patch) || landing) changed();
     },

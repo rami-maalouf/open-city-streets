@@ -254,6 +254,8 @@ export function createSky(renderer) {
   }));
   paint.frustumCulled = false;
   const flat = new T.Camera();
+  // translate it now, beside the shaders of the scene.
+  renderer.compile(paint, flat);
   const clean = atmosphere(place.haze ?? 0.5e-4);
   let last = "";
 
@@ -329,6 +331,9 @@ export function createSky(renderer) {
     light.lamplight.value = night * min(1, max(0, (0.12 - high) / 0.1));
     light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
 
+    draw();
+  }
+  function draw() {
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(picture);
     renderer.render(paint, flat);
@@ -336,6 +341,7 @@ export function createSky(renderer) {
   }
   return {
     update,
+    prepare: (pass) => pass([paint.material], draw),
     dispose() {
       table.dispose();
       picture.dispose();

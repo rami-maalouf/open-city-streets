@@ -19,11 +19,13 @@ export function randomStream(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
 }
 
+// these pictures are drawn once and handed over. a canvas in the graphics card would have to come
+// back first, and the page would wait for everything the card has to do until then.
 export function canvasMap(width, height, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext("2d"), width, height);
+  draw(canvas.getContext("2d", { willReadFrequently: true }), width, height);
   const map = new T.CanvasTexture(canvas);
   map.flipY = false;
   map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -413,20 +415,27 @@ function windows(name) {
   });
 }
 
-export async function textures() {
-  const loader = new T.TextureLoader();
+// the pictures of the materials. they are there at once, so the shaders that read them do not have
+// to wait, and show something when loaded comes true.
+export function textures(renderer, signal) {
   const entries = {};
   const pending = [];
+  // the browser takes a picture apart beside the page. its pixels are not needed twice.
+  async function load(map, file) {
+    const response = await fetch(new URL(file, import.meta.url), { signal });
+    if (!response.ok) throw Error(`${file}: ${response.status}`);
+    map.image = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    map.needsUpdate = true;
+    if (!signal.aborted) renderer.initTexture(map);
+    map.image.close();
+  }
   function add(name, file, colour) {
-    pending.push(
-      loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
-        map.wrapS = map.wrapT = T.RepeatWrapping;
-        map.flipY = false;
-        map.anisotropy = 8;
-        if (colour) map.colorSpace = T.SRGBColorSpace;
-        entries[name] = map;
-      }),
-    );
+    const map = (entries[name] = new T.Texture());
+    map.flipY = false;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    if (colour) map.colorSpace = T.SRGBColorSpace;
+    pending.push(load(map, `materials/${mobile ? "mobile/" : ""}${file}.jpg`));
   }
   for (const [key, name] of Object.entries({
     road: "asphalt_02",
@@ -442,15 +451,11 @@ export async function textures() {
   add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
   if (place.key === "toronto-drive") {
-    pending.push(
-      loader.loadAsync(new URL("ground.webp", import.meta.url).href).then((map) => {
-        map.flipY = false;
-        entries.ground = map;
-      }),
-    );
+    entries.ground = new T.Texture();
+    entries.ground.flipY = false;
+    pending.push(load(entries.ground, "ground.webp"));
   }
-  await Promise.all(pending);
-  return entries;
+  return { maps: entries, loaded: Promise.all(pending) };
 }
 
 // flat on the ground, so nothing falls into their shade.

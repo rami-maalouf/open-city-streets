@@ -323,6 +323,8 @@ export function createPeople(scene, renderer, simulate) {
     mesh.name = "foot-" + name;
     mesh.frustumCulled = false;
     mesh.receiveShadow = material === fabric;
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    if (material === fabric) mesh.setColorAt(0, new T.Color());
     mesh.count = 0;
     group.add(mesh);
     batches[name] = mesh;

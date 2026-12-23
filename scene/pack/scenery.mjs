@@ -91,9 +91,9 @@ export async function packScenery(sources, directory, map = {}) {
   const list = [], lamps = cityLamps(map.district, map.viaducts);
   for (const { x, z, life, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
     const row = [x, z];
-    const store = async (kind, { vertices, corners, bytes, hash }, top) => {
+    const store = async (kind, { vertices, corners, bytes, hash }, top, ...surfaces) => {
       await keep(`${x}_${z}.${kind}.${hash}.bin`, bytes);
-      row.push([hash, vertices, corners, bytes.length, top]);
+      row.push([hash, vertices, corners, bytes.length, top, ...surfaces]);
     };
     for (const kind of shapes) {
       // the order of the materials is the order they are drawn in.
@@ -103,8 +103,10 @@ export async function packScenery(sources, directory, map = {}) {
         continue;
       }
       const file = encodeCell(ready, x, z, kind === "base" ? lamps.get(cellKey(x, z)) : []);
-      // a cell with towers shows from further away.
-      await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))));
+      // a cell with towers shows from further away. the game prepares the materials while the
+      // file is on its way.
+      await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),
+        ready.map(({ name }) => materials.indexOf(name)));
       if (kind === "base") lamps.delete(cellKey(x, z));
       if (kind === "base" && map.courses) {
         await MeshoptDecoder.ready;

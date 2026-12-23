@@ -31,7 +31,8 @@ import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
 import { createProps } from "./props.js";
 import { openGround, streetClearance, surfaceHeight } from "./spatial.js";
-import { shaderWarmup } from "./warmup.js";
+import { createWarmup } from "./warmup.js";
+import { hidePicture } from "./hidden-picture.js";
 import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
@@ -45,11 +46,12 @@ import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 
 // the shape of the clouds comes from a photograph of a whole sky.
-async function cloudPicture() {
+function cloudPicture(renderer) {
   const file = new URL("materials/kloofendal_48d_partly_cloudy_puresky_hdri.hdr", import.meta.url);
-  const image = await new T.HDRLoader().loadAsync(file.href);
-  image.mapping = T.EquirectangularReflectionMapping;
-  return image;
+  let clouds;
+  const loaded = new Promise((done, failed) => (clouds = new T.HDRLoader().load(file.href, done, undefined, failed)))
+    .then(() => renderer.initTexture(clouds));
+  return { clouds, loaded };
 }
 
 const loadingStreets = "Loading streets";
@@ -100,7 +102,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, soon, atlas;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, city, atlas;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -400,7 +402,7 @@ function mount(world) {
       transit.openStation(station);
       transit.underground(dt);
     } else {
-      if (!warmup.ready(scene, camera, schedule, soon)) return;
+      if (!warmup.ready()) return;
       picture.draw(scene, camera, busy || fresh);
       fresh = false;
     }
@@ -893,15 +895,20 @@ function mount(world) {
     renderer.toneMapping = T.NoToneMapping;
     renderer.outputColorSpace = T.LinearSRGBColorSpace;
     picture = createPicture(renderer);
-    warmup = shaderWarmup(renderer, signal);
+    // questions to the graphics card. asked later, they would wait behind all the shaders.
+    renderer.extensions.get("WEBGL_multi_draw");
+    renderer.capabilities.getMaxAnisotropy();
+    warmup = createWarmup(renderer, scene, signal, schedule);
+    picture.prepare(warmup.pass);
     view.prepend(renderer.domElement);
     let surfaces, directions, arrived = false;
     const sign = place.citySigns ? null : squareSign();
+    const pictures = textures(renderer, signal), sky = cloudPicture(renderer), { maps } = pictures;
     const settled = loadScenery(signal).then((scenery) => {
       if (signal.aborted) return;
       const { index, directory } = scenery, file = (name) => new URL(townFile(index, name), directory);
       city = createScenery(scenery, {
-        renderer, scene, mobile, signal, view: camera,
+        renderer, scene, mobile, signal, prepare: warmup.add,
         surfaces: (name) => surfaces(name),
         copies: sign ? { nathanLights: sign.draw } : {},
         changed() {
@@ -925,16 +932,20 @@ function mount(world) {
       city.seek({ x, z });
       atlas = createAtlas({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
       directions = createDirections(file("streets"), signal);
+      // the shaders of the city take longest. they get ready while everything else arrives.
+      surfaces = citySurfaces(maps, place.citySigns, sign?.map);
+      lighting = createTime(scene, renderer, sky.clouds, city, schedule);
+      lighting.prepare(warmup.pass);
+      weather = createWeather(scene, renderer, city);
+      city.foresee();
       return readText(file("courses"), signal).then(readCourses);
     });
-    const [regionalAssets, routes, maps, clouds, cars, transitAssets, pace, gt] =
+    const [regionalAssets, routes, cars, transitAssets, pace, gt] =
       await Promise.all([
         place.regional
           ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()])
           : null,
         settled,
-        textures(),
-        cloudPicture(),
         loadCars(),
         place.rail ? transitData(signal) : null,
         place.ghosts
@@ -943,9 +954,10 @@ function mount(world) {
               .catch(() => ({}))
           : {},
         carLoader().loadAsync(new URL((mobile ? "mobile/" : "") + vehicleFiles.gt, import.meta.url).href),
+        pictures.loaded,
+        sky.loaded,
       ]);
     if (signal.aborted) return;
-    surfaces = citySurfaces(maps, place.citySigns, sign?.map);
     if (place.flight && !place.regional) highwaySigns(scene);
     const { life } = city;
     bounds = city.bounds;
@@ -957,7 +969,6 @@ function mount(world) {
     const samples = new T.Group();
     samples.visible = false;
     scene.add(samples.add(trees.samples(), parking.samples(), props.samples(city.furniture)));
-    soon = () => [roadRig.prepareCabin(), samples];
     races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
       bay: parking.bay,
@@ -1050,7 +1061,7 @@ function mount(world) {
           if (!canLaunch()) return unload();
           boat = embark(kind, {
             world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
-            city, held, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
+            city, held, warmup, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
           clock.close();
@@ -1236,8 +1247,8 @@ function mount(world) {
         streetClearance(life, { parking, radius: 0.24 }), openGround(life, bounds));
       raccoons = createRaccoons(scene);
     }
-    lighting = createTime(scene, renderer, clouds, city, schedule);
-    weather = createWeather(scene, renderer, city);
+    lighting.dress();
+    weather.dress();
     places = createPlaces(view, scene, camera, cars, {
       signal,
       focus,
@@ -1267,6 +1278,11 @@ function mount(world) {
       rig: roadRig,
       closeMap: () => toggleMap(false),
     });
+    // the shaders of everything else, also of things that can show up at any moment: the cabin,
+    // the marks of the tyres, the lights of the night.
+    const things = [];
+    for (const root of [scene, roadRig.prepareCabin()]) root.traverse((node) => node.material && things.push(node));
+    warmup.add(things);
     // the contract can publish its first pose while the vehicle assets are still loading.
     if (pose) Object.assign(pose, garage.selection);
     if (hostedToronto && new URLSearchParams(location.search).get("online") === "1") {
@@ -1337,6 +1353,7 @@ function mount(world) {
   };
 }
 
+hidePicture();
 let current, unmount;
 function sync() {
   const world = document.querySelector("[data-testid=world]");

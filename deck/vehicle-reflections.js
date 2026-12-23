@@ -144,17 +144,19 @@ export function vehicleReflections(rooflines, lamps) {
   lamps.halo.material.addEventListener("dispose", () => profile.texture.dispose());
   const seen = new WeakSet();
   let lastLamps, lastProfile;
-  return (body, position, indoors) => {
-    if (!body) return;
-    if (!seen.has(body)) {
-      const glass = body.getObjectByName("Glass");
-      if (glass) {
-        glass.material = glass.material.clone();
-        polish(glass.material, uniforms);
-      }
-      polish(body.getObjectByName("Paint").material, uniforms);
-      seen.add(body);
+  function dress(body) {
+    if (seen.has(body)) return;
+    const glass = body.getObjectByName("Glass");
+    if (glass) {
+      glass.material = glass.material.clone();
+      polish(glass.material, uniforms);
     }
+    polish(body.getObjectByName("Paint").material, uniforms);
+    seen.add(body);
+  }
+  function update(body, position, indoors) {
+    if (!body) return;
+    dress(body);
     uniforms.carIndoors.value = indoors;
     if (indoors) {
       centre.copy(position);
@@ -172,5 +174,6 @@ export function vehicleReflections(rooflines, lamps) {
       if (near[i]) point.fromArray(near[i]);
       colours[i].setRGB(...(near[i] ? tints[near[i][3]] : [0, 0, 0]));
     });
-  };
+  }
+  return { dress, update };
 }
