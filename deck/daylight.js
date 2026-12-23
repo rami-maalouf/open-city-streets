@@ -197,7 +197,11 @@ const lookup = (solid) => `
 // the shadow map has nothing to add once a climb has faded it out.
 const directional = T.ShaderChunk.lights_fragment_begin
   .replace("getDirectionalLightInfo( directionalLight, directLight );", "$&\n directLight.color *= sunReach;")
-  .replace("directLight.visible && receiveShadow )", "directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. )")
+  .replace("directLight.visible && receiveShadow )", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunReach > 0.
+    #ifndef USE_CLEARCOAT
+      && dot( geometryNormal, directLight.direction ) > 0.
+    #endif
+  )`)
   .replace(...shadowCoord);
 if (!directional.includes("sunReach") || directional.includes("vDirectionalShadowCoord")) {
   throw Error("three.js moved its directional light");

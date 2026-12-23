@@ -60,7 +60,7 @@ export function mirrorSky(shader, name, air) {
       // most of what a pane shows is its reflection. calm the blinds behind it.
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.030,.048,.060),glazing*.5);`)
     .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-      {
+      if (glazing > .002) {
         vec3 view = inverseTransformDirection(geometryViewDir,viewMatrix);
         vec3 face = inverseTransformDirection(geometryNormal,viewMatrix);
         // no two panes hang quite true. fade that out before it can shimmer.
@@ -76,7 +76,7 @@ export function mirrorSky(shader, name, air) {
         #ifdef CITY_DAYLIGHT
           // look up the roofs one street away in the direction of the reflection.
           vec2 across = daylightPoint.xz + ray.xz/level*44.;
-          float roofs = texture2D(daylightField,(across-daylightOrigin)/daylightSpan).g;
+          float roofs = textureLod(daylightField,(across-daylightOrigin)/daylightSpan,0.).g;
           roofs *= .45+1.15*paneSeed(floor(across/21.)).x;
           float height = daylightPoint.y+44.*ray.y/level;
           blocked *= exp(-daylightPoint.y/drop*.0011);
