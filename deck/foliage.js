@@ -216,7 +216,7 @@ const far = {
       card += place.xz;
       sunPart = sunlight * sunReach(world);
       skyPart = ambient(vec3(0., .6, 0.), world);
-      vec2 mean = .8 * scattered(dot(way, sun));
+      vec2 mean = .72 * scattered(dot(way, sun));
       vec3 own = tint(build.z), leaf = mix(leaves[2 * kind], leaves[2 * kind + 1], .4) + wax;
       bark = mix(barks[2 * kind], barks[2 * kind + 1], .45);
       leafy = own * (leaf * mean.x + 1.2 * through[kind] * mean.y);
@@ -276,7 +276,8 @@ const far = {
       float leaf = smoothstep(.2, .3, texel.b);
       vec4 soft = vec4(n, mix(texel.b * 4., (texel.b - .25) / .75, leaf));
       vec3 from = mix(n, normalize(n + vec3(0., .8, 0.)), leaf);
-      vec3 sky = skyPart * (.75 + .25 * from.y) * sheltered(soft, from), sunny = sunPart * open(soft, sunWay);
+      float reach = open(soft, sunWay);
+      vec3 sky = skyPart * (.67 + .23 * from.y) * sheltered(soft, from), sunny = sunPart * reach * (.35 + .65 * reach);
       vec3 shine = mix(bark * (sky + sunny * max(0., dot(n, sunWay))), green * sky + leafy * sunny, leaf);
       if (snowfall > 0.) shine = mix(shine, snow * (sky + .4 * sunny), snowfall * .75 * open(soft, vec3(0., 1., 0.)));
       gl_FragColor = vec4(shine * thin + haze, 1.);
