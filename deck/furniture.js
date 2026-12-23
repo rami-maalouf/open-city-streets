@@ -339,7 +339,7 @@ const shelter = (frame, roof, shine = 0.4, misted = false) => (k) => {
 const roofs = {
   flat: (colour, shine = 0.3) => (k) => k.box(4.15, 0.1, 1.2, 0, 2.36, 0, colour, { shine }),
   // half a barrel along the kerb.
-  barrel: (colour) => (k) => k.drum(0.62, 0.62, 4.1, 0, 2.1, 0, colour, { lie: "a", sides: 8, part: [-Math.PI / 4, Math.PI / 2], shine: 0.2 }),
+  barrel: (colour) => (k) => { k.drum(0.8, 0.8, 4.1, 0, 1.8, 0, colour, { lie: "a", sides: 12, open: true, part: [0.73 * Math.PI, 0.54 * Math.PI], shine: 0.2 }); k.box(4.1, 0.03, 1.16, 0, 2.32, 0, colour); },
   wave(k) { for (let i = 0; i < 8; i++) { const a = -1.84 + i * 0.525, t = 0.34 * Math.cos(i * 1.15); k.box(0.56, 0.05, 1.28, a, 2.42 + 0.1 * Math.sin(i * 1.15), 0, 0xc23a22, { lean: -t, shine: 0.1 }); } },
 };
 // the company of the quarter gives light when the city does not. it stands on the pavement and hums.
