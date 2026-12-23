@@ -4,6 +4,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { far, heights, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
+import { createHorizon } from "./world/land-horizon.js";
 
 const scene = join(import.meta.dir, "..");
 const cities = {
@@ -115,4 +116,49 @@ test("a hill throws its shadow away from the sun, as far as the sun is low", () 
     expect(at(300 + 1.2 * long)).toBeLessThan(0);
     expect(at(-300 - 0.2 * long)).toBeLessThan(0);
   }
+});
+
+test("what the ground hides cannot be seen, and it hides much of the country", async () => {
+  const [north, east, south, west] = cities.beirut.imageBounds,
+    cells = 2048,
+    heights = new Int16Array(await Bun.file(join(scene, cities.beirut.raw)).arrayBuffer());
+  const height = (x, z) => {
+    const u = ((x - north) / (south - north)) * cells,
+      v = ((west - z) / (west - east)) * cells,
+      r = Math.min(cells - 1, Math.floor(u)),
+      c = Math.min(cells - 1, Math.floor(v)),
+      at = (a, b) => heights[(r + a) * (cells + 1) + c + b];
+    return planar(u - r, v - c, at(0, 0), at(1, 0), at(0, 1), at(1, 1));
+  };
+  // the road to zahle, the pass above beirut, the plain and a plane over the mountains.
+  const eyes = [[4900, -37500, 2], [-2000, -26000, 2], [9000, -42000, 2], [5138, -30500, 600]];
+  let hidden = 0,
+    boxes = 0,
+    seed = 5;
+  const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [x, z, above] of eyes) {
+    const eye = { x, y: height(x, z) + above, z },
+      horizon = createHorizon(height, cities.beirut.imageBounds);
+    horizon.follow(eye);
+    for (let n = 0; n < 1500; n++) {
+      const size = 360 * 2 ** Math.floor(4 * luck()),
+        turn = 2 * Math.PI * luck(),
+        away = 200 + 30000 * luck() ** 2,
+        a = x + Math.cos(turn) * away,
+        b = z + Math.sin(turn) * away;
+      const spots = Array.from({ length: 81 }, (_, k) => [a + (((k / 9) | 0) / 8) * size, b - ((k % 9) / 8) * size]),
+        high = Math.max(...spots.map(([u, v]) => height(u, v)));
+      boxes++;
+      if (!horizon.hides(a, b, [size, size], high)) continue;
+      hidden++;
+      for (const [u, v] of spots) {
+        const far = Math.hypot(u - x, v - z),
+          top = height(u, v) + 2;
+        let behind = false;
+        for (let s = 20; s < far && !behind; s += 20) behind = height(x + ((u - x) * s) / far, z + ((v - z) * s) / far) > eye.y + ((top - eye.y) * s) / far;
+        expect(behind).toBe(true);
+      }
+    }
+  }
+  expect(hidden / boxes).toBeGreaterThan(0.3);
 });

@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, samples, pack, far, finest, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
 import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
@@ -440,8 +440,9 @@ function ground(h, level, parts, row, col, nodes) {
   const out = new Float32Array(posts * posts * 2);
   const cells = nodes && Math.sqrt(nodes.length) - 1;
   const wide = cells + 1;
-  let low = Infinity,
-    high = -Infinity;
+  // the lowest and the highest place of each quarter.
+  const ranges = new Float32Array(8);
+  for (let k = 0; k < 8; k++) ranges[k] = k & 1 ? -Infinity : Infinity;
   for (let r = 0, k = 0; r < posts; r++)
     for (let c = 0; c < posts; c++, k += 2) {
       const v = ((r / (posts - 1) + row) / parts) * relief,
@@ -468,10 +469,13 @@ function ground(h, level, parts, row, col, nodes) {
       }
       out[k] = y;
       out[k + 1] = felt;
-      low = Math.min(low, y, felt);
-      high = Math.max(high, y, felt);
+      for (let q = 0; q < 4; q++) {
+        if (r < (q >> 1) * quarter || r > ((q >> 1) + 1) * quarter || c < (q & 1) * quarter || c > ((q & 1) + 1) * quarter) continue;
+        ranges[2 * q] = Math.min(ranges[2 * q], y, felt);
+        ranges[2 * q + 1] = Math.max(ranges[2 * q + 1], y, felt);
+      }
     }
-  return { ground: out, low, high };
+  return { ground: out, ranges };
 }
 
 // roads and houses are drawn in metres south and east of the corner of the tile.

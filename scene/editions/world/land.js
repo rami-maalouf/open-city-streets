@@ -7,6 +7,7 @@ import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { createHorizon } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth } from "./land-growth.js";
 
@@ -265,6 +266,7 @@ function layers(size, options, count = 1, depth = shelves) {
 export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, water, snowline = 1e4, ...plants }) {
   openWater(water);
   const { texture } = await loadHeights(profile);
+  const horizon = createHorizon(terrainHeight, profile.imageBounds);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 8 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
@@ -327,7 +329,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (!index.has(level, i, j)) return null;
       const [x, z] = grid.corner(level, i, j),
         size = grid.size(level);
-      tile = { id, level, i, j, x, z, size, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tile = { id, level, i, j, x, z, size, ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
       tiles.set(id, tile);
     }
     return tile;
@@ -358,19 +360,21 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
 
   function visit(tile, parent, now) {
     tile.used = frame;
-    const { x, z, size, level, low, high } = tile;
+    const { x, z, size, level, ranges } = tile;
     const finer = level > finest && away(tile) < size[0] * reach;
     // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
     const r = eye.x > x + size[0] / 2 ? 1 : 0,
       c = eye.z < z - size[1] / 2 ? 1 : 0;
     for (const [a, b] of [[r, c], [1 - r, c], [r, 1 - c], [1 - r, 1 - c]]) {
-      const half = [size[0] / 2, size[1] / 2];
+      const half = [size[0] / 2, size[1] / 2],
+        [low, high] = ranges.subarray(4 * a + 2 * b);
       if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
       const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
       if (child?.layer >= 0) visit(child, tile, now);
       else {
         if (child && !child.asked) wishes.push(child);
-        draw(tile, parent, a, b, now);
+        // the ground hides more of the country than it shows. its pictures still come, for the next hill.
+        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b, now);
       }
     }
   }
@@ -439,7 +443,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       paint.put(renderer, spot, data.paint);
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
-      Object.assign(tile, { layer: spot, low: data.low, high: data.high, lush: data.lush, crowns: data.crowns, born: now });
+      const { ranges, lush, crowns } = data;
+      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, born: now });
       arrived.shift();
     }
   }
@@ -483,6 +488,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       camera.updateMatrixWorld();
       eye.setFromMatrixPosition(camera.matrixWorld);
       flying = eye.y > terrainHeight(eye.x, eye.z) + 60;
+      horizon.follow(eye);
       growth.update(camera, now, (i, j) => {
         const tile = flying ? null : tiles.get(key(finest, i, j));
         return tile?.lush && tile.layer >= 0 ? tile : null;
