@@ -20,7 +20,7 @@ const voices = {
 const voiceOf = { steel: "plate", iron: "lid", grate: "grate", rail: "rail", concrete: "slab", setts: "slab", brick: "slab", water: "water" };
 // how a rolling tyre sounds on what is not asphalt: how loud, its middle hertz, and the
 // metres between two stones or bars, which make it hum.
-const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850], water: [2.4, 2700] };
+const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850], water: [0.7, 2300] };
 // seconds between a knock and its sound: about as long as its picture takes to the screen.
 const lead = 0.025;
 
@@ -98,8 +98,8 @@ export function wheelAudio(audio, output, noise) {
     next = now + 0.05;
     const pace = walking ? 0 : Math.min(1, Math.abs(speed) / 14);
     let level = 0, hertz = 0, humming = 0, pitch = 0;
-    for (const { ground, deep } of corners) {
-      const [loud, middle, stone] = deep > 0.5 ? beds.water : (beds[grounds[ground]] ?? [0, 0]);
+    for (const { ground, wading } of corners) {
+      const [loud, middle, stone] = wading ? beds.water : (beds[grounds[ground]] ?? [0, 0]);
       level += loud / 4;
       hertz += (loud * middle) / 4;
       if (stone) humming += loud / 4, pitch = Math.abs(speed) / stone;

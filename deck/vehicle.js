@@ -245,7 +245,6 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const height = pose.carY ?? pose.roadY;
     const surface = height ?? ground(carX, carZ);
     elevation = height ?? elevation + (surface - elevation) * (1 - Math.exp(-22 * dt));
-    const smoking = effects?.update(pose, dt, surface, wheels[0].position);
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
     // the cabin that the driver sees is inside the same box.
@@ -286,6 +285,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       body.rotation.x += ride.pitch;
       body.rotation.z += ride.roll;
     }
+    const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
+    const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;
     lights.emissiveIntensity = braking ? 4 : 0.65;
     return (
