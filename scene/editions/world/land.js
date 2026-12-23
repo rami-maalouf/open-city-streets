@@ -7,7 +7,7 @@ import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { corners, loadHeights, terrainHeight } from "./terrain.js";
-import { createGrowth } from "./growth.js";
+import { createGrowth } from "./land-growth.js";
 
 const full = side + 2 * rim;
 const shelves = mobile ? 44 : 116;
@@ -77,19 +77,20 @@ const fragmentShader = `
     const mat2 turn = mat2(.13, .04, -.04, .13);
     return mat2x4(textureGrad(earth, vec3(at, layer), dx, dy), textureGrad(earth, vec3(turn * at, layer), turn * dx, turn * dy));
   }
-  void main() {
-    vec4 soil = look(paint), face = look(shape);
+  // the light that a piece of ground sends to the eye.
+  vec3 land(vec3 albedo, vec4 face) {
     vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
     lean *= abs(lean);
     vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
-    float open = face.z;
-    vec3 albedo = soil.rgb / 1.5;
+    float open = face.z, top = face.w * 25.5;
+    // rain makes the ground dark. snow covers what is flat, and less of a wood than of a field.
+    float white = snowfall * smoothstep(.6, .85, up.y) * (1. - .6 * smoothstep(1.5, 5., top));
     if (close > 0.) {
       float bump = 0., away = distance(world, cameraPosition);
       vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
       if (away < close) {
         // the satellite gives the colour. the scans say how each stone and each blade differs from it.
-        float green = smoothstep(.03, .2, (2. * soil.g - soil.r - soil.b) / (soil.r + soil.g + soil.b + .01)),
+        float green = smoothstep(.03, .2, (2. * albedo.g - albedo.r - albedo.b) / (albedo.r + albedo.g + albedo.b + .01)),
           fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
         mat2x4 bare = scan(at, dx, dy, 0.), grown = scan(at, dx, dy, 1.);
         mat2x4 mixed = bare + (grown - bare) * smoothstep(.3, .7, green + .5 * (grown[0].a - bare[0].a));
@@ -107,26 +108,37 @@ const fragmentShader = `
       float det = dot(px, r1);
       up = normalize(abs(det) * up - sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2));
     }
+    albedo = mix(albedo * (1. - .4 * wetness), vec3(.8), white);
     float direct = max(0., dot(up, sun)) * sunReach(world);
     if (metre.x > 0.) {
       // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
-      // here. each step is longer than the last and looks at a coarser picture.
-      vec2 way = vec2(-sun.z, sun.x) / max(.15, sun.y) * metre,
-        a = dFdx(coord) * ${full}., b = dFdy(coord) * ${full}.;
-      float top = face.w * 25.5, shade = 0.,
-        fine = .5 * log2(max(1., min(dot(a, a), dot(b, b)))), mip = log2(length(way) * ${full}. * .5);
-      for (float rise = 1.2; rise < 13.; rise *= 1.6, mip += .68) {
-        float there = textureLod(shape, vec3(coord.yx + way * rise, which.x), max(fine, mip)).w * 25.5;
-        shade = max(shade, smoothstep(0., .8 + .25 * rise, there - top - rise));
+      // here. each step is twice as long as the last and looks at a coarser picture, and a
+      // picture that is coarser still tells whether anything stands on the way at all.
+      vec2 way = vec2(-sun.z, sun.x) / max(.15, sun.y) * metre;
+      float fine = log2(max(1., length(dFdx(coord)) * ${full}.)), mip = log2(length(way) * ${full}. * .7);
+      float high = textureLod(shape, vec3(coord.yx + way * 4., which.x), max(fine, mip + 2.)).w * 25.5;
+      if (high > top + .6) {
+        float shade = 0.;
+        for (int k = 0; k < 4; k++) {
+          float rise = 1.4 * exp2(float(k));
+          float there = textureLod(shape, vec3(coord.yx + way * rise, which.x), max(fine, mip + float(k))).w * 25.5;
+          shade = max(shade, smoothstep(0., .8 + .25 * rise, there - top - rise));
+        }
+        direct *= 1. - shade;
+        // walls and trees also hide a part of the sky.
+        open *= 1. - .35 * smoothstep(0., 3., high - top);
       }
-      direct *= 1. - shade;
-      open *= 1. - .35 * smoothstep(0., 3., textureLod(shape, vec3(coord.yx, which.x), max(fine, 2.)).w * 25.5 - top);
     }
     // the slopes around a hollow light it with what the sun sends them.
     vec3 bounce = (1. - open) * .22 * (sunlight * max(0., sun.y) + skyAbove * .6);
-    vec3 lit = albedo * (ambient(up) * open + bounce + sunlight * direct);
+    return albedo * (ambient(up) * open + bounce + sunlight * direct);
+  }
+  void main() {
+    vec4 soil = look(paint), face = look(shape);
+    vec3 below = soil.rgb / 1.5, lit = vec3(0.);
     float shore = (soil.a - .5) * stride, wet = clamp(.5 - shore / max(1., fwidth(shore)), 0., 1.);
-    if (wet > 0.) lit = mix(lit, water(world, soil.rgb / 1.5, max(0., -shore)), wet);
+    if (wet < 1.) lit = land(below, face);
+    if (wet > 0.) lit = mix(lit, water(world, below, max(0., -shore), face.z), wet);
     gl_FragColor = vec4(lit * through + added, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -193,7 +205,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
     shape = layers(full, { ...picture, anisotropy: 2 }, 5),
     ground = layers(posts, { format: T.RGFormat, type: T.FloatType }),
-    earth = layers(scan, { ...picture, colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 3);
+    earth = layers(scan, { ...picture, anisotropy: 4, colorSpace: T.SRGBColorSpace, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 3);
   const maps = { paint: { value: paint.map }, shape: { value: shape.map }, ground: { value: ground.map } };
   // how far away the scans still show. nought until they are here.
   const close = { value: 0 },

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { far, heights, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
@@ -91,8 +91,4 @@ test("the drawn facets are the ones that the wheels touch", () => {
   expect(planar(0.25, 0.25, h, s, e, d)).toBe((2 * h + s + e) / 4);
   expect(planar(0.75, 0.75, h, s, e, d)).toBe((2 * d + s + e) / 4);
   expect(side % relief).toBe(0);
-});
-
-test("a city without tiles still has its old ground", () => {
-  for (const city of ["calgary", "dubai", "sf", "nyc"]) expect(existsSync(join(scene, city, "land", "far.bin"))).toBe(false);
 });

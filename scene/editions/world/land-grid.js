@@ -21,6 +21,7 @@ export const planes = [
   { x: 2 * half, y: half / 2, scale: 4 }, // built
   { x: half, y: 0, scale: 2 }, // the way to the shore, eight steps to a pixel
   { x: 2.5 * half, y: 0, scale: 4 }, // the open sky
+  { x: 2.5 * half, y: half / 2, scale: 4 }, // the open water
 ];
 // a tile is drawn in four quarters, so that a finer tile can stand in for one of them.
 // a cell of a quarter is about ten pixels wide on the screen. the pictures hold the finer slopes.

@@ -291,7 +291,7 @@ function relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, sha
       const east = mix(mix(at(a, b + 1) - at(a, b), at(a + 1, b + 1) - at(a + 1, b), 0.5), mix(at(a, b + 2) - at(a, b + 1), at(a + 1, b + 2) - at(a + 1, b + 1), 0.5), t);
       let nx = -south / spacing[0],
         nz = east / spacing[1];
-      const open = cover[plane(4, q)];
+      const open = cover[plane(cover[plane(3, q)] < 128 ? 5 : 4, q)];
       if (near) {
         const m = (r + i * side - rim) & (size - 1),
           n = (c + j * side - rim) & (size - 1),

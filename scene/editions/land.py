@@ -43,8 +43,8 @@ PACK, FAR = 4, 4
 REACH = [0, 2, 8, 20]
 # the brightest ground reflects two thirds of the light.
 GAIN = 1.5
-# how many samples away a hill can still hide the sky.
-HORIZON = 64
+# how many samples away a hill can still hide the sky, and how many pixels away a shore still counts.
+HORIZON, MARGIN = 64, 48
 
 
 @dataclass
@@ -297,15 +297,18 @@ class Land:
 
     def pictures(self, level, i, j, count):
         """colour and cover of a square of tiles, with the rim around it."""
-        spare = RIM + 16
+        spare = RIM + MARGIN
         box, side, kinds = self.cover(level, i, j, count, spare)
         colour = self.source(level)["colour"].read(*box, side, side, Resampling.bilinear if level < 1 else Resampling.average)
         share = lambda mask: mask.reshape(side, 2, side, 2).mean((1, 3))
         water = share((kinds == 80) | (kinds == 0)) > 0.5
         # the distance to the shore in pixels, positive on land. it stays sharp when it is enlarged.
         shore = ndimage.distance_transform_edt(~water) - ndimage.distance_transform_edt(water)
-        built, planes = share(kinds == 50), np.zeros((4, side, side), np.float32)
+        built, planes = share(kinds == 50), np.zeros((5, side, side), np.float32)
         planes[1], planes[3] = np.clip(128 + 8 * shore, 0, 255), built * 255
+        # waves run where the water is wide. a harbour and a river lie still.
+        pixel = self.city.cells * 2**level * self.step / SIDE
+        planes[4] = np.clip((ndimage.maximum_filter(-shore * pixel, 2 * math.ceil(500 / pixel) + 1) - 120) / 280, 0, 1) * 255
         if level == 0:
             # evergreen crowns keep their near infrared all year, dry grass does not. so the
             # yearly picture tells how much of a pixel is crowns, also in gardens and on scree.
@@ -319,7 +322,7 @@ class Land:
         light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN
         light = np.clip(light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0))), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
-        cut = slice(16, side - 16)
+        cut = slice(MARGIN, side - MARGIN)
         return picture[cut, cut], planes[:, cut, cut]
 
     def relief(self, level, i, j, count):
@@ -424,8 +427,8 @@ def cut(land, level, i, j, count):
                 continue
             kept.append((level, i + a, j + b))
             half = np.s_[a * RELIEF : (a + 1) * RELIEF + RIM, b * RELIEF : (b + 1) * RELIEF + RIM]
-            crowns, shore, fields, built = (planes[k][part] for k in range(4))
-            side = np.vstack([shrink(fields, 4), shrink(built, 4)]), np.pad(shrink(opened[half]), ((0, crowns.shape[0] // 4), (0, 0)))
+            crowns, shore, fields, built, waves = (plane[part] for plane in planes)
+            side = np.vstack([shrink(fields, 4), shrink(built, 4)]), np.vstack([shrink(opened[half]), shrink(waves, 4)])
             tile = heights[a * RELIEF : (a + 1) * RELIEF + 2 * SPARE + 1, b * RELIEF : (b + 1) * RELIEF + 2 * SPARE + 1]
             base, unit, relief = carve(tile, level)
             data = [

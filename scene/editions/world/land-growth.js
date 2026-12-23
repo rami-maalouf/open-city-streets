@@ -116,6 +116,7 @@ const grassShader = `${common}${seek}
     at.y += high * along;
     // a third of the blades is dry.
     vec3 leaf = soil * (own.w > .66 ? vec3(1.3, 1.14, .85) : vec3(.92, 1.04, .8)) * (.7 + .6 * own.z) * mix(.35, 1.3, along);
+    leaf = mix(leaf, vec3(.75), .8 * snowfall);
     vec3 up = normalize(vec3(lean.x * .5, 1., lean.y * .5));
     vec3 lit = leaf * (ambient(up) * mix(.5, 1., along) + sunlight * (.25 + .75 * max(0., dot(up, sun))) * sunReach(at) * mix(.5, 1., along));
     tint = air(lit, at);
@@ -155,7 +156,7 @@ const stoneSurface = `
   varying vec3 tint, world;
   void main() {
     vec3 up = normalize(cross(dFdx(world), dFdy(world)));
-    vec3 lit = tint * (ambient(up) * (.45 + .55 * max(0., up.y)) + sunlight * max(0., dot(up, sun)) * sunReach(world));
+    vec3 lit = mix(tint, vec3(.8), snowfall * smoothstep(.3, .7, up.y)) * (ambient(up) * (.45 + .55 * max(0., up.y)) + sunlight * max(0., dot(up, sun)) * sunReach(world));
     gl_FragColor = vec4(air(lit, world), 1.);${finish}
   }`;
 
@@ -179,6 +180,7 @@ const crownShader = `${common}
     // a third of the leaves is almost dark, and so is the inside of a crown.
     float shade = smoothstep(.35, 1., inside) * mix(.35, 1., smoothstep(-.8, .7, leaf.y)) * (own < .3 ? .45 : .8 + .4 * own);
     vec3 skin = leaf.w < 0. ? vec3(.075, .06, .048) : vec3(.066, .082, .036) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
+    skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, leaf.y));
     float direct = leaf.w < 0. ? .35 : .12 + .88 * max(0., dot(out_, sun));
     vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world));
     tint = air(lit, world);

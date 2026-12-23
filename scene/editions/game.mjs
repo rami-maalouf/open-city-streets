@@ -97,6 +97,7 @@ export async function stageGame(repo, root, city) {
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
     join(import.meta.dir, "activity/README.md"),
+    join(import.meta.dir, "land-sources.md"),
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];

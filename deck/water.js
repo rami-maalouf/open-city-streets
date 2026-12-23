@@ -68,17 +68,16 @@ T.ShaderChunk.water = `
   uniform float chop, surf;
   // the slope of the waves of one size, and the share of it that is too small to see.
   vec3 ripple(highp vec2 at, vec2 drift, float steep) {
-    vec3 wave = texture2D(waveMap, at + drift * seaTime).xyz;
+    vec3 wave = texture2D(waveMap, at + drift * seaTime, .6).xyz;
     vec2 slope = (wave.xy * 255. - 127.5) / 32.;
     return vec3(slope * steep, steep * steep * max(0., wave.z * 255. / 16. - dot(slope, slope)));
   }
-  // light from a stretch of water. \`below\` is the colour that comes up through it, and
-  // \`shore\` the way to the land in metres.
-  vec3 water(vec3 world, vec3 below, float shore) {
+  // light from a stretch of water. \`below\` is the colour that comes up through it, \`shore\`
+  // the way to the land in metres, and \`wide\` is nought in a harbour and one at sea.
+  vec3 water(vec3 world, vec3 below, float shore, float wide) {
     highp vec3 way = cameraPosition - world;
     vec3 eye = normalize(way);
-    // the waves lie down in front of a shore and behind a pier.
-    float free = chop * mix(.35, 1., smoothstep(0., 160., shore));
+    float free = chop * mix(.3, 1., wide), swell = surf * wide;
     vec3 small = ripple(world.xz / 11., vec2(-.05, -.034), .085 * free),
       middle = ripple(world.zx / 47. + .3, vec2(-.021, -.026), .06 * free),
       large = ripple(world.xz / 231., vec2(-.009, -.012), .045 * free);
@@ -86,10 +85,11 @@ T.ShaderChunk.water = `
     float rough = small.z + middle.z + large.z + .0012, spread = sqrt(rough);
     vec3 up = normalize(vec3(-slope.x, 1., -slope.y));
     float facing = clamp(dot(up, eye), .02, 1.);
-    // a rough sea turns some of its faces to the eye, so it mirrors less at the horizon.
+    // a rough sea turns some of its faces to the eye, so towards the horizon it mirrors less,
+    // and what it mirrors is the sky high above.
     float mirror = .02 + .98 * pow(1. - facing, 5. * exp(-2.69 * spread)) / (1. + 22.7 * pow(spread, 1.5));
     vec3 ray = reflect(-eye, up);
-    ray.y = abs(ray.y) + .6 * spread;
+    ray.y = abs(ray.y) + 1.6 * spread;
     vec3 lit = skyLight(normalize(ray)) * mirror;
     float day = max(0., sun.y), reach = sunReach(world);
     lit += below * (1. - mirror) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach);
@@ -102,13 +102,13 @@ T.ShaderChunk.water = `
       lit += sunlight * reach * min(60., glint * skin / (4. * max(.06, eye.y) * tilt * tilt));
     }
     // foam: a line that comes and goes at the edge, and low breakers that run in.
-    float near = 1. - smoothstep(0., 90. * surf + 8., shore);
-    if (near > 0.) {
+    float near = 1. - smoothstep(0., 90. * swell + 4., shore);
+    if (near > 0. && swell > .02) {
       float lace = texture2D(waveMap, world.xz / 17. + seaTime * .004).x + texture2D(waveMap, world.zx / 6.3 - seaTime * .006).y - 1.;
       float roll = fract(shore / 26. + seaTime * .055 + large.x * 3. + .4 * lace);
-      float foam = smoothstep(.35, 1., near * near * (.35 + surf) * pow(roll, 5.) * 1.9 + .9 * lace * near)
-        + smoothstep(3. + 5. * surf * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), 0., shore + 5. * lace);
-      lit = mix(lit, vec3(.62) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach), min(.85, foam) * min(1., .4 + surf));
+      float foam = smoothstep(.35, 1., near * near * (.35 + swell) * pow(roll, 5.) * 1.9 + .9 * lace * near)
+        + smoothstep(3. + 5. * swell * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), 0., shore + 5. * lace);
+      lit = mix(lit, vec3(.62) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach), min(.85, foam) * min(1., 1.6 * swell));
     }
     return lit;
   }
