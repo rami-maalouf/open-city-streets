@@ -157,10 +157,13 @@ test("the ground survey covers the mapped district in five metre squares", async
   ]);
 
   const cover = new T.DataTexture();
-  for (const [paint, mark] of [[yards, "float gravel"], [parkland, "crown,above"], [suburbs, "vec3 land"]]) {
+  const between = yards(cover);
+  expect(between.code.split("float gravel")).toHaveLength(2);
+  expect(between.uniforms.groundCover.value).toBe(cover);
+  for (const [paint, mark] of [[parkland, "crown,above"], [suburbs, "vec3 land"]]) {
     const shader = { ...ShaderLib.standard, uniforms: {} };
     paint(shader, cover);
     expect(shader.fragmentShader.split(mark)).toHaveLength(2);
-    if (paint !== suburbs) expect(shader.uniforms.cover.value).toBe(cover);
+    if (paint === parkland) expect(shader.uniforms.groundCover.value).toBe(cover);
   }
 });

@@ -7,8 +7,8 @@ const road = (name, width, ...points) => ({ name, width, points, one: false });
 const city = cities["midtown-drive"];
 
 function lay(roads) {
-  const map = streetMap(touch(city));
-  for (const [name, rows] of byCell(roadRows(roads))) map.add(...name.split(",").map(Number), rows);
+  const map = streetMap();
+  for (const [name, rows] of byCell(roadRows(roads))) map.add(...name.split(",").map(Number), rows, touch(city));
   return map;
 }
 
@@ -45,9 +45,9 @@ test("the wider road owns a junction, and the kerb turns its corner", () => {
 });
 
 test("every place in a dense cell finds the widest road that holds it", () => {
-  const cells = byCell(roadRows(roads)), map = streetMap(touch(city)), [i, j] = [-2, -2];
+  const cells = byCell(roadRows(roads)), map = streetMap(), [i, j] = [-2, -2];
   const rows = cells.get(i + "," + j);
-  map.add(i, j, rows);
+  map.add(i, j, rows, touch(city));
   const spot = {};
   let held = 0, wrong = 0;
   for (let n = 0; n < 20000; n++) {
@@ -69,7 +69,7 @@ test("every place in a dense cell finds the widest road that holds it", () => {
 });
 
 test("a cell gives its place to the next one, and the table never grows", () => {
-  const map = streetMap(touch(city)), list = roadRows([road("a", 8, [10, 10], [400, 10])]);
+  const map = streetMap(), list = roadRows([road("a", 8, [10, 10], [400, 10])]);
   const size = map.index.length + map.rows.length;
   const layer = map.add(0, 0, list);
   expect(map.at(200, 10).kerb).toBeCloseTo(4);

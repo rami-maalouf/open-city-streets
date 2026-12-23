@@ -5,19 +5,22 @@
 // player and nothing else, and its size never grows. x points south and z west.
 
 export const cellSize = 512;
-// the cells form a square that wraps around. an index of 4 metre squares names the
-// pieces of road that can own a place, and a second table holds those pieces. the upper
-// bits of the first two names say which works of street-surface.js touch the square.
-const side = 4, texel = 4, texels = cellSize / texel, layers = side * side;
+// the cells form a square that wraps around. an index of small squares names the pieces
+// that can own a place, and a second table holds those pieces. the upper bits of the
+// first two names say which works of street-surface.js touch the square. a rail is
+// thinner than a pixel at some distance, so its table is finer and smaller.
 const rowWidth = 12, rowsAcross = 32, rowLimit = 1023, nameBits = 10, workBits = 6;
-export const mapSize = { layers, texels, across: (rowsAcross * rowWidth) / 4, down: (rowLimit + 1) / rowsAcross };
+const size = (side, texel) => ({
+  side, texel, texels: cellSize / texel, layers: side * side, across: (rowsAcross * rowWidth) / 4, down: (rowLimit + 1) / rowsAcross,
+});
+export const streetSize = size(4, 4), trackSize = size(2, 2);
 // the pavement beside a road belongs to it too.
 const beside = 7;
 // the kerb turns the corner between two streets with this radius.
 const corner = 2.3;
 
 // what a piece of road says about itself, besides its lanes and its kind.
-export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4 };
+export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4, highway: 8 };
 
 // the same dice in both languages. a road takes its number from its first point, so it
 // keeps its cracks and repairs when the map around it grows.
@@ -27,7 +30,7 @@ export function dice(a, b) {
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
   return (h ^ (h >>> 16)) >>> 0;
 }
-const numberOf = ([[x, z]]) => dice(Math.round(x * 10), Math.round(z * 10)) >>> 12;
+export const numberOf = ([[x, z]]) => dice(Math.round(x * 10), Math.round(z * 10)) >>> 12;
 
 const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map(([x, z]) => {
   const u = x - points[i][0], v = z - points[i][1], length = Math.hypot(u, v) || 1;
@@ -37,7 +40,8 @@ const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map((
 // a straight piece of road for every row: its two ends, the metres along the road at
 // the first one, half its width, the number of the road, its code, and where the lines
 // between two junctions start and end. two roads meet where they share a point, and the
-// widest street that crosses there sets the gap, as it does for scene/build.py.
+// widest street that crosses there sets the gap, as it does for scene/build.py. a part of
+// a longer road brings its number and the metres before it.
 export function roadRows(roads, kindOf = () => 0) {
   const met = new Map(), key = ([x, z]) => Math.round(x * 100) * 0x1000000 + Math.round(z * 100);
   roads.forEach((road) => road.points.forEach((point, i) => {
@@ -61,7 +65,7 @@ export function roadRows(roads, kindOf = () => 0) {
   }
   const rows = [];
   for (const road of roads) {
-    const { width, one, points } = road, at = [0];
+    const { width, one, points, start: before = 0, number = numberOf(points) } = road, at = [before];
     for (let i = 1; i < points.length; i++)
       at.push(at[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
     const length = at.at(-1), gaps = [];
@@ -69,28 +73,41 @@ export function roadRows(roads, kindOf = () => 0) {
       const other = crossed(road, i);
       if (other) gaps.push({ i, from: at[i] - other / 2 - 3.4, to: at[i] + other / 2 + 3.4 });
     });
-    const number = numberOf(points), lanes = one ? Math.max(1, Math.round(width / 3.6)) : width > 13 ? 4 : 2;
-    let n = 0, start = 0, flags = one * marks.oneWay;
+    const lanes = one ? Math.max(1, Math.round(width / 3.6)) : width > 13 ? 4 : 2;
+    const own = one * marks.oneWay + (road.highway ? marks.highway : 0);
+    let n = 0, start = 0, flags = own;
     for (let i = 1; i < points.length; i++) {
       for (; n < gaps.length && gaps[n].i < i; n++) {
         const { to } = gaps[n], next = gaps[n + 1]?.from ?? length + 10;
         start = Math.max(start, to + 4.2);
-        flags = one * marks.oneWay + (to <= length - 3.2 && next - to > 9) * marks.crossingBehind;
+        flags = own + (to <= length - 3.2 && next - to > 9) * marks.crossingBehind;
       }
-      const { from } = gaps[n] ?? {}, before = gaps[n - 1]?.to ?? -10;
-      const ahead = (from >= 3.2 && from - before > 9) * marks.crossingAhead;
-      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 8 * lanes + 128 * kindOf(road),
+      const { from } = gaps[n] ?? {}, last = gaps[n - 1]?.to ?? before - 10;
+      const ahead = (from >= before + 3.2 && from - last > 9) * marks.crossingAhead;
+      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kindOf(road),
         start, from === undefined ? length : from - 4.2, 0, 0]);
     }
   }
   return rows;
 }
 
+// the same rows for the rails in the street, each with half the width of its bed. the
+// code holds half the gauge in millimetres, and says if a cable runs between the rails.
+export const trackRows = (tracks, kinds) => tracks.flatMap(([kind, points]) => {
+  const { gauge, bed } = kinds[kind], code = Math.round(gauge * 500) + 4096 * (kind === "cable"), number = numberOf(points);
+  let start = 0;
+  return points.slice(1).map((b, i) => {
+    const a = points[i], row = [...a, ...b, start, bed, number, code, 0, 0, 0, 0];
+    start += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return row;
+  });
+});
+
 // share the rows among the cells that they or their pavements touch.
-export function byCell(rows) {
+export function byCell(rows, beside_ = beside) {
   const cells = new Map();
   for (const row of rows) {
-    const [ax, az, bx, bz, , half] = row, reach = half + beside;
+    const [ax, az, bx, bz, , half] = row, reach = half + beside_;
     const last = Math.floor((Math.max(az, bz) + reach) / cellSize);
     for (let i = Math.floor((Math.min(ax, bx) - reach) / cellSize); i <= Math.floor((Math.max(ax, bx) + reach) / cellSize); i++)
       for (let j = Math.floor((Math.min(az, bz) - reach) / cellSize); j <= last; j++) {
@@ -101,8 +118,6 @@ export function byCell(rows) {
   }
   return cells;
 }
-
-const layerOf = (i, j) => (i & (side - 1)) * side + (j & (side - 1));
 
 // the owner of a place. the widest road that contains it wins, and near a bend the
 // closer piece of that road. a piece that ends short of the place comes last.
@@ -132,15 +147,17 @@ function choose(rows, base, list, from, count, x, z, out) {
   return out;
 }
 
-// touch(row, mark) calls mark(work, x, z) for every metre of the works on a piece.
-export function streetMap(touch) {
+// one table of cells. choose(base, near, from, count, x, z) names the four entries of
+// near that matter most in the square at x and z.
+function cellTable({ side, texel, texels, layers }, beside, choose) {
   const index = new Uint16Array(texels * texels * 4 * layers);
   const rowSpace = (rowLimit + 1) * rowWidth, rows = new Float32Array(rowSpace * layers);
-  const held = new Array(layers);
-  const most = 12, near = new Uint16Array(texels * texels * most), count = new Uint8Array(texels * texels);
+  const held = new Array(layers), layerOf = (i, j) => (i & (side - 1)) * side + (j & (side - 1));
+  const most = 24, near = new Uint16Array(texels * texels * most), count = new Uint8Array(texels * texels);
 
-  // fill one cell of the square and say which layer it took.
-  function add(i, j, list) {
+  // fill one cell of the square and say which layer it took. touch(row, mark) calls
+  // mark(work, x, z) for every metre of the works on a piece.
+  function add(i, j, list, touch) {
     const layer = layerOf(i, j), base = layer * rowSpace, first = layer * texels * texels * 4;
     const left = i * cellSize, top = j * cellSize;
     // wide roads first, and the pieces of one road together.
@@ -167,31 +184,18 @@ export function streetMap(touch) {
     });
     index.fill(0, first, first + texels * texels * 4);
     for (let at = 0; at < texels * texels; at++) {
-      const from = at * most, target = first + at * 4;
-      if (count[at] > 4) owners(base, from, count[at], left + (at % texels) * texel, top + Math.floor(at / texels) * texel, target);
-      else for (let k = 0; k < count[at]; k++) index[target + k] = near[from + k];
+      const from = at * most, target = first + at * 4, all = count[at];
+      const kept = all > 4 ? choose(rows, base, near, from, all, left + (at % texels) * texel, top + Math.floor(at / texels) * texel) : null;
+      for (let k = 0; k < Math.min(all, kept?.length ?? 4); k++) index[target + k] = near[from + (kept ? kept[k] : k)];
     }
     const mark = (work, x, z) => {
       const u = Math.floor((x - left) / texel), v = Math.floor((z - top) / texel);
       if (Math.min(u, v) < 0 || Math.max(u, v) >= texels) return;
       index[first + (v * texels + u) * 4 + Math.floor(work / workBits)] |= 1 << (nameBits + (work % workBits));
     };
-    for (const row of sorted) touch(row, mark);
+    if (touch) for (const row of sorted) touch(row, mark);
     held[layer] = i + "," + j;
     return layer;
-  }
-
-  // most pieces near a square own nothing in it. keep the four that own the most.
-  const found = {}, votes = new Uint8Array(most);
-  function owners(base, from, count, x, z, target) {
-    votes.fill(0);
-    for (let u = 0.5; u < texel; u++)
-      for (let v = 0.5; v < texel; v++) {
-        const { row } = choose(rows, base, near, from, count, x + u, z + v, found);
-        votes[near.indexOf((row - base) / rowWidth + 1, from) - from]++;
-      }
-    const kept = [...votes.keys()].filter((k) => votes[k]).sort((a, b) => votes[b] - votes[a]).slice(0, 4);
-    kept.sort((a, b) => a - b).forEach((k, n) => (index[target + n] = near[from + k]));
   }
 
   function remove(i, j) {
@@ -201,27 +205,90 @@ export function streetMap(touch) {
     index.fill(0, layer * texels * texels * 4, (layer + 1) * texels * texels * 4);
     return layer;
   }
+  const holds = (i, j) => held[layerOf(i, j)] === i + "," + j;
+
+  // the entries of the square around a place: where they start, how many, and where the
+  // rows of its cell start.
+  const square = { from: 0, count: 0, base: 0 };
+  function find(x, z) {
+    const i = Math.floor(x / cellSize), j = Math.floor(z / cellSize), layer = layerOf(i, j);
+    square.count = 0;
+    if (held[layer] !== i + "," + j) return square;
+    const u = Math.floor((x - i * cellSize) / texel), v = Math.floor((z - j * cellSize) / texel);
+    square.from = (layer * texels * texels + v * texels + u) * 4;
+    square.base = layer * rowSpace;
+    while (square.count < 4 && index[square.from + square.count] & rowLimit) square.count++;
+    return square;
+  }
+  return { index, rows, side, add, remove, holds, find };
+}
+
+export function streetMap() {
+  // most pieces near a square own nothing in it. keep the four that own the most.
+  const found = {}, votes = new Uint8Array(24), { texel } = streetSize;
+  const table = cellTable(streetSize, beside, (rows, base, near, from, count, x, z) => {
+    votes.fill(0);
+    for (let u = 0.5; u < texel; u++)
+      for (let v = 0.5; v < texel; v++) {
+        const { row } = choose(rows, base, near, from, count, x + u, z + v, found);
+        votes[near.indexOf((row - base) / rowWidth + 1, from) - from]++;
+      }
+    const kept = [...votes.keys()].filter((k) => votes[k]).sort((a, b) => votes[b] - votes[a]).slice(0, 4);
+    return kept.sort((a, b) => a - b);
+  });
 
   // out.row is the place of the piece in rows, or -1 where no road is near, and out.works
   // has a bit for each work that is near enough to ask for.
   function at(x, z, out = {}) {
-    const i = Math.floor(x / cellSize), j = Math.floor(z / cellSize), layer = layerOf(i, j);
+    const { from, count, base } = table.find(x, z), { index, rows } = table;
     out.row = -1;
     out.kerb = -1e9;
-    if (held[layer] !== i + "," + j) return out;
-    const u = Math.floor((x - i * cellSize) / texel), v = Math.floor((z - j * cellSize) / texel);
-    const from = (layer * texels * texels + v * texels + u) * 4;
-    let count = 0;
-    while (count < 4 && index[from + count] & rowLimit) count++;
+    if (!count) return out;
     out.works = (index[from] >> nameBits) | ((index[from + 1] >> nameBits) << workBits);
-    return count ? choose(rows, layer * rowSpace, index, from, count, x, z, out) : out;
+    return choose(rows, base, index, from, count, x, z, out);
   }
+  return Object.assign(table, { at });
+}
 
-  const holds = (i, j) => held[layerOf(i, j)] === i + "," + j;
-  return { index, rows, add, remove, holds, at };
+export function trackMap() {
+  const { texel } = trackSize;
+  // the pieces that pass closest to the middle of the square.
+  const table = cellTable(trackSize, 0, (rows, base, near, from, count, x, z) => {
+    const far = Array.from({ length: count }, (_, k) => reach(rows, base + (near[from + k] - 1) * rowWidth, x + texel / 2, z + texel / 2, {}).off);
+    return [...far.keys()].sort((a, b) => far[a] - far[b]).slice(0, 4);
+  });
+  // how far a place lies from the middle of a track, and how far along it.
+  function reach(rows, at, x, z, out) {
+    const dx = rows[at + 2] - rows[at], dz = rows[at + 3] - rows[at + 1], length = Math.sqrt(dx * dx + dz * dz);
+    const u = x - rows[at], v = z - rows[at + 1], along = Math.min(Math.max((u * dx + v * dz) / length, 0), length);
+    out.off = Math.hypot(u - (dx * along) / length, v - (dz * along) / length);
+    out.along = rows[at + 4] + along;
+    return out;
+  }
+  // out.bed is the metres inside the bed of the tracks, and out.rail the distance to the
+  // closest rail, below nought between the two.
+  const one = {};
+  function at(x, z, out = {}) {
+    const { from, count, base } = table.find(x, z), { index, rows } = table;
+    out.bed = -1e9;
+    out.rail = 1e9;
+    for (let k = 0; k < count; k++) {
+      const row = base + ((index[from + k] & rowLimit) - 1) * rowWidth;
+      reach(rows, row, x, z, one);
+      const rail = one.off - (rows[row + 7] % 4096) / 1000;
+      out.bed = Math.max(out.bed, rows[row + 5] - one.off);
+      if (Math.abs(rail) >= Math.abs(out.rail)) continue;
+      out.rail = rail;
+      out.along = one.along;
+      out.number = rows[row + 6];
+    }
+    return out;
+  }
+  return Object.assign(table, { at });
 }
 
 // the same lookup for a pixel. streetCorner is the first cell of the square.
+const { side, texel, texels } = streetSize;
 export const streetCode = `
   uniform highp usampler2DArray streetIndex;
   uniform highp sampler2DArray streetRows;
@@ -270,12 +337,59 @@ export const streetCode = `
         number = own;
         row = at;
         int code = int(about.w);
-        street = Street(way, about.x + clamp(along, 0., size), aside, about.y, 0., vec2(0.), own, code & 7, code >> 3 & 15, code >> 7, 0);
+        street = Street(way, about.x + clamp(along, 0., size), aside, about.y, 0., vec2(0.), own, code & 15, code >> 4 & 15, code >> 8, 0);
       } else if (own != number) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));
     street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits});
     if (row.x >= 0) street.lines = texelFetch(streetRows, row + ivec3(2, 0, 0), 0).xy;
     return street;
+  }
+`;
+
+export const trackCode = `
+  uniform highp usampler2DArray trackIndex;
+  uniform highp sampler2DArray trackRows;
+  uniform ivec2 trackCorner;
+
+  struct Track {
+    vec2 way;
+    float along, rail, bed;  // metres along, to the closest rail, and inside the bed
+    float off, near;         // from the middle of the track, and from nought at the end of the map to one
+    int number, cable;
+  };
+
+  Track trackAt(vec2 world) {
+    Track track = Track(vec2(1., 0.), 0., 1e3, -1e3, 1e3, 0., 0, 0);
+    ivec2 square = ivec2(floor(world / ${trackSize.texel}.)), cell = square >> ${Math.log2(trackSize.texels)}, place = cell - trackCorner;
+    if (min(place.x, place.y) < 0 || max(place.x, place.y) >= ${trackSize.side}) return track;
+    int layer = (cell.x & ${trackSize.side - 1}) * ${trackSize.side} + (cell.y & ${trackSize.side - 1});
+    uvec4 list = texelFetch(trackIndex, ivec3(square & ${trackSize.texels - 1}, layer), 0);
+    for (int i = 0; i < 4; i++) {
+      int n = int(list[i] & ${rowLimit}u) - 1;
+      if (n < 0) break;
+      ivec3 at = ivec3((n & ${rowsAcross - 1}) * ${rowWidth / 4}, n / ${rowsAcross}, layer);
+      vec4 ends = texelFetch(trackRows, at, 0), about = texelFetch(trackRows, at + ivec3(1, 0, 0), 0);
+      vec2 way = ends.zw - ends.xy, from = world - ends.xy;
+      float size = length(way);
+      way /= size;
+      float along = clamp(dot(from, way), 0., size), off = length(from - way * along);
+      int code = int(about.w);
+      float rail = off - float(code & 4095) * .001;
+      track.bed = max(track.bed, about.y - off);
+      if (abs(rail) < abs(track.rail)) {
+        track.way = way;
+        track.along = about.x + along;
+        track.rail = rail;
+        track.off = off;
+        track.number = int(about.z);
+        track.cable = code >> 12;
+      }
+    }
+    if (track.bed > -1.) {
+      vec2 rim = min(world - vec2(trackCorner) * ${cellSize}., vec2(trackCorner + ${trackSize.side}) * ${cellSize}. - world);
+      track.near = smoothstep(0., 60., min(rim.x, rim.y));
+    }
+    return track;
   }
 `;

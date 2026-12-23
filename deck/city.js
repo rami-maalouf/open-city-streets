@@ -899,7 +899,7 @@ function mount(world) {
     const positions = JSON.parse(scenery.parking);
     parking = parkCars(scene, cars, positions);
     bounds = district.bounds;
-    laying = streets(district.roads);
+    laying = streets(district);
     props = createProps(scene, district, parking);
     races = createRaces(view, scene, cars[0], district, {
       eye: camera.position,

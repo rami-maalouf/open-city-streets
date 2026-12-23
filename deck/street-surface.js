@@ -7,7 +7,7 @@ import { dice } from "./street-map.js";
 
 // what can lie under a wheel or a foot. the first four can be a whole road, and their
 // number is the kind that street-map.js keeps for each piece.
-export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags"];
+export const grounds = ["asphalt", "concrete", "setts", "brick", "patch", "seal", "iron", "steel", "grate", "flags", "rail"];
 export const ground = Object.fromEntries(grounds.map((name, i) => [name, i]));
 
 // asphalt goes down in sections of this length, and each one ages by itself.
@@ -22,7 +22,8 @@ export const section = 61;
 // `kinds` names the roads that are not asphalt. `dash` is the length of a line and the
 // distance to the next one, `quiet` the width of a road that has no lines, `bars` the
 // width of a bar of a crossing and the distance to the next one, and `rails` the two
-// lines that close it.
+// lines that close it. `tracks` has the gauge of the rails in the street and half the
+// width of the concrete around each track.
 const cover = (every, share, high, radius = 0.36) => ({ ground: "iron", every, share, radius, high });
 const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.6], wide: [0.36, 0.36], kerb: 0.3, high: [-14, -6] });
 export const cities = {
@@ -32,6 +33,7 @@ export const cities = {
     kerb: { wide: 0.17, tone: [0.33, 0.325, 0.31] },
     flags: { size: [1.52, 1.6], tone: [0.325, 0.32, 0.305], swing: 0.16 },
     tactile: [0.2, 0.19, 0.18],
+    tracks: { tram: { gauge: 1.495, bed: 1.78 }, slab: 3 }, expressway: true,
     works: [
       { ground: "seal", every: 17, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-4, 2] },
       { ground: "patch", every: 37, share: 0.5, long: [3, 14], wide: [1.4, 3.4], high: [-5, 7] },
@@ -94,6 +96,7 @@ export const cities = {
     kerb: { wide: 0.15, tone: [0.32, 0.31, 0.285] },
     flags: { size: [0.91, 0.91], tone: [0.31, 0.302, 0.28], swing: 0.16 },
     tactile: [0.6, 0.42, 0.07],
+    tracks: { tram: { gauge: 1.435, bed: 1.7 }, cable: { gauge: 1.067, bed: 1.1 }, slab: 2.4 },
     works: [
       { ground: "seal", every: 29, share: 0.4, long: [0.03, 0.06], wander: 0.16, high: [-3, 2] },
       { ground: "patch", every: 47, share: 0.45, long: [2.5, 12], wide: [1.2, 3.1], high: [-4, 6] },
@@ -108,6 +111,7 @@ export const cities = {
     gutter: 0.5,
     kerb: { wide: 0.16, tone: [0.34, 0.335, 0.32] },
     flags: { size: [1.5, 1.5], tone: [0.31, 0.306, 0.294], swing: 0.14 },
+    tracks: { tram: { gauge: 1.435, bed: 1.7 }, slab: 4 },
     works: [
       { ground: "seal", every: 9, share: 0.7, long: [0.03, 0.07], wander: 0.22, high: [-5, 3] },
       { ground: "seal", every: 34, share: 0.6, long: [9, 26], wide: [0.04, 0.08], high: [-3, 2] },
@@ -123,8 +127,8 @@ export const kindOf = ({ kinds = {} }) => ({ name }) => ground[kinds[name]] ?? g
 // places from nought to one out of one throw.
 const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
-  const half = row[at + 5], code = row[at + 7], lanes = (code >> 3) & 15;
-  return { half, lanes, laneWide: (2 * half) / lanes, number: row[at + 6], kind: code >> 7 };
+  const half = row[at + 5], code = row[at + 7], lanes = (code >> 4) & 15;
+  return { half, lanes, laneWide: (2 * half) / lanes, number: row[at + 6], kind: code >> 8 };
 };
 // a work at the kerb counts the two sides of the road, a wide one its lanes.
 const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
@@ -192,6 +196,22 @@ function found(out, ground, piece, [low, high], roll) {
   out.piece = piece;
   out.high = low + (high - low) * (((roll >>> 8) & 255) / 255);
   return out;
+}
+
+// the whole answer for a wheel or a foot. rails lie on top of everything, in a bed of
+// concrete slabs. a wheel feels a rail as wide as its head and the groove beside it.
+export function groundAt(city, streets, tracks) {
+  const spot = {}, track = {};
+  return (x, z, out) => {
+    if (streets.at(x, z, spot).row < 0) return found(out, ground.asphalt, -1, [0, 0], 0);
+    if (city.tracks && spot.kerb > 0 && tracks.at(x, z, track).bed > 0) {
+      const { slab } = city.tracks;
+      if (Math.abs(track.rail) < 0.05) return found(out, ground.rail, 0x4000000 + track.number, [2, 2], 0);
+      const cast = Math.floor(track.along / slab);
+      return found(out, ground.concrete, 0x3000000 + cast * 2 + (track.rail < 0), [-2, 2], dice(track.number, cast));
+    }
+    return surfaceAt(city, streets.rows, spot, out);
+  };
 }
 
 // numbers in the language of the shader.

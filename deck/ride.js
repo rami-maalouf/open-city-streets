@@ -4,14 +4,14 @@
 // one list of knocks moves the body and the driver's seat and makes the sound, so what
 // you see, feel and hear is one event. the simulation knows nothing of it: the car
 // drives as before.
-import { ground, grounds, surfaceAt } from "./street-surface.js";
+import { ground, grounds } from "./street-surface.js";
 
 // metres between two looks at the road, short enough to find every crack.
 const stride = 0.04;
 // a tyre stands on this much road, so two edges that are closer make one knock.
 const contact = 0.22;
 // a tyre also feels the gap at an edge, in millimetres.
-const gaps = { asphalt: 1, concrete: 4, setts: 3, brick: 3, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3 };
+const gaps = { asphalt: 1, concrete: 4, setts: 3, brick: 3, patch: 2, seal: 3, iron: 4, steel: 8, grate: 7, flags: 3, rail: 9 };
 // small stones shake the car all the time, in millimetres.
 const shakes = { setts: 0.9, brick: 0.6 };
 const gapOf = grounds.map((name) => gaps[name]), shakeOf = grounds.map((name) => shakes[name] ?? 0);
@@ -29,20 +29,15 @@ function settle(spring, to, { rate, damping }, seconds) {
   spring.v = fade * ((b * w - a * x) * c - (x * w + a * b) * s);
 }
 
-// level says how high the ground lies without its seams: the pavement, a park, a lot.
-export function createRide(map, city, level = () => 0) {
-  const spot = {}, here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, base: 0, far: 1, x: 0, v: 0, knock: null }));
+// under says what lies at a place, and level how high the ground is there without its
+// seams: the pavement, a park, a parking lot.
+export function createRide(under, level = () => 0) {
+  const here = {}, corners = Array.from({ length: 4 }, () => ({ ground: 0, piece: 0, high: 0, base: 0, far: 1, x: 0, v: 0, knock: null }));
   const shudder = { x: 0, v: 0 };
   const ride = { corners, knocks: [], heave: 0, pitch: 0, roll: 0, shake: 0, seat: 0, moving: false };
   let last = null;
 
-  function look(x, z) {
-    if (map.at(x, z, spot).row >= 0) return surfaceAt(city, map.rows, spot, here);
-    here.ground = ground.asphalt;
-    here.piece = -1;
-    here.high = 0;
-    return here;
-  }
+  const look = (x, z) => under(x, z, here);
   const place = ({ x, z, heading }, { position }) => {
     const ahead = position.z, right = -position.x, sin = Math.sin(heading), cos = Math.cos(heading);
     return [x + sin * ahead + cos * right, z - cos * ahead + sin * right];
@@ -74,7 +69,7 @@ export function createRide(map, city, level = () => 0) {
         if (next.piece === corner.piece) continue;
         // find the edge between the last two looks.
         let from = (n - 1) / steps, to = n / steps;
-        const { ground, piece, high } = next;
+        const { ground: kind, piece, high } = next;
         for (let k = 0; k < 6; k++) {
           const t = (from + to) / 2;
           if (look(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t).piece === corner.piece) from = t;
@@ -84,21 +79,21 @@ export function createRide(map, city, level = () => 0) {
         done = to;
         const step = high - corner.high, known = piece >= 0 && corner.piece >= 0;
         // the simulation already makes the blow of a kerb.
-        const kerb = (ground === grounds.indexOf("flags")) !== (corner.ground === grounds.indexOf("flags"));
+        const kerb = (kind === ground.flags) !== (corner.ground === ground.flags);
         corner.v += (2 * body.damping * body.rate * body.share * step) / 1000;
         if (known && !kerb) {
-          const size = Math.abs(step) + Math.max(gapOf[ground], gapOf[corner.ground]);
+          const size = Math.abs(step) + Math.max(gapOf[kind], gapOf[corner.ground]);
           const force = Math.min(24, size) * Math.min(1.5, 0.2 + speed / 10);
           const metres = corner.far + way * to;
           if (corner.knock && metres < contact) corner.knock.force = Math.max(corner.knock.force, force);
           else {
-            corner.knock = { at: last.ticks + (car.ticks - last.ticks) * to, wheel: i, front, left, force, speed, ground, from: corner.ground };
+            corner.knock = { at: last.ticks + (car.ticks - last.ticks) * to, wheel: i, front, left, force, speed, ground: kind, from: corner.ground };
             corner.far = -way * to;
             ride.knocks.push(corner.knock);
           }
           shudder.v += (force * (front ? 1 : 0.6)) / 60;
         }
-        Object.assign(corner, { ground, piece, high });
+        Object.assign(corner, { ground: kind, piece, high });
       }
       corner.far += way;
       corner.base = level(x1, z1);

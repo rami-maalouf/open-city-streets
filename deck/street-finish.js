@@ -5,28 +5,62 @@ import * as T from "./three.js";
 import { light } from "./air.js";
 import { worldPoint } from "./lean.js";
 import { place } from "./location.js";
-import { byCell, cellSize, mapSize, roadRows, streetCode, streetMap } from "./street-map.js";
+import { byCell, cellSize, roadRows, streetCode, streetMap, streetSize, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, roadLook, walkLook } from "./street-look.js";
-import { cities, kindOf, touch, workCode } from "./street-surface.js";
+import { cities, groundAt, kindOf, touch, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
-export const map = streetMap((row, mark) => touch(city())(row, mark));
-const { layers, texels, across, down } = mapSize;
 
-function table(data, width, height, format, type) {
-  const texture = new T.DataArrayTexture(data, width, height, layers);
-  Object.assign(texture, { format, type, internalFormat: null });
-  texture.needsUpdate = true;
-  return texture;
+const squareOf = ({ x, y }, side) => Array.from({ length: side * side }, (_, n) => [x + (n % side), y + Math.floor(n / side)]);
+
+// the two arrays of a table as pictures, and the cells of it that surround the player.
+function pictured(table, { texels, across, down, layers }) {
+  const picture = (data, width, height, format, type) => {
+    const texture = new T.DataArrayTexture(data, width, height, layers);
+    Object.assign(texture, { format, type, internalFormat: null });
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const index = picture(table.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
+  const rows = picture(table.rows, across, down, T.RGBAFormat, T.FloatType);
+  const corner = new T.Vector2(1e6, 1e6), { side } = table;
+  let queue = [];
+  const renew = () => corner.set(1e6, 1e6);
+  function send(layer) {
+    if (layer < 0) return;
+    index.addLayerUpdate(layer);
+    index.needsUpdate = true;
+  }
+  // fill as many cells as the budget allows, the nearest first, and say if more wait.
+  function follow(rowsOf, touch, x, z, budget) {
+    const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
+    if (i !== corner.x || j !== corner.y) {
+      for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
+      corner.set(i, j);
+      const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
+      queue = squareOf(corner, side).filter((cell) => !table.holds(...cell)).sort((a, b) => far(a) - far(b));
+    }
+    for (; budget > 0 && queue.length; budget--) {
+      const [a, b] = queue.shift(), layer = table.add(a, b, rowsOf(a, b), touch);
+      send(layer);
+      rows.addLayerUpdate(layer);
+      rows.needsUpdate = true;
+    }
+    return queue.length > 0;
+  }
+  return { index, rows, corner, follow, renew };
 }
-const index = table(map.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
-const rows = table(map.rows, across, down, T.RGBAFormat, T.FloatType);
+const map = streetMap(), rails = trackMap();
+const streetTable = pictured(map, streetSize), trackTable = pictured(rails, trackSize);
 
 // shared by reference, like the light.
-export const street = {
-  streetIndex: { value: index },
-  streetRows: { value: rows },
-  streetCorner: { value: new T.Vector2(1e6, 1e6) },
+const street = {
+  streetIndex: { value: streetTable.index },
+  streetRows: { value: streetTable.rows },
+  streetCorner: { value: streetTable.corner },
+  trackIndex: { value: trackTable.index },
+  trackRows: { value: trackTable.rows },
+  trackCorner: { value: trackTable.corner },
   streetWorn: { value: null },
   streetSmooth: { value: null },
   streetConcrete: { value: null },
@@ -37,46 +71,32 @@ export function streetPictures(maps) {
   for (const name of ["streetWorn", "streetSmooth", "streetConcrete", "streetWear"]) street[name].value = maps[name];
 }
 
-// keep the cells around the player. one is filled for each frame, the nearest first.
-export function streets(roads) {
-  const cells = byCell(roadRows(roads, kindOf(city()))), corner = street.streetCorner.value;
-  let queue = [];
-  return (x, z, budget = 1) => {
-    const i = Math.round(x / cellSize) - 2, j = Math.round(z / cellSize) - 2;
-    if (i !== corner.x || j !== corner.y) {
-      const gone = [];
-      for (let u = 0; u < 4; u++) for (let v = 0; v < 4; v++) {
-        const [a, b] = [corner.x + u, corner.y + v];
-        if (a < i || a > i + 3 || b < j || b > j + 3) gone.push([a, b]);
-      }
-      for (const cell of gone) send(map.remove(...cell));
-      queue = [];
-      for (let u = 0; u < 4; u++) for (let v = 0; v < 4; v++) queue.push([i + u, j + v]);
-      queue = queue.filter(([a, b]) => !map.holds(a, b));
-      const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
-      queue.sort((a, b) => far(a) - far(b));
-      corner.set(i, j);
-    }
-    for (; budget > 0 && queue.length; budget--) {
-      const [a, b] = queue.shift();
-      const layer = map.add(a, b, cells.get(a + "," + b) ?? []);
-      send(layer);
-      rows.addLayerUpdate(layer);
-      rows.needsUpdate = true;
-    }
-    return queue.length > 0;
-  };
-  function send(layer) {
-    if (layer < 0) return;
-    index.addLayerUpdate(layer);
-    index.needsUpdate = true;
-  }
+// the roads around the core of a city arrive later, cell by cell.
+let region = null;
+export function regionStreets(rowsOf) {
+  region = rowsOf;
+  for (const [a, b] of squareOf(streetTable.corner, streetSize.side)) map.remove(a, b);
+  streetTable.renew();
 }
+export const kinds = () => kindOf(city());
+
+// keep the map around the player. the first call may fill several cells at once.
+export function streets({ roads, tracks = [] }) {
+  const roadCells = byCell(roadRows(roads, kinds())), works = touch(city());
+  const railCells = byCell(trackRows(tracks, city().tracks), 0);
+  const near = (cells) => (i, j) => cells.get(i + "," + j) ?? [];
+  const around = (i, j) => [...near(roadCells)(i, j), ...(region?.(i, j) ?? [])];
+  return (x, z, budget = 1) =>
+    streetTable.follow(around, works, x, z, budget) || (tracks.length > 0 && trackTable.follow(near(railCells), null, x, z, budget));
+}
+// what lies under a wheel or a foot, from the same map.
+export const underfoot = () => groundAt(city(), map, rails);
 
 function groundShader(shader, code, at) {
   Object.assign(shader.uniforms, light, street);
+  const parts = [streetCode, city().tracks ? trackCode : "", workCode, lookCode, code];
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n#include <light>\n${streetCode}\n${workCode}\n${lookCode}\n${code}`)
+    .replace("#include <common>", `#include <common>\n#include <light>\n${parts.join("\n")}`)
     .replace("#include <map_fragment>", `vec3 spot = ${worldPoint};\nLook look;\n${at}\ndiffuseColor.rgb = look.colour;`)
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = look.rough;")
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = look.metal;")
@@ -86,6 +106,17 @@ function groundShader(shader, code, at) {
     .replace("#include <lights_fragment_end>", skyOnGround);
 }
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot);");
+// around the core one mesh holds the roads, and in the colours of its vertices the walls,
+// the gravel and the rails beside them. black stands for the road. snow hides them all.
+export const regionRoad = (shader) => {
+  groundShader(shader, roadLook(city()), `
+    #ifdef USE_COLOR
+      if (vColor.r + vColor.g > .001) look = Look(vColor.rgb, .9, 0., vec2(0.)); else look = roadAt(spot);
+    #else
+      look = Look(diffuse, .9, 0., vec2(0.));
+    #endif`);
+  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
+};
 // one mesh holds the pavements and, just under street level, what lies between them.
 export function paving(shader, yards) {
   Object.assign(shader.uniforms, yards?.uniforms);

@@ -2,12 +2,12 @@
 import { expect, test } from "bun:test";
 import { createRide } from "../deck/ride.js";
 import { byCell, roadRows, streetMap } from "../deck/street-map.js";
-import { cities, ground, surfaceAt, touch } from "../deck/street-surface.js";
+import { cities, ground, groundAt, touch } from "../deck/street-surface.js";
 
 const city = cities["midtown-drive"];
 const avenue = { name: "7th Avenue", one: true, width: 14.53, points: [[52.42, 38.19], [122.72, 75.81], [207.08, 122.35], [900, 505]] };
-const map = streetMap(touch(city));
-for (const [name, rows] of byCell(roadRows([avenue]))) map.add(...name.split(",").map(Number), rows);
+const map = streetMap(), look = groundAt(city, map);
+for (const [name, rows] of byCell(roadRows([avenue]))) map.add(...name.split(",").map(Number), rows, touch(city));
 // the wheels of the sedan, as the model has them: z is ahead and x is left.
 const wheelbase = 2.857, front = 0.501, track = 0.806;
 const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([side, end]) => ({
@@ -17,14 +17,11 @@ const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([side, end]) => ({
 const [a, b] = [avenue.points[2], avenue.points[3]], long = Math.hypot(b[0] - a[0], b[1] - a[1]);
 const u = (b[0] - a[0]) / long, v = (b[1] - a[1]) / long, heading = Math.atan2(u, -v);
 const spotOn = (s, d) => [a[0] + u * s - v * d, a[1] + v * s + u * d];
-const under = (s, d) => {
-  const spot = map.at(...spotOn(s, d));
-  return { ...surfaceAt(city, map.rows, spot, {}) };
-};
+const under = (s, d) => look(...spotOn(s, d), {});
 
 // drive along the avenue from s at an offset d. speed is metres a second at each time.
 function drive(s, d, metres, speed) {
-  const ride = createRide(map, city), knocks = [], path = [];
+  const ride = createRide(look), knocks = [], path = [];
   let gone = 0;
   for (let tick = 0; gone < metres && tick < 6000; tick++) {
     const [x, z] = spotOn(s + gone, d);
@@ -114,7 +111,7 @@ test("a wheel over a cover moves its own corner of the car", () => {
 });
 
 test("the size of a frame changes nothing", () => {
-  const ride = [createRide(map, city), createRide(map, city)];
+  const ride = [createRide(look), createRide(look)];
   const at = (tick) => {
     const [x, z] = spotOn(start + (tick * 11) / 60, middle);
     return { x, z, heading, ticks: tick };

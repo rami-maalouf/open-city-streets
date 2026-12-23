@@ -145,14 +145,46 @@ const settsRoad = `
       plain = 1.;
     }`;
 
+// steel worn bright by the wheels, the groove inside it, and slabs of concrete around.
+const trackLook = ({ slab, cable }) => `
+    Track track = trackAt(at);
+    if (track.bed > -.2 && street.kerb > 0.) {
+      vec2 fine = pixelOn(track.way, gx, gy);
+      float whole = cover(track.bed, 3.5, max(px.x, px.y)) * track.near;
+      uint cast = dice(track.number, int(floor(track.along / ${num(slab)})));
+      float gap = max(joints(track.along, ${num(slab)}, .022, fine.x), stripe(track.bed, .05, fine.y));
+      vec3 slabs = vec3(.27, .258, .232) * (.84 + .3 * float(cast & 255u) / 255.) * (.8 + .4 * years.b) * (1. - .3 * smoothstep(.4, .9, wear.g));
+      // steel dust and oil darken the middle of the way.
+      slabs *= 1. - .22 * exp(-pow(track.off / .45, 2.));
+      colour = mix(colour, slabs * (1. - .6 * gap), whole);
+      rough = mix(rough, .82, whole);
+      metal *= 1. - whole;
+      plain *= 1. - whole;
+      fresh *= 1. - whole;
+      crack *= 1. - whole;
+      pale = max(pale, whole);
+      float groove = stripe(track.rail + .052, .046, fine.y), steel = stripe(track.rail, .058, fine.y);
+      ${cable ? `if (track.cable == 1) {
+        // the cable runs under a slot between two strips of steel.
+        groove = max(groove, stripe(track.off, .02, fine.y));
+        steel = max(steel, stripe(track.off - .05, .06, fine.y));
+      }` : ""}
+      groove *= track.near;
+      steel *= track.near;
+      colour = mix(colour * (1. - .85 * groove), vec3(.47, .45, .42), steel);
+      metal = mix(metal, 1., steel);
+      rough = mix(rough, .3, steel);
+      plain = max(plain, steel);
+    }`;
+
 export function roadLook(city) {
-  const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter } = city;
+  const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter, tracks, expressway } = city;
   const has = (name) => Object.values(kinds).includes(name);
   return `
   Look roadAt(vec3 world) {
     vec2 at = world.xz, gx = dFdx(at), gy = dFdy(at);
-    // the expressway passes over the streets.
-    Street street = streetAt(world.y > 5. ? vec2(1e6) : at);
+    ${expressway ? `// the expressway passes over the streets.
+    Street street = streetAt(world.y > 5. ? vec2(1e6) : at);` : "Street street = streetAt(at);"}
     vec2 px = pixelOn(street.way, gx, gy);
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy)));
 
@@ -213,6 +245,8 @@ export function roadLook(city) {
     colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
     colour *= 1. - .45 * smoothstep(.12, .0, street.kerb) * step(-1., street.kerb);
 
+    ${tracks ? trackLook(tracks) : ""}
+
     // the stones and their gaps.
     if (near > 0. && fresh > 0.) grain = mix(grain, textureGrad(streetSmooth, at / 1.7, gx / 1.7, gy / 1.7).rgb, fresh);
     if (near > 0. && pale > 0.) grain = mix(grain, textureGrad(streetConcrete, at / 1.9, gx / 1.9, gy / 1.9).rgb, pale);
@@ -229,7 +263,11 @@ export function roadLook(city) {
         bool both = (street.marks & 1) == 0;
         if (both) line = stripe(abs(street.aside) - .11, .105, px.y) * open;
         ${yellowEdge ? `line = max(line, stripe(street.kerb - .4, .12, px.y) * open);` : ""}
+        // a highway has a line at each edge, and the left one of a single direction is yellow.
+        bool highway = (street.marks & 8) != 0;
+        if (highway && !both && street.aside < 0.) line = max(line, stripe(street.kerb - .5, .14, px.y));
         if (line > 0.) ink = ${vec(yellow)};
+        else if (highway) line = stripe(street.kerb - .5, .14, px.y);
         // the middle of a road with two directions has its own line.
         if (street.lanes > 1 && !(both && abs(street.aside) < laneWide * .5) && abs(street.aside) < street.wide - .6)
           line = max(line, stripe(abs(off) - laneWide * .5, .12, px.y) * stripes(street.along - street.lines.x, ${num(dash[1])}, ${num(dash[0])}, px.x) * open);

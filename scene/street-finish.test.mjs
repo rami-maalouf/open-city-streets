@@ -10,15 +10,10 @@ function compile(material) {
   return shader;
 }
 
-test("asphalt and paint share a continuous scan across meshes with distinct wear under weather", () => {
+test("one shader draws the road and one the pavement, and both keep their coat of snow", () => {
   const scene = new T.Scene();
-  const maps = {
-    road: new T.DataTexture(),
-    roadNormal: new T.DataTexture(),
-    paving: new T.DataTexture(),
-    pavingNormal: new T.DataTexture(),
-  };
-  const meshes = ["asphalt", "white", "yellow", "path"].map(
+  const maps = { ground: new T.DataTexture(), grass: new T.DataTexture(), streetWear: new T.DataTexture() };
+  const meshes = ["asphalt", "path", "white", "yellow"].map(
     (name) => new T.Mesh(new T.PlaneGeometry(), new T.MeshBasicMaterial({ name })),
   );
   scene.add(...meshes);
@@ -28,26 +23,25 @@ test("asphalt and paint share a continuous scan across meshes with distinct wear
   let weather;
   try {
     applyMaterials(scene, maps, () => {});
-    const [road, white, yellow, path] = meshes.map((mesh) => mesh.material);
-    expect(road.customProgramCacheKey()).not.toBe(white.customProgramCacheKey());
-    expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
+    const [road, path, white, yellow] = meshes.map((mesh) => mesh.material);
     weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
-    const asphalt = compile(road);
-    expect(asphalt.vertexShader).toContain("modelMatrix * vec4(position");
+    // the lines of a parking lot still are a mesh, and share their program.
+    expect(white.customProgramCacheKey()).toBe(yellow.customProgramCacheKey());
+    expect(compile(white).fragmentShader).toContain("#define PAINT_SNOW");
+    const [asphalt, pavement] = [road, path].map(compile);
+    expect(asphalt.fragmentShader).toContain("look = roadAt(spot);");
     expect(asphalt.fragmentShader).toContain("#define WHEEL_SNOW");
-    expect(asphalt.fragmentShader).toContain("roughnessFactor +=");
-    for (const material of [road, white, yellow]) {
-      const shader = compile(material);
-      expect(material.map).toBe(maps.road);
-      expect(material.normalMap).toBe(maps.roadNormal);
-      expect(shader.vertexShader).toBe(asphalt.vertexShader);
-      expect(shader.fragmentShader).toContain("texture2D(map, vNormalMapUv)");
+    expect(pavement.fragmentShader).toContain("look = walkAt(spot);");
+    expect(pavement.fragmentShader).toContain("#define PATH_SNOW");
+    for (const shader of [asphalt, pavement]) {
+      // both read the same tables, and nothing is left of what they replace.
+      expect(shader.uniforms.streetIndex.value).toBe(asphalt.uniforms.streetIndex.value);
+      expect(shader.uniforms.streetWear.value).toBe(maps.streetWear);
       expect(shader.fragmentShader).toContain("#include <emissivemap_fragment>");
-      expect(shader.fragmentShader.includes("#define PAINT_SNOW")).toBe(material !== road);
+      expect(shader.fragmentShader).not.toMatch(/#include <(map|roughnessmap|metalnessmap|lights_\w+_maps)_fragment>/);
+      // three.js allows sixteen pictures for one material. light, shadows and lamps need five.
+      expect(new Set(shader.fragmentShader.match(/uniform highp \w*sampler\w+ \w+|uniform sampler2D [\w, ]+/g).join(",").match(/\b(street|track)\w+/g)).size).toBeLessThan(11);
     }
-    const sidewalk = compile(path);
-    expect(sidewalk.fragmentShader).toContain("#define PATH_SNOW");
-    expect(sidewalk.fragmentShader).toContain("streetNoise(vMapUv");
   } finally {
     weather?.dispose();
     if (previous === undefined) delete globalThis.document;

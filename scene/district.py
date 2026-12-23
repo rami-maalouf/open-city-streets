@@ -337,6 +337,17 @@ def prop(kind, p, angle, side=1, detailed=False, sign=None):
     )
 
 
+def tracks():
+    # the rails that lie in the street. deck/street-tracks.js draws them
+    rails = [(kind, p) for kind, p in data.get("rails", []) if kind in ("tram", "cable")]
+    return [
+        [kind, [[round(x, 2), round(-y, 2)] for x, y in line.simplify(0.04).coords]]
+        for kind, points in rails
+        for line in parts(LineString(points).intersection(asphalt), LineString)
+        if line.length > 1
+    ]
+
+
 def write_map():
     output = {
         "bounds": [area.bounds[0], -area.bounds[3], area.bounds[2], -area.bounds[1]],
@@ -349,6 +360,7 @@ def write_map():
             }
             for name, width, one, line in roads
         ],
+        "tracks": tracks(),
         "buildings": [outline(shape.simplify(0.25)) for shape in footprints],
         "water": [
             outline(shape.simplify(0.4)) for shape in parts(area.intersection(lake))
