@@ -9,15 +9,6 @@ const dubai = place.key === "dubai-drive",
   sf = place.key === "sf-drive",
   calgary = place.key === "calgary-drive",
   northAmerica = ny || sf || calgary;
-const stores = calgary
-  ? ["BOW RIVER   COFFEE", "STEPHEN AVE   DELI", "CHINOOK   MARKET", "FOOTHILLS   BAKERY"]
-  : sf
-    ? ["GOLDEN GATE   BAKERY", "PACIFIC   COFFEE", "NORTH BEACH   PIZZA", "BAYVIEW   MARKET"]
-    : ny
-      ? ["FIFTH & FINCH   DELI", "ORCHARD   COFFEE", "EAST RIVER   PIZZA", "STATION   DRUGS"]
-      : dubai
-        ? ["NOOR   •   نور", "KARAK   •   كرك", "OASIS MARKET   •   الواحة", "SAFA   •   الصفا"]
-        : ["FOURNIL   •   فرن", "CAFÉ SOUK   •   قهوة", "MAISON DU CÈDRE   •   الأرز", "ZAYTOUN   •   زيتون"];
 const arabic = {
   "Burj Khalifa": "برج خليفة",
   "Dubai Mall": "دبي مول",
@@ -46,71 +37,38 @@ const arabic = {
   Tyre: "صور",
 };
 
-// a single atlas keeps all destination boards and windows in one draw call.
-function storefronts(places) {
-  const rows = Math.ceil((places.length + stores.length) / 4);
+// a single atlas keeps all destination boards in one draw call.
+function roadSigns(places) {
+  const rows = Math.ceil(places.length / 4);
   const map = canvasMap(1536, rows * 128, (c) => {
-    const signs = [...stores, ...places.map((p) => p[0])];
-    signs.forEach((name, i) => {
+    places.forEach(([name], i) => {
       c.save();
       c.translate((i % 4) * 384, Math.floor(i / 4) * 128);
       c.textBaseline = "middle";
       c.textAlign = "center";
-      if (i < stores.length) {
-        c.fillStyle = "#241e1b";
-        c.fillRect(0, 0, 384, 128);
-        c.fillStyle = ["#9c3527", "#1b5258", "#264266", "#435e39"][i];
-        c.fillRect(3, 3, 378, 40);
-        c.fillStyle = "#fff4c8";
-        c.font = "bold 21px Arial";
-        c.fillText(name, 192, 23, 340);
-        for (let b = 0; b < 5; b++) {
-          const x = 7 + b * 75;
-          const glass = c.createLinearGradient(0, 46, 0, 126);
-          glass.addColorStop(0, "#fcdca2");
-          glass.addColorStop(0.16, "#805841");
-          glass.addColorStop(0.42, "#2e4045");
-          glass.addColorStop(1, "#568083");
-          c.fillStyle = glass;
-          c.fillRect(x, 46, 70, 74);
-          c.fillStyle = "#faead5";
-          c.fillRect(x + 20, 50, 30, 3);
-          c.fillStyle = "#ebdec2";
-          c.fillRect(x + 34, 46, 2, 74);
-          if (b === 2) {
-            c.fillRect(x + 27, 82, 2, 12);
-            c.fillRect(x + 41, 82, 2, 12);
-          } else {
-            c.fillStyle = "#11191d";
-            c.fillRect(x, 101, 70, 4);
-            c.fillRect(x, 83, 70, 4);
-          }
-        }
+      c.fillStyle = northAmerica ? "#075f47" : dubai ? "#0c488d" : "#125a94";
+      c.fillRect(0, 0, 384, 128);
+      c.strokeStyle = "#f8f7e7";
+      c.lineWidth = 4;
+      c.strokeRect(6, 6, 372, 116);
+      c.fillStyle = c.strokeStyle;
+      c.font = "bold 38px Arial";
+      c.fillText(name, 224, northAmerica ? 58 : 84, 279);
+      if (!northAmerica) {
+        c.font = "bold 32px Arial";
+        c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
       } else {
-        c.fillStyle = northAmerica ? "#075f47" : dubai ? "#0c488d" : "#125a94";
-        c.fillRect(0, 0, 384, 128);
-        c.strokeStyle = "#f8f7e7";
-        c.lineWidth = 4;
-        c.strokeRect(6, 6, 372, 116);
-        c.fillStyle = c.strokeStyle;
-        c.font = "bold 38px Arial";
-        c.fillText(name, 224, northAmerica ? 58 : 84, 279);
-        if (!northAmerica) {
-          c.font = "bold 32px Arial";
-          c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
-        } else {
-          c.font = "bold 16px Arial";
-          c.fillText(calgary ? "CALGARY" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
-        }
-        c.beginPath();
-        c.moveTo(47, 94);
-        c.lineTo(47, 33);
-        c.moveTo(25, 55);
-        c.lineTo(47, 33);
-        c.lineTo(69, 55);
-        c.lineWidth = 9;
-        c.stroke();
+        c.font = "bold 16px Arial";
+        c.fillText(calgary ? "CALGARY" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
       }
+      c.beginPath();
+      c.moveTo(47, 94);
+      c.lineTo(47, 33);
+      c.moveTo(25, 55);
+      c.lineTo(47, 33);
+      c.lineTo(69, 55);
+      c.lineWidth = 9;
+      c.stroke();
       c.restore();
     });
   });
@@ -279,7 +237,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   root.visible = false;
   scene.add(root);
   const clear = airportClearance(data);
-  const atlas = storefronts(data.places);
+  const atlas = roadSigns(data.places);
   const metal = new T.MeshStandardMaterial({ roughness: 0.68 });
   const leaf = new T.MeshStandardMaterial({ roughness: 0.88, side: T.DoubleSide });
   const lamps = new T.MeshBasicMaterial({ toneMapped: false });
@@ -430,7 +388,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
               -dz * side,
               5.4,
               1.8,
-              target + stores.length,
+              target,
             );
             signs++;
             continue;
@@ -467,57 +425,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
           );
         }
       }
-    }
-    // select an existing street-facing wall, never a floating roadside shop.
-    let shops = 0;
-    for (const [x, z, w, d, h, a] of blocks) {
-      if (shops >= 44) break;
-      if (h < 4 || Math.max(w, d) > 75 || (x - poseX) ** 2 + (z - poseZ) ** 2 > 160 ** 2 || !available(x, z))
-        continue;
-      let nearest,
-        quality = Infinity;
-      for (const s of near) {
-        if (s.layer || s.width > 14) continue;
-        const q = dist2(s, x, z);
-        if (q < quality) {
-          quality = q;
-          nearest = s;
-        }
-      }
-      if (!nearest) continue;
-      const along = projection(nearest, x, z);
-      const u = nearest.x + along * nearest.dx - x,
-        v = nearest.z + along * nearest.dz - z;
-      const c = Math.cos(a),
-        b = Math.sin(a);
-      const normalX = u * c + v * b,
-        normalZ = v * c - u * b;
-      const across = Math.abs(normalX) > Math.abs(normalZ);
-      const span = across ? d : w,
-        depth = across ? w : d;
-      const sign = Math.sign(across ? normalX : normalZ);
-      const dx = sign * (across ? c : -b),
-        dz = sign * (across ? b : c);
-      const setback = u * dx + v * dz - depth / 2 - nearest.width / 2;
-      if (span < 6 || setback < 0.35 || setback > 14) continue;
-      const m = x + dx * (depth / 2 + 0.08),
-        n = z + dz * (depth / 2 + 0.08);
-      const base = height(m, n);
-      if (Math.abs(base - height(x, z)) > 1) continue;
-      const width = Math.min(12, span - 0.4);
-      panel(m, base + 0.08, n, dx, dz, width, 3.28, Math.floor(Math.abs(x + z)) % stores.length);
-      put(
-        bars,
-        m + dx * 0.32,
-        base + 3.43,
-        n + dz * 0.32,
-        width + 0.16,
-        0.14,
-        0.83,
-        Math.atan2(dx, dz),
-        0x4f4941,
-      );
-      shops++;
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));

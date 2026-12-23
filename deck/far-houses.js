@@ -31,7 +31,7 @@ function shell() {
 const within = ([low, high], value) => value >= low && value < high;
 
 // the look of a house as a row of the table of buildings. scene/architecture.py has the same rules.
-function dress(styles, x, z, long, wide, high, ground, spots, codes, at) {
+function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at) {
   const seed = (Math.imul(Math.round(x), 0x9e3779b1) ^ Math.imul(Math.round(z), 0x85ebca77)) >>> 0;
   const die = (k) => dice(k, 0, seed) / 2 ** 32, pick = (list, k) => list[Math.floor(die(k) * list.length)];
   const fits = styles.filter((s) => within(s.high, high) && within(s.wide, long * wide) && within(s.over, ground));
@@ -52,23 +52,24 @@ function dress(styles, x, z, long, wide, high, ground, spots, codes, at) {
     style.style | Math.floor(die(3) * 512) << 7 | pick(style.walls, 4) << 16,
     pick(style.trims, 5) | Math.min(8191, Math.round(top * 10)) << 16 | dirt << 29,
     pick(style.accents, 6) | Math.min(255, count) << 16 | fifths << 26,
-    pick(style.roofs, 7) | style.street << 16 | step << 20 | Math.floor(die(8) * 8) << 28 | style.ends << 31,
+    pick(style.roofs, 7) | (trades ? style.shops : style.street) << 16 | step << 20 | Math.floor(die(8) * 8) << 28 | style.ends << 31,
   ], at * 4);
 }
 
 // gives back a function that raises the houses of one neighbourhood as one mesh. a row holds
-// x, z, width, depth, height and the turn. height tells how high the ground lies.
+// x, z, width, depth, height and the turn. height tells how high the ground lies, and trades
+// whether shops would open in a house there with this depth.
 export function farHouses(maps, height = () => 0) {
-  const material = new T.MeshStandardMaterial({ name: "far-houses", ...wallMaterial(maps) });
+  const material = new T.MeshStandardMaterial({ name: "far-houses", ...wallMaterial(maps, "far") });
   const pattern = shell(), styles = maps.facades.list.far;
-  return (rows) => {
+  return (rows, trades = () => false) => {
     const spots = new Float32Array(rows.length * 8), codes = new Uint32Array(rows.length * 4);
     const bounds = new T.Box3(), corner = new T.Vector3();
     rows.forEach(([x, z, w, d, h, turn], i) => {
       const ground = height(x, z), across = d > w;
       // the ridge runs along the longer side.
       spots.set([x, ground, z, across ? turn + Math.PI / 2 : turn], i * 8);
-      dress(styles, x, z, Math.max(w, d), Math.min(w, d), h, ground, spots, codes, i);
+      dress(styles, trades(x, z, Math.min(w, d)), x, z, Math.max(w, d), Math.min(w, d), h, ground, spots, codes, i);
       const reach = Math.hypot(w, d) / 2 + 1;
       bounds.expandByPoint(corner.set(x - reach, ground - 9, z - reach));
       bounds.expandByPoint(corner.set(x + reach, ground + h, z + reach));

@@ -129,9 +129,11 @@ def beyond(table):
     styles, streets = list(table["style"]), list(table["streets"])
     for row in table.get("far", ()):
         style = table["style"][row["style"]]
+        street = row.get("street", style.get("street", "home"))
         yield {
             "style": styles.index(row["style"]),
-            "street": streets.index(row.get("street", style.get("street", "home"))),
+            "street": streets.index(street),
+            "shops": streets.index(row.get("shops", style.get("shops", street))),
             "roof": crowns.index(row.get("roof", style.get("roof", "flat"))),
             "ends": int(row.get("ends", False)),
             "often": row["often"],

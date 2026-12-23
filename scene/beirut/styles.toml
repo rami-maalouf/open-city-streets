@@ -21,7 +21,8 @@ far = [
   { style = "slab", high = [8, 70], wide = [200, 60000], often = 3, over = [160, 3000] },
   { style = "house", high = [0, 9], wide = [0, 220], often = 2, over = [-50, 160] },
   { style = "office", high = [0, 60], wide = [1100, 60000], often = 3 },
-  { style = "tower", high = [48, 400], often = 6 },
+  { style = "terrace", high = [36, 400], often = 5 },
+  { style = "tower", high = [48, 400], often = 2 },
 ]
 
 [districts]
@@ -32,11 +33,11 @@ downtown = "Marfaa, Nejmeh, Majidieh, Bab Idris, Serail, Mina El-Hosn, Jisr"
 south = "*"
 
 [mix]
-hamra = { shops = 0.86, slab = 5, flats = 3, office = 2, house = 0.5, tower = 1 }
-achrafieh = { shops = 0.45, slab = 3, flats = 4, office = 0.6, house = 1.6, tower = 1 }
-gemmayze = { shops = 0.62, slab = 1.5, flats = 3, house = 5, tower = 1 }
-downtown = { shops = 0.7, stone = 6, office = 1, tower = 2 }
-south = { shops = 0.55, slab = 4, flats = 5, office = 0.4, house = 0.5, tower = 0.6 }
+hamra = { shops = 0.86, slab = 5, flats = 3, office = 2, house = 0.5, terrace = 1.2, tower = 0.5 }
+achrafieh = { shops = 0.45, slab = 3, flats = 4, office = 0.6, house = 1.6, terrace = 1.2, tower = 0.5 }
+gemmayze = { shops = 0.62, slab = 1.5, flats = 3, house = 5, terrace = 0.7, tower = 0.5 }
+downtown = { shops = 0.7, stone = 6, office = 1, terrace = 1.2, tower = 1.2 }
+south = { shops = 0.55, slab = 4, flats = 5, office = 0.4, house = 0.5, terrace = 0.6, tower = 0.1 }
 
 [names]
 # invented names. a bar parts two languages on one board.
@@ -153,6 +154,25 @@ walls = ["dcc193", "d7bb8c", "e0cba3", "d3b380"]
 trims = ["d6c7a6", "cfbd97"]
 accents = ["d0c8b8", "5f6f62", "6d5a48"]
 roofs = ["a39d92", "a85a3c"]
+rooftop = ["stair", "plant"]
+dirt = 1
+
+[style.terrace]
+about = "towers of flats for the rich: pale stone, white floors, and a deep terrace before every room."
+floors = [11, 60]
+years = [1994, 2030]
+bay = 3.6
+floor = 3.4
+ground = 5.6
+top = ["parapet", 1.4]
+front = ["loggia", "glazed", 0.25]
+side = "loggia"
+street = "lobby"
+coat = "render"
+walls = ["e0d6c0", "d8cbb0", "e4ded0", "cfc2a8"]
+trims = ["e1ded6", "d9d4c8", "d6cbb4"]
+accents = ["8c8f8e", "b9ac8a"]
+roofs = ["b0aa9e", "c4c0b6"]
 rooftop = ["stair", "plant"]
 dirt = 1
 

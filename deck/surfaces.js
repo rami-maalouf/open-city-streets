@@ -454,8 +454,6 @@ export function textures(renderer, signal) {
     if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
   }
   pending.push(streetPictures(renderer, (name) => read(material(name))));
-  add("leaves", "tree_small_02_leaves_diff", true);
-  add("opacity", "tree_small_02_leaves_alpha", false);
   add("bark", "tree_small_02_branch_diff", true);
   if (place.key === "toronto-drive") {
     entries.ground = new T.Texture();
@@ -634,7 +632,7 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     each(["mallwindow"], () => lit(displayWindow(), 0.52, { emissive: 0xffeee0, roughness: 0.24, metalness: 0.18 }));
     each(["led", "ledportrait"], (key) => lit(billboard(key === "ledportrait"), 1.35));
   }
-  each(["wall"], () => wallMaterial(maps, buildings));
+  each(["wall"], () => wallMaterial(maps, "survey", buildings));
   each(["roofing"], () => roofMaterial(maps, buildings));
   function find(name) {
     packs.get(name)?.();
