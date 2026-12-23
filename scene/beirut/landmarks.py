@@ -16,49 +16,34 @@ def custom_ids(data):
     return set()
 
 
-def outcrop(b, base, radius, height, rng, material):
-    # irregular ledges on the wave-cut platform and small salt-tolerant shrubs.
-    ring = [
-        b.radial(i * math.tau / 6) * rng.uniform(0.7, 1.1) * radius for i in range(6)
-    ]
-    prev = [base + p - b.up * 0.12 for p in ring]
-    for z, scale in [(0.6, 0.9), (1, 0.58)]:
-        upper = [
-            base + p * scale + b.up * height * (z + rng.uniform(-0.12, 0.12))
-            for p in ring
-        ]
-        for i, v in enumerate(upper):
-            b.quad(material, prev[i - 1], prev[i], v, upper[i - 1], 2)
-        prev = upper
-    b.quad(material, *prev[:4], 2)
-    b.quad(material, *prev[3:], prev[0], 2)
-
-
 def shore(b, city, sea, rng):
-    # the shelf between the railing and the surf: plates of limestone that the sea has broken
-    # up, wet at the edge, and a little green where the wind leaves some soil. the surveyed
-    # shoreline and the promenade stay clear.
+    # dalieh, the land between the promenade and the surf: a meadow, and pale limestone that
+    # comes through it near the water. the surveyed shoreline and the promenade stay clear.
     area = box(175, -3220, 900, -2400)
     water = area.intersection(sea)
     land = area.difference(
         union_all([Polygon(sea.exterior), city.asphalt, city.structures, city.walk])
     )
     shelf = union_all([part for part in city.parts(land) if part.dwithin(water, 1)])
-    b.surface("limestone", shelf, -0.015, 38)
-    b.surface("stone", shelf.intersection(water.buffer(5)), 0.005, 4)
-    prepare(shelf)
-    west, south, east, north = shelf.bounds
+    # the sea has washed the soil away, here a few steps far and there a whole field.
+    washed = union_all(
+        [
+            line.interpolate(d).buffer(rng.uniform(7, 36), quad_segs=5)
+            for line in city.parts(area.intersection(sea.boundary), LineString)
+            for d in range(0, int(line.length), 8)
+        ]
+    )
+    bare = shelf.intersection(washed)
+    b.surface("grass", shelf.difference(washed), -0.015, 5)
+    b.surface("limestone", bare, -0.015, 9)
+    b.surface("stone", bare.intersection(water.buffer(4)), 0.005, 4)
+    prepare(bare)
+    west, south, east, north = bare.bounds
     for _ in range(1500):
         p = Point(rng.uniform(west, east), rng.uniform(south, north))
-        if not shelf.contains(p):
+        if not bare.contains(p):
             continue
-        # most plates lie at the water, most shrubs under the railing.
-        if rng.random() < p.distance(water) / 150:
-            radius = rng.uniform(0.4, 1.1)
-            for i in range(rng.randint(1, 3)):
-                pos = b.point(p.coords[0]) + b.radial(i * 2.4) * i * radius
-                outcrop(b, pos, radius, rng.uniform(0.3, 0.9), rng, "hedge")
-            continue
+        # plates that the waves have broken up, one on the other.
         size, top, turn = rng.uniform(2, 8), 0, rng.uniform(0, math.tau)
         for _ in range(rng.randint(1, 3)):
             ring = [
@@ -67,7 +52,7 @@ def shore(b, city, sea, rng):
                 for r in [size * rng.uniform(0.62, 1.1)]
             ]
             low, top = top, top + rng.uniform(0.16, 0.46)
-            for plate in city.parts(Polygon(ring).buffer(0).intersection(shelf)):
+            for plate in city.parts(Polygon(ring).buffer(0).intersection(bare)):
                 b.surface("limestone", plate, top, 7)
                 b.edges("stone", plate, low - 0.03, top, 3)
             size *= rng.uniform(0.5, 0.8)
@@ -82,7 +67,7 @@ def shore(b, city, sea, rng):
 
 
 def seaside(city, sea):
-    # the outer edge of the pavement where nothing stands between it and the water.
+    # the outer edge of the pavement, wherever a walker looks out over the water.
     shore = sea.boundary
     walks = union_all(
         [
@@ -97,7 +82,7 @@ def seaside(city, sea):
             p = line.interpolate(d)
             view = LineString([p, shore.interpolate(shore.project(p))])
             if (
-                view.length > 70
+                view.length > 330
                 or view.intersects(city.asphalt)
                 or view.intersects(city.structures)
             ):

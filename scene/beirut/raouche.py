@@ -145,24 +145,19 @@ def rock(b, centre, shape, seed, high, **form):
         middle = sum(loop) / 4
         n = np.cross(loop[2] - loop[0], loop[3] - loop[1])
         up = n[2] / max(np.linalg.norm(n), 1e-6)
-        # shrubs cover the head and hang in some places of the walls.
+        # shrubs cover the head and hang a little way down the walls.
         green = up + 0.35 * patch(*middle, 9) > 0.62 and middle[2] > 0.6 * high
-        if green or (
-            middle[2] > 0.16 * high and patch(*middle * (1, 1, 0.7), 13) > 0.62
-        ):
-            material = "hedge"
-        elif middle[2] < 0.7 or patch(*middle * (1, 1, 0.3), 7) > 0.92:
-            material = "stone"
-        else:
-            material = "limestone"
-        b.quad(
-            material,
-            *(
-                centre + b.up * p[2] + b.radial(0) * p[0] + b.radial(math.pi / 2) * p[1]
-                for p in loop
-            ),
-            5,
-        )
+        green |= middle[2] > 0.7 * high and patch(*middle * (1, 1, 0.7), 13) > 0.62
+        corners = [
+            centre + b.up * p[2] + b.radial(0) * p[0] + b.radial(math.pi / 2) * p[1]
+            for p in loop
+        ]
+        if green:
+            b.quad("hedge", *corners, 5)
+            continue
+        # one picture of the beds goes from the foot to the head. see signs.js.
+        along = int(abs(n[0]) > abs(n[1]))
+        b.quad("beds", *corners, uv=[(p[along] / 32, p[2] / 48 + 0.0625) for p in loop])
 
 
 def build(b, sea):
