@@ -19,7 +19,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
-| 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | Proposed |
+| 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | [In game, `63031de`](#the-seam-in-the-game) |
 | 11 | Follow the car low through bends, then try a continuous drive west of Calgary | [Sorpasso](#sorpasso) | Camera in both games, route proposed |
 | 12 | Make the car and street share the same light and sense of scale | [Sorpasso](#sorpasso) and [Bike Around NYC](#bike-around-nyc) | [In game, `c921598`](#the-car-and-the-street) |
 
@@ -135,13 +135,27 @@ Watch Chinatown around 0:31. The handlebars and hands stay close, parked cars sw
 
 **Pass when** crossing straight at 20 km/h gives twice the gap between axle contacts as at 40 km/h, consistent with the car's wheelbase. Stopping astride the seam must delay the second sound until the rear wheels cross. Missing the seam must produce neither cue. Check timing with the HUD hidden and compare 95th-percentile frame times on the same machine.
 
+### The seam in the game
+
+One [description of the ground](../deck/street-surface.js) answers for the shader, the wheels, the loudspeaker and the shoes, so the line that the player sees is the line that the wheels meet. Each wheel [follows the road by itself](../deck/ride.js) and [knocks from its own corner](../deck/wheel-audio.js). The simulation is unchanged.
+
+The [check](../scene/check-seam.mjs) drives with the keyboard and measures the sounds on the clock of the loudspeaker.
+
+| Drive | Seventh Avenue, New York | John Street over the 501, Toronto |
+| --- | --- | --- |
+| 20 km/h, front to rear knock | 441 ms, 442 ms from the wheelbase | 441 ms, 441 ms from the wheelbase |
+| 40 km/h, front to rear knock | 221 ms, 221 ms from the wheelbase | 221 ms, 221 ms from the wheelbase |
+| Driver's eye, before and after the edge at 40 km/h | 0.0 and 3.5 mm | 0.6 and 9.3 mm |
+| Stopped astride for 2.5 s | silent, then the rear knock | silent, then the rear knock |
+| Passing beside a cover or a grate | no knock, 0.00 mm | no knock, 0.00 mm |
+
 ## Sorpasso
 
 [Launch clip](https://x.com/aryagm01/status/2135087909267197980) · [Play](https://sorpasso.club/) · [Creator's terrain diagram](https://x.com/aryagm01/status/2135087918150508978) · Reviewed 2026-12-21
 
 By 0:10 the clip has switched from [generated roads](https://x.com/aryagm01/status/2135087914111406152) to a drive from Phoenix to Las Vegas. On these city-to-city trips, a mapped route and elevation samples determine where the road bends and climbs. The game smooths the grade, cuts the road into the hillside and prepares vegetation and rocks ahead of the car. [Climate and density guide the choice of scenery](https://x.com/aryagm01/status/2135126481923702855). A driver can follow a familiar valley even when individual buildings are invented.
 
-**Framing in both games.** At about 12.5 seconds the Porsche spans roughly 26-28% of the frame and its wheels sit near 90% of the frame height. In a bend, more of the side comes into view. The [camera](../deck/chase.js) now follows measured yaw and slide. The arm length and height depend on the vehicle and screen shape. Test with the Touring on Harbourfront and the GT3 at Spa. Look for a visible rear bumper, clear sight of the next corner, a gradual return to centre, and reflections moving across the rear glass. Drive off the marked line to check that the steering and camera still follow the car.
+**Framing in both games.** At about 12.5 seconds the Porsche spans roughly 26-28% of the frame and its wheels sit near 90% of the frame height. The [camera](../deck/chase.js) keeps that framing on straights. As you turn, the car rotates first and the camera follows its heading with a level horizon. A portrait screen or reduced motion shortens the delay. Test with the Touring on Bremner and the GT3 at Spa. After a quick turn, release the steering and watch a building or grandstand. It should settle without sliding back across the screen. Drive off the marked line to check that steering and camera still follow the car.
 
 **What makes a climb convincing?** A [player driving near Ouray](https://x.com/pa_mckay/status/2135165043784483228) recognized the mountains but said the switchbacks felt flat. After [Arya adjusted the terrain](https://x.com/aryagm01/status/2135193507954294935), [the same player](https://x.com/pa_mckay/status/2135205189581930546) recognized the first switchback by how the town came into view below the road. Test what a driver can see from a moving car as well as the silhouette of the peaks.
 

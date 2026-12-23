@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { MeshoptEncoder } from "meshoptimizer";
 import { cellSize } from "../../deck/cells.js";
 import { placeSteps, textureSteps } from "./cells.mjs";
+import { packTables } from "./life.mjs";
 
 await MeshoptEncoder.ready;
 
@@ -19,7 +20,10 @@ function attributes(array, count) {
   return MeshoptEncoder.encodeVertexBufferLevel(new Uint8Array(array.buffer), count, stride, 3, 1);
 }
 
-export function encodeCell(parts, x, z) {
+const cm = n => Math.round(n * 100) / 100;
+
+// lamps are { x, y, z, kind, id }, see scene/pack/lamps.mjs. ways are the tables of scene/pack/ways.mjs.
+export function encodeCell(parts, x, z, { lamps = [], ways } = {}) {
   const vertices = parts.reduce((sum, part) => sum + part.positions.length / 3, 0);
   const corners = parts.reduce((sum, part) => sum + part.indices.length, 0);
   const places = new Int32Array(vertices * 3), directions = new Uint32Array(vertices);
@@ -42,7 +46,11 @@ export function encodeCell(parts, x, z) {
     attributes(places, vertices), attributes(directions, vertices), attributes(textures, vertices),
     MeshoptEncoder.encodeGltfBuffer(new Uint8Array(triangles.buffer), corners, 4, "TRIANGLES"),
   ];
-  const json = JSON.stringify({ vertices, corners, streams: streams.map(stream => stream.length), parts: table });
+  const json = JSON.stringify({
+    vertices, corners, streams: streams.map(stream => stream.length), parts: table,
+    ...(lamps.length && { lamps: lamps.map(({ x, y, z, kind, id }) => [cm(x - corner[0]), cm(y), cm(z - corner[2]), kind, id]) }),
+    ...(ways && { ways: packTables(ways) }),
+  });
   const header = Buffer.alloc(8);
   header.write(magic);
   header.writeUInt32LE(Buffer.byteLength(json), 4);

@@ -2,7 +2,7 @@
 //
 // the scene draws linear light into a target with fewer pixels than the screen. each
 // frame looks between the samples of the frame before it, and the frames add up to one
-// calm and sharp picture. `ready` does the work of one sample once, so that `add`, which has
+// calm and sharp picture. `arrange` does the work of one sample once, so that `add`, which has
 // to fill every pixel of the screen, has little to do. `shrink` finds everything that needs
 // few pixels: the glow of bright things, the dark corners and what the eye is used to.
 // `finish` sets the exposure and turns light into colours.
@@ -32,7 +32,7 @@ const tiled = `
     vec2 tile = vec2(gl_InstanceID % ${across}, gl_InstanceID / ${across});
     gl_Position = vec4((tile + position.xy) / vec2(${across}., ${down}.) * 2. - 1., 0., 1.);
   }`;
-const ready = `
+const samples = `
   // the tamed light of a sample. alpha: how far its neighbours are from it.
   layout(location = 0) out vec4 sampled;
   // the way from here to its place in the last picture.
@@ -303,15 +303,19 @@ function shift(i, base) {
   return r - 0.5;
 }
 
+// every picture of the scene has this format, also the one in the mirrors. a graphics driver
+// builds all the shaders again for any other.
+export const plain = { type: T.HalfFloatType };
+
 export function createPicture(renderer) {
   const triangle = new T.BufferGeometry();
   triangle.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const flat = new T.Camera();
   const passes = [];
-  const plain = `
+  const everywhere = `
     varying vec2 at;
     void main() { at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
-  function pass(uniforms, fragmentShader, vertexShader = plain, { geometry = triangle, ...more } = {}) {
+  function pass(uniforms, fragmentShader, vertexShader = everywhere, { geometry = triangle, ...more } = {}) {
     const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...more });
     const mesh = new T.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -329,7 +333,7 @@ export function createPicture(renderer) {
   };
   const tenBits = { internalFormat: "RGB10_A2", type: "UNSIGNED_INT_2_10_10_10_REV" };
   const drawn = buffer(T.NearestFilter, { depthBuffer: true, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
-  const prepared = buffer(T.LinearFilter, { count: 2, type: undefined }), [sampled, way] = prepared.textures;
+  const arranged = buffer(T.LinearFilter, { count: 2, type: undefined }), [sampled, way] = arranged.textures;
   sampled.internalFormat = "SRGB8_ALPHA8";
   Object.assign(way, { format: T.RGFormat, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   const history = [0, 1].map(() => buffer(T.LinearFilter, tenBits));
@@ -363,7 +367,7 @@ export function createPicture(renderer) {
   let ridden = false;
 
   const given = { light: { value: drawn.texture }, corners: { value: null }, depth, rides: { value: rides }, frame, back: { value: new T.Matrix4() }, copied: between, unlens };
-  const prepare = pass(given, ready, tiled, { geometry: tiles, glslVersion: "300 es" });
+  const arrange = pass(given, samples, tiled, { geometry: tiles, glslVersion: "300 es" });
   const past = { value: null }, picture = { value: null }, size = { value: new T.Vector2() };
   const add = pass({ sampled: { value: sampled }, way: { value: way }, past, frame, size, turn: turned }, gather);
   const source = {
@@ -376,7 +380,7 @@ export function createPicture(renderer) {
   const nudge = { value: new T.Vector2() }, before = { value: null }, beforeLens = { value: new T.Matrix4() };
   const march = pass({ ...light, nudge, before, beforeLens }, cloudRays.fragmentShader, cloudRays.vertexShader);
   table.setSize(1024, 32);
-  pass({}, curve)(table);
+  let paint = pass({}, curve);
 
   let turn = 0, width = 0, height = 0, scale = 1, part = 0, from, still = 0, clock = 0, copy = 0, heap = 0;
   function resize() {
@@ -391,7 +395,7 @@ export function createPicture(renderer) {
     }
     part = share * scale;
     const x = Math.ceil(w * part), y = Math.ceil(h * part);
-    for (const target of [drawn, prepared]) target.setSize(x, y);
+    for (const target of [drawn, arranged]) target.setSize(x, y);
     still = 0;
   }
 
@@ -414,7 +418,7 @@ export function createPicture(renderer) {
     light.lastLens.value.copy(copied.lens);
   }
 
-  return {
+  const view = {
     // a slow device draws fewer pixels while it moves. the size of the screen stays.
     scale(value) {
       scale = value;
@@ -424,12 +428,19 @@ export function createPicture(renderer) {
     get settling() {
       return still < 6 * rounds;
     },
+    // a first picture of nothing gets all passes ready.
+    prepare: (pass) => pass(passes, () => {
+      moving.count = 1;
+      view.draw(new T.Scene(), new T.PerspectiveCamera());
+    }),
     draw(scene, camera, busy = true) {
       if (share * scale !== part || renderer.domElement.width !== width || renderer.domElement.height !== height) resize();
       // a jump to another place has nothing to do with the last picture.
       const fresh = from !== scene;
       still = busy || fresh ? 0 : still + 1;
       from = scene;
+      paint?.(table);
+      paint = null;
       const { width: w, height: h } = drawn;
       const k = ++turn & 1, x = shift((turn % rounds) + 1, 2), y = shift((turn % rounds) + 1, 3);
       turned.value = turn % 64;
@@ -487,7 +498,7 @@ export function createPicture(renderer) {
       }
       moving.count = 0;
       moving.frame++;
-      prepare(prepared);
+      arrange(arranged);
       past.value = history[1 - k].texture;
       add(history[k]);
       // a new place has no last copy for the glow and the eye. make that one first.
@@ -506,4 +517,5 @@ export function createPicture(renderer) {
       rides.dispose();
     },
   };
+  return view;
 }

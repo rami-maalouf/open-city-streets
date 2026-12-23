@@ -102,12 +102,16 @@ const grain = `
 `;
 
 const finish = `
-  #if defined(WHEEL_SNOW) && !defined(PAINT_SNOW)
-    // flecks in the existing aggregate map catch highlights. no extra texture lookup.
-    float stone = clamp((diffuseColor.g - .055) * 5., -.24, .26);
-    roughnessFactor = clamp(roughnessFactor - stone * .42, .4, .85);
-  #endif
+  #ifdef STREET
+    // the street draws its own water and says where it stands. each drop leaves a ring there.
+    if (standing*falling>0.) {
+      vec2 ring = standing * exp(-.05*length(vViewPosition)) * .16 * rings(${worldPoint}.xz*3.1,weatherTime);
+      normal = normalize(normal + viewMatrix[0].xyz*ring.x + viewMatrix[2].xyz*ring.y);
+    }
+  if (snow>.5) {
+  #else
   if (snow>.5 || rain>0.) {
+  #endif
     float up = max(0.,dot(normal,viewMatrix[1].xyz));
     vec3 weatherWorld = ${worldPoint};
     vec2 surface = weatherWorld.xz;
@@ -153,23 +157,11 @@ const finish = `
       roughnessFactor = mix(roughnessFactor,.87,cover);
       metalnessFactor *= 1.-cover;
     } else {
-      // a film of water comes first and goes first. the puddles fill and dry slowly.
+      // a film of water comes first and goes first.
       float damp = smoothstep(.35,.9,up) * min(1.,rain*1.8);
-      #if defined(WHEEL_SNOW) || defined(PATH_SNOW)
-        // the crown of a road is only damp, and a pavement drains better than a road.
-        #ifdef PATH_SNOW
-          float puddle = smoothstep(.02,.3,lumps-.6*(1.-rain));
-        #else
-          float puddle = smoothstep(-.18,.19,lumps-.6*(1.-rain));
-        #endif
-        vec2 ring = falling * puddle * exp(-.05*length(vViewPosition)) * .16 * rings(surface*3.1,weatherTime);
-        normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.86) + viewMatrix[0].xyz*ring.x + viewMatrix[2].xyz*ring.y);
-        roughnessFactor = mix(roughnessFactor,mix(.3,.07,puddle),damp);
-        #ifdef PAINT_SNOW
-          diffuseColor.rgb *= 1.-.19*damp;
-        #else
-          diffuseColor.rgb *= 1.-.5*damp;
-        #endif
+      #ifdef PAINT_SNOW
+        diffuseColor.rgb *= 1.-.19*damp;
+        roughnessFactor = mix(roughnessFactor,.3,damp);
       #else
         diffuseColor.rgb *= 1.-.32*damp;
         #ifndef TREE_SNOW
@@ -209,10 +201,10 @@ function surfaceKind(node) {
 function coat(shader, kind) {
   const flags = {
     tree: "#define TREE_SNOW",
-    path: "#define WET\n#define PATH_SNOW",
+    path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
     runway: "#define WET\n#define RUNWAY_SNOW",
-    road: "#define WET\n#define WHEEL_SNOW",
+    road: "#define WET\n#define STREET\n#define WHEEL_SNOW",
     paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW",
     cap: "",
   };
@@ -234,9 +226,9 @@ function coat(shader, kind) {
     ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
-export function createWeather(scene, renderer, district, city) {
+export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
-  const tracks = snowTracks(district.roads, compact ? 512 : 768);
+  const tracks = snowTracks(city.life, compact ? 512 : 768);
   const uniforms = {
     ...light,
     trackOrigin: { value: tracks.origin },
@@ -267,8 +259,9 @@ export function createWeather(scene, renderer, district, city) {
     };
     m.needsUpdate = true;
   }
-  scene.traverse(prepare);
   city.dress(prepare);
+  // the rest of the scene, once it is there.
+  const dress = () => scene.traverse(prepare);
   let airports = false,
     active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.
@@ -333,5 +326,5 @@ export function createWeather(scene, renderer, district, city) {
     particles.dispose();
     tracks.map.dispose();
   }
-  return { update, dispose };
+  return { update, dress, dispose };
 }

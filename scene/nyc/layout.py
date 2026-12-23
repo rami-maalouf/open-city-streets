@@ -74,7 +74,7 @@ def ground(b, city):
         if walk["name"] == "Broadway":
             plazas.append(LineString(walk["points"]).buffer(7, cap_style="flat"))
     plaza = union_all(plazas).intersection(city.area).difference(city.asphalt)
-    b.surface("stone", plaza, 0.16, 3.2)
+    b.surface("path", plaza, 0.16, 3.2)
     for patch in city.parts(plaza):
         if not 60 < patch.area < 30000 or not patch.dwithin(Point(0, 0), 310):
             continue

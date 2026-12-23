@@ -2,15 +2,18 @@ import { test, expect } from "bun:test";
 import { makeCourses } from "../deck/routes.js";
 import { planRacingLine, guidance } from "../deck/racing-line.js";
 import { racingGuide } from "../deck/racing-guide.js";
+import { strides } from "../deck/course-file.js";
+import { survey } from "./pack/courses.mjs";
 import * as T from "../deck/three.js";
 import district from "../deck/district.json";
 
 const { courses } = makeCourses(district.roads);
+for (const { route } of courses) survey(route, district, { stride: strides.trial });
 const { route } = courses.find(c => c.id === "quay");
 
 test("the smoothed line remains near the road and passes every solo gate", () => {
   for (const { route } of courses) {
-    const plan = planRacingLine(route, district);
+    const plan = planRacingLine(route);
     for (const m of [0, ...route.gates]) {
       const [x, z] = route.at(m);
       const p = plan.sample(m);
@@ -30,11 +33,11 @@ test("the smoothed line remains near the road and passes every solo gate", () =>
 });
 
 test("the launch, cornering speeds and braking distance respond to car and weather", () => {
-  const track = planRacingLine(route, district, { vehicle: "track" });
-  const dry = planRacingLine(route, district);
-  const trail = planRacingLine(route, district, { vehicle: "trail" });
-  const rain = planRacingLine(route, district, { weather: "rain" });
-  const snow = planRacingLine(route, district, { weather: "snow" });
+  const track = planRacingLine(route, { vehicle: "track" });
+  const dry = planRacingLine(route);
+  const trail = planRacingLine(route, { vehicle: "trail" });
+  const rain = planRacingLine(route, { weather: "rain" });
+  const snow = planRacingLine(route, { weather: "snow" });
   for (const [a, b] of [[track, dry], [dry, trail], [dry, rain], [rain, snow]]) {
     expect(a.sample(10).speed).toBeGreaterThan(b.sample(10).speed);
     expect(a.limit(250)).toBeGreaterThan(b.limit(250));
@@ -46,7 +49,7 @@ test("the launch, cornering speeds and braking distance respond to car and weath
 });
 
 test("a fixed marker relaxes as the driver sheds speed", () => {
-  const plan = planRacingLine(route, district);
+  const plan = planRacingLine(route);
   const at = 250;
   const speed = plan.limit(at);
   expect(guidance(plan, at, speed + 1).strength).toBe(1);
@@ -61,7 +64,7 @@ test("only the nose of each braking tile rises and corners mode hides long strai
   const scene = new T.Scene();
   const [x, z] = route.at(244);
   const eye = new T.Vector3(x, 4, z);
-  const draw = racingGuide(scene, district, [], eye);
+  const draw = racingGuide(scene, eye);
   const markers = scene.children[0];
   const pose = { speed: 35, vehicle: "gt", throttle: 0, heading: route.heading(245) };
   const transform = new T.Matrix4();
@@ -96,9 +99,9 @@ test("only the nose of each braking tile rises and corners mode hides long strai
 
 test("engine condition, available corner grip and gradient change attainable speed", () => {
   for (const vehicle of ["gt", "track", "sedan", "trail"]) {
-    const plan = planRacingLine(route,district,{vehicle});
-    const shunted = planRacingLine(route,district,{vehicle,damage:.9});
-    const wet = planRacingLine(route,district,{vehicle,weather:"rain"});
+    const plan = planRacingLine(route,{vehicle});
+    const shunted = planRacingLine(route,{vehicle,damage:.9});
+    const wet = planRacingLine(route,{vehicle,weather:"rain"});
     expect(plan.acceleration(30)).toBeGreaterThan(shunted.acceleration(30));
     expect(plan.acceleration(10,.055)).toBeLessThanOrEqual(plan.acceleration(10));
     expect(plan.braking(25,.012)).toBeLessThan(plan.braking(25));

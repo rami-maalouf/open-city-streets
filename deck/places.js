@@ -266,7 +266,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
         crossing = Math.max(0, crossing - dt);
         airfield(camera.position, dt, hour);
       }
-      trees?.({ x: x - origin, z });
+      trees?.follow({ x: x - origin, z });
       camera.far = site?.roofRange ?? 8500;
       camera.updateProjectionMatrix();
     }
