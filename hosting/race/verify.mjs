@@ -89,7 +89,10 @@ try {
   assert.equal(acknowledged(frame, 0), 0);
   assert.equal(acknowledged(frame, 1), 10);
   assert(acknowledged(frame, 2) >= 50);
-  assert(frame[15] > 0 && frame[85] > 0 && frame[2] > 1);
+  // every car has the same number of values, and hits is the fourteenth.
+  const width = (frame.length - 2) / frame[1];
+  const hits = slot => frame[2 + slot * width + 13];
+  assert(hits(0) > 0 && hits(2) > 0 && frame[2] > 1);
   b.ws.close();
   await waitFor(() => !a.room.roster[1].connected, "missing disconnect");
   const back = await join(code, { cookie: b.cookie });
