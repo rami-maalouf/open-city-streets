@@ -161,7 +161,7 @@ const roomShader = (uniforms) => new T.ShaderMaterial({
         else {
           skin = skin * max(0., 1. - label.r - label.g - label.b) + vec3(.62, .62, .58) * label.r + vec3(.68, .37, .008) * label.g + vec3(.007) * label.b;
           // the letters are lit from behind when it is dark outside.
-          glow = vec3(.75, .85, 1.) * label.r * .035 * lamplight;
+          glow = vec3(.75, .85, 1.) * label.r * .11 * lamplight;
         }
         if (kind == 15) glow = vec3(1., .72, .42) * .5 * lamplight;
       }
@@ -171,7 +171,7 @@ const roomShader = (uniforms) => new T.ShaderMaterial({
         skin *= .72 + .28 * sin(q.x + 2. * sin(q.y)) * sin(q.y + 1.7 * sin(q.z)) * sin(q.z + 2.3 * sin(q.x));
       }
 
-      vec3 matte = fromSky * seen.r + fromGround * seen.g + sunInside * (seen.r + seen.g) + vec3(1., .7, .4) * .05 * lamplight * seen.b;
+      vec3 matte = fromSky * seen.r + fromGround * seen.g + sunInside * (seen.r + seen.g) + vec3(1., .7, .4) * .09 * lamplight * seen.b;
       float facing = dot(up, sun), open = 0.;
       if (facing > 0. && sunlight.r > 0.) open = sunAt(place) * cloudReach(world);
       vec3 colour = skin * (1. - metal) * (matte + sunlight * max(0., facing) * open);

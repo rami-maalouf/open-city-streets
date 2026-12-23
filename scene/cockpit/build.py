@@ -21,7 +21,10 @@ MARGIN = 4
 
 
 def linear(colour):
-    return [(c / 255 / 12.92 if c < 11 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in colour]
+    return [
+        (c / 255 / 12.92 if c < 11 else ((c / 255 + 0.055) / 1.055) ** 2.4)
+        for c in colour
+    ]
 
 
 def turned(p):
@@ -53,7 +56,7 @@ def lined(shape):
     import bmesh
     import bpy
     from mathutils import Vector
-    from room import lining, panes
+    from room import WALL, lining, panes
     from shapes import rounded
 
     points, faces = lining()
@@ -67,7 +70,12 @@ def lined(shape):
     work.to_mesh(walls.data)
     # the walls grow outwards. what the modifier adds is the side that faces the room.
     thick = walls.modifiers.new("thick", "SOLIDIFY")
-    thick.thickness, thick.offset, thick.material_offset, thick.material_offset_rim = 0.045, 1, 1, 0
+    thick.thickness, thick.offset, thick.material_offset, thick.material_offset_rim = (
+        WALL,
+        1,
+        1,
+        0,
+    )
     for side in (-1, 1):
         for pane in panes(side):
             outline = rounded(pane, 0.05, 8)
@@ -82,24 +90,48 @@ def lined(shape):
             work.to_mesh(cutter.data)
             cutter.data.materials.append(inside)
             cut = walls.modifiers.new("cut", "BOOLEAN")
-            cut.object, cut.operation, cut.solver, cut.material_mode = cutter, "DIFFERENCE", "EXACT", "TRANSFER"
+            cut.object, cut.operation, cut.solver, cut.material_mode = (
+                cutter,
+                "DIFFERENCE",
+                "EXACT",
+                "TRANSFER",
+            )
     activate(walls)
     for modifier in list(walls.modifiers):
         bpy.ops.object.modifier_apply(modifier=modifier.name)
     # nobody sees the outer side of the walls.
     work = bmesh.new()
     work.from_mesh(walls.data)
-    bmesh.ops.delete(work, geom=[f for f in work.faces if f.material_index == 0], context="FACES")
+    bmesh.ops.delete(
+        work, geom=[f for f in work.faces if f.material_index == 0], context="FACES"
+    )
     work.to_mesh(walls.data)
     soft = walls.modifiers.new("soft", "BEVEL")
-    soft.width, soft.segments, soft.limit_method, soft.angle_limit = 0.012, 3, "ANGLE", math.radians(28)
+    soft.width, soft.segments, soft.limit_method, soft.angle_limit = (
+        0.012,
+        3,
+        "ANGLE",
+        math.radians(28),
+    )
     bpy.ops.object.modifier_apply(modifier="soft")
     back = lambda p: Vector((p[0], p[2], -p[1]))
     spots = [back(v.co) for v in walls.data.vertices]
     for face in walls.data.polygons:
         middle, up = back(face.center), face.normal.z
-        finish = "liner" if middle.y > 0.312 else "frame" if middle.y > -0.405 else "carpet" if abs(up) > 0.9 and middle.y < -1.1 else "wall"
-        shape.add([spots[i] for i in face.vertices], [tuple(range(len(face.vertices)))], finish)
+        finish = (
+            "liner"
+            if middle.y > 0.312
+            else (
+                "frame"
+                if middle.y > -0.405
+                else "carpet" if abs(up) > 0.9 and middle.y < -1.1 else "wall"
+            )
+        )
+        shape.add(
+            [spots[i] for i in face.vertices],
+            [tuple(range(len(face.vertices)))],
+            finish,
+        )
 
 
 def packed(boards):
@@ -107,7 +139,9 @@ def packed(boards):
     x = y = MARGIN
     row = 0
     for board in sorted(boards, key=lambda b: -b.size[1] * b.density):
-        wide, high = (math.ceil(size * 1000 * board.density) + MARGIN for size in board.size)
+        wide, high = (
+            math.ceil(size * 1000 * board.density) + MARGIN for size in board.size
+        )
         if x + wide > SHEET:
             x, y, row = MARGIN, y + row, 0
         board.corner = x, y
@@ -117,8 +151,14 @@ def packed(boards):
 
 def texel(board, u, v):
     scale = 1000 * board.density
-    u, v = (max(-size / 2, min(size / 2, place)) for place, size in zip((u, v), board.size, strict=True))
-    return board.corner[0] + (u + board.size[0] / 2) * scale, board.corner[1] + (board.size[1] / 2 - v) * scale
+    u, v = (
+        max(-size / 2, min(size / 2, place))
+        for place, size in zip((u, v), board.size, strict=True)
+    )
+    return (
+        board.corner[0] + (u + board.size[0] / 2) * scale,
+        board.corner[1] + (board.size[1] / 2 - v) * scale,
+    )
 
 
 def labels(boards):
@@ -140,13 +180,18 @@ def assembled(shape, height):
 
     room = make("flight deck", shape.points, shape.faces)
     mesh = room.data
-    ink, light, kind = (mesh.uv_layers.new(name=name) for name in ("ink", "light", "kind"))
+    ink, light, kind = (
+        mesh.uv_layers.new(name=name) for name in ("ink", "light", "kind")
+    )
     for name, (*colour, rough, metal) in FINISHES.items():
         paint = bpy.data.materials.new(name)
         paint.use_nodes = True
         look = next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
         look.inputs["Base Color"].default_value = [*linear(colour), 1]
-        look.inputs["Roughness"].default_value, look.inputs["Metallic"].default_value = rough, 0
+        (
+            look.inputs["Roughness"].default_value,
+            look.inputs["Metallic"].default_value,
+        ) = (rough, 0)
         look.inputs["Specular IOR Level"].default_value = 0
         mesh.materials.append(paint)
     for face, (finish, part) in zip(mesh.polygons, shape.traits, strict=True):
@@ -182,14 +227,20 @@ def lit(room, path, draft):
     for device in choice.devices:
         device.use = True
     scene.cycles.device = "GPU"
-    scene.cycles.samples, scene.cycles.max_bounces, scene.cycles.diffuse_bounces = 64 if draft else 1024, 8, 8
+    scene.cycles.samples, scene.cycles.max_bounces, scene.cycles.diffuse_bounces = (
+        64 if draft else 768,
+        8,
+        8,
+    )
     scene.render.bake.margin = 6
     world = scene.world or bpy.data.worlds.new("world")
     scene.world, world.use_nodes = world, True
     nodes, links = world.node_tree.nodes, world.node_tree.links
     back = next(n for n in nodes if n.type == "BACKGROUND")
     back.inputs[0].default_value = (1, 1, 1, 1)
-    way, split, above = (nodes.new("ShaderNode" + name) for name in ("TexCoord", "SeparateXYZ", "Math"))
+    way, split, above = (
+        nodes.new("ShaderNode" + name) for name in ("TexCoord", "SeparateXYZ", "Math")
+    )
     links.new(way.outputs["Generated"], split.inputs[0])
     links.new(split.outputs[2], above.inputs[0])
     links.new(above.outputs[0], back.inputs[1])
@@ -202,18 +253,29 @@ def lit(room, path, draft):
     result = numpy.ones((size * size, 4), numpy.float32)
     pixels = numpy.empty(size * size * 4, numpy.float32)
     for channel, (sign, glow) in enumerate(((1, 0), (-1, 0), (0, 1))):
-        above.operation = "MULTIPLY_ADD" if not sign else "GREATER_THAN" if sign > 0 else "LESS_THAN"
+        above.operation = (
+            "MULTIPLY_ADD" if not sign else "GREATER_THAN" if sign > 0 else "LESS_THAN"
+        )
         above.inputs[1].default_value = above.inputs[2].default_value = 0
         for paint in room.data.materials:
             look = next(n for n in paint.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-            strength = {"lamp": 26.0, "text": 0.5}.get(paint.name, 1.0 if paint.name.startswith("screen") else 0)
+            strength = {"lamp": 26.0, "text": 0.5}.get(
+                paint.name, 1.0 if paint.name.startswith("screen") else 0
+            )
             look.inputs["Emission Color"].default_value = (1, 1, 1, 1)
             look.inputs["Emission Strength"].default_value = strength * glow
         activate(room)
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})
         picture.pixels.foreach_get(pixels)
         result[:, channel] = pixels.reshape(-1, 4)[:, :3].mean(axis=1)
-        print("light", channel, "mean", result[:, channel].mean(), "most", result[:, channel].max())
+        print(
+            "light",
+            channel,
+            "mean",
+            result[:, channel].mean(),
+            "most",
+            result[:, channel].max(),
+        )
     # the square root keeps the dark corners smooth in eight bits.
     result[:, :3] = numpy.sqrt(numpy.clip(result[:, :3], 0, 1))
     final = bpy.data.images.new("baked", size, size, is_data=True)
@@ -224,24 +286,37 @@ def lit(room, path, draft):
 
 def glass():
     """The four panes, for the rain and the reflections. Their map counts metres along the glass."""
-    from room import panes
+    from room import GLASS, panes
     from shapes import rounded
 
     points, faces, places = [], [], []
     for side in (-1, 1):
-        for n, pane in enumerate(panes(side)):
+        for n, pane in enumerate(panes(side, GLASS)):
             outline = rounded(pane, 0.05, 8)
             along = (pane[1] - pane[0]).normalized()
             up = (pane[3] - pane[0]) - along * (pane[3] - pane[0]).dot(along)
             up.normalize()
             base = len(points)
-            faces.append(tuple(range(base, base + len(outline))) if side > 0 else tuple(reversed(range(base, base + len(outline)))))
+            faces.append(
+                tuple(range(base, base + len(outline)))
+                if side > 0
+                else tuple(reversed(range(base, base + len(outline))))
+            )
             points += outline
-            places += [((p - pane[0]).dot(along) + 2 * n + (4 if side > 0 else 0), (p - pane[0]).dot(up)) for p in outline]
+            places += [
+                (
+                    (p - pane[0]).dot(along) + 2 * n + (4 if side > 0 else 0),
+                    (p - pane[0]).dot(up),
+                )
+                for p in outline
+            ]
     thing = make("glass", points, faces)
     layer = thing.data.uv_layers.new(name="ink")
     for loop in thing.data.loops:
-        layer.data[loop.index].uv = places[loop.vertex_index][0], 1 - places[loop.vertex_index][1]
+        layer.data[loop.index].uv = (
+            places[loop.vertex_index][0],
+            1 - places[loop.vertex_index][1],
+        )
     return thing
 
 
@@ -252,10 +327,19 @@ def exported(room, height, path):
 
     # the shader paints everything, so the file holds one plain material.
     room.data.materials.clear()
-    room["paint"] = json.dumps([[*(round(c, 4) for c in linear(colour)), rough, metal] for *colour, rough, metal in FINISHES.values()])
-    room["pivots"] = json.dumps([[[round(c, 4) for c in v] for v in pair] for pair in pivots()])
+    room["paint"] = json.dumps(
+        [
+            [*(round(c, 4) for c in linear(colour)), rough, metal]
+            for *colour, rough, metal in FINISHES.values()
+        ]
+    )
+    room["pivots"] = json.dumps(
+        [[[round(c, 4) for c in v] for v in pair] for pair in pivots()]
+    )
     corners = [pane for side in (-1, 1) for pane in panes(side)]
-    room["windows"] = json.dumps([[[round(c, 4) for c in p] for p in pane] for pane in corners])
+    room["windows"] = json.dumps(
+        [[[round(c, 4) for c in p] for p in pane] for pane in corners]
+    )
     room["sheet"] = [SHEET, height]
     room["labels"] = json.dumps(labels(Board.sheet), separators=(",", ":"))
     activate(room, glass())
@@ -286,7 +370,13 @@ def build(out, draft):
     room = assembled(shape, height)
     out.mkdir(exist_ok=True, parents=True)
     lit(room, out / "cockpit-light.webp", draft)
-    print("triangles", sum(len(f.vertices) - 2 for f in room.data.polygons), "sheet", SHEET, height)
+    print(
+        "triangles",
+        sum(len(f.vertices) - 2 for f in room.data.polygons),
+        "sheet",
+        SHEET,
+        height,
+    )
     return room, height
 
 
@@ -303,6 +393,19 @@ if __name__ == "__main__":
         sys.path.insert(0, str(HERE))
         main()
     else:
-        blender = os.environ.get("BLENDER") or shutil.which("blender") or "/Volumes/Exact/tools/blender/Blender.app/Contents/MacOS/Blender"
-        flags = ["--background", "--factory-startup", "--offline-mode", "--disable-autoexec", "--python-exit-code", "1"]
-        subprocess.run([blender, *flags, "--python", __file__, "--", *sys.argv[1:]], check=True)
+        blender = (
+            os.environ.get("BLENDER")
+            or shutil.which("blender")
+            or "/Volumes/Exact/tools/blender/Blender.app/Contents/MacOS/Blender"
+        )
+        flags = [
+            "--background",
+            "--factory-startup",
+            "--offline-mode",
+            "--disable-autoexec",
+            "--python-exit-code",
+            "1",
+        ]
+        subprocess.run(
+            [blender, *flags, "--python", __file__, "--", *sys.argv[1:]], check=True
+        )

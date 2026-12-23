@@ -37,7 +37,16 @@ FINISHES = {
 }
 NAMES = list(FINISHES)
 # what moves: nothing, the two yokes, the levers of power, flaps and gear, the two wipers.
-PARTS = ("room", "yoke left", "yoke right", "power", "flaps", "gear", "wiper left", "wiper right")
+PARTS = (
+    "room",
+    "yoke left",
+    "yoke right",
+    "power",
+    "flaps",
+    "gear",
+    "wiper left",
+    "wiper right",
+)
 
 
 class Shape:
@@ -89,7 +98,9 @@ class Shape:
             )
         self.skin(rings, finish, part)
 
-    def pillow(self, middle, half, finish, part="room", turn=0.0, square=3.6, around=20, up=9):
+    def pillow(
+        self, middle, half, finish, part="room", turn=0.0, square=3.6, around=20, up=9
+    ):
         """A soft box: a ball that swells towards the corners. turn leans it to the tail."""
         lean, middle = Quaternion((1, 0, 0), turn), Vector(middle)
         sides = [half[1] * p.y for p in evenly(square, half[0], half[1], up)]
@@ -97,7 +108,13 @@ class Shape:
         rings = []
         for y in sides:
             wide = (1 - min(abs(y / half[1]), 0.999) ** square) ** (1 / square)
-            rings.append([middle + lean @ Vector((half[0] * p.x * wide, y, -half[2] * p.y * wide)) for p in ring])
+            rings.append(
+                [
+                    middle
+                    + lean @ Vector((half[0] * p.x * wide, y, -half[2] * p.y * wide))
+                    for p in ring
+                ]
+            )
         self.skin(rings, finish, part)
 
 
@@ -114,7 +131,11 @@ def evenly(square, a, b, steps, quarters=2):
         goal = way[-1] * n / steps
         while k < 239 and way[k + 1] < goal:
             k += 1
-        points.append(curve[k].lerp(curve[k + 1], (goal - way[k]) / max(way[k + 1] - way[k], 1e-9)))
+        points.append(
+            curve[k].lerp(
+                curve[k + 1], (goal - way[k]) / max(way[k + 1] - way[k], 1e-9)
+            )
+        )
     return points
 
 
@@ -124,7 +145,9 @@ def rounded(corners, radius, steps=2):
     for i, corner in enumerate(corners):
         corner = Vector(corner)
         ways = [Vector(corners[k]) - corner for k in (i - 1, (i + 1) % len(corners))]
-        a, b = (corner + way.normalized() * min(radius, 0.49 * way.length) for way in ways)
+        a, b = (
+            corner + way.normalized() * min(radius, 0.49 * way.length) for way in ways
+        )
         for k in range(steps + 1):
             t = k / steps
             points.append(a * (1 - t) ** 2 + corner * (2 * t * (1 - t)) + b * t**2)
@@ -144,7 +167,10 @@ def inset(outline, width):
 
 def rect(u, v, width, height):
     x, y = width / 2, height / 2
-    return [Vector(p) for p in ((u - x, v - y), (u + x, v - y), (u + x, v + y), (u - x, v + y))]
+    return [
+        Vector(p)
+        for p in ((u - x, v - y), (u + x, v - y), (u + x, v + y), (u - x, v + y))
+    ]
 
 
 class Board:
@@ -152,8 +178,15 @@ class Board:
 
     sheet = []
 
-    def __init__(self, shape, middle, up, size, density=1.5, right=(1, 0, 0), share=None):
-        self.shape, self.middle, self.size, self.density = shape, Vector(middle), size, density
+    def __init__(
+        self, shape, middle, up, size, density=1.5, right=(1, 0, 0), share=None
+    ):
+        self.shape, self.middle, self.size, self.density = (
+            shape,
+            Vector(middle),
+            size,
+            density,
+        )
         self.right, self.up = Vector(right).normalized(), Vector(up).normalized()
         self.out = self.right.cross(self.up)
         # two boards with the same labels share one place.
@@ -181,7 +214,9 @@ class Board:
             a, b = Vector(a), Vector(b)
             way = (b - a).normalized() * width / 2
             side = Vector((-way.y, way.x))
-            self.patch([a - way - side, b + way - side, b + way + side, a - way + side], colour)
+            self.patch(
+                [a - way - side, b + way - side, b + way + side, a - way + side], colour
+            )
 
     def border(self, u, v, width, height, colour="black", thick=0.0012):
         corners = rect(u, v, width, height)
@@ -191,13 +226,23 @@ class Board:
         """Black and yellow, as around everything that you must not touch by accident."""
         self.patch(rect(u, v, width, height), "yellow")
         long = max(width, height)
-        x, y = Vector((1, 0)) if width >= height else Vector((0, 1)), min(width, height) / 2
+        x, y = Vector((1, 0)) if width >= height else Vector((0, 1)), min(
+            width, height
+        ) / 2
         z = Vector((-x.y, x.x))
         for k in range(int(long / step)):
             a = x * (k * step - long / 2 + step * 0.2) + Vector((u, v))
             half = x * (step * 0.5)
             lean = x * min(y, step * 0.3)
-            self.patch([a - z * y, a + half - z * y, a + half + lean + z * y, a + lean + z * y], "black")
+            self.patch(
+                [
+                    a - z * y,
+                    a + half - z * y,
+                    a + half + lean + z * y,
+                    a + lean + z * y,
+                ],
+                "black",
+            )
 
     # shapes that stand on the board.
     def plate(self, outline, top, finish, base=0.0, edge=0.0015, part="room"):
@@ -220,13 +265,37 @@ class Board:
             ink=[self.texel(u, v) for _ in range(2) for u, v in outline],
         )
 
-    def block(self, u, v, width, height, top, finish, base=0.0, corner=0.002, edge=0.0008, steps=1, part="room"):
-        self.plate(rounded(rect(u, v, width, height), corner, steps), top, finish, base, edge, part)
+    def block(
+        self,
+        u,
+        v,
+        width,
+        height,
+        top,
+        finish,
+        base=0.0,
+        corner=0.002,
+        edge=0.0008,
+        steps=1,
+        part="room",
+    ):
+        self.plate(
+            rounded(rect(u, v, width, height), corner, steps),
+            top,
+            finish,
+            base,
+            edge,
+            part,
+        )
 
     def lathe(self, u, v, profile, finish, sides=12, part="room", caps="end"):
         rings = [
             [
-                (u + r * math.cos(math.tau * j / sides), v + r * math.sin(math.tau * j / sides), w)
+                (
+                    u + r * math.cos(math.tau * j / sides),
+                    v + r * math.sin(math.tau * j / sides),
+                    w,
+                )
                 for j in range(sides)
             ]
             for r, w in profile
@@ -246,25 +315,60 @@ class Board:
         self.lid(rect(u, v, width, height), 0.0038, finish)
         self.border(u, v, width + 0.001, height + 0.001)
 
-    def knob(self, u, v, r=0.0085, height=0.014, turn=0.6, finish="plastic", part="room"):
-        self.lathe(u, v, [(r * 1.15, 0), (r * 0.98, height * 0.3), (r * 0.84, height)], finish, 9, part)
+    def knob(
+        self, u, v, r=0.0085, height=0.014, turn=0.6, finish="plastic", part="room"
+    ):
+        self.lathe(
+            u,
+            v,
+            [(r * 1.15, 0), (r * 0.98, height * 0.3), (r * 0.84, height)],
+            finish,
+            9,
+            part,
+        )
         way = Vector((math.sin(turn), math.cos(turn)))
         side = Vector((way.y, -way.x)) * r * 0.1
         a, b = Vector((u, v)) + way * r * 0.1, Vector((u, v)) + way * r * 0.76
-        mark = [self.place(*p, height + 0.0004) for p in (a + side, b + side, b - side, a - side)]
+        mark = [
+            self.place(*p, height + 0.0004)
+            for p in (a + side, b + side, b - side, a - side)
+        ]
         self.shape.add(mark, [(0, 1, 2, 3)], "white", part)
 
     def switch(self, u, v, up=True, tip="metal"):
         self.lathe(u, v, [(0.0052, 0), (0.0045, 0.003)], "metal", 6)
         lean = 0.0065 if up else -0.0065
         ends = [(0, 0.002, 0.0016), (lean, 0.018, 0.0026)]
-        self.shape.rod([self.place(u, v + a, w) for a, w, _ in ends], [r for *_, r in ends], tip, sides=5)
+        self.shape.rod(
+            [self.place(u, v + a, w) for a, w, _ in ends],
+            [r for *_, r in ends],
+            tip,
+            sides=5,
+        )
 
-    def screen(self, u, v, width, height, hole, finish, top=0.012, bezel="bezel", corner=0.01, up=0.0):
+    def screen(
+        self,
+        u,
+        v,
+        width,
+        height,
+        hole,
+        finish,
+        top=0.012,
+        bezel="bezel",
+        corner=0.01,
+        up=0.0,
+    ):
         """A frame around a glass. The glass counts from nought to one, not on the sheet."""
         outer = rounded(rect(u, v, width, height), corner, 3)
         inner = rounded(rect(u, v + up, *hole), 0.004, 3)
-        rings = [(outer, 0), (outer, top - 0.0025), (inset(outer, 0.0025), top), (inner, top), (inset(inner, 0.002), top - 0.005)]
+        rings = [
+            (outer, 0),
+            (outer, top - 0.0025),
+            (inset(outer, 0.0025), top),
+            (inner, top),
+            (inset(inner, 0.002), top - 0.005),
+        ]
         self.shape.skin(
             [[self.place(a, b, w) for a, b in points] for points, w in rings],
             bezel,
@@ -277,14 +381,25 @@ class Board:
             [(0, 1, 2, 3)],
             finish,
             # the exporter counts from the top, so the shader gets nought at the lower left corner.
-            ink=[(0, 1), (1, 1), (1, 0), (0, 0)] if finish != "text" else [self.texel(a, b) for a, b in glass],
+            ink=(
+                [(0, 1), (1, 1), (1, 0), (0, 0)]
+                if finish != "text"
+                else [self.texel(a, b) for a, b in glass]
+            ),
         )
         for a in (-1, 1):
             for b in (-1, 1):
-                spot = Vector((u + a * (width / 2 - 0.007), v + b * (height / 2 - 0.007)))
+                spot = Vector(
+                    (u + a * (width / 2 - 0.007), v + b * (height / 2 - 0.007))
+                )
                 self.shape.skin(
                     [
-                        [self.place(spot.x + r * math.cos(t), spot.y + r * math.sin(t), w) for t in (math.tau * j / 5 for j in range(5))]
+                        [
+                            self.place(
+                                spot.x + r * math.cos(t), spot.y + r * math.sin(t), w
+                            )
+                            for t in (math.tau * j / 5 for j in range(5))
+                        ]
                         for r, w in ((0.0027, top - 0.001), (0.0018, top + 0.0009))
                     ],
                     "metal",
@@ -301,4 +416,6 @@ class Drum(Board):
 
     def place(self, u, v, w=0.0):
         a = -v / self.radius
-        return self.middle + Vector((u, math.cos(a) * (self.radius + w), math.sin(a) * (self.radius + w)))
+        return self.middle + Vector(
+            (u, math.cos(a) * (self.radius + w), math.sin(a) * (self.radius + w))
+        )
