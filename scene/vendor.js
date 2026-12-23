@@ -35,6 +35,7 @@ export {
   MeshStandardMaterial,
   MeshBasicMaterial,
   NearestFilter,
+  NormalBlending,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
