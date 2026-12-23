@@ -2,7 +2,7 @@
 //
 // picture.js adds up a few frames and has to know where each point was in the frame before.
 // for the street the camera alone tells it. everything else says here where its box stands.
-import { Matrix4 } from "./three.js";
+import { Matrix4, Vector3 } from "./three.js";
 
 export const capacity = 160;
 
@@ -14,6 +14,15 @@ export const moving = {
   // half axes and, in every fourth place, its centre.
   boxes: new Float32Array(capacity * 24),
 };
+
+// the eye of the chase camera is where the next car in a queue stands. a body has no inside, so only the wheels
+// would show from in there. nobody draws a vehicle around the eye.
+export const eye = new Vector3();
+// x, y and z are its middle on the road, dx and dz the way that it points, long and wide half of its size.
+export function aroundEye(x, y, z, dx, dz, long, wide) {
+  const u = eye.x - x, v = eye.z - z;
+  return Math.abs(u * dx + v * dz) < long && Math.abs(u * dz - v * dx) < wide && Math.abs(eye.y - y) < 3.2;
+}
 
 // matrix places the thing in the world, centre and half size are metres of its own.
 export function follow(thing, matrix, [x, y, z], [w, h, d]) {

@@ -4,7 +4,7 @@ import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
 import { darkens, glows } from "./air.js";
-import { follow } from "./motion.js";
+import { aroundEye, follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
@@ -267,6 +267,7 @@ export function createTraffic(scene, life, cars, services, broken) {
         )
           continue;
       }
+      if (aroundEye(c.x, c.roadY ?? 0, c.z, c.dx, c.dz, 2.6, 1.15)) continue;
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
       const m = models[Number(suv)];
