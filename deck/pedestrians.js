@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { footTraffic } from "./foot-traffic.js";
 import { surfaceHeight } from "./spatial.js";
@@ -341,7 +342,7 @@ export function createPeople(scene, renderer, simulate) {
     ctx.fillStyle = falloff;
     ctx.fillRect(0, 0, 64, 64);
   });
-  const shade = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  const shade = darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   batch("shadow", new T.PlaneGeometry(1.05, 1.14).rotateX(-Math.PI / 2), shade, capacity);
   scene.add(group);
   const root = new T.Object3D(),

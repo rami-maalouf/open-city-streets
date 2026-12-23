@@ -1,6 +1,7 @@
 // the underground view has its own projection and lighting. the car's world,
 // camera and clock remain intact, even when switching between several stops.
 import * as T from "./three.js";
+import { lend, room } from "./air.js";
 import { randomStream } from "./surfaces.js";
 import { createPeople } from "./pedestrians.js";
 import { material, disposeGroup } from "./subway-mesh.js";
@@ -60,6 +61,9 @@ export function nearestStation(stations, pose) {
   }
   return nearest;
 }
+
+// dark air, and a little light from everywhere for what shines.
+const tunnelAir = { ...room([0.12, 0.115, 0.105], [0.09, 0.09, 0.1]), airThick: 0.011, airEnd: 1900 };
 
 function createRiders(scene, renderer) {
   const random = randomStream(15465);
@@ -149,7 +153,7 @@ export function createSubway(scene, data) {
   function init(renderer) {
     world = new T.Scene();
     world.background = new T.Color(0x111118);
-    world.fog = new T.FogExp2(0x131017, 0.016);
+    world.fog = new T.FogExp2();
     const ambient = new T.HemisphereLight(0xfff2dc, 0x9997a0, 1.94);
     const light = new T.DirectionalLight(0xfff5de, 1.88);
     light.position.set(-3, 5, 2);
@@ -176,7 +180,7 @@ export function createSubway(scene, data) {
     pan = clamp(pan - dx * 0.0043, -Math.PI, Math.PI);
     tilt = clamp(tilt - dy * 0.0043, -1.06, 1.06);
   }
-  function render(renderer, dt, effectsLevel = 0) {
+  function render(renderer, picture, dt, effectsLevel = 0) {
     if (!active) return;
     if (!world) init(renderer);
     seconds += dt;
@@ -240,7 +244,9 @@ export function createSubway(scene, data) {
       camera.fov = 56 + narrow * 18;
     }
     camera.updateProjectionMatrix();
-    renderer.render(world, camera);
+    const daylight = lend(tunnelAir);
+    picture.draw(world, camera);
+    daylight();
   }
   function dispose() {
     audio.dispose();

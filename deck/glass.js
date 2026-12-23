@@ -34,17 +34,18 @@ export const mirror = `
     // paler with every kilometre. a low floor only sees its own street.
     float drop = max(.004,-ray.y);
     float blocked = smoothstep(.01,-.01,ray.y);
-      // look up the roofs one street away in the direction of the reflection.
-      vec2 across = from.xz + ray.xz/level*44.;
-      float roofs = roofsAt(across) * (.45+1.15*blockSeed(floor(across/21.)));
-      float height = from.y+44.*ray.y/level;
-      blocked *= exp(-from.y/drop*.0011);
-      blocked = max(blocked,reachMapped(from.xz)*(1.-smoothstep(-2.,3.,height-roofs)));
+    // look up the roofs one street away in the direction of the reflection.
+    vec2 across = from.xz + ray.xz/level*44.;
+    float roofs = roofsAt(across) * (.45+1.15*blockSeed(floor(across/21.)));
+    float height = from.y+44.*ray.y/level;
+    blocked *= exp(-from.y/drop*.0011);
+    blocked = max(blocked,reachMapped(from.xz)*(1.-smoothstep(-2.,3.,height-roofs)));
     vec3 upward = normalize(vec3(ray.x,max(.02,ray.y),ray.z));
-    vec4 above = skyAlong(upward);
-    vec3 open = above.rgb + discLight(upward,above.w);
-    vec3 street = vec3(.115,.130,.150)*(.08+daylight)*(.8+.5*tilt) + twilight*vec3(.09,.045,.028);
-    return min(mix(open,street,blocked),vec3(14.));
+    vec3 open = skyLight(upward,.05);
+    // a pane that stands just right shows the sun itself.
+    float disc = smoothstep(.9988,.9997,dot(upward,sun));
+    if (disc > 0.) open += sunlight * disc * 40. * sunReach(from + ray*5.);
+    return min(mix(open,streetLight*(1.05+.6*tilt),blocked),vec3(14.));
   }
 `;
 

@@ -1,6 +1,6 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
-import { sunlight } from "./time.js";
+import { light } from "./air.js";
 import { prairie } from "./prairie.js";
 
 // north to south within each row. rows run from the continental divide east
@@ -94,10 +94,7 @@ export async function rockies(context) {
   const snow = { value: 0 };
   groundDetail(scene, terrain.material, snow);
   const uniforms = {
-    sun: { value: new T.Vector3() },
-    day: { value: 1 },
-    twilight: { value: 0 },
-    cloud: { value: 0 },
+    ...light,
     fields: { value: texture },
   };
   // project from the moving camera but keep the same depth as the sky. the
@@ -105,7 +102,6 @@ export async function rockies(context) {
   const material = new T.ShaderMaterial({
     uniforms,
     depthWrite: false,
-    toneMapped: false,
     vertexShader: `
       varying vec3 terrain;
       varying vec3 incline;
@@ -121,10 +117,9 @@ export async function rockies(context) {
     fragmentShader: `
       varying vec3 terrain;
       varying vec3 incline;
-      uniform vec3 sun;
-      uniform float day, twilight, cloud;
+      #include <light>
       uniform sampler2D fields;
-      float grain(vec2 p) {
+      float speck(vec2 p) {
         vec3 a = fract(p.xyx * vec3(.1031,.1030,.0973));
         a += dot(a, a.yzx + 33.33);
         return fract((a.x + a.y) * a.z);
@@ -132,8 +127,8 @@ export async function rockies(context) {
       float noiseAt(vec2 p) {
         vec2 u = fract(p), a = floor(p);
         u = u * u * (3. - 2. * u);
-        return mix(mix(grain(a), grain(a + vec2(1.,0.)), u.x),
-                   mix(grain(a + vec2(0.,1.)), grain(a + 1.), u.x), u.y);
+        return mix(mix(speck(a), speck(a + vec2(1.,0.)), u.x),
+                   mix(speck(a + vec2(0.,1.)), speck(a + 1.), u.x), u.y);
       }
       void main() {
         vec3 face = normalize(cross(dFdx(terrain), dFdy(terrain)));
@@ -147,23 +142,19 @@ export async function rockies(context) {
         // wind-scoured walls expose limestone between snow pockets.
         float slope = clamp(1. - normal.y, 0., 1.);
         float snow = smoothstep(2140., 2510., elevation - slope * 2100. - normal.x * 240. + fluting * 640.);
-        vec3 pine = mix(vec3(.14,.255,.295), vec3(.24,.35,.44), smoothstep(1000.,1700.,elevation));
-        vec3 rock = mix(vec3(.14,.20,.29), vec3(.46,.49,.56), sunlit);
-        vec3 ice = mix(vec3(.53,.65,.81), vec3(1.,.99,.97), sunlit);
-        vec3 colour = mix(pine, mix(rock, ice, snow), crest);
-        float distanceM = length(terrain.xz - cameraPosition.xz);
+        vec3 pine = mix(vec3(.034,.055,.038), vec3(.075,.092,.075), smoothstep(1000.,1700.,elevation));
+        vec3 colour = mix(pine, mix(vec3(.165,.16,.155), vec3(.84,.88,.93), snow), crest);
         vec2 uv = (vec2(132000.,100000.) - terrain.zx) / 200000.;
-        vec3 land = texture2D(fields, uv).rgb;
+        vec3 land = pow(texture2D(fields, uv).rgb, vec3(2.2));
         float ranges = smoothstep(28500., 72500., terrain.z);
-        colour = mix(land, colour, ranges);
-        float haze = mix(smoothstep(2500., 62500., distanceM) * .74,
-                         .15 + .53 * smoothstep(26000.,160000.,distanceM), ranges);
-        colour = mix(colour, vec3(.78,.85,.95), haze);
-        colour = mix(vec3(.049,.081,.128) + .033*snow, colour, day);
-        colour = mix(colour, vec3(.24,.23,.31) + sunlit * vec3(.69,.36,.21), twilight*.76);
-        colour = mix(colour, mix(vec3(.15,.2,.27), vec3(.76,.8,.82), day), cloud);
+        colour = mix(land, colour, ranges) * (ambient(normal) + sunlight * mix(max(sun.y, 0.), sunlit, ranges));
+        // the lens that makes the mountains taller also brings them nearer.
+        highp vec3 way = terrain - cameraPosition;
+        highp float far = length(way) * .5;
+        vec3 through = exp(-far * (airThin + airThick * exp(-.5 * max(cameraPosition.y, 300.) / 1200.)));
+        vec3 behind = clearSky(normalize(vec3(way.x, max(way.y, 0.), way.z)));
         float edge = max(smoothstep(86000.,104000.,abs(terrain.x)), smoothstep(49000.,68000.,-terrain.z));
-        colour = mix(colour, mix(vec3(.11,.17,.27),vec3(.76,.83,.92),day),edge);
+        colour = mix(behind, colour, through * (1. - edge));
         gl_FragColor = vec4(colour,1.);
       }`,
   });
@@ -176,11 +167,6 @@ export async function rockies(context) {
     update(p, flight, hour, weather) {
       plants.update(p, flight, hour, weather);
       snow.value = Number(weather === "snow");
-      const s = sunlight(hour);
-      uniforms.sun.value.set(s.x, s.y, s.z);
-      uniforms.day.value = s.day;
-      uniforms.twilight.value = s.twilight;
-      uniforms.cloud.value = weather === "overcast" ? 0.74 : 0;
       range.visible = weather !== "rain" && weather !== "snow";
     },
     dispose() {

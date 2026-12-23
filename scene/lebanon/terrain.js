@@ -89,6 +89,15 @@ async function asset(name) {
 
 // the national texture doubles as the chart. a second satellite pass covers
 // greater beirut at 12 m per pixel and fades out across a 3 km perimeter.
+// the sun and the sky of the hour shine on the picture of the land. it was painted for a
+// bright day, when both together send back about two.
+const lit = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <color_fragment>",
+    "#include <color_fragment>\n diffuseColor.rgb *= .5 * (skyAbove + sunlight * max(sun.y, 0.));",
+  );
+};
+
 function coastalDetail(material) {
   const detailNorth = -30720,
     detailWest = 9600,
@@ -103,6 +112,7 @@ function coastalDetail(material) {
     failed = false,
     loadedAt = 0;
   material.onBeforeCompile = (shader) => {
+    lit(shader);
     shader.uniforms.coastMap = localMap;
     shader.uniforms.coastStrength = strength;
     shader.fragmentShader =
@@ -127,17 +137,6 @@ function coastalDetail(material) {
         }
         diffuseColor *= surface;
       `,
-        )
-        .replace(
-          "#include <fog_fragment>",
-          `
-        #if defined(USE_FOG) && defined(FOG_EXP2)
-          // keep the mountains visible in clear air. in thick weather the
-          // terrain and street meshes must fade into the same bank of fog.
-          float density = mix(.000033, fogDensity, smoothstep(.00018,.000275,fogDensity));
-          float haze = 1.0 - exp(-density * density * vFogDepth * vFogDepth);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
-        #endif`,
         );
   };
   function release() {
@@ -202,7 +201,8 @@ export async function createTerrain(scene, profile) {
   const group = new T.Group();
   group.name = "Regional terrain";
   // the atlas already includes slope shading and a satellite-based natural light pass.
-  const material = new T.MeshBasicMaterial({ map: texture, toneMapped: false });
+  const material = new T.MeshBasicMaterial({ map: texture });
+  material.onBeforeCompile = lit;
   const detail = cells === 2048 ? coastalDetail(material) : {update(){},release(){}};
   const chunks = [],
     levels = new Map();
@@ -249,8 +249,7 @@ export async function createTerrain(scene, profile) {
       if (chunk.skip !== skip) rebuild(chunk, skip);
     }
   }
-  function update(camera, light = 1) {
-    material.color.setScalar(light);
+  function update(camera) {
     if (!group.visible) return;
     const { x, z } = camera.position;
     if (!street) detail.update(x, z);
