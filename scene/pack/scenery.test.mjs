@@ -21,7 +21,7 @@ async function pack(model, name = "model.glb") {
 // a road and a lake that cross many cells, a house on a corner of four, towers and small things.
 function town(height = 40) {
   const road = shape("asphalt"), lake = shape("lake"), walls = shape("facade"), roof = shape("rooftop");
-  const rail = shape("steel"), crane = shape("steel"), lens = shape("green");
+  const rail = shape("steel"), crane = shape("steel");
   const grass = shape("grass", { trees: "[[1,2,3]]", parking: "[[4,5,6]]" });
   road.face([[-700, 0, -3], [900, 0.5, -3], [900, 0.5, 6], [-700, 0, 6]], [0, 1, 0]);
   lake.face([[600, -1, -900], [1800, -1, -900], [1800, -1, 1300], [600, -1, 1300]], [0, 1, 0]);
@@ -31,14 +31,11 @@ function town(height = 40) {
   tower(walls, roof, -600, -700, 30, 90);
   rail.face([[40, 1, 10], [44, 1, 10], [44, 1.1, 10], [40, 1.1, 10]], [0, 0, 1]);
   crane.face([[50, 0, 40], [52, 0, 40], [52, 60, 40], [50, 60, 40]], [0, 0, 1]);
-  // one lamp of six quads around its centre.
-  const ring = Array.from({ length: 7 }, (_, i) => [Math.cos(i * Math.PI / 3) * 0.1, Math.sin(i * Math.PI / 3) * 0.1]);
-  for (let i = 0; i < 6; i++) lens.face([[7, 5, 9], [7 + ring[i][0], 5 + ring[i][1], 9], [7 + ring[i + 1][0], 5 + ring[i + 1][1], 9.02], [7, 5, 9]], [0, 0, 1]);
   rail.positions.push(...crane.positions);
   rail.normals.push(...crane.normals);
   rail.uv.push(...crane.uv);
   rail.indices.push(...crane.indices.map((i) => i + 4));
-  return { parts: [grass, road, lake, walls, roof, rail], lens };
+  return [grass, road, lake, walls, roof, rail];
 }
 
 // the area of a surface and the sums of place, normal and texture over it. cutting a triangle
@@ -60,8 +57,8 @@ async function open(file) {
 }
 
 test("every surface of the model is in the cell where it lies, and none is lost or stretched", async () => {
-  const { parts, lens } = town();
-  const index = await pack(writeModel([...parts, lens]));
+  const parts = town();
+  const index = await pack(writeModel(parts));
   const before = {}, after = {};
   for (const { name, positions: p, normals, uv, indices } of parts) for (let i = 0; i < indices.length; i += 3) {
     measure(before, name, indices.slice(i, i + 3).map((v) => [...p.slice(v * 3, v * 3 + 3), ...normals.slice(v * 3, v * 3 + 3), ...uv.slice(v * 2, v * 2 + 2)]));
@@ -101,29 +98,28 @@ test("every surface of the model is in the cell where it lies, and none is lost 
   const base = await open(shapeFiles(index).find(({ kind, x, z }) => kind === "base" && !x && !z));
   expect(base.cell.parts.map(({ name }) => name)).toContain("steel");
   const planted = await Bun.file(join(city(), "planted.json")).json();
-  expect(planted).toMatchObject({ trees: [[1, 2, 3]], parking: [[4, 5, 6]], signals: [{ y: 5 }] });
-  expect(index.materials).not.toContain("green");
+  expect(planted).toMatchObject({ trees: [[1, 2, 3]], parking: [[4, 5, 6]] });
 });
 
 test("a changed building gives a new name to its own cell only", async () => {
-  await pack(writeModel(town().parts));
+  await pack(writeModel(town()));
   const before = new Set(await readdir(city()));
-  await pack(writeModel(town().parts));
+  await pack(writeModel(town()));
   expect(new Set(await readdir(city()))).toEqual(before);
-  await pack(writeModel(town(44).parts));
+  await pack(writeModel(town(44)));
   const after = new Set(await readdir(city()));
   expect(after.size).toBe(before.size);
   expect([...after].filter((name) => !before.has(name)).map((name) => name.split(".").slice(0, 2))).toEqual([["0_0", "base"]]);
 });
 
 test("invalid or transformed models cannot replace a city", async () => {
-  const good = writeModel(town().parts);
+  const good = writeModel(town());
   await pack(good);
   const before = (await readdir(city())).sort();
   for (const model of [
     good.subarray(0, 40),
-    writeModel(town().parts, (data) => { data.nodes[0].translation = [1000, 0, 0]; }),
-    writeModel(town().parts, (data) => { data.accessors[3].count += 3; }),
+    writeModel(town(), (data) => { data.nodes[0].translation = [1000, 0, 0]; }),
+    writeModel(town(), (data) => { data.accessors[3].count += 3; }),
   ]) {
     await expect(pack(model)).rejects.toThrow("unsupported city model");
     expect((await readdir(city())).sort()).toEqual(before);

@@ -1,0 +1,202 @@
+"""dress the pavements: what the city has measured, and what gathers in front of the shops.
+
+a pavement has three strips. bins, hydrants, racks and boxes stand beside the kerb. tables, chairs
+and boards stand at the houses. nothing stands between them, because people walk there.
+"""
+
+import json
+import math
+import random
+import tomllib
+from collections import defaultdict
+
+import numpy as np
+from footways import stripes
+from shapely import LineString, STRtree, contains_xy, linestrings, points, prepare
+
+# how far a thing reaches from its middle across the pavement, in metres.
+ROOM = {
+    "bin": 0.4, "hydrant": 0.2, "bench": 0.32, "rack": 0.2, "bike": 0.3, "moped": 0.5, "newsbox": 0.3, "postbox": 0.35,
+    "planter": 0.5, "table": 0.42, "chair": 0.3, "board": 0.3, "cart": 0.5, "meter": 0.1, "shelter": 0.6, "generator": 0.52,
+}  # fmt: skip
+# how far a long one reaches along it.
+LONG = {"bench": 0.9, "cart": 1, "shelter": 2.1, "generator": 1.1}
+# no car can knock these down. each is some discs: along, away from the kerb, and the radius.
+SOLID = {
+    "shelter": [(-1.88, -0.42, 0.06), (-1.88, 0.44, 0.06), (1.84, -0.3, 0.2), (1.84, 0.3, 0.2), (0, 0.44, 0.06)],
+    "generator": [(-0.6, 0, 0.5), (0, 0, 0.5), (0.6, 0, 0.5)],
+}
+# people walk between these distances from the kerb, see footways.py.
+WALK = (1.31, 3.1)
+# where a thing of the kerb has its middle.
+KERB = {"hydrant": 0.75, "rack": 0.85, "bike": 0.85, "bin": 0.85, "newsbox": 0.8, "postbox": 0.85, "planter": 0.78, "bench": 0.9, "meter": 0.5, "moped": 0.75, "cart": 0.78, "shelter": 0.7, "generator": 0.72}  # fmt: skip
+
+
+class Pavement:
+    """the kerbs of a map, and what stands beside them already."""
+
+    def __init__(self, city):
+        self.city = city
+        lines = [np.asarray(ring.coords) for part in city.parts(city.asphalt) for ring in (part.exterior, *part.interiors)]
+        self.a = np.concatenate([line[:-1] for line in lines])
+        self.b = np.concatenate([line[1:] for line in lines])
+        keep = np.hypot(*(self.b - self.a).T) > 0.05
+        self.a, self.b = self.a[keep], self.b[keep]
+        self.kerbs = STRtree(linestrings(np.stack([self.a, self.b], 1)))
+        self.crossings = STRtree([zebra(*stripe) for stripe in stripes()])
+        self.taken = defaultdict(list)
+        for shape in (city.walk, city.asphalt, city.structures):
+            prepare(shape)
+        for x, z, r in city.obstacles:
+            self.take(x, -z, r)
+        for p in city.props:
+            self.take(p["x"], -p["z"], 0.25)
+        for x, z, *_ in city.planted:
+            self.take(x, -z, 0.35)
+
+    def take(self, x, y, room):
+        self.taken[int(x // 4), int(y // 4)].append((x, y, room))
+
+    def kerb(self, spots):
+        # the closest kerb of many places at once: how far, and the way from it to the houses.
+        spots = np.asarray(spots, float).reshape(-1, 2)
+        near = self.kerbs.nearest(points(spots))
+        a, way = self.a[near], self.b[near] - self.a[near]
+        t = np.clip(np.sum((spots - a) * way, 1) / np.sum(way * way, 1), 0, 1)
+        foot = a + way * t[:, None]
+        out = np.stack([-way[:, 1], way[:, 0]], 1) / np.hypot(*way.T)[:, None]
+        # the road lies on one side of its edge.
+        probe = foot + out * 0.3
+        out[contains_xy(self.city.asphalt, *probe.T)] *= -1
+        return foot, out, np.sum((spots - foot) * out, 1)
+
+    def free(self, x, y, room, apart=0.25):
+        if not contains_xy(self.city.walk, x, y):
+            return False
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                for u, v, r in self.taken.get((int(x // 4) + i, int(y // 4) + j), ()):
+                    if math.hypot(x - u, y - v) < room + r + apart:
+                        return False
+        spot = points(x, y)
+        return not (self.city.structures.dwithin(spot, room) or self.crossings.query(spot, predicate="dwithin", distance=room + 1.1).size)
+
+    def put(self, kind, x, y, angle, apart=0.25):
+        room, long = ROOM[kind], LONG.get(kind, 0)
+        out, way = (math.cos(angle), math.sin(angle)), (math.sin(angle), -math.cos(angle))
+        reach = max(0, long - room)
+        body = [(x + way[0] * s, y + way[1] * s) for s in ((-reach, 0, reach) if reach else (0,))]
+        if not all(self.free(*spot, room, apart) for spot in body):
+            return False
+        # around a corner the other kerb may be too close, or the walk of the people.
+        _, _, away = self.kerb([(x, y)])
+        if away[0] - room < 0.08 or away[0] + room > WALK[0] and away[0] - room < WALK[1]:
+            return False
+        for spot in body:
+            self.take(*spot, room)
+        self.city.prop(kind, (x, y), angle)
+        for a, o, r in SOLID.get(kind, ()):
+            self.city.add_obstacle((x + way[0] * a + out[0] * o, y + way[1] * a + out[1] * o), r)
+        return True
+
+
+def surveyed(pavement, folder, rng):
+    """move what the city has measured to its strip. what has no pavement close by is left out."""
+    path = folder / "street.json"
+    if not path.exists():
+        return
+    known = json.loads(path.read_text())
+    rows = np.array(known["things"], float).reshape(-1, 3)
+    foot, out, away = pavement.kerb(rows[:, :2])
+    for (x, y, k), q, n, far in zip(rows, foot, out, away):
+        kind = known["kinds"][int(k)]
+        if kind == "bikes" or abs(far) > 14:
+            continue
+        angle = math.atan2(n[1], n[0])
+        # the lists of some cities name the address, so the point lies in the house.
+        along = q + n * KERB[kind]
+        way = np.array([-n[1], n[0]])
+        for step in (0, 1.2, -1.2, 2.4, -2.4, 3.8, -3.8):
+            spot = along + way * step
+            if pavement.put(kind, *spot, angle + (math.pi if kind == "bench" and rng.random() < 0.6 else 0)):
+                if kind == "rack" and rng.random() < 0.4:
+                    pavement.city.prop("bike", tuple(spot - n * 0.2), angle + rng.uniform(-0.1, 0.1))
+                break
+
+
+def fronts(city):
+    """the walls of the shops: where each begins, the way along it and the way to the street."""
+    for a, b in city.shops:
+        a, b = np.array(a), np.array(b)
+        long = math.dist(a, b)
+        if long < 4.5:
+            continue
+        way = (b - a) / long
+        out = np.array([way[1], -way[0]])
+        if contains_xy(city.walk, *((a + b) / 2 + out * 1.2)):
+            yield a, way, out, long
+
+
+def gather(pavement, mix, rng):
+    for a, way, out, long in fronts(pavement.city):
+        # a wide front holds more than one shop.
+        for s in np.arange(min(3, long / 2), long - 1, 7.5):
+            door = a + way * s
+            foot, toward, away = pavement.kerb([door])
+            if not 1.5 < away[0] < 16:
+                continue
+            angle = math.atan2(-out[1], -out[0])
+            for what, share in mix.items():
+                if rng.random() < share / 10:
+                    arrange(pavement, what, door, way, out, foot[0], toward[0], angle, long - s, rng)
+
+
+def arrange(pavement, what, door, way, out, foot, toward, angle, left, rng):
+    kerb = math.atan2(toward[1], toward[0])
+    along = np.array([-toward[1], toward[0]])
+    if what in ("cafe", "chairs"):
+        # two people look at each other across a table, with the wall beside them.
+        side = math.atan2(way[1], way[0])
+        for i in range(1 if what == "chairs" else min(4, int(left / 2.1))):
+            middle = door + way * (0.4 + 2.1 * i) + out * 0.62
+            if not pavement.put("table", *middle, angle):
+                continue
+            for turn in (1, -1):
+                spot = middle + way * 0.66 * turn
+                pavement.city.prop("chair", tuple(spot), side + (0 if turn > 0 else math.pi) + rng.uniform(-0.25, 0.25))
+                pavement.take(*spot, 0.25)
+        if what == "cafe":
+            pavement.put("planter", *(door - way * 1.0 + out * 0.6), angle)
+    elif what == "board":
+        pavement.put("board", *(door + way * 1.4 + out * 0.5), angle + math.pi)
+    elif what == "planter":
+        for s in (-1.1, 1.1):
+            pavement.put("planter", *(door + way * s + out * 0.58), angle)
+    elif what == "newsbox":
+        for i in range(rng.randint(2, 4)):
+            pavement.put("newsbox", *(foot + toward * KERB["newsbox"] + along * 0.58 * i), kerb, -0.06)
+    elif what == "moped":
+        turn = rng.choice((0.42, -0.42))
+        for i in range(rng.randint(1, 5)):
+            pavement.put("moped", *(foot + toward * KERB["moped"] + along * 1.25 * i), kerb + turn + rng.uniform(-0.08, 0.08), 0.1)
+    elif what == "bike":
+        pavement.put("bike", *(foot + toward * KERB["bike"]), kerb + rng.uniform(-0.1, 0.1))
+    else:
+        pavement.put(what, *(foot + toward * KERB[what]), kerb + (math.pi if what == "bench" else 0))
+
+
+def zebra(pose, width):
+    ((x, y), angle), half = pose, width / 2 + 1.7
+    dx, dy = half * math.cos(angle), half * math.sin(angle)
+    return LineString([(x - dx, y - dy), (x + dx, y + dy)])
+
+
+def dress(city):
+    before, rng = len(city.props), random.Random(416)
+    pavement = Pavement(city)
+    surveyed(pavement, city.tables, rng)
+    gather(pavement, tomllib.loads((city.tables / "styles.toml").read_text())["pavement"], rng)
+    count = defaultdict(int)
+    for p in city.props[before:]:
+        count[p["kind"]] += 1
+    print(len(city.props) - before, "things on the pavements:", dict(count))

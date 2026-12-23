@@ -98,6 +98,7 @@ class Look:
         name, street, pick = styles.choose(key, high, shops)
         style = self.style = styles[name]
         self.street = styles.streets.index(street)
+        self.trades = "names" in styles.table["streets"][street]
         self.roof = "flat" if high > 22 else style.get("roof", "flat")
         colours = (reflect(pick.choice(style[k])) for k in ("walls", "trims", "accents", "roofs"))
         self.wall, self.trim, self.accent, self.cover = colours
@@ -206,6 +207,8 @@ def build(g, city, plots, folder):
     covered, middle, out, lengths = beside(walls, tree, eaves)
     level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
     kinds = facing(middle, out, level, tree, eaves, city.roadway)
+    # what the shops put on the pavement, see street_set.py.
+    city.shops = [(tuple(a), tuple(b)) for (_, a, b, low, _), key, kind in zip(walls, owners, kinds) if kind == front and not low and looks[key].trades]
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)

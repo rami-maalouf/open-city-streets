@@ -56,8 +56,8 @@ def parts(`,
     "scene/build.py",
     replace(
       build,
-      'signs.update({name: "nyroad_" + name for name, *_ in city.roads})',
-      "signs.update(city.layout.labels(city.roads))",
+      "signs.update(dict.fromkeys(name for name, *_ in city.roads))",
+      "signs.update(dict.fromkeys(city.layout.main_streets(city.roads)))",
     ),
   );
   await put(
@@ -65,9 +65,9 @@ def parts(`,
     replace(await read("scene/nyc/layout.py"), 'not name.endswith("Street")', "not name or width < 6"),
   );
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
-  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "styles.py", "styles.toml"])
+  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "street_set.py", "styles.py", "styles.toml"])
     await put("scene/" + file, await read("scene/" + file));
-  for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/geography/" + file);
+  for (const file of ["styles.toml", "facts.json", "street.json"]) await copy(source(file), "scene/geography/" + file);
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
   // a large landmark has a file of its own.

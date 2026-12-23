@@ -53,6 +53,16 @@ shops = [
   "بن ومكسرات", "Antiquités | أنتيكا", "Galerie des Arts", "تنظيف ثياب | Pressing Express", "Quincaillerie | عدة وخرضوات", "Fleur d'Oranger", "ملحمة ومشاوي", "Dentelle & Soie",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 1.0
+chairs = 1.6
+moped = 0.9
+planter = 1.8
+board = 0.5
+bin = 0.6
+generator = 0.3
+
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 # canvas hangs over some of the shops. goods are what they sell, see scene/modules/goods.py.

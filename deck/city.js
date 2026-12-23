@@ -371,7 +371,7 @@ function mount(world) {
     if (laying(eye.x, eye.z)) schedule();
     if (trees.follow(camera, dt, conditions)) renderer.shadowMap.needsUpdate = true;
     if (mobile) parking.detail(camera.position);
-    const flying = props.update(driver, dt);
+    const flying = props.update(driver, dt, camera);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
     if (view.dataset.flying !== String(props.active)) view.dataset.flying = String(props.active);

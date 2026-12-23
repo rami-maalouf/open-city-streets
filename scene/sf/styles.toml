@@ -45,6 +45,14 @@ china = [
   "風箏店 | The Kite House", "海鮮市場 | Seafood Market", "萬壽堂藥行", "紅門燒臘 | Red Gate Barbecue",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 1.2
+board = 1.6
+planter = 1.2
+newsbox = 0.6
+bike = 0.4
+
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], goods = ["cafe", "books", "cakes", "antiques", "plants", "dresses", "bags", "furniture"], names = "shops" }
 china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "antiques", "cakes", "watches", "care", "dresses", "bags"], names = "china" }

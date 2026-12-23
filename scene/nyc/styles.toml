@@ -44,6 +44,16 @@ shops = [
   "Kebab Express", "Curry Corner", "서울식당 | Seoul Kitchen", "Ramen Yard", "Park Row Tailors", "Silver Spoon Cafe", "Night Owl News", "Theatre Row Posters",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 0.6
+board = 1.2
+planter = 0.9
+newsbox = 0.5
+moped = 0.5
+cart = 0.16
+bike = 0.4
+
 [streets]
 shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], goods = ["cafe", "fruit", "dresses", "suits", "cakes", "bags", "radios", "cans"], names = "shops" }
 plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["suits", "care", "bags", "watches", "cafe", "dresses", "furniture", "cans"], names = "shops" }

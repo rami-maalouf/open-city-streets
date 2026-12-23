@@ -4,6 +4,7 @@
 // a shape is in every cell that it reaches, so a question about one place needs one block.
 // places are whole centimetres, each written as the step from the last one.
 import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
+import { fixed } from "../../deck/furniture.js";
 import { furniture } from "../../deck/props.js";
 
 // metres around a car or a walker in which a shape can matter to them.
@@ -78,7 +79,7 @@ export function cutBlocks(district, parking = []) {
   });
   props.forEach(({ kind, x, z }, id) => {
     if (!furniture.includes(kind)) throw Error("unknown breakable kind " + kind);
-    touch("props", x, z, x, z, [id, x, z, furniture.indexOf(kind)]);
+    if (!fixed.has(kind)) touch("props", x, z, x, z, [id, x, z, furniture.indexOf(kind)]);
   });
   parking.forEach(([x, z, angle], id) => touch("parking", x, z, x, z, [id, x, z, angle]));
   for (const { name, width, points } of roads) {

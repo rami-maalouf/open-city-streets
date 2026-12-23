@@ -633,15 +633,7 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     packs.get(name)?.();
     if (settings[name]) return settings[name];
     if (streetNames[name]) return { map: lettering(streetNames[name]) };
-    if (!name.startsWith("nyroad_")) throw Error("Missing surface " + name);
-    const label = name
-      .slice(7)
-      .replace(/^West /, "W ")
-      .replace(/^East /, "E ")
-      .replace("Street", "St")
-      .replace("Avenue", "Av")
-      .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
-    return { map: lettering([label, "#fff", "#006344", 4.6], 96) };
+    throw Error("Missing surface " + name);
   }
   return (name) => new T.MeshStandardMaterial({
     name,

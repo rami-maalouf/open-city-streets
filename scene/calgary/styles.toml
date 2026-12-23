@@ -44,6 +44,14 @@ china = [
   "Pho Hoa Binh", "雪山火鍋 | Snow Mountain Hot Pot",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 1.0
+board = 1.4
+planter = 1.4
+newsbox = 0.3
+bike = 0.2
+
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], goods = ["cafe", "suits", "books", "bags", "cakes", "antiques", "care", "furniture"], names = "shops" }
 china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }

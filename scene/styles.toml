@@ -53,6 +53,14 @@ china = [
   "Pho Mai", "大地水果 | Earth Fruit", "雲吞麵家 | Wonton House", "紅燈籠 | Red Lantern",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 0.9
+board = 1.6
+planter = 0.9
+newsbox = 0.5
+bike = 0.4
+
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 # goods are what the shops sell, see scene/modules/goods.py.

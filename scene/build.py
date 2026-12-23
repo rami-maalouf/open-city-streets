@@ -8,6 +8,7 @@ import itertools
 import json
 import math
 import random
+import re
 import sys
 from collections import defaultdict
 
@@ -33,6 +34,7 @@ from shapely.ops import substring
 
 # blender brings mathutils along, so this one comes after it.
 import architecture  # isort: skip
+import street_set  # isort: skip
 
 rng = random.Random(647)
 tau = math.tau
@@ -1101,50 +1103,7 @@ def signals(base, angle, street):
     detailed = (-245 < base.x < 95 and -60 < base.y < 640) or (
         abs(base.y - 910) <= 120 and -1785 < base.x < -1230
     )
-    if not city.midtown:
-        signal_sites.append((base, angle, street, detailed))
-        return
-
-    # other city exports use their own street label materials.
-    add_obstacle(base, 0.2)
-    across = -radial(angle)
-    forward = radial(angle + tau / 4)
-    if not detailed:
-        tube("steel", base, base + up * 7.45, 0.145, 5, 0.08)
-        tube("steel", base + up * 7.18, base + up * 7.1 + across * 7.3, 0.11, 4, 0.065)
-        p = base + across * 6.6 + up * 6.25 - forward * 0.22
-        box("dark", p, 0.74, 0.26, 1.69, angle)
-        box("amber", p - forward * 0.16, 0.43, 0.12, 1.33, angle)
-        c = p - up * 0.43 - forward * 0.25
-        tube("green", c, c - forward * 0.01, 0.15, 6, 0.002)
-        p = base - forward * 0.25
-        u = radial(angle)
-        box("steel", p + forward * 0.043 + up * 5.92, 2.81, 0.065, 0.65, angle)
-        wall(street, p - u * 1.38, p + u * 1.38, 5.62, 6.22, fit=True)
-        return
-    tube("steel", base, base + up * 7.45, 0.145, 10, 0.08)
-    tube("steel", base + up * 6.1, base + up * 7.18 + across * 4.5, 0.075)
-    tube("steel", base + up * 7.32, base + up * 7.1 + across * 7.3, 0.11, 10, 0.065)
-    for d, h in [(0, 4.6), (6.6, 6.25)]:
-        p = base + across * d + up * h - forward * 0.22
-        box("dark", p, 0.74, 0.26, 1.69, angle)
-        box("amber", p - forward * 0.16, 0.43, 0.12, 1.33, angle)
-        for j in range(3):
-            c = p + up * (0.43 - j * 0.43) - forward * 0.24
-            tube("dark", c, c - forward * 0.18, 0.194, 8)
-            tube(
-                "green" if j == 2 else "dark",
-                c - forward * 0.18,
-                c - forward * 0.19,
-                0.149,
-                8,
-                0.002,
-            )
-    p = base - forward * 0.25
-    u = radial(angle)
-    # solid aluminium panel behind the face prevents mirror lettering from the back
-    box("steel", p + forward * 0.043 + up * 5.92, 2.81, 0.065, 0.65, angle)
-    wall(street, p - u * 1.38, p + u * 1.38, 5.62, 6.22, fit=True)
+    signal_sites.append((base, angle, street, detailed))
 
 
 def promenade():
@@ -1413,8 +1372,16 @@ lights = STRtree([Point(p) for p in city.data.get("lights", [])])
 
 def plate(street):
     """the name on the plate of a street, or its key when deck/surfaces.js writes the plate."""
+    if signs.get(street):
+        return signs[street]
+    # a street that the map gives no name has no plate.
+    if street.startswith("Local "):
+        return None
+    # west 47th street reads W 47 St.
+    street = re.sub(r"^(W|E)[a-z]+ (?=\d)", r"\1 ", street)
+    street = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", street)
     first, *rest = street.split()
-    return signs.get(street) or " ".join([first.rstrip("."), *(short.get(w, w) for w in rest)])
+    return " ".join([first.rstrip("."), *(short.get(w, w) for w in rest)])
 
 
 def has_lights(xy, street):
@@ -1497,7 +1464,7 @@ def street_end(line, width, s):
 
 def streets():
     if city.midtown:
-        signs.update({name: "nyroad_" + name for name, *_ in city.roads})
+        signs.update(dict.fromkeys(name for name, *_ in city.roads))
     # deck/street-look.js draws the lines, the joints and the kerb on these two
     surface("asphalt", city.asphalt, 0, 8.2)
     surface("path", city.walk, 0.145, 3)
@@ -1786,6 +1753,7 @@ for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):
         add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
 trees = tree_positions() + city.planted
+street_set.dress(city)
 print(f"{len(trees)} trees, {len(city.cars)} parked cars")
 city.report()
 city.write_map()

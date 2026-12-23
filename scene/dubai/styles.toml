@@ -43,6 +43,15 @@ shops = [
   "سجاد الشرق | Orient Carpets", "Malabar Express | مالابار", "مفروشات الدار | Al Dar Furniture", "Dhow & Anchor | الشراع",
 ]
 
+# how many of ten shops put this on the pavement in front of them. see scene/street_set.py.
+[pavement]
+cafe = 1.6
+planter = 2.0
+moped = 0.4
+board = 0.6
+bench = 0.8
+bin = 0.8
+
 [streets]
 shops = { wide = ["bazaar", "bazaar", "bazaar", "bazaar"], narrow = ["booth", "booth", "booth", "booth"], door = "lobby", hang = ["awning", 0.12], goods = ["cafe", "suits", "radios", "watches", "cans", "fruit", "cakes", "furniture"], names = "shops" }
 souk = { wide = ["souk", "souk", "souk", "souk"], narrow = ["souk", "souk", "souk", "souk"], door = "souk", single = true, goods = ["cafe", "watches", "bags", "dresses", "antiques", "cakes", "furniture", "care"], names = "shops" }
