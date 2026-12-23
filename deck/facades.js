@@ -189,8 +189,12 @@ const wallShared = `
   }
 
   // the coat of a wall around one: paint on render or concrete, or bricks and their joints.
-  vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks) {
-    if (bricks) return textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
+  // the photograph shows red bricks. pale and painted ones keep its light and dark only.
+  vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks, vec3 tone) {
+    if (bricks) {
+      vec3 c = textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
+      return mix(vec3(c.g), c, smoothstep(.35, .7, (tone.r - tone.b) / tone.r));
+    }
     return vec3(textureGrad(coatPlain, metres / 3.4, gradX / 3.4, gradY / 3.4).g / .171);
   }
   // cut stones: each one a little paler or darker, with a fine joint around it.
@@ -234,7 +238,7 @@ const wallShared = `
 const wallMain = `
   #include <map_fragment>
   // where the pixel lies, in metres along the wall, up and out of it.
-  vec3 wallOut = normalize(vNormal) * mat3(viewMatrix);
+  vec3 wallOut = (gl_FrontFacing ? 1. : -1.) * normalize(vNormal) * mat3(viewMatrix);
   vec3 wallPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
   vec3 wallAlong = vec3(wallOut.z, 0., -wallOut.x);
   vec3 wallRay = normalize(wallPoint - cameraPosition);
@@ -242,7 +246,8 @@ const wallMain = `
   vec3 rayWay = vec3(dot(wallRay, wallAlong), wallRay.y, -dot(wallRay, wallOut));
   float wide = wallSpot.w, high = wallSpot.y;
   float foot = wallFloor.x, tall = wallFloor.y, top = wallFloor.w, head = foot + tall * floor(wallFloor.z + .5);
-  int bays = int(wallSpot.z + .5), seed = int(wallTone.w + .5), mixed = int(wallAccent.w + .5), sort = mixed & 3;
+  // the inner side of a parapet is plain.
+  int bays = gl_FrontFacing ? int(wallSpot.z + .5) : 0, seed = int(wallTone.w + .5), mixed = int(wallAccent.w + .5), sort = mixed & 3;
   vec2 stepX = vec2(dFdx(wallSpot.x) * wide, dFdx(high)), stepY = vec2(dFdy(wallSpot.x) * wide, dFdy(high));
   // metres of wall in a pixel. depth and rooms fade before a bay gets too small for them.
   float pixel = max(length(stepX), length(stepY));
@@ -258,7 +263,7 @@ const wallMain = `
   float crownHigh = booked(BAYS + crown, 1).w;
   bool shop = false;
   vec4 luck = dice(bay, storey, seed);
-  if (top - high < crownHigh && high > head - .05) {
+  if (gl_FrontFacing && top - high < crownHigh && high > head - .05) {
     which = crown;
     at.y = 1. - (top - high) / crownHigh;
     size.y = crownHigh;
@@ -303,7 +308,8 @@ const wallMain = `
     }
   }
 
-  vec4 mask = vec4(0., 0., 0., 1.), shape = vec4(.5, .5, 1., 0.);
+  // the shares of trim, accent, glass and metal. then the turn of the surface, and its shade.
+  vec4 mask = vec4(0.), shape = vec4(.5, .5, 1., 1.);
   vec3 wallTurn = vec3(0., 0., 1.), paneSpot = vec3(0.);
   float wallSun = 1., wallSky = 1., paneRoom = 0.;
   if (which >= 0) {
@@ -346,7 +352,7 @@ const wallMain = `
           wallTurn = room.x < room.y ? vec3(-sign(slip.x), 0., 0.) : vec3(0., -sign(slip.y), 0.);
           // a ceiling is painted white.
           wallSky = mix(.9, .35, sunk / depth);
-          mask = vec4(max(arch.w, .7 * step(wallTurn.y, -.5)), 0., 0., 1.);
+          mask = vec4(max(arch.w, .7 * step(wallTurn.y, -.5)), 0., 0., 0.);
         }
         // the sun comes in through the same opening.
         vec2 leave = spot + sunWay.xy / max(.02, sunWay.z) * sunk;
@@ -361,20 +367,17 @@ const wallMain = `
       shape = textureGrad(facadeForm, texel, gradX, gradY);
       // a mask stays sharp when one texel covers many pixels.
       float zoom = clamp(.0045 / max(length(gradX), length(gradY)), 1., 3.);
-      mask.rgb = clamp((mask.rgb - .5) * zoom + .5, 0., 1.);
-      shape.w = clamp((shape.w - .5) * zoom + .5, 0., 1.);
+      mask = clamp((mask - .5) * zoom + .5, 0., 1.);
       wallTurn.xy = shape.xy * 2. - 1.;
       wallTurn.xy *= step(.02, abs(wallTurn.xy));
       wallTurn.z = sqrt(max(.04, 1. - dot(wallTurn.xy, wallTurn.xy)));
-      wallSky = mask.a;
+      wallSky = shape.w;
       // what stands out above throws its shade down, further when the sun is high.
       if (sunk <= 0.) wallSun = smoothstep(-.02, .02, shape.z - sunRise(sunWay));
     }
     if (rail.w > 0. && parts < 1. && cell.x > rail.x && cell.x < rail.y && cell.y < rail.w) {
       // past the real railings, their share of the picture.
-      float iron = (1. - parts) * .24;
-      mask.rgb *= 1. - iron;
-      shape.w = mix(shape.w, 1., iron);
+      mask = mix(mask, vec4(0., 0., 0., 1.), (1. - parts) * .24);
     }
     paneSpot = vec3(spot, sunk);
   }
@@ -382,15 +385,15 @@ const wallMain = `
   // paint, and what the years did to it. rain leaves dark tongues below every edge.
   bool bricks = finish.z == 3.;
   vec2 plane = vec2(dot(wallPoint, wallAlong), wallPoint.y);
-  vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks), vec3(1.), smoothstep(.2, .6, pixel));
+  vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks, wallTone.rgb), vec3(1.), smoothstep(.2, .6, pixel));
   if (finish.z == 2.) grain *= ashlar(plane, pixel);
   else if (finish.z == 4.) grain *= siding(plane.y, pixel);
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
   vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb;
-  float bare = max(0., 1. - mask.r - mask.g - mask.b - shape.w);
-  vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * shape.w;
+  float bare = max(0., 1. - dot(mask, vec4(1.)));
+  vec3 paint = wallTone.rgb * grain * bare + wallTrim.rgb * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
   vec3 behind = vec3(0.);
   if (shop && mask.g > .5 && which >= 0) {
@@ -490,7 +493,6 @@ const uniformsOf = (maps, buildings) => ({
 export function wallMaterial(maps, buildings) {
   const known = reads(maps.facades.list), uniforms = uniformsOf(maps, buildings);
   return {
-    side: T.FrontSide,
     onBeforeCompile(shader) {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
@@ -499,7 +501,7 @@ export function wallMaterial(maps, buildings) {
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#include <light>\n${mirror}${known}${lettering}${wallPassed}${wallShared}`)
         .replace("#include <map_fragment>", wallMain)
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(.93, .5, shape.w), .08, pane);")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(.93, .5, mask.a), .08, pane);")
         .replace("#include <normal_fragment_maps>", wallNormal)
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += behind;")
         .replace("#include <aomap_fragment>", wallPane);
@@ -518,9 +520,9 @@ const roofMain = `
     vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));
     v += dot(v, v.yzx + 33.33);
     paint *= mix((.74 + .5 * fract((v.x + v.y) * v.z)) * smoothstep(0., .22, in_.y) * (.66 + .34 * sin(in_.x * 3.14159)), .82, smoothstep(.08, .2, roofPixel));
-  } else if (roofSpot.z > 2.5 && roofSpot.z < 3.5) {
+  } else if (roofSpot.z > 1.5 && roofSpot.z < 2.5) {
     paint *= mix(smoothstep(0., .5, fract(roofSpot.y / .16)) * 1.1 + .25, .95, smoothstep(.05, .14, roofPixel));
-  } else if (roofSpot.z > 4.5 && roofSpot.z < 5.5) {
+  } else if (roofSpot.z > 3.5 && roofSpot.z < 4.5) {
     // staves, and the iron hoops around them.
     float stave = smoothstep(0., .2, .5 - abs(fract(roofSpot.x / .15) - .5)) * .5 + .62;
     float hoop = step(.05, abs(fract(roofSpot.y / .55) - .5) * .55);
@@ -541,11 +543,11 @@ export function roofMaterial(maps, buildings) {
           uvec4 row = buildingRow(house.y);
           uint number = house.y >> 16u;
           roofSpot = vec4(placeOf(house.x), float(number), float(row.x >> 7u & 511u) * .37);
-          // the inner side of a parapet wears the coat of the wall. louvres, iron, the wood
-          // of a water tank, pale and dark plastic look the same on every house.
-          roofTone = number < 2u ? reflectance(row.w & 65535u) : number == 2u ? reflectance(row.x >> 16u)
-            : number == 3u ? vec3(.30, .31, .31) : number == 4u ? vec3(.12, .11, .10) : number == 5u ? vec3(.15, .10, .07)
-            : number == 6u ? vec3(.58, .59, .58) : vec3(.035, .045, .06);`);
+          // louvres, iron, the wood of a water tank, pale and dark plastic look the same on
+          // every house.
+          roofTone = number < 2u ? reflectance(row.w & 65535u) : number == 2u ? vec3(.30, .31, .31)
+            : number == 3u ? vec3(.12, .11, .10) : number == 4u ? vec3(.15, .10, .07)
+            : number == 5u ? vec3(.58, .59, .58) : vec3(.035, .045, .06);`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${passed}\nuniform sampler2D coatPlain;`)
         .replace("#include <map_fragment>", roofMain);
@@ -594,15 +596,16 @@ const partMain = `
   float layer = floor(partWall.w + .5), finish = floor(partTrim.w + .5), isFront = step(.5, partAccent.w);
   vec4 mask = texture(facadeFace, vec3(partAt.xy, layer)), shape = texture(facadeForm, vec3(partAt.xy, layer));
   float partSun = mix(1., smoothstep(-.02, .02, shape.z - atan(max(0., sun.y), max(.001, dot(sun, partOut))) * .63661977), isFront);
-  float partSky = mix(partOut.y < -.5 ? .3 : partOut.y > .5 ? .9 : .7, mask.a, isFront);
-  mask = mix(vec4(finish == 1., finish == 2., 0., 1.), mask, isFront);
-  float metal = mix(float(finish == 3.), shape.w, isFront), bare = max(0., 1. - mask.r - mask.g - mask.b - metal);
+  float partSky = mix(partOut.y < -.5 ? .3 : partOut.y > .5 ? .9 : .7, shape.w, isFront);
+  mask = mix(vec4(finish == 1., finish == 2., 0., finish == 3.), mask, isFront);
+  float bare = max(0., 1. - dot(mask, vec4(1.)));
   float grime = 1. - .18 * smoothstep(0., 1.6, texture2D(coatPlain, partAt.zw * .31 + partWall.r * 9.).g / .0171 - 10.);
   // the wall behind goes on over a pier or a parapet, with the same bricks.
   vec3 partPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
   vec2 plane = abs(partOut.y) > .5 ? partPoint.xz : vec2(dot(partPoint, vec3(partOut.z, 0., -partOut.x)), partPoint.y);
-  vec3 grain = partCoat < 0. ? texture2D(coatBrick, plane / 1.25).rgb / vec3(.155, .0997, .0832) : vec3(texture2D(coatPlain, plane / 3.4).g / .171);
-  diffuseColor.rgb = (partWall.rgb * mix(grain, vec3(1.), smoothstep(.2, .6, fwidth(plane.y))) * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (metal + mask.b)) * grime;
+  vec3 brick = texture2D(coatBrick, plane / 1.25).rgb / vec3(.155, .0997, .0832);
+  vec3 grain = partCoat < 0. ? mix(brick.ggg, brick, smoothstep(.35, .7, (partWall.r - partWall.b) / partWall.r)) : vec3(texture2D(coatPlain, plane / 3.4).g / .171);
+  diffuseColor.rgb = (partWall.rgb * mix(grain, vec3(1.), smoothstep(.2, .6, fwidth(plane.y))) * bare + partTrim.rgb * mask.r + partAccent.rgb * mask.g + vec3(.055, .052, .05) * (mask.a + mask.b)) * grime;
   vec3 partGlow = vec3(0.);
   if (partSign.x > 0. && isFront > .5) {
     vec2 stepX = dFdx(partAt.zw), stepY = dFdy(partAt.zw);

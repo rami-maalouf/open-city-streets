@@ -35,7 +35,9 @@ export async function packScenery(sources, directory) {
       // the game draws the lamps of the traffic lights itself.
       if (name === "green" && (planted.signals = signalHeads(mesh.positions)).length) continue;
       if (!materials.includes(name)) materials.push(name);
-      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : mesh), cells);
+      // scene/architecture.py turns every wall of an ordinary building outward.
+      const turned = name === "wall" ? { ...mesh, outward: mesh.indices.length } : mesh;
+      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : turned), cells);
     }
   }
   await mkdir(directory, { recursive: true });

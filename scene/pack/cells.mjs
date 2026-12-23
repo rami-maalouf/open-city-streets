@@ -12,7 +12,7 @@ const fine = new Set([
 ]);
 // what stands on the ordinary roofs counts as fine work too: louvres, iron and tanks, but not
 // the barrels that make a skyline. the numbers come from scene/architecture.py.
-const louvre = 3, timber = 5;
+const louvre = 2, timber = 4;
 const loose = ({ node, houses }, v) => node.name === "roofing" && houses[v] >>> 16 >= louvre && houses[v] >>> 16 !== timber;
 // metres. a taller or wider piece shows from beyond the reach of the fine work.
 const tall = 16, wide = 64;
@@ -115,6 +115,8 @@ export function shareOut(mesh, cells) {
 // screen can show, and the zeros compress away.
 export const trim = (n, steps) => Math.round(n * steps) / steps;
 export const placeSteps = 512, textureSteps = 4096;
+// the outline of an ordinary building is not known to the millimetre.
+const houseSteps = 64;
 
 // number the vertices in the order the triangles use them, and leave out the rest.
 // neighbours in the city are then neighbours in memory and in the file. a seam or a hard
@@ -137,7 +139,7 @@ export function gather(pieces) {
   const uv = new Float32Array(order.length * 2), houses = pieces[0].mesh.houses && new Uint32Array(order.length);
   order.forEach(([mesh, v], i) => {
     for (let k = 0; k < 3; k++) {
-      positions[i * 3 + k] = trim(mesh.positions[v * 3 + k], placeSteps);
+      positions[i * 3 + k] = trim(mesh.positions[v * 3 + k], houses ? houseSteps : placeSteps);
       normals[i * 4 + k] = mesh.normals[v * 4 + k];
     }
     for (let k = 0; k < 2; k++) uv[i * 2 + k] = trim(mesh.uv[v * 2 + k], textureSteps);

@@ -24,7 +24,7 @@ up = Vector((0, 0, 1))
 # wall stands too close to another one for windows.
 front, side, rear, plain = range(4)
 # what covers a roof and the things on it. deck/facades.js paints them.
-field, slope, upstand, louvre, iron, timber, pale, dark = range(8)
+field, slope, louvre, iron, timber, pale, dark = range(7)
 # a wall without bays still counts in steps of three metres, for its grain and its stains.
 blind, stride = 9, 1.2 * 1.11**9
 
@@ -249,11 +249,6 @@ def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
         uv = [(0, eaves), (far, eaves), (far, tops[1]), (0, tops[0])]
         keep = [i for i in range(4) if i < 2 or tops[3 - i] > eaves + 0.02]
         g.face("wall", [corners[i] for i in keep], [uv[i] for i in keep], (row, pack(plain, look.street, 0, blind)))
-    if not roof.ridge and look.roof == "flat" and roof.high - roof.eaves > 0.2 and length > 0.5:
-        # the inner side of the parapet.
-        corners = [point(b, roof.eaves), point(a, roof.eaves), point(a, roof.high), point(b, roof.high)]
-        uv = [(0, 0), (length, 0), (length, 1), (0, 1)]
-        g.face("roofing", corners, uv, (row, upstand))
 
 
 def cover_roof(g, city, look, roof, key):
@@ -333,12 +328,12 @@ def oblong(at, turn, long, wide):
     return [tuple(Vector(at) + way * (i * long / 2) + off * (j * wide / 2)) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
-def circle(at, radius, sides=8):
+def circle(at, radius, sides):
     return [(at[0] + radius * math.cos(k * math.tau / sides), at[1] + radius * math.sin(k * math.tau / sides)) for k in range(sides)]
 
 
 def furnish(g, city, look, roof, key):
-    """the head of the stair, water tanks, dishes and coolers, on roofs that somebody can see."""
+    """what makes a skyline: the head of the stair, the house of the machines, and water tanks."""
     things = look.style.get("rooftop", ())
     if not things or roof.high < 6 or roof.part.area < 60 or not city.extent.intersects(roof.part):
         return
@@ -348,62 +343,38 @@ def furnish(g, city, look, roof, key):
     turn = math.atan2(b[1] - a[1], b[0] - a[0])
     room = roof.part.buffer(-1.5)
 
-    def spot(ring_of):
-        """a free place for a ring of points, or none."""
+    def spot(long, wide):
+        """a free place for an oblong, or none."""
         nonlocal room
         if room.is_empty:
             return None
         x1, y1, x2, y2 = room.bounds
         for _ in range(6):
             at = pick.uniform(x1, x2), pick.uniform(y1, y2)
-            ring = ring_of(at)
+            ring = oblong(at, turn, long, wide)
             if room.contains(Polygon(ring)):
                 room = room.difference(Polygon(ring).buffer(0.8))
                 return at, ring
         return None
 
-    many = min(3, 1 + int(roof.part.area / 400))
-    for what in things:
-        if what == "plant" and roof.high > 24 and roof.part.area > 260:
-            # the machines of a tower stand in a house of their own, behind louvres.
-            core = roof.part.simplify(1.5).buffer(-0.24 * math.sqrt(roof.part.area), join_style="mitre")
-            if core.geom_type == "Polygon" and not core.interiors and core.area > 40 and room.contains(core):
-                high = pick.uniform(3.2, 5.6)
-                solid(g, row, louvre, orient(core).exterior.coords[:-1], level, level + high)
-                room = room.difference(core.buffer(0.8))
-        if what == "stair" and (found := spot(lambda at: oblong(at, turn, 3.8, 2.7))):
-            solid(g, row, None, found[1], level, level + 2.6)
-        elif what == "plant":
-            for _ in range(many):
-                size = pick.uniform(1.8, 3.6), pick.uniform(1.4, 2.2)
-                if found := spot(lambda at, size=size: oblong(at, turn, *size)):
-                    solid(g, row, louvre, found[1], level + 0.3, level + pick.uniform(1.5, 2.3))
-        elif what == "barrel" and roof.high > 17 and (found := spot(lambda at: oblong(at, turn, 3.4, 3.4))):
-            # a wooden water tank on its iron legs.
-            legs, wide = pick.uniform(2.6, 4.4), pick.uniform(1.6, 2.2)
-            for corner in found[1]:
-                solid(g, row, iron, oblong(Vector(corner).lerp(Vector(found[0]), 0.3), turn, 0.2, 0.2), level, level + legs)
-            solid(g, row, iron, oblong(found[0], turn, 3, 3), level + legs - 0.25, level + legs)
-            solid(g, row, timber, circle(found[0], wide, 10), level + legs, level + legs + 2 * wide, 0.9)
-        elif what == "tanks":
-            # every flat has a tank of its own, so they stand in rows.
-            for _ in range(min(3, many)):
-                count, kind = pick.randint(2, 4), pick.choice((pale, pale, dark, iron))
-                if found := spot(lambda at, count=count: oblong(at, turn, 1.35 * count, 1.3)):
-                    way = Vector((math.cos(turn), math.sin(turn)))
-                    solid(g, row, iron, found[1], level + 0.7, level + 0.8)
-                    for k in range(count):
-                        at = Vector(found[0]) + way * (1.35 * (k + 0.5 - count / 2))
-                        solid(g, row, kind, circle(at, 0.55), level + 0.8, level + 2.1, 0.12)
-        elif what == "dishes":
-            for _ in range(many + 1):
-                if found := spot(lambda at: oblong(at, 0, 1.1, 1.1)):
-                    # every dish looks at the same place in the southern sky.
-                    x, y = found[0]
-                    size, high = pick.uniform(0.45, 0.75), level + 1.1
-                    rim = [
-                        Vector((x - 0.62 * size * math.sin(t), y + size * math.cos(t), high + 0.78 * size * math.sin(t)))
-                        for t in (k * math.tau / 7 for k in range(7))
-                    ]
-                    g.face("roofing", rim, [(0, 0)] * 7, (row, pale))
-                    solid(g, row, iron, oblong(found[0], 0, 0.09, 0.09), level, high)
+    if "plant" in things and roof.high > 24 and roof.part.area > 260:
+        # the machines of a tower stand in a house of their own, behind louvres.
+        core = roof.part.simplify(1.5).buffer(-0.24 * math.sqrt(roof.part.area), join_style="mitre")
+        if core.geom_type == "Polygon" and not core.interiors and core.area > 40 and room.contains(core):
+            solid(g, row, louvre, orient(core).exterior.coords[:-1], level, level + pick.uniform(3.2, 5.6))
+            room = room.difference(core.buffer(0.8))
+    if "stair" in things and (found := spot(3.8, 2.7)):
+        solid(g, row, None, found[1], level, level + 2.6)
+    if "barrel" in things and roof.high > 17 and (found := spot(3.4, 3.4)):
+        # a wooden water tank on its iron legs.
+        middle, corners = found
+        legs, wide = pick.uniform(2.6, 4.4), pick.uniform(1.6, 2.2)
+        for corner in corners:
+            solid(g, row, iron, oblong(Vector(corner).lerp(Vector(middle), 0.3), turn, 0.2, 0.2), level, level + legs)
+        solid(g, row, iron, oblong(middle, turn, 3, 3), level + legs - 0.25, level + legs)
+        solid(g, row, timber, circle(middle, wide, 10), level + legs, level + legs + 2 * wide, 0.9)
+    if "tanks" in things and roof.high < 34 and city.core.intersects(roof.part) and (found := spot(3.6, 1.3)):
+        # the flats of a house have small tanks of their own, side by side.
+        kind, way = pick.choice((pale, pale, dark, iron)), Vector((math.cos(turn), math.sin(turn)))
+        for step in (-1.25, 0, 1.25)[: pick.randint(2, 3)]:
+            solid(g, row, kind, circle(Vector(found[0]) + way * step, 0.6, 6), level + 0.4, level + 1.9)

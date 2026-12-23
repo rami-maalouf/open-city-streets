@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SCENE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCENE))
@@ -120,6 +120,21 @@ def book(table, names):
         }
 
 
+def matter(face, form):
+    """the shares of trim, accent, glass and metal."""
+    return np.dstack([face[..., :3], form[..., 3]])
+
+
+def relief(face, form):
+    """which way the surface turns, how high the sun must stand to reach it, and how much sky it sees."""
+    # the shade comes from a few hundred rays, so it is grainy.
+    sky = np.asarray(Image.fromarray(np.rint(face[..., 3]).astype(np.uint8)).filter(ImageFilter.MedianFilter(5)))
+    both = np.dstack([form[..., :3], sky]).astype(float)
+    half = both.reshape(len(both) // 2, 2, -1, 2, 4).mean((1, 3))
+    half[..., 3] = np.rint(half[..., 3] / 4) * 4
+    return np.rint(half).clip(0, 255)
+
+
 def main(city, keep):
     folder = SCENE if city == "toronto" else SCENE / city
     table = Styles(folder).table
@@ -148,14 +163,13 @@ def main(city, keep):
     out = SCENE.parent / "deck" if city == "toronto" else folder / "deck"
     out.mkdir(exist_ok=True)
     rows = -(-len(names) // columns)
-    for kind, scale in (("face", 1), ("form", 2)):
-        # light and shade change slowly, so the second sheet needs half the size.
-        side = size // scale
+    # what a spot is made of needs sharp edges. light and shade change slowly, so the
+    # second sheet needs half the size.
+    for kind, side, layer in (("face", size, matter), ("form", size // 2, relief)):
         sheet = np.zeros((rows * side, columns * side, 4), np.uint8)
         for i, picture in enumerate(pictures):
-            bay = picture[kind].reshape(side, scale, side, scale, 4).mean((1, 3))
             y, x = i // columns * side, i % columns * side
-            sheet[y : y + side, x : x + side] = np.rint(bay)
+            sheet[y : y + side, x : x + side] = layer(picture["face"], picture["form"])
         Image.fromarray(sheet).save(out / f"facade-{kind}.webp", lossless=True, exact=True, quality=80, method=5)
         print(kind, sheet.shape, (out / f"facade-{kind}.webp").stat().st_size)
     data = {

@@ -7,6 +7,7 @@ import { openCell } from "./read.mjs";
 import { packScenery } from "./scenery.mjs";
 
 // parts: { name, positions, normals, uv, indices, extras }. normals hold three numbers each.
+// houses holds a row and a number for each corner of an ordinary building.
 export function writeModel(parts, edit = () => {}) {
   const views = [], accessors = [], blobs = [];
   let byteOffset = 0;
@@ -16,13 +17,14 @@ export function writeModel(parts, edit = () => {}) {
     byteOffset += array.byteLength + (-array.byteLength & 3);
     return accessors.push({ bufferView: views.length - 1, ...accessor }) - 1;
   }
-  const meshes = parts.map(({ name, positions, normals, uv, indices }, material) => {
+  const meshes = parts.map(({ name, positions, normals, uv, indices, houses }, material) => {
     const count = positions.length / 3;
     const padded = Int16Array.from({ length: count * 4 }, (_, i) => i % 4 === 3 ? 0 : Math.round(normals[Math.floor(i / 4) * 3 + i % 4] * 32767));
     return { name, primitives: [{ material, attributes: {
       POSITION: add(Float32Array.from(positions), { type: "VEC3", componentType: 5126, count }),
       NORMAL: add(padded, { type: "VEC3", componentType: 5122, normalized: true, count }, 8),
       TEXCOORD_0: add(Float32Array.from(uv), { type: "VEC2", componentType: 5126, count }),
+      ...(houses && { _BUILDING: add(Float32Array.from(houses.flatMap(pair => [...pair, 0])), { type: "VEC3", componentType: 5126, count }) }),
     }, indices: add(Uint32Array.from(indices), { type: "SCALAR", componentType: 5125, count: indices.length }) }] };
   });
   const data = {

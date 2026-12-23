@@ -513,8 +513,6 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     green: { color: 0x07e581, emissive: 0x02f964, emissiveIntensity: 2 },
     amber: { color: 0xffae08 },
     ivory: { color: 0xf6f5e9 },
-    wall: wallMaterial(maps, buildings),
-    roofing: roofMaterial(maps, buildings),
   };
   for (const key of ["white", "yellow"]) {
     // paint follows the aggregate roughness but stays visible against dark pavement
@@ -627,6 +625,8 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
     each(["mallwindow"], () => lit(displayWindow(), 0.52, { emissive: 0xffeee0, roughness: 0.24, metalness: 0.18 }));
     each(["led", "ledportrait"], (key) => lit(billboard(key === "ledportrait"), 1.35));
   }
+  each(["wall"], () => wallMaterial(maps, buildings));
+  each(["roofing"], () => roofMaterial(maps, buildings));
   function find(name) {
     packs.get(name)?.();
     if (settings[name]) return settings[name];

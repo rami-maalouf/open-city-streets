@@ -171,8 +171,8 @@ export function rooflinesOf(cell, p, x, z) {
 // its foot and its top, and the number at its corners. deck/facades.js hangs balconies on them.
 export function wallsOf({ codes, ...cell }, p) {
   const list = [], number = new Uint32Array(1), float = new Float32Array(number.buffer);
-  eachFace(cell, new Set(["wall"]), (...corners) => {
-    const kind = codes[corners[0] * 2 + 1] >>> 16;
+  eachFace(cell, new Set(["wall"]), (...face) => {
+    const corners = face.slice(0, 3), kind = codes[corners[0] * 2 + 1] >>> 16;
     // every wall is two triangles. one of them has both ends of the foot.
     const foot = Math.min(...corners.map(v => p[v * 3 + 1])), low = corners.filter(v => p[v * 3 + 1] === foot);
     if (!(kind >> 6 & 63) || kind & 1 || low.length < 2) return;
