@@ -50,7 +50,6 @@ export {
   TorusGeometry,
   Sphere,
   SphereGeometry,
-  AlwaysDepth,
   Frustum,
   FrontSide,
   GLBufferAttribute,

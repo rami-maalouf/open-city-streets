@@ -73,8 +73,9 @@ T.ShaderChunk.water = `
     return vec3(slope * steep, steep * steep * max(0., wave.z * 255. / 16. - dot(slope, slope)));
   }
   // light from a stretch of water. \`below\` is the colour that comes up through it, \`shore\`
-  // the way to the land in metres, and \`wide\` is nought in a harbour and one at sea.
-  vec3 water(vec3 world, vec3 below, float shore, float wide) {
+  // the way to the land in metres, \`wide\` is nought in a harbour and one at sea, and \`reach\`
+  // the share of the sun that comes to this place.
+  vec3 water(vec3 world, vec3 below, float shore, float wide, float reach) {
     highp vec3 way = cameraPosition - world;
     vec3 eye = normalize(way);
     float free = chop * mix(.3, 1., wide), swell = surf * wide;
@@ -91,7 +92,7 @@ T.ShaderChunk.water = `
     vec3 ray = reflect(-eye, up);
     ray.y = abs(ray.y) + 1.6 * spread;
     vec3 lit = skyLight(normalize(ray)) * mirror;
-    float day = max(0., sun.y), reach = sunReach(world);
+    float day = max(0., sun.y);
     lit += below * (1. - mirror) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach);
     // the sun shines back from every face that is turned the right way.
     vec3 between = normalize(eye + sun);

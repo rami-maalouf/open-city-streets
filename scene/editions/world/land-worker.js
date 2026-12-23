@@ -209,13 +209,21 @@ function levels(pixels, size, count, tallest) {
 }
 
 // a scan holds its colour above and its height below. the height goes into the fourth number.
-async function earth(name) {
-  const picture = await createImageBitmap(new Blob([await load(`earth/${name}.webp`)], { type: "image/webp" }), plain),
-    c = canvas(scan, 2 * scan);
-  c.drawImage(picture, 0, 0);
-  const { data } = c.getImageData(0, 0, scan, 2 * scan),
-    pixels = new Uint8Array(data.slice(0, data.length / 2).buffer);
-  for (let k = 0; k < pixels.length; k += 4) pixels[k + 3] = data[pixels.length + k];
+// the ground needs only the tone and the height of a scan, because its colour comes from the
+// satellite. so two scans share one picture.
+async function earth(names) {
+  const pixels = new Uint8Array(scan * scan * 4);
+  for (const [k, name] of names.entries()) {
+    const picture = await createImageBitmap(new Blob([await load(`earth/${name}.webp`)], { type: "image/webp" }), plain),
+      c = canvas(scan, 2 * scan);
+    c.drawImage(picture, 0, 0);
+    const { data } = c.getImageData(0, 0, scan, 2 * scan);
+    for (let q = 0; q < pixels.length; q += 4) {
+      const [r, g, b] = [0, 1, 2].map((n) => (data[q + n] / 255) ** 2.2);
+      pixels[q + 2 * k] = 255 * (0.21 * r + 0.72 * g + 0.07 * b);
+      pixels[q + 2 * k + 1] = data[pixels.length + q];
+    }
+  }
   return levels(pixels, scan, Math.log2(scan) + 1);
 }
 
@@ -559,7 +567,8 @@ self.onmessage = async ({ data }) => {
     return;
   }
   if (data.earth) {
-    self.postMessage({ earth: await Promise.all(data.earth.map(earth)) });
+    const [bare, grown, rock] = data.earth;
+    self.postMessage({ earth: await Promise.all([[bare, grown], [rock]].map(earth)) });
     return;
   }
   if (data.shade) {

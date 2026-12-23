@@ -21,9 +21,9 @@ const stones = mobile ? 26 : 48,
   apart = 1.1;
 // crowns with all their twigs near by, and with fewer and larger ones further off.
 const bands = [
-  { reach: 30, most: mobile ? 8 : 24, twigs: 480 },
-  { reach: 90, most: mobile ? 32 : 90, twigs: 190 },
-  { reach: 270, most: mobile ? 240 : 700, twigs: 34 },
+  { reach: 25, most: mobile ? 6 : 14, twigs: 480 },
+  { reach: 80, most: mobile ? 24 : 70, twigs: 170 },
+  { reach: 250, most: mobile ? 200 : 560, twigs: 22 },
 ];
 const [{ twigs }] = bands,
   last = bands.at(-1);
@@ -196,7 +196,7 @@ const crownShader = `${common}
     float away = distance(spot.xz, cameraPosition.xz), c = cos(look.z * 6.283), s = sin(look.z * 6.283);
     // twigs drop out one by one with the distance, and the others grow.
     float keep = clamp(${((bands[1].twigs / twigs) * bands[0].reach ** 2).toFixed(1)} / (away * away), ${(last.twigs / twigs).toFixed(3)}, 1.);
-    float size = (1. - smoothstep(${last.reach * 0.88}, ${last.reach}., away)) * (leaf.w < 0. ? 1. : 1. / sqrt(keep));
+    float size = (1. - smoothstep(${(last.reach * 0.88).toFixed(1)}, ${last.reach}., away)) * (leaf.w < 0. ? 1. : 1. / sqrt(keep));
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
     int corner = gl_VertexID & 3;
@@ -390,23 +390,25 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony,
         }
     };
     each((away) => ring[away]++);
-    // where a band is full, the next one begins.
+    // where a band is full, the next one begins. the nearest crowns come first in each, because
+    // they hide a part of the others.
+    const begin = [],
+      ends = [];
     let k = 0;
-    const ends = bands.map(({ reach, most }) => {
-      for (let sum = 0; k < reach / 5 && sum + ring[k] <= most; k++) sum += ring[k];
-      return k;
+    bands.forEach(({ reach, most }, band) => {
+      let count = 0;
+      for (; k < reach / 5 && count + ring[k] <= most; count += ring[k++]) begin[k] = count;
+      ends.push(k);
+      crowns[band].geometry.instanceCount = count;
     });
-    const count = bands.map(() => 0);
     each((away, rows, k) => {
-      const which = ends.findIndex((end) => away < end);
-      if (which < 0) return;
-      crowns[which].spot.array.set(rows.subarray(k, k + 4), 4 * count[which]);
-      crowns[which].look.array.set(rows.subarray(k + 4, k + 8), 4 * count[which]++);
+      const crown = crowns[ends.findIndex((end) => away < end)];
+      if (!crown) return;
+      const row = 4 * begin[away]++;
+      crown.spot.array.set(rows.subarray(k, k + 4), row);
+      crown.look.array.set(rows.subarray(k + 4, k + 8), row);
     });
-    crowns.forEach(({ geometry, spot, look }, k) => {
-      geometry.instanceCount = count[k];
-      spot.needsUpdate = look.needsUpdate = true;
-    });
+    for (const { spot, look } of crowns) spot.needsUpdate = look.needsUpdate = true;
   }
 
   // `tile` gives a painted tile of the finest level, if it is there.
