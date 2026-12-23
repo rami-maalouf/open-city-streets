@@ -40,7 +40,9 @@ def shore(b, city, sea, rng):
     # shoreline and the promenade stay clear.
     area = box(175, -3220, 900, -2400)
     water = area.intersection(sea)
-    land = area.difference(union_all([Polygon(sea.exterior), city.asphalt, city.structures, city.walk]))
+    land = area.difference(
+        union_all([Polygon(sea.exterior), city.asphalt, city.structures, city.walk])
+    )
     shelf = union_all([part for part in city.parts(land) if part.dwithin(water, 1)])
     b.surface("limestone", shelf, -0.015, 38)
     b.surface("stone", shelf.intersection(water.buffer(5)), 0.005, 4)
@@ -82,15 +84,23 @@ def shore(b, city, sea, rng):
 def seaside(city, sea):
     # the outer edge of the pavement where nothing stands between it and the water.
     shore = sea.boundary
-    walks = union_all([
-        line.buffer(width / 2 + 5.4) for name, width, _, line in city.roads if name in CORNICHE
-    ])
+    walks = union_all(
+        [
+            line.buffer(width / 2 + 5.4)
+            for name, width, _, line in city.roads
+            if name in CORNICHE
+        ]
+    )
     for line in city.parts(city.walk.boundary.intersection(walks), LineString):
         run = []
         for d in np.arange(0, line.length, 1.5):
             p = line.interpolate(d)
             view = LineString([p, shore.interpolate(shore.project(p))])
-            if view.length > 70 or view.intersects(city.asphalt) or view.intersects(city.structures):
+            if (
+                view.length > 70
+                or view.intersects(city.asphalt)
+                or view.intersects(city.structures)
+            ):
                 yield run
                 run = []
             else:
@@ -110,7 +120,10 @@ def railing(b, city, sea):
             b.box("limestone", b.point(p, 0.56), 0.46, 0.86, 1.12, angle, 2)
             b.box("stone", b.point(p, 1.15), 0.54, 0.94, 0.07, angle, 2)
         posts = 4 * bays
-        steps = [line.interpolate(i / posts, normalized=True).coords[0] for i in range(posts + 1)]
+        steps = [
+            line.interpolate(i / posts, normalized=True).coords[0]
+            for i in range(posts + 1)
+        ]
         for a, c in pairwise(steps):
             for high, thick in ((1.02, 0.035), (0.68, 0.022), (0.36, 0.022)):
                 b.tube("white", b.point(a, high), b.point(c, high), thick, 4)

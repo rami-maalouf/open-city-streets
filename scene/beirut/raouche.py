@@ -8,7 +8,7 @@ the waves cut, and a gate that opens to whoever comes up the corniche.
 import math
 
 import numpy as np
-from shapely import Point, Polygon, affinity, contains_xy, distance, points
+from shapely import Polygon, affinity, contains_xy, distance, points
 
 # metres above the water. the gate goes through this place beside the middle of the block, in
 # this direction from south to east, half as wide as this, up to its arch.
@@ -41,7 +41,9 @@ def beds(high, seed):
     edges, depth = [-4.0], []
     while edges[-1] < high + 6:
         hard = len(depth) % 2
-        edges.append(edges[-1] + (rng.uniform(1.5, 3.4) if hard else rng.uniform(0.6, 1.3)))
+        edges.append(
+            edges[-1] + (rng.uniform(1.5, 3.4) if hard else rng.uniform(0.6, 1.3))
+        )
         depth.append(rng.uniform(0.1, 0.65) if hard else rng.uniform(-0.75, -0.2))
     return lambda z: np.asarray(depth)[
         np.clip(np.searchsorted(edges, z) - 1, 0, len(depth) - 1)
@@ -64,7 +66,9 @@ def solid(shape, high, seed, lean=(0, 0), gate=None, wide=0, arch=0):
     back = 0.2 * room * np.clip(t / 0.35, 0, 1) ** 0.8 + 0.14 * room * t
     back += 0.95 * room * np.clip((t - 0.8) / 0.24, 0, 1) ** 3.4
     # the waves have cut a notch, and the ledge below it is hardly wet.
-    back += 1.9 * np.exp(-(((z - 1.5) / 1.1) ** 2)) - 0.9 * np.exp(-(((z + 0.4) / 0.7) ** 2))
+    back += 1.9 * np.exp(-(((z - 1.5) / 1.1) ** 2)) - 0.9 * np.exp(
+        -(((z + 0.4) / 0.7) ** 2)
+    )
     body = inside - back + 1.7 * rough(x, y, z * 0.7, 15) + 0.55 * rough(x, y, z, 5)
     body += bed(z + 0.9 * rough(x, y, z, 24)) * (0.75 + 0.5 * rough(y, x, z, 9))
     body -= 1.5 * np.clip(1 - np.abs(crack(x, y, z * 0.12, 11)) * 5, 0, 1)
@@ -74,12 +78,16 @@ def solid(shape, high, seed, lean=(0, 0), gate=None, wide=0, arch=0):
         side = (x - ax) * math.sin(way) - (y - ay) * math.cos(way)
         # towards the land the block ends in a low prow.
         slope = 0.42 * (high - 2.3 * np.clip(along - 9, 0, None) - z)
-        body = np.minimum(body, slope + 1.2 * rough(x, y, z, 7) + bed(z + rough(x, y, z, 20)))
+        body = np.minimum(
+            body, slope + 1.2 * rough(x, y, z, 7) + bed(z + rough(x, y, z, 20))
+        )
         # a pointed window: the beds in its roof have broken off one after the other. it
         # widens to both sides, so you look through it for a while as you drive past.
         room = wide + 0.09 * np.abs(along)
         roof = arch * (1 - np.abs(side / room) ** 1.7) - z
-        body = np.minimum(body, -np.minimum(room - np.abs(side), roof) - 0.5 * rough(x, y, z, 6))
+        body = np.minimum(
+            body, -np.minimum(room - np.abs(side), roof) - 0.5 * rough(x, y, z, 6)
+        )
     return xs, ys, zs, body
 
 
@@ -87,7 +95,10 @@ def skin(xs, ys, zs, body):
     # surface nets: one corner in every cell that the surface crosses, one facet for every
     # edge of the grid that it cuts.
     full = body > 0
-    total, count = np.zeros([n - 1 for n in body.shape] + [3]), np.zeros([n - 1 for n in body.shape])
+    total, count = (
+        np.zeros([n - 1 for n in body.shape] + [3]),
+        np.zeros([n - 1 for n in body.shape]),
+    )
     grid = np.stack(np.meshgrid(xs, ys, zs, indexing="ij"), -1)
     corner = lambda a: tuple(slice(k, n - 1 + k) for k, n in zip(a, body.shape))
     for axis in range(3):
@@ -99,8 +110,12 @@ def skin(xs, ys, zs, body):
                 b[axis] = 1
                 a, b = corner(a), corner(b)
                 cut = full[a] != full[b]
-                part = np.where(cut, body[a] / np.where(cut, body[a] - body[b], 1), 0)[..., None]
-                total += np.where(cut[..., None], grid[a] + (grid[b] - grid[a]) * part, 0)
+                part = np.where(cut, body[a] / np.where(cut, body[a] - body[b], 1), 0)[
+                    ..., None
+                ]
+                total += np.where(
+                    cut[..., None], grid[a] + (grid[b] - grid[a]) * part, 0
+                )
                 count += cut
     spots = total / np.maximum(count, 1)[..., None]
     for axis in range(3):
@@ -132,13 +147,22 @@ def rock(b, centre, shape, seed, high, **form):
         up = n[2] / max(np.linalg.norm(n), 1e-6)
         # shrubs cover the head and hang in some places of the walls.
         green = up + 0.35 * patch(*middle, 9) > 0.62 and middle[2] > 0.6 * high
-        if green or (middle[2] > 0.16 * high and patch(*middle * (1, 1, 0.7), 13) > 0.62):
+        if green or (
+            middle[2] > 0.16 * high and patch(*middle * (1, 1, 0.7), 13) > 0.62
+        ):
             material = "hedge"
         elif middle[2] < 0.7 or patch(*middle * (1, 1, 0.3), 7) > 0.92:
             material = "stone"
         else:
             material = "limestone"
-        b.quad(material, *(centre + b.up * p[2] + b.radial(0) * p[0] + b.radial(math.pi / 2) * p[1] for p in loop), 5)
+        b.quad(
+            material,
+            *(
+                centre + b.up * p[2] + b.radial(0) * p[0] + b.radial(math.pi / 2) * p[1]
+                for p in loop
+            ),
+            5,
+        )
 
 
 def build(b, sea):
