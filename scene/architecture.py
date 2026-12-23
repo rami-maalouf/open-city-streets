@@ -208,7 +208,7 @@ def build(g, city, plots, folder):
     level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
     kinds = facing(middle, out, level, tree, eaves, city.roadway)
     # what the shops put on the pavement, see street_set.py.
-    city.shops = [(tuple(a), tuple(b)) for (_, a, b, low, _), key, kind in zip(walls, owners, kinds) if kind == front and not low and looks[key].trades]
+    city.shops = [(tuple(a)[:2], tuple(b)[:2]) for (_, a, b, low, _), key, kind in zip(walls, owners, kinds) if kind == front and not low and looks[key].trades]
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
