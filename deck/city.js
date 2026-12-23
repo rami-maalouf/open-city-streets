@@ -241,7 +241,7 @@ function mount(world) {
     if (!status.isConnected) return;
     status.remove();
     focus();
-    walkers.load(warmup.add);
+    walkers.load();
   }
   function draw(timestamp) {
     frame = 0;

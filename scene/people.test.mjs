@@ -1,3 +1,4 @@
+import { plugin } from "bun";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -10,6 +11,9 @@ import { cast, dress } from "../deck/wardrobe.js";
 import { openLife } from "./pack/life.mjs";
 
 readPoses(new Uint8Array(gunzipSync(readFileSync(new URL("../deck/people/moves.gz", import.meta.url)))));
+// the server of the rooms gives the page both folders under one address.
+plugin({ name: "deck", setup: (build) => build.onResolve({ filter: /^\/deck\// }, ({ path }) => ({ path: new URL(".." + path, import.meta.url).pathname })) });
+const { Motion, place } = await import("../hosting/online.js");
 const out = new Float32Array(8 * bones);
 const steps = Object.entries(moves).filter(([name, { men }]) => men[3] && !/jog|run/.test(name));
 
@@ -80,25 +84,35 @@ function walked(p, go) {
   const full = 2 * Math.PI;
   let got = 0, stepped = 0;
   act(p, 0);
-  const reach = moves[p.walk][kindOf(p)][3] * bodies[cast[p.clothes.who]].size * p.scale;
   for (let i = 0; i < 300; i++) {
     const { gait, x, z } = p;
-    go(1 / 60);
+    go(1 / 60, i);
     act(p, 1 / 60);
     got += Math.hypot(p.x - x, p.z - z);
-    if (p.move === p.walk) stepped += (((p.gait - gait + full) % full) / full) * reach;
+    const reach = moves[p.move][kindOf(p)][3] * bodies[cast[p.clothes.who]].size * p.scale;
+    stepped += (((p.gait - gait + full) % full) / full) * reach;
   }
   return [got, stepped];
 }
 
-test("nobody takes a step too many, on a route or on the way back to it", () => {
+test("nobody takes a step too many: on a route, on the way back to it, or as another player", () => {
   const lost = person(12, { returnTo: { x: 0, z: 6, yaw: 0, via: [] } });
   const life = openLife({ footways: { walks: [[[0, 0], [80, 0]]], crossings: [] }, crowd: () => 1.65 });
   const route = footTraffic(life), beside = { x: 40, z: 12, carX: 120, carZ: 120, carHeading: 0, speed: 0 };
   life.work();
   const onRoute = [...route(beside, 0)].sort((a, b) => Math.abs(a.x - 40) - Math.abs(b.x - 40))[0];
   onRoute.clothes = dress(onRoute.style);
+  // a pose arrives twelve times in a second, and the frames between them are worked out.
+  const player = (speed) => {
+    const motion = new Motion(), p = person(12, { yaw: Math.PI / 2 });
+    return [p, (dt, i) => {
+      const now = i * dt * 1000;
+      if (i % 5 === 0) motion.push({ pose: { x: (speed * now) / 1000, z: 0, carX: 0, carZ: 0, heading: Math.PI / 2, carHeading: 0, speed, walking: true }, timestamp: now }, now);
+      place(p, motion.sample(now), 0);
+    }];
+  };
   for (const [p, go] of [
+    player(1.8), player(5.6),
     [lost, (dt) => lost.returnTo && rejoin(lost, null, dt, () => 0)],
     [onRoute, (dt) => route(beside, dt)],
   ]) {

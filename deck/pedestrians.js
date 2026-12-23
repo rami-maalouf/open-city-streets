@@ -30,7 +30,7 @@ function habits(p) {
 export function act(p, dt) {
   const { kind, size } = bodies[cast[p.clothes.who]];
   if (!p.walk) habits(p);
-  const name = p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.stand;
+  const name = p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.stand;
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;

@@ -15,10 +15,21 @@ const column = 2 * bones, tall = 2048;
 const reach = 2.2 / 32767;
 
 const file = (name) => new URL("people/" + name, import.meta.url);
+// without one of its files the street has no people, so a lost one is asked for again.
+async function get(name, tries = 5) {
+  try {
+    const answer = await fetch(file(name));
+    if (!answer.ok) throw Error(name + " returned " + answer.status);
+    return answer;
+  } catch (error) {
+    if (!tries) throw error;
+    await new Promise((done) => setTimeout(done, 3000));
+    return get(name, tries - 1);
+  }
+}
 async function unpack(name) {
-  const packed = await fetch(file(name));
-  if (!packed.ok) throw Error(name + " returned " + packed.status);
-  return new Uint8Array(await new Response(packed.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  const { body } = await get(name);
+  return new Uint8Array(await new Response(body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 const frame = () => new Promise(requestAnimationFrame);
 
@@ -44,14 +55,23 @@ function createLibrary(renderer) {
   // the graphics card has its own copy after the first use.
   const forget = (attribute) => attribute.onUpload(() => (attribute.array = new attribute.array.constructor(0)));
 
+  const parts = { spot: [4, false], normal: [4, true], uv: [2, true], bones: [4, false], hold: [4, true] };
+  const empty = (points) => ({
+    spot: new Int16Array(4 * points), normal: new Int8Array(4 * points), uv: new Uint16Array(2 * points),
+    bones: new Uint8Array(4 * points), hold: new Uint8Array(4 * points),
+  });
+  function fill(streams, index) {
+    for (const [name, [size, share]] of Object.entries(parts)) geometry.setAttribute(name, forget(new T.BufferAttribute(streams[name], size, share)));
+    geometry.setIndex(forget(new T.BufferAttribute(index, 1)));
+  }
+  // one point, so that the shaders of the people can be made with all others at the start.
+  fill(empty(3), new Uint16Array(3));
+
   // all bodies stand in one set of buffers, so a change of body changes nothing else.
   function assemble(files) {
     const points = cast.reduce((sum, name) => sum + bodies[name].points, 0);
     const corners = cast.reduce((sum, name) => sum + bodies[name].corners.reduce((a, b) => a + b), 0);
-    const streams = {
-      spot: new Int16Array(4 * points), normal: new Int8Array(4 * points), uv: new Uint16Array(2 * points),
-      bones: new Uint8Array(4 * points), hold: new Uint8Array(4 * points),
-    };
+    const streams = empty(points);
     const index = new (points > 65535 ? Uint32Array : Uint16Array)(corners);
     let first = 0, start = 0;
     files.forEach((bytes, i) => {
@@ -71,9 +91,7 @@ function createLibrary(renderer) {
       }
       first += n;
     });
-    const parts = { spot: [4, false], normal: [4, true], uv: [2, true], bones: [4, false], hold: [4, true] };
-    for (const [name, [size, share]] of Object.entries(parts)) geometry.setAttribute(name, forget(new T.BufferAttribute(streams[name], size, share)));
-    geometry.setIndex(forget(new T.BufferAttribute(index, 1)));
+    fill(streams, index);
     geometry.index.bytes = index.BYTES_PER_ELEMENT;
   }
 
@@ -105,7 +123,7 @@ function createLibrary(renderer) {
     renderer.initTexture(pictures);
     const at = new T.Vector3();
     for (const name of cast) {
-      const bitmap = await createImageBitmap(await (await fetch(file(name + ".webp"))).blob(), {
+      const bitmap = await createImageBitmap(await (await get(name + ".webp")).blob(), {
         premultiplyAlpha: "none", colorSpaceConversion: "none", resizeWidth: width, resizeHeight: height, resizeQuality: "high",
       });
       // the smaller sizes of all pictures are made once, after the last one.

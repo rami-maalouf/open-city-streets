@@ -5,7 +5,7 @@ import { createPeople } from "/deck/pedestrians.js";
 import { wear } from "/deck/wardrobe.js";
 import { surfaceHeight } from "/deck/spatial.js";
 import { canvasMap } from "/deck/surfaces.js";
-import { trafficPaint } from "/deck/traffic.js";
+import { trafficPaint } from "/deck/wheels.js";
 import { mobile } from "/deck/mobile.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -14,7 +14,7 @@ const detailLimit = mobile ? 5 : 10;
 
 // ease between the close and distant update rates. an abrupt change in
 // playback delay would make the driver reverse as they cross a boundary.
-class Motion {
+export class Motion {
   frames = [];
   interval = 80;
   delay = 120;
@@ -67,6 +67,13 @@ class Motion {
     }
     return pose;
   }
+}
+
+// another player on foot. people.js turns their legs, from the ground that they cover.
+export function place(actor, pose, y) {
+  const speed = Math.abs(pose.speed);
+  return Object.assign(actor, { x: pose.x, y, z: pose.z, yaw: Math.PI - pose.heading,
+    walking: speed / 1.6, moving: speed > 0.1 });
 }
 
 function panel(view, signal) {
@@ -292,8 +299,8 @@ function nameplate(scene) {
 // of crowd size. keep each car's own paint and its ground position.
 function distantCars(scene, cars, ground) {
   const transform = new T.Object3D(), tint = new T.Color();
-  const fleet = cars.map((car, i) => {
-    const mesh = new T.InstancedMesh(car.geometry, trafficPaint(car, i === 1, true), viewLimit);
+  const fleet = cars.map((car) => {
+    const mesh = new T.InstancedMesh(car.geometry, trafficPaint(car), viewLimit);
     mesh.name = "online-traffic";
     mesh.visible = mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -471,13 +478,7 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
         visible.push(peer);
       }
       const y = dist < 115 ? (pose.roadY || ground(pose.x, pose.z)) : 0;
-      if (pose.walking && dist < 100 && dist > 0.55) {
-        const p = peer.actor;
-        const speed = Math.abs(pose.speed);
-        Object.assign(p, { x: pose.x, y, z: pose.z, yaw: Math.PI - pose.heading,
-          walking: Math.min(1, speed / 1.6), moving: speed > 0.1 });
-        walkers.push(p);
-      }
+      if (pose.walking && dist < 100 && dist > 0.55) walkers.push(place(peer.actor, pose, y));
       if (dist < 115 && (pose.walking || (!duplicate && !behind && !overlap))) {
         point.set(pose.x, y + 2.55, pose.z).applyMatrix4(camera.matrixWorldInverse);
         if (point.z < -1 && Math.abs(point.x * lens) < -point.z * (1 - labelWidth / width) &&

@@ -158,7 +158,7 @@ function createCrowd(scene, renderer) {
   // numbers must be on the graphics card before that, because a texture that comes in the
   // middle of a picture has the card start that picture twice.
   const group = Object.assign(new T.Object3D(), {
-    name: "pedestrians", isLOD: true, autoUpdate: true,
+    name: "pedestrians", visible: false, isLOD: true, autoUpdate: true,
     update(camera) {
       if (stale) gather();
       stale = false;
@@ -171,6 +171,8 @@ function createCrowd(scene, renderer) {
     },
   });
   group.add(mesh, shade);
+  // in the scene from the start, so that the lamps of the night find them there.
+  scene.add(group);
 
   const lists = new Set();
   // sixteen numbers for each person, the same as their row in a view.
@@ -286,11 +288,9 @@ function createCrowd(scene, renderer) {
   shade.onBeforeRender = () => (shade.material.uniformsNeedUpdate = true);
 
   return {
-    // prepare builds the shaders of some things in the background.
-    async load(prepare) {
+    async load() {
       await load();
-      await prepare?.([mesh, shade]);
-      scene.add(group);
+      group.visible = true;
     },
     // pose bends the skeleton of a person of this list.
     join(pose) {
