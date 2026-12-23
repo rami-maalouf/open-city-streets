@@ -28,10 +28,12 @@ import { driveCourses } from "./courses.mjs";
 import { crowdActivity } from "./crowd.mjs";
 import { encodeCell } from "./encode.mjs";
 import { readScene } from "./glb.mjs";
+import { cutBlocks, within } from "./ground.mjs";
 import { cityLamps } from "./lamps.mjs";
 import { addLevels } from "./levels.mjs";
 import { cutLife, sheet, write, writeLife } from "./life.mjs";
 import { drawMap } from "./map.mjs";
+import { packRoofs, roofField } from "./roofs.mjs";
 import { faceOutward, roofHeights, walls } from "./sides.mjs";
 import { signalHeads } from "./signals.mjs";
 import { cutWays } from "./ways.mjs";
@@ -65,7 +67,7 @@ function atlasList(pictures, { roads }, majors) {
 }
 
 export async function packScenery(sources, directory, map = {}) {
-  const cells = new Map(), materials = [], planted = {};
+  const cells = new Map(), materials = [], planted = {}, city = roofField();
   for (const source of sources) {
     const meshes = readScene(Buffer.from(await Bun.file(source).arrayBuffer()));
     const heights = roofHeights(meshes);
@@ -75,13 +77,21 @@ export async function packScenery(sources, directory, map = {}) {
       // the game draws the lamps of the traffic lights itself.
       if (name === "green" && (planted.signals = signalHeads(mesh.positions)).length) continue;
       if (!materials.includes(name)) materials.push(name);
+      city.add(mesh);
       shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : mesh), cells);
     }
   }
-  for (const life of cutLife({ ...map, planted })) {
-    const { x, z } = life, key = cellKey(x, z);
+  const at = ({ x, z }) => {
+    const key = cellKey(x, z);
     if (!cells.has(key)) cells.set(key, { x, z, base: new Map(), detail: new Map() });
-    cells.get(key).life = life;
+    return cells.get(key);
+  };
+  for (const life of cutLife({ ...map, planted })) at(life).life = life;
+  // what the simulation knows of a cell travels with the rest, see deck/map-supply.js.
+  if (map.district) {
+    city.plant(planted.trees ?? []);
+    for (const cell of city.cells().filter(within(map.district.bounds))) at(cell).roofs = packRoofs(cell.heights);
+    for (const cell of cutBlocks(map.district, planted.parking)) (at(cell).life ??= sheet(cell.x, cell.z)).ground = cell.bytes;
   }
   await mkdir(directory, { recursive: true });
   const kept = new Set(["index.json", "planted.json"]), pavement = cityPavement();
@@ -90,8 +100,8 @@ export async function packScenery(sources, directory, map = {}) {
     return Bun.write(join(directory, file), bytes);
   };
   const list = [], lamps = cityLamps(map.district, map.viaducts), ways = map.key ? cutWays(map.district, map.key) : new Map();
-  for (const { x, z, life, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
-    const row = [x, z];
+  for (const { x, z, life, roofs, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
+    const row = [x, z], key = cellKey(x, z);
     const store = async (kind, { vertices, corners, bytes, hash }, top, ...surfaces) => {
       await keep(`${x}_${z}.${kind}.${hash}.bin`, bytes);
       row.push([hash, vertices, corners, bytes.length, top, ...surfaces]);
@@ -100,11 +110,11 @@ export async function packScenery(sources, directory, map = {}) {
       // the order of the materials is the order they are drawn in.
       const ready = materials.filter(name => parts[kind].has(name)).map(name => finish(name, parts[kind].get(name)));
       if (!ready.length) {
+        if (kind === "base" && roofs) throw Error("nothing stands under the roofs of " + key);
         row.push(0);
         continue;
       }
-      const key = cellKey(x, z);
-      const file = encodeCell(ready, x, z, kind === "base" ? { lamps: lamps.get(key), ways: ways.get(key) } : {});
+      const file = encodeCell(ready, x, z, kind === "base" ? { lamps: lamps.get(key), ways: ways.get(key), roofs } : {});
       // a cell with towers shows from further away. the game prepares the materials while the
       // file is on its way.
       await store(kind, file, Math.max(...ready.flatMap(({ blocks }) => blocks.boxes.map(box => box[4]))),

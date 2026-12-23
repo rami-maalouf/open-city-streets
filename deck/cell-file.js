@@ -25,13 +25,18 @@ export function cityFiles({ kinds, cells }) {
   }));
 }
 
-// unpack the four streams of one cell. the decoder is the one from meshoptimizer.
-export function readCell(plain, decoder) {
+// what a file says before its shapes, and where they start.
+export function readHead(plain) {
   const bytes = new Uint8Array(plain);
   if (text.decode(bytes.subarray(0, 4)) !== "CTY1") throw Error("not a city cell");
-  const size = new DataView(plain).getUint32(4, true);
-  const head = JSON.parse(text.decode(bytes.subarray(8, 8 + size)));
-  let at = 8 + size;
+  const end = 8 + new DataView(plain).getUint32(4, true);
+  return { bytes, head: JSON.parse(text.decode(bytes.subarray(8, end))), end };
+}
+
+// unpack the four streams of one cell. the decoder is the one from meshoptimizer.
+export function readCell(plain, decoder) {
+  const { bytes, head, end } = readHead(plain);
+  let at = end;
   const [places, normals, textures, corners] = [
     [Int32Array, 3, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.vertices, "ATTRIBUTES"],
     [Int32Array, 2, head.vertices, "ATTRIBUTES"], [Uint32Array, 1, head.corners, "TRIANGLES"],
@@ -40,7 +45,10 @@ export function readCell(plain, decoder) {
     decoder.decodeGltfBuffer(new Uint8Array(array.buffer), count, width * 4, source, mode);
     return array;
   });
-  return { parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, places, normals, corners, uv: Float32Array.from(textures, n => n / 4096) };
+  return {
+    parts: head.parts, lamps: head.lamps ?? [], ways: head.ways ?? {}, roofs: head.roofs ?? "",
+    places, normals, corners, uv: Float32Array.from(textures, n => n / 4096),
+  };
 }
 
 // the lamps of a cell in the coordinates of the city: x, y, z, kind and pole of each.

@@ -45,6 +45,7 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, copied, den
       ...(kind === "base" && {
         pavement: pavementOf(cell, metres, x, z), rooflines: rooflinesOf(cell, metres, x, z), lamps: lampsOf(cell, x, z),
         ways: openTables(cell.ways, x, z),
+        roofs: cell.roofs,
       }),
     };
     repage(cell.corners, vertexPages);
