@@ -116,7 +116,7 @@ const later = 600;
 test("rain wets the road within half a minute, and the road dries over some minutes", () => {
   withCanvas(() => {
     const scene = new T.Scene(), camera = new T.PerspectiveCamera();
-    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
+    const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] }, empty);
     const wait = (kind, seconds) => {
       let most = 0;
       for (let i = 0; i < seconds * 60; i++) {
