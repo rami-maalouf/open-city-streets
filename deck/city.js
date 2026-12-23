@@ -1125,6 +1125,8 @@ function mount(world) {
         airfield = () => {};
         regional = await region.mount({
           scene,
+          renderer,
+          city,
           view,
           signal,
           maps,

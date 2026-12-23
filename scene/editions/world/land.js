@@ -1,0 +1,565 @@
+// the ground beyond the streets, from the kerb to the horizon. a tree of tiles follows
+// the camera, a worker paints them, and a fixed number of layers on the card holds them,
+// so a longer coast or a second valley costs a frame nothing.
+import * as T from "./three.js";
+import { mobile } from "./mobile.js";
+import { light } from "./air.js";
+import { moveWater, openWater, sea } from "./water.js";
+import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
+import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
+import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
+import { createGrowth, grassReach, straw } from "./land-growth.js";
+
+const full = side + 2 * rim;
+const shelves = mobile ? 44 : 116;
+// a pixel of the land covers about this many pixels of the screen before a finer tile takes over.
+// the picture is put together from frames of two thirds of its size.
+const sharp = mobile ? 2.2 : 1.8;
+const jobs = 3;
+
+const vertexShader = `
+  #include <common>
+  #include <light>
+  uniform sampler2DArray ground;
+  attribute vec4 place;
+  attribute vec4 tile;
+  attribute vec4 before;
+  varying vec3 world, through, added;
+  varying vec2 coord, coordBefore;
+  flat varying vec3 which;
+  flat varying vec2 metre;
+  flat varying float stride;
+  varying float clear;
+  uniform float pixel, lens;
+  const float cells = ${posts - 1}.;
+  // the drawn relief, and the plain facets that the wheels feel.
+  vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
+  void main() {
+    vec2 spot = position.xy;
+    #ifdef BEYOND
+      // the mesh begins with its far corner for an eye in the north-west. turn it for the others.
+      // an eye beside it sees the columns one behind the other, not the rows.
+      vec2 eye = vec2(cameraPosition.x - place.x, place.y - cameraPosition.z) / (place.zw * ${quarter}.);
+      if (eye.x > 0. && eye.x < 1.) spot = spot.yx;
+      spot = mix(spot, ${quarter}. - spot, step(.5, eye));
+    #endif
+    vec2 at = spot + tile.yz;
+    vec2 old = before.xy + at * .5;
+    vec2 y = height(ivec2(at), tile.x);
+    if (before.z < 1.) {
+      ivec2 low = ivec2(floor(old)), high = ivec2(ceil(old));
+      y = mix(.5 * (height(low, tile.w) + height(high, tile.w)), y, before.z);
+    }
+    world = vec3(place.x + spot.x * place.z, 0., place.y - spot.y * place.w);
+    float away = distance(world.xz, cameraPosition.xz);
+    // the car stands on the facets, so they are the ground wherever they are near.
+    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - position.z * place.z * 4.;
+    // the earth is round, so the foot of a far mountain lies below the horizon. and a wide lens
+    // makes far mountains smaller than the eye of a driver sees them.
+    float round = max(0., away - 12000.);
+    float drawn = world.y + lens * smoothstep(${lensFrom}., ${lensTo}., away) * max(0., world.y - ${foot}.) - round * round / 1.5e7;
+    coord = (${rim}. + ${side}. * at / cells) / ${full}.;
+    coordBefore = (${rim}. + ${side}. * old / cells) / ${full}.;
+    which = vec3(tile.x, tile.w, before.z);
+    // how far a metre reaches in the pictures. far tiles have nothing standing on them.
+    metre = before.w * vec2(1. / place.w, 1. / place.z) * ${side}. / (cells * ${full}.);
+    // the way to the shore is stored in eighths of a pixel of the satellite.
+    stride = max(place.z * cells / ${side}., pixel) / 8. * 255.;
+    // the air and the shadows of the clouds change slowly, so the corners are enough.
+    clear = cloudReach(world);
+    Air between = airTo(world);
+    melt(between, world);
+    through = between.through;
+    added = between.added;
+    gl_Position = projectionMatrix * viewMatrix * vec4(world.x, drawn, world.z, 1.);
+    #ifdef BEYOND
+      // behind all that is near and before the sky. the clouds hang behind it for an eye below
+      // them, and in front of it for one above them. the quarters hide each other by their order
+      // alone, so every corner has the same depth to the last bit.
+      float behind = cameraPosition.y < cloudHigh ? .9999985 : .9999995;
+      gl_Position = gl_Position.w > 0. ? vec4(gl_Position.xy / gl_Position.w, behind, 1.) : vec4(gl_Position.xy, behind * gl_Position.w, gl_Position.w);
+    #endif
+  }`;
+
+const fragmentShader = `
+  #include <common>
+  #include <light>
+  #include <water>
+  ${hillShade}
+  uniform sampler2DArray paint, shape, earth;
+  uniform float close, snowline, dry;
+  varying vec3 world, through, added;
+  varying vec2 coord, coordBefore;
+  flat varying vec3 which;
+  flat varying vec2 metre;
+  flat varying float stride;
+  varying float clear;
+  vec4 look(sampler2DArray map) {
+    vec4 now = texture(map, vec3(coord.yx, which.x));
+    // a new tile fades in over the one it replaces.
+    return which.z < 1. ? mix(texture(map, vec3(coordBefore.yx, which.y)), now, which.z) : now;
+  }
+  // the tone and the height of two scans, twice: at their own size, and larger and turned, so
+  // that nobody sees them repeat.
+  mat2x4 scan(vec2 at, vec2 dx, vec2 dy, float layer) {
+    const mat2 turn = mat2(.13, .04, -.04, .13);
+    return mat2x4(textureGrad(earth, vec3(at, layer), dx, dy), textureGrad(earth, vec3(turn * at, layer), turn * dx, turn * dy));
+  }
+  // the light that a piece of ground sends to the eye, with the share of the sun that reaches it.
+  vec3 land(vec3 albedo, vec4 face, float direct) {
+    vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
+    lean *= abs(lean);
+    vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
+    float open = face.z, top = face.w * 25.5, white = 0.;
+    if (snowfall > 0. || world.y > snowline - 900.) {
+      // snow covers what is flat, and less of a wood than of a field.
+      white = snowfall * smoothstep(.6, .85, up.y) * (1. - .6 * smoothstep(1.5, 5., top));
+      // on high mountains it stays, longer where the slope looks away from the sun and in the gullies.
+      white = max(white, smoothstep(0., 500., world.y - snowline - 700. * up.x + 900. * (open - .8)) * smoothstep(.45, .8, up.y));
+    }
+    #ifndef BEYOND
+      if (close > 0.) {
+        float bump = 0., away = distance(world, cameraPosition);
+        // the straw that stands on the grass near by goes on as a colour where no blade is drawn.
+        float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * smoothstep(1500., 400., away);
+        albedo = mix(albedo, mix(albedo * 1.25, vec3(${straw}), .5), straw);
+        vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
+        if (away < close) {
+          // the satellite gives the colour. the scans say how each stone and each blade differs from it.
+          float green = smoothstep(.03, .2, (2. * albedo.g - albedo.r - albedo.b) / (albedo.r + albedo.g + albedo.b + .01)),
+            fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
+          mat2x4 soil = scan(at, dx, dy, 0.);
+          float grown = smoothstep(.3, .7, green + .5 * (soil[0].w - soil[0].y)), steep = smoothstep(.3, .55, length(lean));
+          vec2 small = mix(soil[0].xy, soil[0].zw, grown), large = mix(soil[1].xy, soil[1].zw, grown);
+          if (steep > 0.) {
+            mat2x4 rock = scan(at * .5, dx * .5, dy * .5, 1.);
+            float bare = smoothstep(.3, .7, steep + .5 * (rock[0].y - small.y));
+            small = mix(small, rock[0].xy, bare);
+            large = mix(large, rock[1].xy, bare);
+          }
+          albedo *= mix(1., small.x * large.x * 6.25, fade);
+          bump = (small.y * .05 * fine + large.y * .16) * fade;
+          open *= 1. - fade * (.45 - .6 * min(.75, small.y));
+        }
+        // turn the surface by the slope of the grain.
+        vec3 px = dFdx(world), py = dFdy(world), slope = vec3(dFdx(bump), dFdy(bump), 0.);
+        if (away < close) {
+          vec3 r1 = cross(py, up), r2 = cross(up, px);
+          float det = dot(px, r1);
+          up = normalize(abs(det) * up - sign(det) * (slope.x * r1 + slope.y * r2));
+        }
+      }
+      bool near = metre.x > 0.;
+    #else
+      // nothing that throws a shadow of its own stands out there.
+      const bool near = false;
+    #endif
+    // rain makes the ground dark.
+    albedo = mix(albedo * (1. - .4 * wetness), vec3(.8), white);
+    direct *= max(0., dot(up, sun));
+    if (near && direct > 0.) {
+      // walk a few steps towards the sun. what stands higher than its ray there throws a shadow
+      // here. each step is twice as long as the last and looks at a coarser picture, and a
+      // picture that is coarser still tells whether anything stands on the way at all.
+      vec2 way = vec2(-sun.z, sun.x) / max(.15, sun.y) * metre;
+      float fine = log2(max(1., length(dFdx(coord)) * ${full}.)), mip = log2(length(way) * ${full}. * .7);
+      float high = textureLod(shape, vec3(coord.yx + way * 4., which.x), max(fine, mip + 2.)).w * 25.5;
+      if (high > top + .6) {
+        float shade = 0.;
+        // the first step is shorter than a pixel of a coarse tile.
+        for (int k = mip < -1.5 ? 1 : 0; k < 3; k++) {
+          float rise = 2. * exp2(1.2 * float(k));
+          float there = textureLod(shape, vec3(coord.yx + way * rise, which.x), max(fine, mip + 1.2 * float(k) + .5)).w * 25.5;
+          shade = max(shade, smoothstep(0., .8 + .25 * rise, there - top - rise));
+        }
+        direct *= 1. - shade;
+        // walls and trees also hide a part of the sky.
+        open *= 1. - .35 * smoothstep(0., 3., high - top);
+      }
+    }
+    // the slopes around a hollow light it with what the sun sends them.
+    vec3 bounce = (1. - open) * .22 * (sunlight * max(0., sun.y) + skyAbove * .6);
+    return albedo * (ambient(up) * open + bounce + sunlight * direct);
+  }
+  void main() {
+    vec4 soil = look(paint), face = look(shape);
+    vec3 below = soil.rgb / 1.5, lit = vec3(0.);
+    float shore = (soil.a - .5) * stride, wet = clamp(.5 - shore / max(1., fwidth(shore)), 0., 1.);
+    float direct = clear * overHills(world);
+    #ifndef BEYOND
+      direct *= roofReach(world);
+    #endif
+    if (wet < 1.) lit = land(below, face, direct);
+    if (wet > 0.) lit = mix(lit, water(world, below, max(0., -shore), face.z, direct), wet);
+    gl_FragColor = vec4(lit * through + added, 1.);
+  }`;
+
+// one quarter of a tile, with a hem that hides the gap to a coarser neighbour. its cells come
+// from the far corner to the near one for an eye in the north-west, between the far hem and
+// the near one, so that it also looks right without a depth.
+function patch() {
+  const n = quarter + 1,
+    points = [],
+    index = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) points.push(r, c, 0);
+  const edge = [];
+  for (let k = 0; k < quarter; k++) edge.push([0, k]);
+  for (let k = 0; k < quarter; k++) edge.push([k, quarter]);
+  for (let k = quarter; k > 0; k--) edge.push([quarter, k]);
+  for (let k = quarter; k > 0; k--) edge.push([k, 0]);
+  const first = points.length / 3;
+  for (const [r, c] of edge) points.push(r, c, 1);
+  const hem = (from, to) => {
+    for (let k = from; k < to; k++) {
+      const next = (k + 1) % edge.length,
+        [r, c] = edge[k],
+        [s, d] = edge[next];
+      index.push(r * n + c, s * n + d, first + k, s * n + d, first + next, first + k);
+    }
+  };
+  hem(quarter, 3 * quarter);
+  // the seam runs from the south-west to the north-east, as in the physics.
+  for (let r = quarter - 1; r >= 0; r--)
+    for (let c = quarter - 1; c >= 0; c--) {
+      const a = r * n + c;
+      index.push(a + 1, a + n, a + n + 1, a, a + n, a + 1);
+    }
+  hem(0, quarter);
+  hem(3 * quarter, 4 * quarter);
+  return { position: new T.Float32BufferAttribute(points, 3), index: new T.BufferAttribute(new Uint16Array(index), 1) };
+}
+
+// one draw of many quarters. `lay` adds a quarter, and `done` hands them to the card, the
+// last one first when `behind` says that they have to hide each other.
+function sheet({ position, index }, material, behind = false) {
+  const geometry = new T.InstancedBufferGeometry(),
+    room = shelves * 4;
+  geometry.setAttribute("position", position);
+  geometry.setIndex(index);
+  const columns = ["place", "tile", "before"].map((name) => {
+    const column = new T.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute(name, column);
+    return column;
+  });
+  const mesh = new T.Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  let count = 0;
+  return {
+    mesh,
+    lay(...rows) {
+      const k = behind ? room - 1 - count : count;
+      rows.forEach((row, n) => columns[n].array.set(row, 4 * k));
+      count++;
+    },
+    done() {
+      for (const column of columns) {
+        if (behind) column.array.copyWithin(0, 4 * (room - count));
+        column.needsUpdate = true;
+      }
+      geometry.instanceCount = count;
+      mesh.visible = count > 0;
+      count = 0;
+    },
+  };
+}
+
+function layers(size, options, count = 1, depth = shelves) {
+  const map = new T.DataArrayTexture(null, size, size, depth);
+  Object.assign(map, options);
+  // only make room. each tile fills one layer when it arrives.
+  map.mipmaps = Array(count);
+  map.source.dataReady = false;
+  map.needsUpdate = true;
+  const parts = Array.from({ length: count }, (_, k) => new T.DataTexture(null, size >> k, size >> k, map.format, map.type));
+  const spot = new T.Vector3();
+  return {
+    map,
+    put(renderer, layer, pictures) {
+      spot.z = layer;
+      pictures.forEach((data, k) => {
+        parts[k].image.data = data;
+        renderer.copyTextureToTexture(parts[k], map, null, spot, 0, k);
+        parts[k].image.data = null;
+      });
+    },
+  };
+}
+
+// `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
+// `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
+  openWater(water);
+  const { texture } = await loadHeights(profile);
+  const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
+  const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
+  const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 4 };
+  const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
+    shape = layers(full, { ...picture, anisotropy: 2 }, 5),
+    ground = layers(posts, { format: T.RGFormat, type: T.FloatType }),
+    earth = layers(scan, { ...picture, anisotropy: 4, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping }, Math.log2(scan) + 1, 2);
+  const hills = layers(shadeSize, { format: T.RedFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter }, 1, 2);
+  const maps = {
+    paint: { value: paint.map },
+    shape: { value: shape.map },
+    ground: { value: ground.map },
+    hills: { value: hills.map },
+    hillsNear: { value: new Float32Array(4) },
+    hillsAll: { value: new Float32Array(4) },
+  };
+  // how far away the scans still show. nought until they are here, and for a plane.
+  const close = { value: 0 },
+    straws = { value: dry },
+    pixel = { value: 0 };
+  const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline }, lens: { value: lens }, dry: straws };
+  const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
+    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide });
+  const quarters = patch(),
+    near = sheet(quarters, material),
+    // a car sees two kilometres. the land goes on behind them, painted from the back to the front.
+    beyond = sheet(quarters, behind, true);
+  near.mesh.name = "land";
+  beyond.mesh.name = "land beyond";
+  // the city and its floor hide a part of the land, so they come first. the far land comes last, just before the sky.
+  near.mesh.renderOrder = 1;
+  beyond.mesh.renderOrder = 9999;
+  const group = new T.Group();
+  group.add(near.mesh, beyond.mesh);
+  scene.add(group);
+
+  const tiles = new Map(),
+    free = Array.from({ length: shelves }, (_, k) => shelves - 1 - k),
+    arrived = [];
+  let grid,
+    index,
+    busy = 0,
+    frame = 0,
+    reach = 0,
+    slack = 1,
+    flying = true,
+    grounded = false,
+    scanned = 0,
+    growth,
+    shading = false,
+    shadeOf = {},
+    wishes = [];
+  const frustum = new T.Frustum(),
+    end = new T.Plane(),
+    view = new T.Matrix4(),
+    box = new T.Box3(),
+    eye = new T.Vector3();
+
+  function tileAt(level, i, j) {
+    const id = key(level, i, j);
+    let tile = tiles.get(id);
+    if (!tile) {
+      if (!index.has(level, i, j)) return null;
+      const [x, z] = grid.corner(level, i, j),
+        size = grid.size(level);
+      tile = { id, level, i, j, x, z, size, ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tiles.set(id, tile);
+    }
+    return tile;
+  }
+
+  function seen(x, z, size, low, high) {
+    const [down, up] = horizon.shift(x, z, size, high);
+    box.min.set(x, low - down - 30, z - size[1]);
+    box.max.set(x + size[0], high + up + 30, z);
+    return frustum.intersectsBox(box);
+  }
+  const gap = (v, a, b) => Math.max(a - v, 0, v - b);
+  const away = ({ x, z, size: [south, east], low, high }) =>
+    Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
+
+  function draw(tile, parent, r, c, now) {
+    const half = [tile.size[0] / 2, tile.size[1] / 2];
+    const fade = parent ? Math.min(1, (now - tile.born) / 350) : 1;
+    const rows = [
+      [tile.x + r * half[0], tile.z - c * half[1], half[0] / quarter, half[1] / quarter],
+      [tile.layer, r * quarter, c * quarter, parent ? parent.layer : 0],
+      [(tile.i & 1) * quarter, (tile.j & 1) * quarter, fade, tile.level < 0 ? 1 : 0],
+    ];
+    // the box still holds the quarter. where the view of the car ends, both draw it.
+    const crosses = end.intersectsBox(box);
+    if (crosses || end.distanceToPoint(box.min) > 0) near.lay(...rows);
+    if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(...rows);
+  }
+
+  function visit(tile, parent, now) {
+    tile.used = frame;
+    const { x, z, size, level, ranges } = tile;
+    const finer = level > finest && away(tile) < size[0] * reach;
+    // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
+    const r = eye.x > x + size[0] / 2 ? 1 : 0,
+      c = eye.z < z - size[1] / 2 ? 1 : 0;
+    for (const [a, b] of [[r, c], [1 - r, c], [r, 1 - c], [1 - r, 1 - c]]) {
+      const half = [size[0] / 2, size[1] / 2],
+        [low, high] = ranges.subarray(4 * a + 2 * b);
+      if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
+      const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
+      if (child?.layer >= 0) visit(child, tile, now);
+      else {
+        if (child && !child.asked) wishes.push(child);
+        // the ground hides more of the country than it shows. its pictures still come, for the next hill.
+        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b, now);
+      }
+    }
+  }
+
+  function ask(tile) {
+    const { level, i, j, size, x, z } = tile;
+    tile.asked = true;
+    busy++;
+    const job = { id: tile.id, level, i, j, corner: [x, z], size };
+    if (level <= 0) {
+      const [row, col] = grid.cell(0, i >> -level, j >> -level);
+      Object.assign(job, { nodes: corners(row, col, index.span), flying }, streets(x, z, size, level < 0));
+    }
+    worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
+  }
+
+  // the worker finds the shadows of the hills again when the sun or the eye has moved.
+  function shade() {
+    const sun = light.sun.value,
+      [i, j] = grid.place(shadeLevel, eye.x, eye.z).map((v) => Math.round(v) - shadeTiles / 2);
+    if (shading || sun.y < 0.005 || (shadeOf.i === i && shadeOf.j === j && shadeOf.sun.angleTo(sun) < 0.002)) return;
+    shading = true;
+    shadeOf = { i, j, sun: sun.clone() };
+    const pitch = grid.size(shadeLevel).map((v) => v / relief);
+    worker.postMessage({ shade: { sun: sun.toArray(), i, j, pitch } });
+  }
+  function shaded({ shades, i, j }) {
+    shading = false;
+    shades.forEach((data, k) => hills.put(renderer, k, [data]));
+    const frame = (level, i, j, count) => {
+      const [x, z] = grid.corner(level, i, j),
+        [south, east] = grid.size(level).map((v) => v / relief);
+      // a sample lies in the middle of its pixel.
+      return [x - south / 2, z + east / 2, 1 / (count * relief * south), 1 / (count * relief * east)];
+    };
+    maps.hillsNear.value.set(frame(shadeLevel, i, j, shadeTiles));
+    maps.hillsAll.value.set(frame(far, 0, 0, 128 >> far));
+  }
+
+  // the tile that nobody has looked at for the longest time makes room.
+  function layer() {
+    if (free.length) return free.pop();
+    let oldest = null;
+    for (const tile of tiles.values()) if (tile.layer >= 0 && tile.level < top && tile.used < frame - 1 && (!oldest || tile.used < oldest.used)) oldest = tile;
+    if (!oldest) return -1;
+    const spot = oldest.layer;
+    tiles.delete(oldest.id);
+    return spot;
+  }
+
+  function settle(now) {
+    const deadline = performance.now() + 2;
+    while (arrived.length && performance.now() < deadline) {
+      const data = arrived[0],
+        tile = tiles.get(data.id);
+      const spot = tile ? layer() : -1;
+      if (spot < 0) {
+        // everything on the card is in view: look at the land a little less closely.
+        if (tile) {
+          tile.asked = false;
+          slack = Math.max(0.5, slack * 0.97);
+        }
+        arrived.shift();
+        continue;
+      }
+      paint.put(renderer, spot, data.paint);
+      shape.put(renderer, spot, data.shape);
+      ground.put(renderer, spot, [data.ground]);
+      const { ranges, lush, crowns } = data;
+      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, born: now });
+      arrived.shift();
+    }
+  }
+
+  await new Promise((resolve, reject) => {
+    worker.onerror = reject;
+    worker.onmessage = ({ data }) => {
+      if (data.survey) {
+        index = survey(data.survey);
+        grid = landGrid(profile, index);
+        pixel.value = grid.size(0)[0] / side;
+        // the world goes on to the edge of the land, so nothing near has to melt into the sky.
+        scene.userData.horizon = grid.size(top)[0] / 2;
+        growth = createGrowth({ scene, uniforms: maps, grid, finest, dry, ...plants });
+        ask(tileAt(top, 0, 0));
+        return;
+      }
+      if (data.earth) {
+        data.earth.forEach((pictures, k) => earth.put(renderer, k, pictures));
+        scanned = 180;
+        return;
+      }
+      if (data.shades) return shaded(data);
+      busy--;
+      if (data.failed) return;
+      arrived.push(data);
+      if (tiles.get(data.id)?.level === top) resolve();
+    };
+    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs } });
+  });
+
+  function update(camera) {
+    const now = performance.now();
+    frame++;
+    settle(now);
+    moveWater(now);
+    const root = tiles.get(key(top, 0, 0));
+    wishes = [];
+    if (root?.layer >= 0) {
+      camera.updateMatrixWorld();
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      const height = eye.y - terrainHeight(eye.x, eye.z);
+      flying = height > 60;
+      close.value = height < scanned ? scanned : 0;
+      straws.value = dry * Math.max(0, Math.min(1, 1.5 - height / 120));
+      horizon.follow(eye);
+      growth.update(camera, now, (i, j) => {
+        const tile = flying ? null : tiles.get(key(finest, i, j));
+        return tile?.lush && tile.layer >= 0 ? tile : null;
+      });
+      // most flights and most streets never need the scans.
+      if (growth.group.visible && !grounded) {
+        worker.postMessage({ earth: scans });
+        grounded = true;
+      }
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      // the fifth plane is the end of the view. the land goes on behind it.
+      end.copy(frustum.planes[4]);
+      frustum.planes[4].constant = Infinity;
+      // how many lengths of a tile away its pixels are as large as the screen needs them.
+      const pixels = renderer.domElement.height;
+      reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
+      visit(root, null, now);
+      slack = Math.min(1, slack + 0.0002);
+    }
+    near.done();
+    beyond.done();
+    // near tiles come first, and the coarse ones before the fine ones, for which they stand in.
+    const need = (tile) => tile.size[0] / (away(tile) + 200) ** 1.5;
+    wishes.sort((a, b) => need(b) - need(a));
+    for (const tile of wishes) {
+      if (busy + arrived.length >= jobs) break;
+      ask(tile);
+    }
+    if (!wishes.length && root?.layer >= 0) shade();
+  }
+
+  function dispose() {
+    worker.terminate();
+    growth.dispose();
+    group.removeFromParent();
+    delete scene.userData.horizon;
+    for (const { mesh } of [near, beyond]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
+  }
+  return { group, image: texture.image, update, dispose };
+}

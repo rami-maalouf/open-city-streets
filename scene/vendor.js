@@ -36,6 +36,7 @@ export {
   NearestFilter,
   Object3D,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   Points,
   Quaternion,
