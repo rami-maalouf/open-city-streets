@@ -56,7 +56,8 @@ const bottoms = colours("20252f 2b3a55 2b3a55 48618a 7f97b3 1d1d1f 1d1d1f 45464a
 const hairs = colours("14100e 14100e 221812" + (dark ? " 221812 7d7a76" : " 38271b 5a4029 8a6a42 b9945f 7d7a76 b8b4ae"));
 
 // the bodies that this city needs. each one is a download, so nobody comes along unseen.
-export const cast = [...new Set(words(`${warm} ${cool} ${office}`))];
+const heroes = { warm: "m06", cool: "m04", cold: "m04" };
+export const cast = [...new Set(words(`${warm} ${cool} ${office} ${Object.values(heroes).join(" ")}`))];
 
 // cloth takes the brightness of a colour from its own folds, so the shader needs only the
 // ratio between the two. too large a ratio would show the noise of a dark picture.
@@ -77,6 +78,14 @@ let season = "warm";
 export function seasonOf({ sky, cold }) {
   if (sky) season = !cool || (sky === "clear" && !cold) ? "warm" : cold ? "cold" : "cool";
   return season;
+}
+
+// the person that somebody plays wears orange, so that they find themselves in a crowd.
+export function hero() {
+  const clothes = { who: cast.indexOf(heroes[season]), top: 0, bottom: 0, hair: 0, girth: 1, coat: season === "cold" ? 0.02 : 0 };
+  const [r, g, b] = colours("d9541f")[0];
+  wear(clothes, { r, g, b });
+  return clothes;
 }
 
 export function dress(seed, hour = 12) {

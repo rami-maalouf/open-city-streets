@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { footTraffic } from "../deck/foot-traffic.js";
-import { act, pose } from "../deck/pedestrians.js";
+import { act, leap, pose } from "../deck/pedestrians.js";
 import { bodies, moves } from "../deck/people/cast.js";
 import { begin, bone, bones, jointAt, mix, readPoses, write } from "../deck/pose.js";
 import { gravity, rejoin, tumble } from "../deck/walker-impacts.js";
@@ -89,7 +89,7 @@ function walked(p, go) {
     go(1 / 60, i);
     act(p, 1 / 60);
     got += Math.hypot(p.x - x, p.z - z);
-    const reach = moves[p.move][kindOf(p)][3] * bodies[cast[p.clothes.who]].size * p.scale;
+    const reach = moves[p.move][kindOf(p)][3] * bodies[cast[p.clothes.who]].size * p.scale * (p.move === "run" ? leap : 1);
     stepped += (((p.gait - gait + full) % full) / full) * reach;
   }
   return [got, stepped];

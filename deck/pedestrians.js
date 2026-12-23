@@ -40,26 +40,42 @@ export function act(p, dt) {
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;
-    p.before = p.row;
+    p.before = p.row ?? moves[p.move ?? name][kind][0];
+    // it takes longer to get up from a seat or to sit down on it.
+    p.takes = p.move === "sit" || name === "sit" ? 0.9 : 0.35;
     p.move = name;
   }
-  p.changing = Math.min(1, p.changing + dt / 0.35);
+  p.changing = Math.min(1, p.changing + dt / p.takes);
   const covered = Math.hypot(p.x - p.lastX, p.z - p.lastZ);
   p.lastX = p.x;
   p.lastZ = p.z;
   // whoever comes back into the street has not walked there from where they were seen last.
-  const ahead = reach ? (covered < 0.5 ? covered / (reach * size * p.scale) : 0) : dt / long;
+  const ahead = reach ? (covered < 0.5 ? covered / (reach * size * p.scale * (name === "run" ? leap : 1)) : 0) : dt / long;
   p.gait = (p.gait + (p.back ? tau - ahead * tau : ahead * tau)) % tau;
   p.row = first + (p.gait / tau) * (count - 1);
 }
 
+// people run faster than the one in the clip, with longer steps.
+export const leap = 1.35;
 const arm = ["rightCollar", "rightArm", "rightElbow", "rightHand", "rightFingers", "rightThumb"].map((name) => bone[name]);
+// the row of a move after a share of its cycle.
+function at(name, kind, share) {
+  const [first, count] = moves[name][kind];
+  return first + (share % 1) * (count - 1);
+}
 // bend the skeleton of somebody close by.
 export function pose(p) {
   const { kind, size } = bodies[cast[p.clothes.who]], { fall, reply } = p;
+  // somebody who turns on the spot steps around.
+  const around = p.around > 0.02 ? p.around : 0, now = p.changing * (1 - around);
   begin();
-  mix(p.row, p.changing);
-  if (p.changing < 1) mix(p.before, 1 - p.changing);
+  if (p.move === "run") {
+    // what the legs do in turns gets larger, and what they do together stays.
+    mix(p.row, (now * (1 + leap)) / 2);
+    mix(at("run", kind, p.gait / tau + 0.5), (now * (1 - leap)) / 2);
+  } else mix(p.row, now);
+  if (p.changing < 1) mix(p.before, 1 - around - now);
+  if (around) mix(at("stroll", kind, p.seen * 0.9), around);
   if (fall) return tumble(kind, fall, size * p.scale, p.style % 7);
   if (reply) {
     const [first, count, long] = moves.wave[kind], t = reply.age - 0.18;
