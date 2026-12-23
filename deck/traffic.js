@@ -2,6 +2,8 @@ import { splitWheels, trafficPaint } from "./wheels.js";
 import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
+import { darkens, glows } from "./air.js";
+import { follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
@@ -154,12 +156,12 @@ function pavement(shadow) {
     }
   });
   map.flipY = true;
-  return new T.MeshBasicMaterial({
+  return (shadow ? darkens : glows)(new T.MeshBasicMaterial({
     map,
     transparent: true,
     depthWrite: false,
     ...(shadow ? {} : { blending: T.AdditiveBlending }),
-  });
+  }));
 }
 
 const paints = [0xf3f6f8, 0x355682, 0xf3f0ea, 0x273949, 0x89817c, 0xa03939, 0xabadba, 0x2c2f34].map(
@@ -296,6 +298,7 @@ export function createTraffic(scene, district, cars, trafficData, services, sign
       obj.position.set(c.x, (c.roadY ?? 0) + 0.018, c.z);
       obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz) - (c.recovery?.angle ?? 0), 0, "YXZ");
       obj.updateMatrix();
+      follow(c, obj.matrix, [0, 0.9, 0], [1.1, 0.86, 2.5]);
       add(
         m.shapes[0],
         suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],

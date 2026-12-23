@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens, light } from "./air.js";
 import { mobile } from "./mobile.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
@@ -17,12 +18,12 @@ function contactShadow(ferry) {
     }
     ctx.putImageData(image, 0, 0);
   });
-  return new T.Mesh(geometry, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  return new T.Mesh(geometry, darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })));
 }
 
 // three ribbons share one draw. each sample remains in lake coordinates as
 // the two bow waves diverge and the turbulent water behind the stern spreads.
-function trail(ferry, tint) {
+function trail(ferry) {
   const rows = mobile ? 48 : 76;
   const life = ferry ? 11 : 3.8;
   const history = Array.from({ length: rows }, () => ({}));
@@ -45,7 +46,7 @@ function trail(ferry, tint) {
   const clock = { value: 0 };
   const foam = new T.Mesh(geometry, new T.ShaderMaterial({
     transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
-    uniforms: { grain: { value: grain }, clock, tint },
+    uniforms: { ...light, noise: { value: grain }, clock },
     vertexShader: `
       varying vec2 field, strip;
       void main() {
@@ -55,19 +56,20 @@ function trail(ferry, tint) {
       }
     `,
     fragmentShader: `
+      #include <light>
       varying vec2 field, strip;
-      uniform sampler2D grain;
+      uniform sampler2D noise;
       uniform float clock;
-      uniform vec3 tint;
       void main() {
         vec2 drift = clock * vec2(.002, .004);
-        vec2 swell = texture2D(grain, field * .021 + drift).rg - .5;
-        vec2 chop = texture2D(grain, field * .084 + .068 * swell - drift).gb;
-        float fizz = texture2D(grain, field * .36 + .05 * chop).r;
+        vec2 swell = texture2D(noise, field * .021 + drift).rg - .5;
+        vec2 chop = texture2D(noise, field * .084 + .068 * swell - drift).gb;
+        float fizz = texture2D(noise, field * .36 + .05 * chop).r;
         float rim = abs(strip.x + .44 * swell.x + .24 * (chop.x - .5));
         float mask = (1. - smoothstep(.05, 1., rim)) * strip.y;
         float bubbles = smoothstep(.34, .78, .56 * chop.y + .44 * fizz + .36 * swell.y + .14 * mask);
-        gl_FragColor = vec4(tint * mix(vec3(.58, .89, .94), vec3(1.), bubbles),
+        vec3 lit = skyAbove + sunlight * max(sun.y, 0.);
+        gl_FragColor = vec4(lit * mix(vec3(.24, .62, .7), vec3(.86), bubbles),
                             min(.95, mask * (.15 + bubbles)));
       }
     `,
@@ -123,7 +125,7 @@ function trail(ferry, tint) {
 }
 
 // droplets leave the hull with some of its velocity, then fall independently.
-function spray(ferry, tint) {
+function spray(ferry) {
   const random = randomStream(375);
   const size = mobile ? 104 : 208;
   const drops = Array.from({ length: size }, () => ({ life: 0 }));
@@ -134,7 +136,7 @@ function spray(ferry, tint) {
   geometry.setAttribute("uv", uv);
   const height = { value: 0 };
   const mist = new T.Points(geometry, new T.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { tint, height },
+    transparent: true, depthWrite: false, uniforms: { ...light, height },
     vertexShader: `
       varying float alpha;
       uniform float height;
@@ -146,15 +148,15 @@ function spray(ferry, tint) {
       }
     `,
     fragmentShader: `
+      #include <light>
       varying float alpha;
-      uniform vec3 tint;
       void main() {
         vec2 d = gl_PointCoord * 2. - 1.;
-        gl_FragColor = vec4(tint, alpha * (1. - smoothstep(.02, 1., dot(d, d))));
+        gl_FragColor = vec4(.5 * (skyAbove + skyBelow) + .3 * sunlight, alpha * (1. - smoothstep(.02, 1., dot(d, d))));
       }
     `,
   }));
-  mist.onBeforeRender = renderer => { height.value = renderer.domElement.height; };
+  mist.onBeforeRender = renderer => { height.value = (renderer.getRenderTarget() ?? renderer.domElement).height; };
   mist.frustumCulled = false;
   mist.renderOrder = 3;
   let cursor = 0, carry = 0;
@@ -208,20 +210,18 @@ export function createWake(kind) {
   const group = new T.Group();
   group.name = "wake";
   const ferry = kind === "ferry";
-  const tint = { value: new T.Color() };
   const shadow = contactShadow(ferry);
-  const wash = trail(ferry, tint);
-  const drops = spray(ferry, tint);
+  const wash = trail(ferry);
+  const drops = spray(ferry);
   group.add(shadow, wash.foam, drops.mist);
   group.userData.reset = () => {
     wash.reset();
     drops.reset();
   };
   group.userData.reset();
-  group.userData.update = (p, dt, darkness) => {
+  group.userData.update = (p, dt) => {
     shadow.position.set(p.x, level + 0.034, p.z);
     shadow.rotation.y = -p.heading;
-    tint.value.setRGB(0.94 - 0.71 * darkness, 0.99 - 0.68 * darkness, 1 - 0.62 * darkness);
     wash.update(p);
     drops.update(p, dt);
   };

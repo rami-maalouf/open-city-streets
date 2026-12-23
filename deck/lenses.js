@@ -17,7 +17,7 @@ export function lensGlow() {
         float side = instanceColor.b > .3 ? 1. : -1.;
         float facing = dot(model[2].xyz*side, -normalize(centre.xyz));
         float distanceFade = smoothstep(5.,25.,-centre.z);
-        tint = instanceColor * smoothstep(.05,.62,facing)*mix(.42,1.,distanceFade);
+        tint = instanceColor * smoothstep(.05,.62,facing)*mix(.06,1.,distanceFade);
         point = position.xy*2.;
         centre.xy += position.xy * max(mix(.68,1.25,distanceFade),-centre.z*.023);
         gl_Position = projectionMatrix * centre;
@@ -29,7 +29,7 @@ export function lensGlow() {
       void main() {
         float glow = pow(max(0.,1.-length(point)),3.)*.52;
         float core = 1.-smoothstep(.08,.24,length(point*vec2(.73,1.5)));
-        gl_FragColor = vec4(tint, brightness*(glow+core));
+        gl_FragColor = vec4(tint, brightness*(pow(glow,2.2)*1.6+core*7.));
       }`,
   });
 }

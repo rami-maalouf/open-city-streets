@@ -1,5 +1,6 @@
 // local metres with the toes pointing down -z. each pair of limbs shares one draw.
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 
 const tau = Math.PI * 2;
 const sides = [-1, 1];
@@ -181,9 +182,9 @@ function contact() {
     rgba.push(0.02, 0.022, 0.029, 0.54 * Math.max(0, 1 - r) ** 2);
   }
   shadow.setAttribute("color", new T.Float32BufferAttribute(rgba, 4));
-  return new T.InstancedMesh(shadow, new T.MeshBasicMaterial({
+  return new T.InstancedMesh(shadow, darkens(new T.MeshBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false,
-  }), 3);
+  })), 3);
 }
 
 export function createPlayerModel() {

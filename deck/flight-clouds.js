@@ -66,7 +66,7 @@ const march = `
   uniform vec3 sunDirection;
   uniform int steps;
   uniform float clearance;
-  uniform float thickness;
+  uniform float thickness, turn;
   void main() {
     vec3 dir = normalize(ray);
     float vy = abs(dir.y) < .0001 ? .0001 : dir.y;
@@ -76,7 +76,7 @@ const march = `
     float end = min(range, max(limits.x, limits.y));
     if (end <= start) { gl_FragColor = vec4(0.); return; }
     float stride = (end - start) / float(steps);
-    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715))));
     float distanceM = start + stride * (.15 + .7 * jitter);
     float light = 0., depth = 0., remaining = 1.;
     for (int i = 0; i < 24; i++) {
@@ -107,7 +107,7 @@ const composite = `
   varying vec3 ray;
   uniform sampler2D cloudMap;
   uniform vec2 screen;
-  uniform vec3 shade, sunlit;
+  uniform vec3 cloudShade, cloudSun;
   uniform float strength;
   uniform mat4 projectionMatrix;
   void main() {
@@ -119,21 +119,21 @@ const composite = `
     float distanceM = 600. * fog.g / max(.001, fog.a - fog.g);
     float eye = distanceM / length(ray);
     gl_FragDepth = .5 * (1. - projectionMatrix[2][2] + projectionMatrix[3][2] / max(1., eye));
-    gl_FragColor = vec4(mix(shade, sunlit, fog.r / fog.a), fog.a * strength);
+    gl_FragColor = vec4(cloudShade * (.6 + .4 * fog.r / fog.a) + cloudSun * fog.r / fog.a, fog.a * strength);
   }
 `;
 
 function makeLayer(scene, renderer, field, camera) {
-  const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
+  const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const geometry = new T.PlaneGeometry(2, 2);
   const uniforms = {
     field: { value: field }, drift: { value: new T.Vector2(0.28, 0.235) },
-    sunDirection: light.sun,
+    sunDirection: light.sun, turn: light.turn,
     steps: { value: 0 }, clearance: { value: 0 }, thickness: { value: 0 },
   };
   const lighting = {
     cloudMap: { value: target.texture }, screen: { value: new T.Vector2() },
-    shade: { value: new T.Color() }, sunlit: { value: new T.Color() }, strength: { value: 0 },
+    cloudShade: light.cloudShade, cloudSun: light.cloudSun, strength: { value: 0 },
   };
   const quad = (fragmentShader, uniforms, transparent) => {
     const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
@@ -147,20 +147,25 @@ function makeLayer(scene, renderer, field, camera) {
   const overlay = quad(composite, lighting, true);
   overlay.name = "flight-clouds";
   overlay.renderOrder = 1;
+  // it is drawn into the picture, which has fewer pixels than the canvas.
+  overlay.onBeforeRender = () => {
+    const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
+    lighting.screen.value.set(width, height);
+  };
   // queue shader compilation during the runway roll, before the first cloud draw.
   pass.add(volume, overlay);
   renderer.compile(pass, camera);
   overlay.visible = false;
   scene.add(overlay);
-  let quality;
+  let quality, wide = 0, high = 0;
   function draw(camera, flight, dt, kind, tier, strength, wind) {
     overlay.visible = strength > 0;
     if (!overlay.visible) return;
     const { width, height } = renderer.domElement;
-    const screen = lighting.screen.value;
-    if (tier !== quality || width !== screen.x || height !== screen.y) {
+    if (tier !== quality || width !== wide || height !== high) {
       target.setSize(...cloudSize(width, height, tier));
-      screen.set(width, height);
+      wide = width;
+      high = height;
       quality = tier;
     }
     uniforms.steps.value = tier === 1 ? 12 : 24;
@@ -169,9 +174,6 @@ function makeLayer(scene, renderer, field, camera) {
     const drift = uniforms.drift.value;
     drift.x -= dt * (wind?.x ?? 1.8) / 1600;
     drift.y -= dt * (wind?.z ?? 0.7) / 1600;
-    const day = light.daylight.value, dusk = light.twilight.value;
-    lighting.shade.value.setRGB(.09 + .34 * day + .19 * dusk, .12 + .39 * day + .13 * dusk, .19 + .44 * day + .1 * dusk);
-    lighting.sunlit.value.setRGB(.24 + .70 * day + .46 * dusk, .29 + .67 * day + .26 * dusk, .37 + .61 * day + .11 * dusk);
     lighting.strength.value = strength;
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(target);

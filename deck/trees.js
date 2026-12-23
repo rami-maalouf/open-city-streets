@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { mobile } from "./mobile.js";
 import { randomStream, canvasMap } from "./surfaces.js";
 
@@ -114,7 +115,7 @@ export function plantTrees(scene, positions, maps) {
     ctx.fillRect(0, 0, 128, 128);
   });
   const patch = new T.PlaneGeometry(5, 5).rotateX(-Math.PI / 2);
-  const shadow = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false });
+  const shadow = darkens(new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }));
   // at distance, retain the crown outline with fewer, broader sprays.
   const sparse = new T.BufferGeometry();
   const farPoints = [];

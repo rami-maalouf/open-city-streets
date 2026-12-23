@@ -1,5 +1,6 @@
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
+import { glows } from "./air.js";
 import { canvasMap, randomStream, streetNameMap } from "./surfaces.js";
 
 const up = new T.Vector3(0, 1, 0);
@@ -483,13 +484,12 @@ function particles(scene, random) {
     return mesh;
   }
   const sparks = batch(
-    new T.MeshBasicMaterial({
-      color: 0xffb349,
+    glows(new T.MeshBasicMaterial({
+      color: new T.Color(0xffb349).multiplyScalar(6),
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
-      toneMapped: false,
-    }),
+    })),
   );
   const shards = batch(new T.MeshStandardMaterial({ color: 0x656e75, metalness: 0.5, roughness: 0.41 }));
   const live = [];

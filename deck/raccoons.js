@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
 const capacity = 32;
@@ -181,7 +182,7 @@ function shadow() {
 
 export function createRaccoons(scene) {
   const fur = new T.MeshStandardMaterial({ map: furMap(), vertexColors: true, roughness: 0.9, envMapIntensity: 0.54 });
-  const shade = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  const shade = darkens(new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
   const group = new T.Group(), batches = {};
   group.name = "raccoons";
   for (const [name, geometry] of Object.entries({ ...model(), shadow: shadow() })) {

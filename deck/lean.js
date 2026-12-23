@@ -8,16 +8,9 @@
 // the shadow map and a second set of texture coordinates. each of them follows from
 // the view position or the first coordinates, so work them out once per pixel.
 import { ShaderChunk } from "./three.js";
+import { edit, worldPoint } from "./air.js";
 
-export const worldPoint = "(cameraPosition - vViewPosition * mat3(viewMatrix))";
-
-function edit(text, changes) {
-  for (const [from, to] of changes) {
-    if (!text.includes(from)) throw Error("three.js moved " + from);
-    text = text.replace(from, () => to);
-  }
-  return text;
-}
+export { worldPoint };
 
 // these hold for every material, so change the shared source once. a surface that
 // faces away from the light, or stands in its shadow, takes nothing from it.
@@ -34,37 +27,19 @@ improve("lights_physical_pars_fragment", [
     "if ( material.metalness > 0.0 ) $&"],
 ].map(([from, to]) => [from, to.replace("$&", from)]));
 
-// the five shadow samples are one fixed pattern, turned by a different angle in
-// every pixel. turn it once instead of working out ten sines.
+// the five shadow samples are one fixed pattern, turned by a different angle in every
+// pixel and in every frame. turn it once instead of working out ten sines.
 const samples = Array.from({ length: 5 }, (_, i) => {
   const reach = Math.sqrt((i + 0.5) / 5), angle = i * 2.399963229728653;
   return [`vogelDiskSample( ${i}, 5, phi ) * radius`,
-    `turn * vec2( ${(reach * Math.cos(angle)).toFixed(8)}, ${(reach * Math.sin(angle)).toFixed(8)} )`];
+    `spin * vec2( ${(reach * Math.cos(angle)).toFixed(8)}, ${(reach * Math.sin(angle)).toFixed(8)} )`];
 });
 improve("shadowmap_pars_fragment", [
   ["float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;",
-    `float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+    `float phi = grain( gl_FragCoord.xy ) * PI2;
 				vec2 aim = radius * vec2( cos( phi ), sin( phi ) );
-				mat2 turn = mat2( aim, - aim.y, aim.x );`],
+				mat2 spin = mat2( aim, - aim.y, aim.x );`],
   ...samples,
-]);
-
-// a reflection blends two sharpness levels of the same spot. find the spot once.
-improve("cube_uv_reflection_fragment", [
-  ["vec4 textureCubeUV(", `vec3 levelCubeUV( sampler2D envMap, vec2 spot, vec2 tile, float mipInt ) {
-		float filterInt = max( cubeUV_minMipLevel - mipInt, 0.0 );
-		float faceSize = exp2( max( mipInt, cubeUV_minMipLevel ) );
-		highp vec2 uv = spot * ( faceSize - 2.0 ) + 1.0 + tile * faceSize;
-		uv.x += filterInt * 3.0 * cubeUV_minTileSize;
-		uv.y += 4.0 * ( exp2( CUBEUV_MAX_MIP ) - faceSize );
-		return textureLod( envMap, uv * vec2( CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT ), 0.0 ).rgb;
-	}
-	vec4 textureCubeUV(`],
-  ["vec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );", `float face = getFace( sampleDir );
-		vec2 spot = getUV( sampleDir, face );
-		vec2 tile = face > 2.0 ? vec2( face - 3.0, 1.0 ) : vec2( face, 0.0 );
-		vec3 color0 = levelCubeUV( envMap, spot, tile, mipInt );`],
-  ["vec3 color1 = bilinearCubeUV( envMap, sampleDir, mipInt + 1.0 );", "vec3 color1 = levelCubeUV( envMap, spot, tile, mipInt + 1.0 );"],
 ]);
 
 // from far away the bumps of a surface average out to flat. stop looking for them
@@ -107,32 +82,25 @@ export function shareNormalUv(shader, expression) {
   shader.fragmentShader = `#define vNormalMapUv ${expression}\n` + shader.fragmentShader;
 }
 
-const shadowLoop = `vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;`;
-const shadowVarying = "varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];";
-const shadowVertex = edit(ShaderChunk.shadowmap_vertex, [[shadowLoop, ""]]);
-const shadowPars = edit(ShaderChunk.shadowmap_pars_vertex, [[shadowVarying, ""]]);
-const shadowRead = edit(ShaderChunk.shadowmap_pars_fragment, [
-  [shadowVarying, "uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];"],
+// the place in the shadow map follows from the place in the world. three.js looks it up
+// inside a conditional, so pixels out of its reach never do this work. the offset follows
+// the surface itself, not its normal map. in shade, or on a side that looks away from the
+// sun, there is nothing left to look up.
+improve("shadowmap_vertex", [
+  ["vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;", ""],
 ]);
-const fogRead = edit(ShaderChunk.fog_pars_fragment, [["varying float vFogDepth;", "#define vFogDepth vViewPosition.z"]]);
-
-// three.js looks the shadow up inside a conditional, so pixels out of its reach
-// never do this work. the offset follows the surface itself, not its normal map.
-export const shadowCoord = ["vDirectionalShadowCoord[ i ]", `( directionalShadowMatrix[ i ] * vec4( ${worldPoint}
-  + normalize( vNormal ) * mat3( viewMatrix ) * directionalLightShadow.shadowNormalBias, 1. ) )`];
-
-export function lean(shader) {
-  shader.vertexShader = edit(shader.vertexShader, [
-    ["#include <fog_pars_vertex>", ""],
-    ["#include <fog_vertex>", ""],
-    ["#include <shadowmap_pars_vertex>", shadowPars],
-    ["#include <shadowmap_vertex>", shadowVertex],
-  ]);
-  shader.fragmentShader = edit(shader.fragmentShader, [
-    ["#include <fog_pars_fragment>", fogRead],
-    ["#include <shadowmap_pars_fragment>", shadowRead],
-  ]);
-}
+const shadowVarying = "varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];";
+improve("shadowmap_pars_vertex", [[shadowVarying, ""]]);
+improve("shadowmap_pars_fragment", [[shadowVarying, "uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];"]]);
+improve("lights_fragment_begin", [
+  ["directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunlit > 0.
+		#ifndef USE_CLEARCOAT
+			&& dot( geometryNormal, directLight.direction ) > 0.
+		#endif
+		) ? getShadow( directionalShadowMap`],
+  ["vDirectionalShadowCoord[ i ]", `( directionalShadowMatrix[ i ] * vec4( ${worldPoint}
+			+ nonPerturbedNormal * mat3( viewMatrix ) * directionalLightShadow.shadowNormalBias, 1. ) )`],
+]);
 
 export const sameRepeat = ({ map, normalMap }) =>
   !!map && !!normalMap && map.channel === normalMap.channel && map.repeat.equals(normalMap.repeat) &&

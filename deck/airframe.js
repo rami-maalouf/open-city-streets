@@ -3,6 +3,8 @@ import { skin, hull, foil, add, strut, consolidate } from "./airliner-mesh.js";
 import { airlineFor } from "./airlines.js";
 import { aircraftShape } from "./airliner-shapes.js";
 import * as T from "./three.js";
+import { light } from "./air.js";
+import { follow } from "./motion.js";
 import { canvasMap } from "./surfaces.js";
 import { shape, fuselagePaint, wingPaint, finPaint, wingletPaint, nacellePaint } from "./airliner-paint.js";
 
@@ -609,6 +611,9 @@ export function makeAirframe(scene, parent = scene) {
       if (!models.has(profile)) {
         const model = build(profile, false);
         ground(model);
+        const reach = new T.Box3().setFromObject(model.plane);
+        model.centre = reach.getCenter(new T.Vector3()).toArray();
+        model.half = reach.getSize(new T.Vector3()).multiplyScalar(0.52).toArray();
         plane.add(model.plane);
         parent.add(model.contact, model.shadow);
         models.set(profile, model);
@@ -624,6 +629,8 @@ export function makeAirframe(scene, parent = scene) {
     plane.rotation.set(pitch, -heading, -bank, "YXZ");
     offset.set(0, spec.center, 0).applyQuaternion(plane.quaternion);
     plane.position.set(x, y + spec.center, z).sub(offset);
+    plane.updateMatrix();
+    follow(plane, plane.matrix, active.centre, active.half);
     extension += Math.max(-dt * 0.44, Math.min(dt * 0.52, target - extension));
     gear.visible = extension > 0.08;
     if (active.flex) {
@@ -673,7 +680,9 @@ export function makeAirframe(scene, parent = scene) {
       else offset.set(1.39, 1, -0.41);
       const scale = (spec.center + y) / Math.max(0.23, offset.y);
       shadow.position.set(x - scale * offset.x, 0.116, z - scale * offset.z);
-      shadow.material.opacity = 0.49 * clamp(1 - y / 48) * clamp((sun?.intensity ?? 4) / 3);
+      // the shadow takes the sun away and leaves the light of the sky.
+      const direct = light.sunlight.value.g * Math.max(0, light.sun.value.y);
+      shadow.material.opacity = (0.8 * clamp(1 - y / 48) * direct) / (direct + light.skyAbove.value.g + 1e-4);
     }
     return spec;
   }

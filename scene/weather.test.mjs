@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
 import { light } from "../deck/air.js";
 import { snowTracks, wheelPaths } from "../deck/snow-tracks.js";
-import { place } from "../deck/location.js";
 import { createWeather } from "../deck/weather.js";
 
 const road = {
@@ -111,61 +110,46 @@ test("fresh tracks stop at teleports, stay put at rest and disappear after thaw"
 
 test("night flights climb out of storms and descend back into them even without 3d clouds", () => {
   withCanvas(() => {
-    const scene = new T.Scene();
-    scene.add(new T.DirectionalLight(), new T.HemisphereLight());
-    scene.fog = new T.FogExp2(0x1d2c47, 0.00018);
-    const camera = new T.PerspectiveCamera();
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera();
     const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
     const precipitation = scene.getObjectByName("precipitation");
-    const density = (y, kind = "clear") => {
+    const cover = (y, kind) => {
       camera.position.y = y;
-      weather.update(camera, 1 / 60, kind, 23, { y }, null);
-      return scene.fog.density;
+      weather.update(camera, 1 / 60, kind, { y }, null);
+      return light.overcast.value;
     };
-    const original = place.regional;
     try {
-      place.regional = true;
-      const runway = density(0);
-      const coast = density(510);
-      expect(coast).toBeLessThan(runway);
-      const cruise = density(2500);
-      expect(cruise).toBeLessThan(coast);
       for (const storm of ["overcast", "rain", "snow"]) {
-        const below = density(0, storm);
-        expect(below).toBeGreaterThan(runway);
+        const below = cover(0, storm);
+        expect(below).toBeGreaterThan(0.8);
         expect(precipitation.visible).toBe(storm !== "overcast");
-        const inside = density(285, storm);
+        const inside = cover(285, storm);
         expect(inside).toBeLessThan(below);
-        expect(inside).toBeGreaterThan(coast);
-        expect(density(2500, storm)).toBeCloseTo(cruise, 10);
+        expect(inside).toBeGreaterThan(0);
+        // above the storm the sky is as clear as without one.
+        expect(cover(2500, storm)).toBe(0);
         expect(precipitation.visible).toBeFalse();
-        expect(density(0, storm)).toBe(below);
+        expect(cover(0, storm)).toBe(below);
         expect(precipitation.visible).toBe(storm !== "overcast");
-        expect(density(510)).toBe(coast);
+        expect(cover(0, "clear")).toBe(0);
       }
-      expect(density(0)).toBe(runway);
     } finally {
-      if (original === undefined) delete place.regional;
-      else place.regional = original;
       weather.dispose();
     }
   });
 });
 
-test("changing weather respects the clock's lighting, composes with streetlamps and releases resources", () => {
+test("changing weather leaves the lamps to the clock, composes with streetlamps and releases resources", () => {
   withCanvas(() => {
     const scene = new T.Scene();
-    const sun = new T.DirectionalLight(0xffe8c7, 4.2);
-    const ambient = new T.HemisphereLight(0xcce0ff, 0xb3a798, 0.43);
-    scene.fog = new T.FogExp2(0xc5d7e8, 0.00115);
-    scene.environmentIntensity = 0.48;
+    const sun = new T.DirectionalLight(0xffe8c7, Math.PI);
     const road = new T.MeshStandardMaterial({ name: "asphalt" });
     const lamp = (shader) => {
       shader.uniforms.lamp = { value: 1 };
     };
     road.onBeforeCompile = lamp;
     const street = new T.Mesh(new T.PlaneGeometry(3, 30), road);
-    scene.add(sun, ambient, street);
+    scene.add(sun, street);
     const weather = createWeather(scene, { domElement: { clientWidth: 390 } }, { roads: [] });
     const precipitation = scene.getObjectByName("precipitation");
     const shader = {
@@ -176,30 +160,28 @@ test("changing weather respects the clock's lighting, composes with streetlamps 
     road.onBeforeCompile(shader);
     expect(shader.uniforms.lamp.value).toBe(1);
     const camera = new T.PerspectiveCamera();
-    const change = (kind, hour = 15) => weather.update(camera, 1 / 60, kind, hour, null, null);
-    expect(change("snow")).toBe(true);
-    const winterSun = sun.intensity;
-    expect(winterSun).toBeLessThan(4.2);
+    const change = (kind) => {
+      const falls = weather.update(camera, 1 / 60, kind, null, null);
+      return { falls, shared: [light.wetness.value, light.snowfall.value] };
+    };
+    expect(change("snow")).toEqual({ falls: true, shared: [0, 1] });
     expect(shader.uniforms.snow.value).toBe(1);
     expect(precipitation.visible).toBe(true);
+    const cover = light.overcast.value;
     for (let i = 0; i < 120; i++) change("snow");
-    expect(sun.intensity).toBe(winterSun);
-    expect(change("rain")).toBe(true);
+    expect(light.overcast.value).toBe(cover);
+    expect(change("rain")).toEqual({ falls: true, shared: [1, 0] });
     expect(shader.uniforms.snow.value).toBe(0);
     expect(shader.uniforms.rain.value).toBe(1);
-    expect(change("overcast")).toBe(false);
+    expect(change("overcast")).toEqual({ falls: false, shared: [0, 0] });
     expect(precipitation.visible).toBe(false);
-    expect(change("clear")).toBe(false);
-    expect([sun.intensity, ambient.intensity, scene.fog.density, scene.environmentIntensity]).toEqual([
-      4.2, 0.43, 0.00115, 0.48,
-    ]);
-    expect(scene.fog.color.getHex()).toBe(0xc5d7e8);
-    sun.intensity = 0;
-    scene.environmentIntensity = 0.073;
-    change("snow", 23);
-    expect(sun.intensity).toBe(0);
+    expect(change("clear")).toEqual({ falls: false, shared: [0, 0] });
+    expect(light.overcast.value).toBe(0);
+    // sky.js works the light out of the hour and the weather. nobody else turns a lamp.
+    expect([sun.intensity, sun.color.getHex()]).toEqual([Math.PI, 0xffe8c7]);
+    change("snow");
     weather.dispose();
-    expect(scene.environmentIntensity).toBe(0.073);
+    expect([light.overcast.value, light.wetness.value, light.snowfall.value]).toEqual([0, 0, 0]);
     expect(scene.getObjectByName("precipitation")).toBeUndefined();
     expect(road.onBeforeCompile).toBe(lamp);
     road.dispose();
@@ -209,9 +191,6 @@ test("changing weather respects the clock's lighting, composes with streetlamps 
 
 test("a climb clears precipitation without drying the roads and descending restores the storm", async () => {
   const scene = new T.Scene();
-  const sun = new T.DirectionalLight(0xffffff, 4);
-  scene.add(sun, new T.HemisphereLight());
-  scene.fog = new T.FogExp2(0xc5d7e8, 0.00018);
   const camera = new T.PerspectiveCamera();
   let target = null, draws = 0, weather;
   const renderer = {
@@ -226,7 +205,7 @@ test("a climb clears precipitation without drying the roads and descending resto
   const rain = scene.getObjectByName("precipitation");
   const frame = (y, kind = "rain") => {
     camera.position.y = y;
-    weather.update(camera, 1 / 60, kind, 14, { x: 0, y, z: 0 }, null);
+    weather.update(camera, 1 / 60, kind, { x: 0, y, z: 0 }, null);
   };
   const originalFetch = globalThis.fetch;
   let requests = 0;
@@ -238,7 +217,7 @@ test("a climb clears precipitation without drying the roads and descending resto
     for (let i = 0; i < 60; i++) frame(400, "clear");
     expect(requests).toBe(0);
     frame(0);
-    const wet = sun.intensity;
+    const storm = light.overcast.value;
     const count = rain.count;
     for (let i = 0; i < 100 && !scene.getObjectByName("flight-clouds"); i++) {
       for (let j = 0; j < 10; j++) frame(0);
@@ -255,17 +234,16 @@ test("a climb clears precipitation without drying the roads and descending resto
     expect(rain.material.uniforms.rain.value).toBe(1);
     // above the storm the sky is clear, and the streets below stay wet.
     expect([light.overcast.value, light.wetness.value]).toEqual([0, 1]);
-    expect(sun.intensity).toBe(4);
     frame(285);
     expect(rain.count).toBeGreaterThan(0);
     expect(rain.count).toBeLessThan(count);
     frame(50);
     expect(clouds.visible).toBe(false);
-    expect(sun.intensity).toBe(wet);
+    expect(light.overcast.value).toBe(storm);
     expect(rain.count).toBe(count);
     let disposed = false;
     clouds.material.addEventListener("dispose", () => { disposed = true; });
-    weather.update(camera, 1 / 60, "rain", 14, null, null);
+    weather.update(camera, 1 / 60, "rain", null, null);
     expect(disposed).toBe(true);
     expect(scene.getObjectByName("flight-clouds")).toBeUndefined();
   } finally {

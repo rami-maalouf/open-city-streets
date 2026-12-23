@@ -118,9 +118,8 @@ export function equipment(group) {
        uniform float dark;
        void main(){
          float d=dot(offset,offset);
-         float gain=(1.-smoothstep(.01,.16,d))+dark*pow(max(0.,1.-d),4.)*.4;
-         gl_FragColor=vec4(tint,gain);
-         #include <colorspace_fragment>
+         float gain=(1.-smoothstep(.01,.16,d))+dark*pow(max(0.,1.-d),6.)*.1;
+         gl_FragColor=vec4(tint,gain*3.);
        }`,
     });
     instances(lamps, new T.PlaneGeometry(), bulbs, false);

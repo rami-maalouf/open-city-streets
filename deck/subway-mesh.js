@@ -1,6 +1,7 @@
 // the platform and train use a small number of static batches. tints include
 // the soft falloff from ceiling lights and the occlusion at surface joins.
 import * as T from "./three.js";
+import { glows } from "./air.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
 export function material(draw, w = 1024, h = 256, extras = {}) {
@@ -200,7 +201,7 @@ export function batch(root, plain) {
   return { quad, face, box, tube, finish };
 }
 export function lightPool(color = "#fff", strength = 0.55, bright = true) {
-  return material(
+  const pool = material(
     (ctx, w, h) => {
       const gradient = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
       gradient.addColorStop(0, color);
@@ -217,6 +218,7 @@ export function lightPool(color = "#fff", strength = 0.55, bright = true) {
       ...(bright ? { blending: T.AdditiveBlending } : {}),
     },
   );
+  return bright ? glows(pool) : pool;
 }
 export function disposeGroup(group) {
   const materials = new Set(),

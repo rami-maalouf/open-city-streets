@@ -152,8 +152,8 @@ export async function loadWorld(signal) {
         terrain.group.visible = !!flight || !pose.tunnel;
       },
       light(camera, hour, flight) {
-        const { day, lights } = sunlight(hour);
-        terrain.update(camera, 0.012 + 0.988 * day);
+        const { lights } = sunlight(hour);
+        terrain.update(camera);
         // from afar a house is less than a pixel, and the land below it has the colour of the city.
         city.visible = roads.gap(camera.position.x, camera.position.z) < 16000;
         landscape.windows.value = lights;

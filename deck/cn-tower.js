@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { light } from "./air.js";
 
 // scene/cn_tower.py batches the whole landmark. uv stores the surface role and lamp gain.
 // keep the standard material so sunlight, shadows, reflections and fog follow the city.
@@ -115,16 +116,14 @@ function mastLight(night) {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    fog: true,
-    uniforms: { towerNight: night, fogDensity: { value: 0 }, fogColor: { value: new T.Color() } },
+    uniforms: { ...light, towerNight: night },
     vertexShader: `
-      uniform float fogDensity;
+      #include <light>
       varying float visibility;
       varying vec2 disc;
       void main() {
         vec4 p = modelViewMatrix * vec4(0.,0.,0.,1.);
-        float haze = length(p.xyz) * fogDensity;
-        visibility = exp(-haze * haze);
+        visibility = airTo(modelMatrix[3].xyz).through.r;
         disc = position.xy * 2.;
         p.xy += position.xy * clamp(-p.z * .026, 5., 38.);
         p.z += 1.15;
@@ -137,8 +136,8 @@ function mastLight(night) {
       varying vec2 disc;
       void main() {
         float d = dot(disc, disc);
-        float glow = .95 * exp(-125. * d) + .34 * exp(-6. * d);
-        gl_FragColor = vec4(1., .067, .092, towerNight * visibility * glow);
+        float glow = 9. * exp(-125. * d) + .12 * exp(-13. * d);
+        gl_FragColor = vec4(1., .012, .02, towerNight * visibility * glow);
       }
     `,
   });

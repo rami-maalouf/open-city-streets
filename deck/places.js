@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { lend, room as lamps } from "./air.js";
 import { visitRoom } from "./drive-controls.js";
 import { buildPlace, garageCamera } from "./places-models.js";
 
@@ -86,6 +87,13 @@ function entry(pose) {
   if (!site && Math.hypot(pose.x + 53.11, pose.z + 1179.74) <= 64)
     return pose.walking ? ["island", "Centre Island ferry"] : [null, "Get out for the ferry"];
 }
+
+// lamps on the ceiling light a room evenly. a white surface sends this back when it looks
+// up and when it looks down.
+const inside = {
+  garage: lamps([0.66, 0.74, 0.82], [0.3, 0.32, 0.36]),
+  lobby: lamps([0.9, 0.76, 0.6], [0.52, 0.38, 0.29]),
+};
 
 export function createPlaces(view, scene, camera, cars, controls) {
   if (!site && place.key !== "toronto-drive") return;
@@ -210,7 +218,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
   const cameraName = view.querySelector(".camera span");
   const timing = view.querySelector(".timing");
   const result = view.querySelector(".event-result");
-  function update(driver, dt, hour, disabled, renderer, foot) {
+  function update(driver, dt, hour, disabled, picture, foot) {
     const room = driver.room;
     if (disabled || !room) {
       switchRoom("");
@@ -265,12 +273,11 @@ export function createPlaces(view, scene, camera, cars, controls) {
     foot?.update(driver, dt, hour, rig.showPlayer && !crossing, false, group, origin);
     const eye = { ...driver, x: camera.position.x, y: camera.position.y, z: camera.position.z };
     lighting.update(eye, hour, null, broken.textContent);
-    weather.update(camera, dt, outdoor ? conditions.kind : "clear", hour, null, eye);
-    const fog = scene.fog.density;
-    if (outdoor) scene.fog.density *= room === "roof" ? (site?.roofHaze ?? 0.38) : 0.2;
+    weather.update(camera, dt, outdoor ? conditions.kind : "clear", null, eye);
+    const daylight = !outdoor && lend(inside[room]);
     rig.cabin?.(driver, hour, "clear", dt);
-    renderer.render(scene, camera);
-    scene.fog.density = fog;
+    picture.draw(scene, camera);
+    if (daylight) daylight();
     return true;
   }
   return {

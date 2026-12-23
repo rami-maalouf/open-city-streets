@@ -88,11 +88,10 @@ export function waterfrontMaterials(canvasMap, randomStream) {
   });
   return {
     lake: {
-      color: 0x215565,
+      color: 0x1b4450,
       normalMap: wave,
       roughness: 0.22,
-      metalness: 0.32,
-      envMapIntensity: 1.27,
+      metalness: 0,
       onBeforeRender() {
         const seconds = performance.now() * 0.001;
         wave.offset.set(seconds * 0.003, seconds * 0.0045);
