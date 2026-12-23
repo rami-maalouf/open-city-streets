@@ -202,7 +202,8 @@ def assembled(shape, height):
                 x, y = texel(*spot)
                 spot = x / SHEET, 1 - y / height
             ink.data[loop].uv = spot
-            kind.data[loop].uv = (finish + 0.5) / 32, (part + 0.5) / len(PARTS)
+            # the exporter turns the second number of every map around.
+            kind.data[loop].uv = (finish + 0.5) / 32, 1 - (part + 0.5) / len(PARTS)
     activate(room)
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
     mesh.uv_layers.active = light
