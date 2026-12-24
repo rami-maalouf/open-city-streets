@@ -32,7 +32,6 @@ function boarders(car, queue, dt) {
       dist < 1.6 ? p.y + 0.31 * clamp((1.6 - dist) / 0.5, 0, 1) : dist > stop[2] - 0.55 ? 0.145 : p.y;
     person.yaw = Math.atan2(-slope * p.dz, slope * p.dx);
     person.walking = progress > 0 && progress < 1 ? 1 : 0;
-    person.gait += dt * 5 * person.walking;
     person.moving = !!person.walking;
     person.distance2 = 0;
     queue.push(person);

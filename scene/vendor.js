@@ -20,6 +20,7 @@ export {
   Data3DTexture,
   DataArrayTexture,
   DataTexture,
+  DataUtils,
   DirectionalLight,
   DoubleSide,
   Raycaster,
@@ -34,6 +35,7 @@ export {
   MeshDepthMaterial,
   MeshStandardMaterial,
   MeshBasicMaterial,
+  MultiplyBlending,
   NearestFilter,
   NormalBlending,
   Object3D,
@@ -52,6 +54,7 @@ export {
   UnsignedIntType,
   Vector2,
   Vector3,
+  Vector4,
   WebGLArrayRenderTarget,
   WebGLRenderer,
   WebGLRenderTarget,
@@ -83,8 +86,10 @@ export {
   LinearSRGBColorSpace,
   NoToneMapping,
   UnsignedByteType,
-  DataUtils,
   UniformsUtils,
+  LessDepth,
+  ShadowMaterial,
+  SrcAlphaFactor,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";

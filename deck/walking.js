@@ -1,5 +1,5 @@
 import * as T from "./three.js";
-import { createPlayerModel } from "./player-model.js";
+import { createPlayer } from "./player-model.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import { place } from "./location.js";
 
@@ -43,8 +43,8 @@ function acrossCar(pose, dx, dz, range) {
   return false;
 }
 
-export function createWalking({ scene, camera, world, view, life, parking, walkers, focus }) {
-  const player = createPlayerModel();
+export function createWalking({ scene, renderer, camera, world, view, life, parking, walkers, focus }) {
+  const player = createPlayer(renderer);
   const ground = surfaceHeight(scene);
   const clear = streetClearance(life, { parking, radius: 0.06 });
   const anchor = new T.Vector3();
@@ -145,26 +145,24 @@ export function createWalking({ scene, camera, world, view, life, parking, walke
     update(pose, dt, hour, visible, talk, parent = scene, origin = 0) {
       if (talk) conversation(pose, dt, hour);
       else if (target) dismiss();
-      if (player.parent !== parent) parent.add(player);
-      player.visible = visible;
       const turn = previous == null || !dt ? 0 : wrap(pose.heading - previous) / dt;
       previous = pose.heading;
-      if (!visible) return;
+      if (!visible) return player.hide();
       const facing = speaking && Math.abs(pose.speed) < 0.25
         ? Math.atan2(speaking.x - pose.x, pose.z - speaking.z)
         : pose.heading;
       bearing = facing - wrap(facing - (bearing ?? facing)) * Math.exp(-dt * 14);
       let floor = pose.room ? 0.01 : pose.roadY ?? ground(pose.x, pose.z);
       if (pose.room === "island" && pose.z > -27) floor = Math.abs(pose.x - origin) <= 3.5 ? -0.03 : -0.12;
-      player.position.set(pose.x - origin, floor, pose.z);
-      player.rotation.y = -bearing;
-      player.userData.animate(pose.speed, turn, !!speaking && age < 1.02, dt);
+      player.update(parent, pose, {
+        x: pose.x - origin, y: floor, z: pose.z, yaw: Math.PI - bearing,
+        speed: pose.speed, turn, hello: !!speaking && age < 1.02,
+      }, dt);
     },
     dispose() {
       dismiss();
       bubble.remove();
-      player.removeFromParent();
-      player.userData.dispose();
+      player.leave();
     },
   };
 }

@@ -1,6 +1,8 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
+import { flyer, flyerFrom } from "./airliner-ground.js";
+import { deck, mist } from "./mist.js";
 import { smooth } from "./time.js";
 import { cloudBase as base, cloudTop as top } from "./weather.js";
 
@@ -105,6 +107,11 @@ const march = `
 // the average distance in green so aircraft and nearby towers stay in front.
 const composite = `
   varying vec3 ray;
+  uniform float flyerThere;
+  uniform highp mat4 flyerFrom;
+  uniform highp mat3 flyerFrame;
+  uniform vec3 flyerCentre;
+  uniform highp sampler2D flyerShade;
   uniform sampler2D cloudMap;
   uniform vec2 screen;
   uniform vec3 cloudShade, cloudSun;
@@ -119,7 +126,19 @@ const composite = `
     float distanceM = 600. * fog.g / max(.001, fog.a - fog.g);
     float eye = distanceM / length(ray);
     gl_FragDepth = .5 * (1. - projectionMatrix[2][2] + projectionMatrix[3][2] / max(1., eye));
-    gl_FragColor = vec4(cloudShade * (.6 + .4 * fog.r / fog.a) + cloudSun * fog.r / fog.a, fog.a * strength);
+    float lit = fog.r / fog.a;
+    vec3 glory = vec3(0.);
+    if (flyerThere > 0.) {
+      // the own aircraft throws its shadow on the cloud below. small drops send the light back
+      // to where it came from, so a rainbow stands around that shadow.
+      highp vec3 q = flyerFrame * ((flyerFrom * vec4(cameraPosition + ray * eye, 1.)).xyz - flyerCentre);
+      if (q.z < 0.) {
+        if (max(abs(q.x), abs(q.y)) < 1.) lit *= 1. - .8 * textureLod(flyerShade, q.xy * .5 + .5, 3.).g;
+        vec3 off = (length(q.xy) / length(q) - vec3(.062, .054, .047)) / .011, wide = (length(q.xy) / length(q) - vec3(.122, .108, .095)) / .015;
+        glory = .3 * exp(-off * off) + .1 * exp(-wide * wide);
+      }
+    }
+    gl_FragColor = vec4(cloudShade * (.6 + .4 * lit) + cloudSun * lit * (1. + glory), fog.a * strength);
   }
 `;
 
@@ -134,6 +153,7 @@ function makeLayer(scene, renderer, field, camera) {
   const lighting = {
     cloudMap: { value: target.texture }, screen: { value: new T.Vector2() },
     cloudShade: light.cloudShade, cloudSun: light.cloudSun, strength: { value: 0 },
+    ...flyer, flyerFrom: { value: flyerFrom },
   };
   const quad = (fragmentShader, uniforms, transparent) => {
     const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
@@ -157,10 +177,12 @@ function makeLayer(scene, renderer, field, camera) {
   renderer.compile(pass, camera);
   overlay.visible = false;
   scene.add(overlay);
+  mist.mistField.value = field;
+  mist.mistDrift.value = uniforms.drift.value;
   let quality, wide = 0, high = 0;
   function draw(camera, flight, dt, kind, tier, strength, wind) {
     overlay.visible = strength > 0;
-    if (!overlay.visible) return;
+    if (!overlay.visible) return void (mist.mistThick.value = 0);
     const { width, height } = renderer.domElement;
     if (tier !== quality || width !== wide || height !== high) {
       target.setSize(...cloudSize(width, height, tier));
@@ -170,7 +192,8 @@ function makeLayer(scene, renderer, field, camera) {
     }
     uniforms.steps.value = tier === 1 ? 12 : 24;
     uniforms.thickness.value = kind === "overcast" ? 0.035 : 0.054;
-    uniforms.clearance.value = Math.max(35, camera.position.distanceTo(flight) + 28);
+    deck.room = uniforms.clearance.value = Math.max(35, camera.position.distanceTo(flight) + 28);
+    mist.mistThick.value = uniforms.thickness.value * strength;
     const drift = uniforms.drift.value;
     drift.x -= dt * (wind?.x ?? 1.8) / 1600;
     drift.y -= dt * (wind?.z ?? 0.7) / 1600;
@@ -184,6 +207,8 @@ function makeLayer(scene, renderer, field, camera) {
     }
   }
   function dispose() {
+    mist.mistThick.value = 0;
+    mist.mistField.value = null;
     scene.remove(overlay);
     field.dispose();
     target.dispose();

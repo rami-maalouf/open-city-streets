@@ -235,23 +235,25 @@ const farVertex = `
 // that part is: pane holds metres from the lower left corner, then the slot and the width, then
 // a die and the height. slots: paint, boards, blocks or tiles, a garage, four doors, eight windows.
 const cutVertex = `
-  int slot = int(pane.z / 64.);
+  ivec2 packed = ivec2(pane.zw);
+  int slot = packed.x >> 11;
   vec4 cut = slot == 3 ? vec4(.053, .675, 0., .692) : slot < 8 ? vec4(.75, .922, .262, .76) : vec4(.3333, .6667, .3, .8167);
-  vec2 whole = slot < 3 ? vec2(1.) : mod(pane.zw, 64.) / (cut.yw - cut.xz);
-  wallSpot = vec4(pane.xy, float(slot), whole.x);
-  if (slot > 2) wallSpot.xy = vec2(cut.x + pane.x / whole.x, cut.z * whole.y + pane.y);
+  bool plain = slot < 3 || slot > 15;
+  vec2 whole = plain ? vec2(1.) : vec2(packed & 2047) / 32. / (cut.yw - cut.xz), along = pane.xy / 64.;
+  wallSpot = vec4(along, float(slot), whole.x);
+  if (!plain) wallSpot.xy = vec2(cut.x + along.x / whole.x, cut.z * whole.y + along.y);
   else if (slot == 2 && normal.y > .3) wallSpot.z = -2.;
-  wallTone = vec4(color * .72, floor(pane.w / 64.));
+  wallTone = vec4(color * .72, float(packed.y >> 11));
   wallTrim = vec4(wallTone.rgb, 0.);
   wallAccent = vec4(slot == 4 ? vec3(.12, .05, .04) : slot == 5 ? vec3(.02, .055, .08) : slot == 6 ? vec3(.055, .12, .075) : vec3(.2, .035, .03), 0.);
   wallFloor = vec4(0., whole.y, 1., 9999.);
   wallAge = vec3(.35, .5, 0.);
 `;
 const cutChoice = (module) => `
-  int slot = int(max(0., wallSpot.z) + .5), which = slot < 3 ? -1 : slot < 8 ? ${module("entry")} : ${module("single")};
+  int slot = int(max(0., wallSpot.z) + .5), which = slot < 3 || slot > 15 ? -1 : slot < 8 ? ${module("entry")} : ${module("single")};
   int bay = slot, storey = 0;
   vec2 at = vec2(wallSpot.x, high / tall), size = vec2(wide, tall);
-  vec4 finish = vec4(0., 0., slot == 1 ? 4. : slot == 2 ? 2. : 0., .1), hangs = vec4(-1.), luck = vec4(1.);
+  vec4 finish = vec4(0., 0., slot == 1 ? 4. : slot == 2 ? 2. : slot == 16 ? 6. : 0., .1), hangs = vec4(-1.), luck = vec4(1.);
   bool shop = false;
 `;
 
@@ -281,7 +283,7 @@ const covering = `
       float edge = max(away.x, away.y), here = step(fract(die.z * 9.), crowd * crowd * .7) * (1. - smoothstep(.8, 2.6, pixel));
       paint *= 1. - here * .5 * (1. - smoothstep(0., .9, edge));
       paint = mix(paint, vec3(.36, .36, .35) * (fract(die.w * 5.) < .3 ? .2 : .6 + .6 * die.w), here * clamp(-edge / pixel + .5, 0., 1.));
-    } else if (kind == 1) {
+    } else if (kind == 1 || kind == 7) {
       // rows of clay tiles, each one a little darker or lighter.
       vec2 tile = at / vec2(.24, .36), in_ = fract(tile);
       vec3 v = fract(floor(tile).xyx * vec3(.1031, .1030, .0973));
@@ -307,11 +309,13 @@ const wallShared = `
   ${throwing}${covering}
   // the coat of a wall around one: paint on render or concrete, or bricks and their joints.
   // the photograph shows red bricks. pale and painted ones keep its light and dark only.
-  vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks, vec3 tone) {
+  // paint covers the joints that cast concrete keeps from its forms.
+  vec3 coatGrain(vec2 metres, vec2 gradX, vec2 gradY, bool bricks, bool painted, vec3 tone) {
     if (bricks) {
       vec3 c = textureGrad(coatBrick, metres / 1.25, gradX / 1.25, gradY / 1.25).rgb / vec3(.155, .0997, .0832);
       return mix(vec3(mix(1., c.g, .6)), c, smoothstep(.35, .7, (tone.r - tone.b) / tone.r));
     }
+    if (painted) return vec3(textureLod(coatPlain, metres / 3.4, log2(max(23., length(gradX) * 300.))).g / .171);
     return vec3(textureGrad(coatPlain, metres / 3.4, gradX / 3.4, gradY / 3.4).g / .171);
   }
   // cut stones: each one a little paler or darker, with a fine joint around it.
@@ -327,6 +331,14 @@ const wallShared = `
   float siding(float up, float pixel) {
     float lap = fract(up / .16);
     return mix(mix(.45, 1.04, smoothstep(0., .13, lap)) * (1.03 - .1 * lap), .93, smoothstep(.05, .13, pixel));
+  }
+  // shingles with a round edge, row over row, as in the gable of a wooden house.
+  float scales(vec2 metres, float pixel) {
+    vec2 at = metres / vec2(.15, .13);
+    at.x += .5 * mod(floor(at.y), 2.);
+    vec2 spot = fract(at) - .5;
+    float edge = length(vec2(spot.x, min(0., spot.y)));
+    return mix(mix(.42, 1.04 - .16 * (spot.y + .5), smoothstep(.52, .4, edge)), .86, smoothstep(.04, .11, pixel));
   }
   float stains(vec2 at) { return texture2D(coatPlain, at).g / .0171 - 10.; }
 
@@ -509,14 +521,22 @@ const wallLooks = `
         mask = mix(mask, vec4(0., 0., 0., 1.), (1. - parts) * .5);
     }
     paneSpot = vec3(spot, sunk);
+  } else if (mixed == 63) {
+    // boards along both slopes of a gable, with their shade, and a round vent between them.
+    float edge = wide * (.5 - abs(wallSpot.x - .5)) - (high - top) * .59, vent = length(vec2((wallSpot.x - .5) * wide, high - top - .72)) - .24;
+    if ((seed & 3) == 0) vent = 9.;
+    mask.r = clamp((max(.24 - edge, .07 - abs(vent)) / pixel) + .5, 0., 1.);
+    mask.a = clamp(-vent / pixel + .5, 0., 1.) * (1. - mask.r);
+    wallSky = mix(.5, 1., smoothstep(.24, .5, edge + .24 * step(edge, .24)));
   }
 
   // paint, and what the years did to it. rain leaves dark tongues below every edge.
-  bool bricks = finish.z == 3.;
+  bool bricks = finish.z == 3., painted = finish.z == 0. || finish.z == 4. || finish.z == 6.;
   vec2 plane = vec2(dot(wallPoint, wallAlong), wallPoint.y);
-  vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks, wallTone.rgb), vec3(1.), smoothstep(.2, .6, pixel));
+  vec3 grain = mix(coatGrain(plane, stepX, stepY, bricks, painted, wallTone.rgb), vec3(1.), smoothstep(.2, .6, pixel));
   if (finish.z == 2.) grain *= ashlar(plane, pixel);
   else if (finish.z == 4.) grain *= siding(plane.y, pixel);
+  else if (finish.z == 6.) grain *= scales(plane, pixel);
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
@@ -584,7 +604,7 @@ const wallLooks = `
 const wallNormal = `
   {
     vec2 relief = vec2(0.);
-    float bumps = (1. - smoothstep(.012, .04, pixel)) * (1. - pane);
+    float bumps = painted ? 0. : (1. - smoothstep(.012, .04, pixel)) * (1. - pane);
     if (bumps > 0.) relief = bumps * (bricks ? .8 * (textureGrad(coatBrickNormal, plane / 1.25, stepX / 1.25, stepY / 1.25).xy * 2. - 1.)
       : .45 * (textureGrad(coatPlainNormal, plane / 3.4, stepX / 3.4, stepY / 3.4).xy * 2. - 1.));
     vec3 turned = wallAlong * (wallTurn.x + relief.x) + vec3(0., wallTurn.y + relief.y, 0.) + wallOut * wallTurn.z;

@@ -10,13 +10,17 @@ const fine = new Set([
   "dark", "datepalm", "entryglass", "frond", "gutter", "hedge", "ivory", "red",
   "rim", "seam", "shopfront", "steel", "stone", "white", "wood", "yellow",
 ]);
-// what stands on the ordinary roofs counts as fine work too: louvres, iron and tanks, but not
-// the barrels that make a skyline. the numbers come from scene/architecture.py.
+// what stands on the ordinary roofs counts as fine work too: louvres, iron, tanks and the gables over
+// bay windows, but not the barrels that make a skyline. the numbers come from scene/architecture.py.
 const louvre = 2, timber = 4;
+export const isGable = kind => (kind & 63) === 63;
 // a corner of an ordinary building keeps one number: the row of its building in the table of the
 // whole city, and the sixteen bits that say what kind of wall or roof it is.
 export const buildingOf = house => Math.floor(house / 65536), kindOf = house => house % 65536;
-const loose = ({ node, houses }, v) => node.name === "roofing" && kindOf(houses[v]) >= louvre && kindOf(houses[v]) !== timber;
+const loose = ({ node, houses }, v) => {
+  const kind = houses && kindOf(houses[v]);
+  return node.name === "roofing" ? kind >= louvre && kind !== timber : node.name === "wall" && isGable(kind);
+};
 // metres. a taller or wider piece shows from beyond the reach of the fine work.
 const tall = 16, wide = 64;
 // roads, lawns and the lake are drawn in long flat triangles.

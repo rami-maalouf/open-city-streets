@@ -193,7 +193,6 @@ export function rejoin(p, car, dt, ground) {
     p.x += dx * step / distance;
     p.z += dz * step / distance;
     p.y = ground(p.x, p.z);
-    p.gait = (p.gait + step * Math.PI / (0.655 * p.scale)) % tau;
   } else if (distance <= 0.03 && Math.abs(angle(p.yaw - goal.yaw)) < 0.05) {
     p.returnTo = null;
   }
