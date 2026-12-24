@@ -212,6 +212,10 @@ test("a picture that waits gets its own streets first, from near to far, and ask
   expect(shown.some(({ x }) => x > 0)).toBe(false);
   // the fine work of this street comes before the houses of the next one.
   expect(first({ kind: "detail", x: 0, z: 0 })).toBeLessThan(first({ kind: "base", x: -2, z: 0, top: 12 }));
+  // the walls behind the player come too, because their shadow may fall into the view.
+  const back = { x: 400, z: 256, heading: -Math.PI / 2 }, turned = pictureFirst(back, reach(back, "desktop"));
+  expect(turned({ kind: "base", x: 1, z: 0, top: 12 })).toBeLessThan(-5e4);
+  expect(turned({ kind: "detail", x: 1, z: 0 })).toBeGreaterThan(-5e4);
 });
 
 test("the ground sees as far as the haze lets it, and a plane sees every tower it has room for", () => {

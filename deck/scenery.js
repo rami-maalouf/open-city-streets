@@ -50,11 +50,12 @@ const patience = 2500;
 // files on the way at once while a picture waits. more would only share a slow line, and all of
 // them would come at the end.
 const lanes = 10;
-// metres in which the picture needs what lies beside the player too, metres from the player back
-// to the camera, and half of the widest view.
-const beside = 60, behind = 12, view = 0.95;
-// the first picture needs everything as near as this, in metres. it waits these milliseconds longer
-// for the houses at the end of the street, which on a slow line may come after it.
+// metres in which the picture needs what lies beside the player too, and the walls whose shadow may
+// fall into the view. metres from the player back to the camera, and half of the widest view.
+const beside = 60, shade = 250, behind = 12, view = 0.95;
+const matters = ({ kind }, away) => kind === "life" || away < (kind === "base" ? shade : beside);
+// a picture that waits needs everything as near as this, in metres. it waits these milliseconds
+// longer for the houses at the end of the street, which on a slow line may come after it.
 const near = 400, longer = 400;
 const nothing = new T.Sphere(new T.Vector3(), -1);
 const clip = new T.Matrix4(), corner = new T.Vector3();
@@ -93,14 +94,15 @@ export function reach({ x, y = 0, z, open }, size) {
 // the same for a picture that waits: first the files that it shows, then everything else around it.
 export function pictureFirst({ x, z, heading }, rate) {
   const sin = Math.sin(heading), cos = Math.cos(heading), size = cellSize;
-  // the two sides of the view, from the camera behind the player.
+  // the two sides of the view, from the camera behind the player, and nothing at its back.
   const sides = [1, -1].map((side) => [sin * Math.sin(view) + side * cos * Math.cos(view), side * sin * Math.cos(view) - cos * Math.sin(view)]);
+  sides.push([sin, -cos]);
   const from = [x - sin * behind, z + cos * behind];
   const shows = (file) => sides.every(([a, b]) =>
     a * ((file.x + (a > 0)) * size - from[0]) + b * ((file.z + (b > 0)) * size - from[1]) > 0);
   return (file, held) => {
     const far = rate(file, held), away = cellDistance(file.x, file.z, x, z);
-    return far <= 0 && (away < beside || file.kind === "life" || shows(file)) ? away - 1e5 : far;
+    return far <= 0 && (matters(file, away) || shows(file)) ? away - 1e5 : far;
   };
 }
 
@@ -369,7 +371,7 @@ export function createScenery({ index, directory }, {
     const { x, z } = camera.position;
     return !stream.missing((file) => {
       const size = file.kind === "far" ? farTile : cellSize, away = cellDistance(file.x, file.z, x, z, size);
-      if (away < beside || file.kind === "life") return true;
+      if (matters(file, away)) return true;
       if (away > most || (file.kind === "detail" && away > 260)) return false;
       const left = file.x * size, top = file.z * size;
       return sight(m, [left, -5, top, left + size, file.top, top + size], 0) > 0;
@@ -423,12 +425,11 @@ export function createScenery({ index, directory }, {
       if ([life.work(until ? Infinity : patch), landing, cover?.work()].some(Boolean)) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this
-    // gives the milliseconds so far, and nothing once a frame has everything from its start. a
-    // jump on a slow line does not wait for all of it.
+    // gives the milliseconds so far, and nothing once a frame has everything from its start.
     waiting(camera) {
       if (!until) return 0;
       const now = performance.now();
-      if (until === Infinity && complete(camera, near)) {
+      if (until - now > longer && complete(camera, near)) {
         until = now + longer;
         setTimeout(changed, longer);
       }

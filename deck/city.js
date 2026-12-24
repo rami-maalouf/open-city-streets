@@ -92,6 +92,7 @@ function mount(world) {
     look = el(".look"),
     map = el(".atlas");
   const camera = new T.PerspectiveCamera(86, 1, 0.15, 1900);
+  const ahead = new T.Vector3();
   let resolution = () => 1;
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
@@ -373,7 +374,8 @@ function mount(world) {
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
       if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }
-    city.follow(flight ? { ...flight, open: true } : { x: eye.x, z: eye.z });
+    camera.getWorldDirection(ahead);
+    city.follow(flight ? { ...flight, open: true } : { x: eye.x, z: eye.z, heading: Math.atan2(ahead.x, -ahead.z) });
     const station = status.isConnected && arrival?.station;
     // a race waits for its streets too.
     if (!station && held()) return;
