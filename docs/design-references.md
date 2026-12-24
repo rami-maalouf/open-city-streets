@@ -253,7 +253,7 @@ By 0:10 the clip has switched from [generated roads](https://x.com/aryagm01/stat
 
 ### The road to Canmore in the game
 
-Highway 1 runs on from the old edge to Canmore, 74 km further west. The [country behind the edge](../scene/calgary/region/README-sources.md#the-highway-to-canmore) is cut into [eight strips](../scene/editions/world/strips.js), and a strip loads when a player comes within 14 km. The bends, the crossings, the barriers and the places on the signs are mapped. The road follows the same [survey of heights](../scene/calgary/region/terrain-sources.md) as the mountains in front of it.
+Highway 1 runs on behind the old edge for 77 km to Canmore, and a little past it. The [country behind the edge](../scene/calgary/region/README-sources.md#the-highway-to-canmore) is cut into [eight strips](../scene/editions/world/strips.js), and a strip loads when a player comes within 14 km. The bends, the crossings, the barriers and the places on the signs are mapped. The road follows the same [survey of heights](../scene/calgary/region/terrain-sources.md) as the mountains in front of it.
 
 One [check](../scene/calgary/check-canmore.mjs) holds the right lane over the old edge in both directions and compares the outline of the land every 10 m. It then stops 15 times on the way to Canmore and 15 times on the way back, for two laps. [Another one](../scene/calgary/check-valley.mjs) uses the valley with a flight, a route, the atlas and a time trial, on a desktop and on a phone.
 
