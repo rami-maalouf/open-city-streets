@@ -105,7 +105,7 @@ def exits(course, nodes, ways):
         if tags.get("highway") != "motorway_junction" or "ref" not in tags or course.line.distance(Point(place)) > 4:
             continue
         link = links.get(place, {})
-        names = [name for key in ("destination:street", "destination") for name in link.get(key, "").split(";") if name]
+        names = [name.replace(" Des ", " des ") for key in ("destination:street", "destination") for name in link.get(key, "").split(";") if name]
         found.append((course.line.project(Point(place)), tags["ref"], link.get("destination:ref", ""), names[:2]))
     return sorted(found)
 

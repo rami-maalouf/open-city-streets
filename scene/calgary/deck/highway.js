@@ -16,17 +16,50 @@ const linear = (hex) => new T.Color(hex).toArray().map((v) => Math.round(255 * v
 const steel = linear(0xb4b9ba), post = linear(0x8a7c69), cap = linear(0xf3efe0), concrete = linear(0xb1aca1), wood = linear(0x7f7565),
   pole = linear(0x7a6551), wire = linear(0x5d6265), glass = linear(0x4c3b34), amber = linear(0xe0a21b), dark = linear(0x1c1d1e);
 
-// flat pieces with one colour each, in one mesh.
-function shape() {
-  const points = [], normals = [], tones = [];
-  function quad(a, b, c, d, tone) {
-    const [p, q, r] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], [u, v, w] = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
-    const n = [q * w - r * v, r * u - p * w, p * v - q * u], size = 127 / (Math.hypot(...n) || 1);
-    points.push(...a, ...b, ...c, ...d);
-    for (let k = 0; k < 4; k++) {
-      normals.push(n[0] * size, n[1] * size, n[2] * size, 0);
-      tones.push(...tone, 255);
+// the corners of two triangles for each flat piece. every mesh counts them in the same way.
+let order = new Uint32Array(0);
+function triangles(count) {
+  if (order.length < 6 * count) {
+    order = new Uint32Array(12 * count);
+    for (let i = 0, k = 0; i < order.length; i += 6, k += 4) {
+      order[i] = order[i + 3] = k;
+      order[i + 1] = k + 1;
+      order[i + 2] = order[i + 4] = k + 2;
+      order[i + 5] = k + 3;
     }
+  }
+  return order.slice(0, 6 * count);
+}
+
+// flat pieces with one colour each, in one mesh. the lists grow while the pieces come, so the end costs no time.
+function shape() {
+  let count = 0, room = 512, points = new Float32Array(12 * room), normals = new Int8Array(16 * room), tones = new Uint8Array(16 * room);
+  function longer(list) {
+    const next = new list.constructor(2 * list.length);
+    next.set(list);
+    return next;
+  }
+  function quad(a, b, c, d, tone) {
+    if (count === room) {
+      [points, normals, tones] = [points, normals, tones].map(longer);
+      room *= 2;
+    }
+    const p = c[0] - a[0], q = c[1] - a[1], r = c[2] - a[2], u = d[0] - b[0], v = d[1] - b[1], w = d[2] - b[2];
+    const x = q * w - r * v, y = r * u - p * w, z = p * v - q * u, size = 127 / (Math.hypot(x, y, z) || 1);
+    points.set(a, 12 * count);
+    points.set(b, 12 * count + 3);
+    points.set(c, 12 * count + 6);
+    points.set(d, 12 * count + 9);
+    for (let k = 16 * count, end = k + 16; k < end; k += 4) {
+      normals[k] = x * size;
+      normals[k + 1] = y * size;
+      normals[k + 2] = z * size;
+      tones[k] = tone[0];
+      tones[k + 1] = tone[1];
+      tones[k + 2] = tone[2];
+      tones[k + 3] = 255;
+    }
+    count++;
   }
   // a post with four sides: its place, half its size along a line and across it, and its two ends.
   function box([x, z], [dx, dz], long, wide, low, top, tone) {
@@ -44,15 +77,14 @@ function shape() {
     for (let k = 0; k < sides; k++) quad(at(k, thick, low), at(k, thin, top), at(k + 1, thin, top), at(k + 1, thick, low), tone);
   }
   function mesh(material) {
-    const geometry = new T.BufferGeometry(), count = points.length / 3, index = new Uint32Array(count * 1.5);
-    for (let k = 0, i = 0; k < count; k += 4) for (const n of [0, 1, 2, 0, 2, 3]) index[i++] = k + n;
-    geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    geometry.setAttribute("normal", new T.BufferAttribute(Int8Array.from(normals), 4, true));
-    geometry.setAttribute("color", new T.BufferAttribute(Uint8Array.from(tones), 4, true));
-    geometry.setIndex(new T.BufferAttribute(index, 1));
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.BufferAttribute(points.slice(0, 12 * count), 3));
+    geometry.setAttribute("normal", new T.BufferAttribute(normals.slice(0, 16 * count), 4, true));
+    geometry.setAttribute("color", new T.BufferAttribute(tones.slice(0, 16 * count), 4, true));
+    geometry.setIndex(new T.BufferAttribute(triangles(count), 1));
     return new T.Mesh(geometry, material);
   }
-  return { quad, box, round, mesh, get empty() { return !points.length; } };
+  return { quad, box, round, mesh, get empty() { return !count; } };
 }
 
 // a line of the map in even steps: each place with the way that the line goes there.
@@ -246,7 +278,7 @@ export function highways({ scene, data, height, roads, signal }) {
       was = here;
       plan(p, above);
     }
-    const shine = 0.05 + 0.5 * sunlight(hour).lights;
+    const shine = 0.05 + 0.32 * sunlight(hour).lights;
     if (Math.abs(shine - glow) > 0.01) {
       glow = shine;
       for (const own of boards) own.emissiveIntensity = glow;
