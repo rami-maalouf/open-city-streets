@@ -37,7 +37,7 @@ def fetch(cache, url):
     path = cache / url.rsplit("/", 1)[1]
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read())
+        path.write_bytes(urlopen(Request(url, headers={"User-Agent": "open-city-streets"}), timeout=60).read())
     return path
 
 

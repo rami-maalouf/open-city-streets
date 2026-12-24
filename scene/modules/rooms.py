@@ -34,7 +34,7 @@ def panorama(name, keep):
     path = keep / f"{name}_2k.hdr"
     if not path.exists():
         url = f"https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/{name}_2k.hdr"
-        request = urllib.request.Request(url, headers={"User-Agent": "asset-fetch/1.0"})
+        request = urllib.request.Request(url, headers={"User-Agent": "open-city-streets"})
         with urllib.request.urlopen(request, timeout=120) as answer:
             path.write_bytes(answer.read())
     return cv2.imread(str(path), cv2.IMREAD_UNCHANGED)[:, :, ::-1]

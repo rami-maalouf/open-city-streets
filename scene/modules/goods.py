@@ -29,7 +29,7 @@ api = "https://api.polyhaven.com/files/"
 
 
 def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "asset-fetch/1.0"}), timeout=120) as answer:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "open-city-streets"}), timeout=120) as answer:
         return answer.read()
 
 
