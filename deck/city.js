@@ -240,6 +240,10 @@ function mount(world) {
   // the first picture takes the loading screen away.
   function shown() {
     if (!status.isConnected) return;
+    const still = document.createElement("div");
+    still.className = "still";
+    still.onanimationend = () => still.remove();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) renderer.domElement.after(still);
     status.remove();
     focus();
     walkers.load();

@@ -22,5 +22,8 @@ export async function namePreloads(html, read) {
   const links = (await modulesOf([city, ...engine], read)).map((name) => `<link rel="modulepreload" href="./${name}">`);
   // the two lists that say what else to load, see deck/opening.js, and the painter of the engine.
   for (const name of ["deck/city/index.json", "deck/facades.json", "gpu_bg.wasm"]) links.push(`<link rel="preload" href="./${name}" as="fetch" crossorigin>`);
+  // the soft picture behind the word loading, see scene/stills.mjs. the style sheet asks for one of them.
+  for (const [name, side] of [["still", "min"], ["still-tall", "max"]])
+    links.push(`<link rel="preload" href="./deck/${name}.webp" as="image" media="(${side}-aspect-ratio: 3/4)">`);
   return html.replace(script, () => links.join("\n") + "\n" + script);
 }
