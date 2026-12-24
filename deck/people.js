@@ -29,7 +29,8 @@ const body = `
   bend(me, point, objectNormal, stands);
   present = form.x;
   float paint = zone == 0 ? 0. : zone == 1 ? cloth.x : zone == 2 ? cloth.y : cloth.z;
-  vec3 part = mod(floor(paint / vec3(1., 256., 65536.)), 256.) / 255.;
+  vec3 part = mod(floor(paint / vec3(1., 128., 16384.)), 128.) / 127.;
+  other = exp2(-.5 * floor(paint / 2097152.));
   dress = vec4(paint > 0. ? 8. * part * part : vec3(-1.), cloth.w);
   print = vec4(uv, zone == 4, 0.);
   if (spot.w > 7.5) {
@@ -52,8 +53,11 @@ const colour = `
     if (print.z > .5) cover *= smoothstep(.2, .75, cloth.a);
   }
   if (cover < 1. && cover <= grain(gl_FragCoord.xy)) discard;
-  // new cloth keeps the folds and the shade of the old one.
-  if (dress.r >= 0.) diffuseColor.rgb = mix(diffuseColor.rgb, dress.rgb * luminance(diffuseColor.rgb), share);
+  // new cloth keeps the folds and the shade of the old one. a shirt under a jacket keeps its own colour.
+  if (dress.r >= 0.) {
+    float old = luminance(diffuseColor.rgb);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dress.rgb * old, share * (1. - smoothstep(other, 1.6 * other, old)));
+  }
 `;
 
 // a body laid flat on the ground along the sun. its depth comes from the plane of the ground
@@ -123,7 +127,7 @@ function createCrowd(scene, renderer) {
     mesh.frustumCulled = false;
     return mesh;
   }
-  const varyings = "varying vec4 print;\nflat varying vec4 dress;\nflat varying float present;\n";
+  const varyings = "varying vec4 print;\nflat varying vec4 dress;\nflat varying float present, other;\n";
   const mesh = people(new T.MeshStandardMaterial({ side: T.DoubleSide }), "people", {
     vertexShader: [
       ["#include <common>", "#include <common>\n" + bending + varyings],

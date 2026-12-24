@@ -14,6 +14,21 @@ export const place = {
   longitude: -73.9855,
   timeZone: "America/New_York",
   startHour: 17.5,
+  // the car radio. the songs are the same in every city, under names from the place itself.
+  radio: {
+    brand: "MIDTOWN",
+    names: { dub: "Dub Harbor", lounge: "Riverside Lounge" },
+    songs: {
+      afterhours: [["Queensboro Glow", "Hudson Effect Club"], ["Last Shuttle", "Bowery Blue"]],
+      junction: [["Uptown Glass", "Palisade North"], ["Warm Signal", "Velour Index"]],
+      islands: [["Rockaway Point", "June Hydrant"], ["Lanterns on the Hudson", "The Stoops"]],
+      boombap: [["Flatbush Cypher", "Crate Local"], ["Rewind Mile", "Delancey Tape"]],
+      dub: [["Ferry Dub", "Harbor Selectors"], ["Bushwick Riddim", "East River Dub Crew"]],
+      lounge: [["Sunday Ferry Bossa", "The Riverside Trio"], ["Rowboat Slow", "Mavis Lantern"]],
+      club: [["Grand Central Drive", "Canarsie Machine"], ["Late Night Platform", "Canal Circuit"]],
+    },
+    skyline: "M0 49V37h6v-8h6v13h4V27h5v-9h3v-5h2l1-10 1 10h2v5h3v9h5v15h4V32h7v-7h6v17h4V34h7v9h6v29H0",
+  },
   haze: .7e-4,
   mist: 3e-4,
   clouds: .55,

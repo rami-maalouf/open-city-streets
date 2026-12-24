@@ -256,7 +256,7 @@ const wallShader = (uniforms) => new T.ShaderMaterial({
       vec3 colour = coat * dark * (matte + .75 * sunlight * facing * sunny);
       // the windows shine on satin plastic, most of all along the wall.
       vec3 ray = reflect(-eye, up);
-      float level = max(0., dot(up, eye)), fresnel = .04 + .5 * pow(1. - level, 5.);
+      float level = clamp(dot(up, eye), 0., 1.), fresnel = .04 + .5 * pow(1. - level, 5.);
       if (kind != ${kinds.far}) colour += fresnel * dark * leaves(ray, .05, .3) * skyLight(mat3(modelMatrix) * ray, rough) * .7;
       gl_FragColor = vec4(colour, 2.);
     }`,
