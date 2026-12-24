@@ -64,8 +64,11 @@ export const cast = [...new Set(words(`${warm} ${cool} ${office} ${player}`))];
 function tint(colour, shade) {
   if (!shade) return 0;
   const ratio = Math.min(1 / shade, 6 / Math.max(...colour));
-  const steps = colour.map((v) => Math.max(1, Math.round(255 * Math.sqrt((v * ratio) / 8))));
-  return steps[0] + 256 * steps[1] + 65536 * steps[2];
+  const steps = colour.map((v) => Math.max(1, Math.round(127 * Math.sqrt((v * ratio) / 8))));
+  // a place that is far brighter than the old cloth is not that cloth, but the shirt under a jacket or the skin at its
+  // collar. the last three bits say how bright that is, in half steps down from one.
+  const other = Math.min(7, Math.max(0, Math.round(-2 * Math.log2(4.5 * shade))));
+  return steps[0] + 128 * steps[1] + 128 ** 2 * steps[2] + 128 ** 3 * other;
 }
 
 // a jacket of one colour, for somebody who is known by it.

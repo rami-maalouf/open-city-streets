@@ -1,4 +1,5 @@
 import { streetClearance, surfaceHeight } from "./spatial.js";
+import { unnamed } from "./street-name.js";
 import * as T from "./three.js";
 import { glows } from "./air.js";
 import { sendCrowd } from "./crowds.js";
@@ -328,7 +329,7 @@ function street(scene, renderer) {
           meshes.push(mesh);
         }
         // a signal can have the name of its street.
-        const named = list.filter(({ sign }) => sign);
+        const named = list.filter(({ sign }) => sign && !unnamed.test(sign));
         if (!named.length) continue;
         const mesh = batch("street-names", ...signs.parts(named.length), named);
         mesh.userData.names = named.map(({ sign }) => sign);

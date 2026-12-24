@@ -170,7 +170,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
   plane.name = "player-aircraft";
   parent.add(plane, wake.mesh, threads);
   const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3(), wingEnds = [new T.Vector3(), new T.Vector3()];
-  let active, time = 0, extension = 1, wasAirborne = false, moved = "", jumped = true, fall = 0;
+  let active, time = 0, extension = 1, wasAirborne = false, moved = "", jumped = true, fall = 0, slip = 0;
   // where the parts stand, for the sounds. contact is the sink rate in the frame of the touchdown.
   const parts = { gear: 1, flap: 0, spoiler: 0, contact: 0, nose: 0, jumped: true };
   function hide() {
@@ -203,6 +203,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
     jumped = false;
     if (fresh) {
       extension = target;
+      slip = 0;
       wasAirborne = state === 2 || state === 3;
     }
     time += dt;
@@ -309,19 +310,23 @@ export function makeAirframe(scene, parent = scene, renderer) {
     }
     uniforms.below.value.setRGB(1.75, 1.66, 1.52).lerp(plain, smooth(4, 90, y));
 
-    // smoke when the wheels touch, and spray behind them on a wet runway.
+    // the wheels stand still in the air, so they smoke along the runway until they turn as fast as
+    // it passes. on a wet runway they throw up spray.
     speedOf.set(Math.sin(heading) * speed, 0, -Math.cos(heading) * speed);
+    slip = touched && speed > 20 ? 1 : Math.max(0, slip - dt / 0.5);
     for (const { kind, at, r, nose } of active.joints) {
       if (kind !== "wheel" || airborne || state === 5) continue;
-      const wet = light.wetness.value, smoke = touched && speed > 20;
+      const wet = light.wetness.value, smoke = slip > 0 && !nose;
       if (!smoke && !(wet > 0.3 && speed > 14 && Math.random() < dt * 26)) continue;
-      for (let i = smoke ? (nose ? 0 : 7) : 1; i > 0; i--) {
-        place.set(at[0] + (Math.random() - 0.5) * 0.9, r * 0.35, at[2] + r + Math.random() * (smoke ? 2.5 : 1)).applyQuaternion(plane.quaternion).add(plane.position);
-        place.y = 0.2;
-        const share = smoke ? 0.35 * Math.random() : 0.45 + 0.25 * Math.random();
-        const push = { x: speedOf.x * share + (Math.random() - 0.5) * 3, y: smoke ? 0.8 + Math.random() : 2.4 + Math.random() * 2, z: speedOf.z * share + (Math.random() - 0.5) * 3 };
+      for (let i = smoke ? Math.floor(dt * 34 + Math.random()) : 1; i > 0; i--) {
+        // a puff begins somewhere on the way since the last picture.
+        const age = smoke ? dt * Math.random() : 0;
+        place.set(at[0] + (Math.random() - 0.5) * 0.9, r * 0.35, at[2] + r + Math.random()).applyQuaternion(plane.quaternion).add(plane.position).addScaledVector(speedOf, -age);
+        place.y = smoke ? 0.3 + 0.3 * Math.random() : 0.2;
+        const share = smoke ? 0.3 * Math.random() : 0.45 + 0.25 * Math.random();
+        const push = { x: speedOf.x * share + (Math.random() - 0.5) * 3, y: smoke ? 0.6 + Math.random() : 2.4 + Math.random() * 2, z: speedOf.z * share + (Math.random() - 0.5) * 3 };
         wake.puff(place, push, smoke
-          ? { drag: 2.6, life: 1.6 + Math.random(), from: 0.35, to: 2.6 + Math.random() * 1.4, strength: wet > 0.5 ? 0.5 : 0.62 }
+          ? { age, drag: 2.6, life: 1.1 + Math.random(), from: 0.3, to: 2.2 + Math.random() * 1.6, strength: (wet > 0.5 ? 0.24 : 0.34) * (0.3 + 0.7 * slip) }
           : { drag: 2.2, life: 0.7 + Math.random() * 0.5, from: 0.25, to: 2.2, strength: 0.3 * wet });
       }
     }

@@ -253,6 +253,7 @@ export function createInbound(view, { scene, camera, free, busy, read, focus, sc
   }
   return {
     update,
+    hide,
     hold,
     leave,
     cycle,
