@@ -50,6 +50,7 @@ export function createShell(finishes, regions) {
   // loft a grid. point(u, v) returns x, y, z, the place on the sheet and the shares of the
   // region. the skin faces the direction out, or away from the middle of each row, or
   // inwards for the wall of a duct. far leaves small things out of the aircraft in the distance.
+  // a bar between two moving parts asks for the joint of each end: joint(x, y, z).
   function grid(us, vs, point, finish, { joint = 0, blade = 0, lamp = 0, closed = false, inside = false, far = true, out } = {}) {
     const [left, top, width, height] = regions[finish] ?? regions.plain;
     const base = position.length / 3, wide = vs.length;
@@ -77,7 +78,7 @@ export function createShell(finishes, regions) {
         position.push(x, y, z);
         normal.push(...n[i][j].map((value) => Math.round(127 * value * size)), 0);
         sheet.push(s, t);
-        trait.push(joint, code.indexOf(finish), blade, lamp);
+        trait.push(joint.call ? joint(x, y, z) : joint, code.indexOf(finish), blade, lamp);
         coat.push(left + clamp(a, 0, 1) * width, top + clamp(b, 0, 1) * height);
       }
     }

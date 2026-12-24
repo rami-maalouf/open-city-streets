@@ -295,7 +295,9 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 | Q / T | Hold Q to look behind. Press T for the terminal while stopped or to frame the plane against a local landmark in flight. |
 | M | Pan and zoom the flight chart. Select **Toronto streets** and pick a road to return to the car. The small map shows the bearing and distance to the runway. |
 
-For a view over the wing, press **C** three times from Chase. The cabin softens the engine and wind. Listen for the runway rumble to fade at liftoff, the gear moving and the tyres touching down. Press **H** to hide the instruments for a photo.
+For the seat behind the wing, press **C** three times from Chase. The cabin softens the engine and wind. Listen for the runway rumble to fade at liftoff, the pump and the locks of the gear, the wheels on the runway and the spoilers behind them.
+
+After a landing, stop and press **J** or choose **Watch the landing**. You see the same approach again from the window seat, with the sounds of the gear and the touchdown at their moments. Drag to look around, press **C** for another camera and **Space** to pause. The simulation waits, so **Back to the aircraft** returns you to the place where you stopped. Press **H** to hide the instruments for a photo.
 
 When you approach a suitable runway, the instruments show the runway end ahead of you. If you drift, make a short correction in the direction shown. When the prompt returns to **Final approach**, hold **Space** through touchdown and braking. If you see **Go around**, release the brake, add power and climb. The prompts estimate where you will touch down and leave you in control.
 

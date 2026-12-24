@@ -113,7 +113,7 @@ function menuControls(view) {
   }
   return (action) => {
     const panel = view.querySelector(
-      ".replay:not([hidden]), .event-result:not([hidden]), .event-picker:not([hidden]), .series-panel:not([hidden]), .rail-view:not([hidden])",
+      ".replay, .event-result:not([hidden]), .event-picker:not([hidden]), .series-panel:not([hidden]), .rail-view:not([hidden])",
     );
     const map = view.querySelector('.atlas[aria-expanded="true"]');
     if (!panel && !map) {
