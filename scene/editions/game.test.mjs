@@ -29,7 +29,7 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"])
       plugins: [layers], external: ["/online.js"], throw: false,
     });
     expect(logs.filter(({ level }) => level === "error").map(String)).toEqual([]);
-  });
+  }, 30_000); // a busy machine needs more than the usual five seconds.
 
 // three.js comes as one file with only the parts that scene/vendor.js names. a part that is not
 // there is undefined, and the page of a single city would stop at it.

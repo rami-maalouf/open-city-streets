@@ -56,8 +56,11 @@ class Styles:
         mix = dict(self.table["mix"][self.areas.get(place, self.other)])
         share, market = mix.pop("shops"), mix.pop("street", "shops")
         floors = floors or max(1, round(high / 3.2))
+        # some houses are known by sight.
+        if known := self.table.get("known", {}).get(str(key)):
+            mix = {known: 1}
         # a church or a building site has a style of its own, wherever it stands.
-        if special := [n for n in self.names if {state, use} & set(self[n].get("only", ()))]:
+        elif special := [n for n in self.names if {state, use} & set(self[n].get("only", ()))]:
             mix = dict.fromkeys(special, 1)
 
         def stray(name):

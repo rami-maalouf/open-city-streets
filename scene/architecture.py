@@ -43,8 +43,9 @@ def point(xy, h=0):
 class Roof:
     """one roof: a level behind a parapet, or two slopes from a measured ridge."""
 
-    def __init__(self, part, high, ridge=None, low=0):
-        self.part, self.high, self.ridge, self.low = orient(part), high, ridge, low
+    def __init__(self, part, high, ridge=None, low=0, foot=False):
+        # the foot of a landmark tower: nothing stands on it but the tower, and a forecourt lies before it.
+        self.part, self.high, self.ridge, self.low, self.foot = orient(part), high, ridge, low, foot
         # a flat roof sits below its own wall top. a house has no upstand.
         self.eaves = high - (0.9 if high > 12 else 0)
         # the floors end here: at the top of a wall, or where the slopes begin.
@@ -185,11 +186,12 @@ def beside(walls, tree, eaves):
     return covered, a + way / 2, out, length[:, 0]
 
 
-def facing(middle, out, level, tree, eaves, roadway):
+def facing(middle, out, level, tree, eaves, roadway, far):
     """look out of the middle of each wall for the street, until a house as high as the spot is in the way."""
     kind = np.full(len(middle), rear)
     open_ = np.ones(len(middle), bool)
-    for reach in (0.6, 1.4, 3, 5, 7.5, 10, 13, 16, 19, 22, 25, 28):
+    for reach in (0.6, 1.4, 3, 5, 7.5, 10, 13, 16, 19, 22, 25, 28, 32, 36, 40, 44):
+        open_ &= reach <= far
         spots = middle + out * reach
         street = open_ & shapely.contains_xy(roadway, *spots.T)
         kind[street] = front
@@ -229,7 +231,8 @@ def build(g, city, plots, folder):
     eaves = np.array([r.eaves for r in everything])
     covered, middle, out, lengths = beside(walls, tree, eaves)
     level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
-    kinds = facing(middle, out, level, tree, eaves, city.roadway)
+    far = np.array([44 if w[0].foot else 28 for w in walls])
+    kinds = facing(middle, out, level, tree, eaves, city.roadway, far)
     seed_shops(folder, looks, walls, owners, covered, kinds, lengths)
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
@@ -411,7 +414,7 @@ def circle(at, radius, sides):
 def furnish(g, city, look, roof, key):
     """what makes a skyline: the head of the stair, the house of the machines, and water tanks."""
     things = look.style.get("rooftop", ())
-    if not things or roof.high < 6 or roof.part.area < 60 or not city.extent.intersects(roof.part):
+    if not things or roof.foot or roof.high < 6 or roof.part.area < 60 or not city.extent.intersects(roof.part):
         return
     row, level = look.row(g.tables["buildings"], roof), roof.eaves
     pick = random.Random(key + round(roof.high * 10))
