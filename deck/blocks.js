@@ -70,32 +70,41 @@ export function addRange(list, start, count) {
   list.counts[list.length++] = count;
 }
 
-// 0 when a box lies outside one side of the view, 2 when it lies inside all of them.
-export function sight(m, box, at) {
-  let whole = 2;
+// the six sides of a view: how much deeper a point comes to lie with each metre along the three axes, and the depth
+// in the middle of the world. a view asks about hundreds of boxes, so it works its sides out once.
+export function sidesOf(m, sides = new Float64Array(24)) {
   for (let side = 0; side < 6; side++) {
     const row = side >> 1, sign = side & 1 ? -1 : 1;
-    let far = m[15] + sign * m[12 + row], near = far;
-    for (let k = 0; k < 3; k++) {
-      const slope = m[4 * k + 3] + sign * m[4 * k + row];
-      far += slope * box[at + k + (slope > 0 ? 3 : 0)];
-      near += slope * box[at + k + (slope > 0 ? 0 : 3)];
-    }
-    if (far < 0) return 0;
-    if (near < 0) whole = 1;
+    for (let k = 0; k < 4; k++) sides[4 * side + k] = m[4 * k + 3] + sign * m[4 * k + row];
   }
-  return whole;
+  return sides;
+}
+function outside(sides, box, at) {
+  for (let i = 0; i < 24; i += 4) {
+    const x = sides[i], y = sides[i + 1], z = sides[i + 2];
+    if (x * box[at + (x > 0 ? 3 : 0)] + y * box[at + (y > 0 ? 4 : 1)] + z * box[at + (z > 0 ? 5 : 2)] + sides[i + 3] < 0) return true;
+  }
+  return false;
+}
+// 0 when a box lies outside one side of the view, 2 when it lies inside all of them.
+export function sight(sides, box, at) {
+  if (outside(sides, box, at)) return 0;
+  for (let i = 0; i < 24; i += 4) {
+    const x = sides[i], y = sides[i + 1], z = sides[i + 2];
+    if (x * box[at + (x > 0 ? 0 : 3)] + y * box[at + (y > 0 ? 1 : 4)] + z * box[at + (z > 0 ? 2 : 5)] + sides[i + 3] < 0) return 1;
+  }
+  return 2;
 }
 
 // the nearest depth of a block gives the size of a pixel there. the first blocks hold walls
 // that face outward. where a parapet is smaller than a pixel, nothing shows their inner side,
 // so those go into the far ranges.
-export function chooseBlocks({ blocks, outward, box, total, first, ranges }, m, scale, whole, near, far) {
-  const levels = total.length / blocks;
+export function chooseBlocks({ blocks, outward, box, total, first, ranges }, m, scale, whole, near, far, sides = sidesOf(m)) {
+  const levels = total.length / blocks, x = m[3], y = m[7], z = m[11];
   for (let i = 0, b = 0; i < blocks; i++, b += 6) {
-    if (!whole && !sight(m, box, b)) continue;
-    let depth = m[15], level = levels - 1;
-    for (let k = 0; k < 3; k++) depth += Math.min(m[4 * k + 3] * box[b + k], m[4 * k + 3] * box[b + k + 3]);
+    if (!whole && outside(sides, box, b)) continue;
+    const depth = m[15] + x * box[b + (x < 0 ? 3 : 0)] + y * box[b + (y < 0 ? 4 : 1)] + z * box[b + (z < 0 ? 5 : 2)];
+    let level = levels - 1;
     // minus one stands for a level that would save too little.
     while (level && (levelErrors[level] * scale > depth || total[level * blocks + i] < 0)) level--;
     const at = level * blocks + i, list = i < outward && parapet * scale < depth ? far : near;
@@ -107,7 +116,7 @@ export function chooseBlocks({ blocks, outward, box, total, first, ranges }, m, 
 // ones, nearest first, with a version that grows when they change. two materials may share a
 // list, and one without a list is not drawn.
 export function cityView(files, lists) {
-  const clip = new Matrix4(), last = new Float64Array(17).fill(NaN);
+  const clip = new Matrix4(), last = new Float64Array(17).fill(NaN), sides = new Float64Array(24);
   let version;
   return (camera, scale) => {
     const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
@@ -116,12 +125,13 @@ export function cityView(files, lists) {
     last[16] = scale;
     version = files.version;
     for (const list of lists) if (list) list.near.length = list.far.length = 0;
+    sidesOf(m, sides);
     for (const { box, parts } of files.list) {
-      const seen = sight(m, box, 0);
+      const seen = sight(sides, box, 0);
       if (!seen) continue;
       for (const part of parts) {
         const list = lists[part.id];
-        if (list) chooseBlocks(part, m, scale, seen === 2, list.near, list.far);
+        if (list) chooseBlocks(part, m, scale, seen === 2, list.near, list.far, sides);
       }
     }
   };

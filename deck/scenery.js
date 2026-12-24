@@ -7,7 +7,7 @@
 // there, see deck/life.js.
 import * as T from "./three.js";
 import { createArena, pageBytes, pagesFor } from "./arena.js";
-import { cityView, drawRanges, firstRange, rangeList, sight } from "./blocks.js";
+import { cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "./blocks.js";
 import { cityFiles, isPlate } from "./cell-file.js";
 import { cellDistance, cellKey, cellSize, farTile } from "./cells.js";
 import { farCity } from "./far-city.js";
@@ -349,14 +349,14 @@ export function createScenery({ index, directory }, {
   // true once nothing is missing that this camera would show.
   function complete(camera) {
     camera.updateMatrixWorld();
-    const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+    const sides = sidesOf(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements);
     const { x, z } = camera.position;
     return !stream.missing((file) => {
       const size = file.kind === "far" ? farTile : cellSize, away = cellDistance(file.x, file.z, x, z, size);
       if (away < 60 || file.kind === "life") return true;
       if (file.kind === "detail" && away > 260) return false;
       const left = file.x * size, top = file.z * size;
-      return sight(m, [left, -5, top, left + size, file.top, top + size], 0) > 0;
+      return sight(sides, [left, -5, top, left + size, file.top, top + size], 0) > 0;
     }).length;
   }
 

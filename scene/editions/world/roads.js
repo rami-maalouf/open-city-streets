@@ -83,52 +83,37 @@ export function roadIndex(data, height) {
       Math.min(6.4 * Math.min(3, Math.abs(layer)), Math.min(along, cum.at(-1) - along) * 0.078)
     );
   }
+  // the car asks three times in each frame, and thousands of pieces lie around it. so the search only keeps the
+  // number of the best one, and everything about that road is worked out at the end.
   function nearest(x, z, heading) {
-    let best = Infinity,
-      result;
+    const south = cell(x), west = cell(z), turned = heading != null, sin = Math.sin(heading), cos = Math.cos(heading);
+    let best = Infinity, r = -1, k, t;
     for (let n = 0; n <= 12; n++) {
-      for (let i = cell(x) - n; i <= cell(x) + n; i++)
-        for (let j = cell(z) - n; j <= cell(z) + n; j++) {
-          if (Math.max(Math.abs(i - cell(x)), Math.abs(j - cell(z))) !== n) continue;
+      for (let i = south - n; i <= south + n; i++)
+        for (let j = west - n; j <= west + n; j++) {
+          if (Math.max(Math.abs(i - south), Math.abs(j - west)) !== n) continue;
           const refs = chunks.get(key(i, j))?.refs;
           if (!refs) continue;
           for (let a = 0; a < refs.length; a += 2) {
-            const r = refs[a],
-              k = refs[a + 1],
-              [name, width, layer, , p] = roads[r];
-            const dx = p[k + 2] - p[k],
-              dz = p[k + 3] - p[k + 1],
-              sq = dx * dx + dz * dz;
+            const road = roads[refs[a]], p = road[4], at = refs[a + 1];
+            const dx = p[at + 2] - p[at], dz = p[at + 3] - p[at + 1], sq = dx * dx + dz * dz;
             if (!sq) continue;
-            const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / sq);
-            const u = p[k] + t * dx,
-              v = p[k + 1] + t * dz;
-            const ds = (x - u) ** 2 + (z - v) ** 2;
-            if (ds >= best) continue;
-            const h = Math.atan2(dx, -dz);
-            const score = ds + (heading == null ? 0 : (1 - Math.abs(Math.cos(heading - h))) * width * width);
-            if (score < best) {
-              best = score;
-              result = {
-                x: u,
-                z: v,
-                name: name || "Local road",
-                width,
-                layer,
-                heading: h,
-                distance: Math.sqrt(ds),
-                rise: rise(r, k, t, x, z),
-                r,
-                k,
-                t,
-              };
-            }
+            const along = clamp(((x - p[at]) * dx + (z - p[at + 1]) * dz) / sq);
+            let score = (x - p[at] - along * dx) ** 2 + (z - p[at + 1] - along * dz) ** 2;
+            if (score >= best) continue;
+            // a road that points another way than the car is a worse guess, by up to its width.
+            if (turned) score += (1 - Math.abs(sin * dx - cos * dz) / Math.sqrt(sq)) * road[1] * road[1];
+            if (score >= best) continue;
+            best = score;
+            r = refs[a];
+            k = at;
+            t = along;
           }
         }
       if (best < (n * tile) ** 2) break;
     }
-    return (
-      result ?? {
+    if (r < 0)
+      return {
         x: place.start[0],
         z: place.start[1],
         name: place.city,
@@ -136,8 +121,22 @@ export function roadIndex(data, height) {
         distance: Infinity,
         width: 0,
         rise: 0,
-      }
-    );
+      };
+    const [name, width, layer, , p] = roads[r], dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+    const u = p[k] + t * dx, v = p[k + 1] + t * dz;
+    return {
+      x: u,
+      z: v,
+      name: name || "Local road",
+      width,
+      layer,
+      heading: Math.atan2(dx, -dz),
+      distance: Math.hypot(x - u, z - v),
+      rise: rise(r, k, t, x, z),
+      r,
+      k,
+      t,
+    };
   }
   // how far the road or the pavement at a distance from a road stands above the ground.
   function lift({ r, k, distance, width, rise }) {
@@ -390,6 +389,8 @@ export function createRoads(scene, data, height, index, maps) {
     }
     if (points?.length > 1) route = ribbons(null, points);
   }
+  // the squares around the view in which every road and every house stands.
+  let done = {};
   function update(p, flight, weather) {
     const snow =
       weather === "snow" || (place.city === "Beirut" && height(p.x, p.z) > 1880 && weather === "overcast");
@@ -405,6 +406,8 @@ export function createRoads(scene, data, height, index, maps) {
     const high = flight && flight.y - height(p.x, p.z) > 850;
     const radius = high ? 10 : flight ? 6 : 3,
       roadRange = high ? -1 : flight ? 1 : 2;
+    // nothing is left to build or to take away until the view comes to another square.
+    if (done.i === i && done.j === j && done.radius === radius && done.roadRange === roadRange) return;
     for (const [cache, limit] of [
       [buildings, radius + 1],
       [streets, roadRange + 1],
@@ -435,6 +438,7 @@ export function createRoads(scene, data, height, index, maps) {
           }
           if (n > 0 && performance.now() > deadline) return;
         }
+    done = { i, j, radius, roadRange };
   }
   return { update, onRoute, asphalt };
 }

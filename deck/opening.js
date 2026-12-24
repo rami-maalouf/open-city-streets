@@ -11,6 +11,7 @@ import { mobile } from "./mobile.js";
 import { squareSign } from "./nathan-phillips.js";
 import { loadCars } from "./parking.js";
 import { createPicture } from "./picture.js";
+import { placeShown } from "./placing.js";
 import { createScenery, loadScenery } from "./scenery.js";
 import { citySurfaces, textures } from "./surfaces.js";
 import * as T from "./three.js";
@@ -53,6 +54,7 @@ export function openCity() {
   // a view puts its own ears here. before that, nobody has to hear of a change.
   const heard = { changed() {}, schedule() {} }, schedule = () => heard.schedule();
   const renderer = createRenderer(), picture = createPicture(renderer);
+  placeShown(scene);
   // more questions to the graphics card. asked later, they would wait behind all the shaders.
   renderer.extensions.get("WEBGL_multi_draw");
   renderer.capabilities.getMaxAnisotropy();

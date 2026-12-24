@@ -10,7 +10,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
-import { sight } from "./blocks.js";
+import { sidesOf, sight } from "./blocks.js";
 import { light } from "./air.js";
 import { cloudLayer } from "./clouds.js";
 import { createSky, dome } from "./sky.js";
@@ -494,7 +494,7 @@ export function createTime(scene, renderer, city, changed) {
   const seen = new T.Matrix4();
   city.watch(({ box }) => {
     const { projectionMatrix, matrixWorldInverse } = sun.shadow.camera;
-    stale ||= sight(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements, box, 0) > 0;
+    stale ||= sight(sidesOf(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements), box, 0) > 0;
   });
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();

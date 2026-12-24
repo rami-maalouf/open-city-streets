@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { createArena, pageBytes, pageLedger, pagesFor } from "../deck/arena.js";
-import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../deck/blocks.js";
+import { chooseBlocks, cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "../deck/blocks.js";
 import { bounds, cityFiles, drawable, joinPlates, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
 import { limit, reach, roomFor } from "../deck/scenery.js";
 import { createStream } from "../deck/stream.js";
-import { OrthographicCamera, PerspectiveCamera, Vector3 } from "../deck/three.js";
+import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Vector4 } from "../deck/three.js";
 import { encodeCell } from "./pack/encode.mjs";
 import { addLevels } from "./pack/levels.mjs";
 import { gather } from "./pack/cells.mjs";
@@ -409,4 +409,22 @@ test("only walls that face outward go to the far list, and only once a parapet i
   const scale = 500 / 2 / Math.tan(25 * Math.PI / 180);
   expect(ranges(part, looking([0, 5, 500], [0, 5, 0]), scale)).toEqual([["0+3", "6+3", "12+3"], []]);
   expect(ranges(part, looking([0, 5, 560], [0, 5, 0]), scale)).toEqual([["12+3"], ["0+3", "6+3"]]);
+});
+
+test("a view knows which boxes it sees whole, in part and not at all", () => {
+  const camera = new PerspectiveCamera(60, 1.6, 1, 500);
+  camera.position.set(3, 4, 5);
+  camera.lookAt(80, 10, -40);
+  camera.updateMatrixWorld();
+  const { elements } = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), sides = sidesOf(elements), found = [0, 0, 0];
+  for (let i = 0; i < 4000; i++) {
+    const middle = new Vector3(((i * 37) % 700) - 350, ((i * 13) % 90) - 30, ((i * 61) % 700) - 350), half = 1 + (i % 40);
+    const corners = Array.from({ length: 8 }, (_, k) => new Vector4(middle.x + (k & 1 ? half : -half), middle.y + (k & 2 ? half : -half), middle.z + (k & 4 ? half : -half), 1).applyMatrix4({ elements }));
+    const behind = [(c) => c.w + c.x, (c) => c.w - c.x, (c) => c.w + c.y, (c) => c.w - c.y, (c) => c.w + c.z, (c) => c.w - c.z];
+    const out = behind.some((side) => corners.every((c) => side(c) < 0)), whole = behind.every((side) => corners.every((c) => side(c) >= 0));
+    const seen = sight(sides, [middle.x - half, middle.y - half, middle.z - half, middle.x + half, middle.y + half, middle.z + half], 0);
+    expect(seen).toBe(out ? 0 : whole ? 2 : 1);
+    found[seen]++;
+  }
+  expect(Math.min(...found)).toBeGreaterThan(20);
 });
