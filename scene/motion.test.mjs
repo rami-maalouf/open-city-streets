@@ -69,6 +69,29 @@ test("a thing that stands still takes no place in the list, and comes back as so
   moving.count = 0;
 });
 
+test("a car that the game takes away stays in the last picture for one frame, at a place where nothing is now", () => {
+  const own = {}, other = {}, view = lens(0), size = [1, 0.8, 2], spot = new T.Vector3(0.4, 1.2, 4).applyMatrix4(view.lens), seen = [];
+  const start = (z) => {
+    moving.frame++;
+    moving.count = 0;
+    follow(own, new T.Matrix4().makeTranslation(0, 1, -0.1 * z), [0, 0, 0], size);
+  };
+  for (let i = 0; i < 6; i++) {
+    start(i);
+    // the other car stands between the eye and the own car, and in the fourth frame it is gone.
+    if (i < 3) follow(other, new T.Matrix4().makeTranslation(0, 1, 5 - 0.1 * i), [0, 0, 0], size);
+    const { rides, at } = tiles(view), before = at(spot, true), gone = before.find(({ box }) => box >= moving.count);
+    seen.push([at(spot).length, before.length, !!gone]);
+    if (!gone) continue;
+    const row = (k) => [spot.x, spot.y, spot.z, 1].reduce((sum, v, c) => sum + v * rides[4 * (rows * gone.box + k) + c], 0);
+    expect(Math.abs(row(3) / row(5) - spot.x)).toBeGreaterThan(1);
+    const { elements: e } = view.inverse, deep = spot.x * e[3] + spot.y * e[7] + spot.z * e[11] + e[15];
+    for (const k of [6, 7, 8]) expect(Math.abs(row(k) / deep)).toBeLessThan(1);
+  }
+  expect(seen).toEqual([[0, 0, false], [2, 2, false], [2, 2, false], [1, 2, true], [1, 1, false], [1, 1, false]]);
+  moving.count = 0;
+});
+
 test("what stands behind the camera or beside it takes no place from the car before it", () => {
   const camera = lens(0), size = [1, 0.8, 2], places = [[0, 1, 0]];
   // the camera looks along the road from z = 12. five things stand behind it, and five far to its left on both sides of its plane.
@@ -114,7 +137,7 @@ test("the tiles know where a thing is and where it was, and the dark road around
     moving.count = 0;
     return (x, before, y = 1) => at(new T.Vector3(x, y, z).applyMatrix4(camera.lens), before);
   };
-  const car = [1, 0.8, 1], person = [0.3, 0.9, 0.3];
+  const car = [1, 0.8, 1.6], person = [0.3, 0.9, 0.3];
   for (const size of [car, person]) {
     const at = drive(-5, 4, size), one = [{ box: 0, dark: size === car, bent: false }];
     expect(at(4, false)).toEqual(one);
@@ -151,4 +174,39 @@ test("a body that leans on its springs moves whole, but the road behind it stays
   expect(Math.max(...inside(seen).map(Math.abs))).toBeLessThan(1);
   // the back has sunk by twelve centimetres, and the road is five below the box.
   expect(inside(new T.Vector3(0.3, 0, 1.9).applyMatrix4(camera.lens))[1]).toBeLessThan(-1);
+});
+
+test("a place in the box of a car and in the wide box of somebody who has fallen is a part of the car", () => {
+  const camera = lens(0), car = [1, 0.8, 2], fallen = [1.1, 0.9, 1.1], things = [{}, {}], numbers = [];
+  for (const step of [0, 0.1]) {
+    moving.frame++;
+    moving.count = 0;
+    // the person lies nearer to the camera than the middle of the car, and comes first.
+    numbers.push([[1, 2.5, fallen], [0, 0, car]].map(([x, z, size], i) => follow(things[i], new T.Matrix4().makeTranslation(x, 1, z - step), [0, 0, 0], size)));
+  }
+  expect(numbers).toEqual([[-1, -1], [0, 1]]);
+  const { nearest, at } = tiles(camera);
+  expect(nearest).toBe(0);
+  for (const before of [false, true]) expect(at(new T.Vector3(0.6, 1, 1.8).applyMatrix4(camera.lens), before)).toEqual([{ box: 1, dark: true, bent: false }, { box: 0, dark: false, bent: false }]);
+  moving.count = 0;
+});
+
+test("the own car comes before every other box, also before a nearer car that touches it", () => {
+  const camera = lens(0), size = [1, 0.8, 2], things = [{}, {}], spot = new T.Vector3(0.6, 1, 1.95).applyMatrix4(camera.lens);
+  let boxes;
+  for (const step of [0, 0.1]) {
+    moving.frame++;
+    moving.count = 0;
+    // the other car stands behind the own one, nearer to the camera.
+    boxes = [3.9, 0].map((z, i) => follow(things[i], new T.Matrix4().makeTranslation(0, 1, z - step), [0, 0, 0], size));
+  }
+  const order = (own) => {
+    moving.own = own;
+    const { nearest, at } = tiles(camera);
+    return [nearest, ...[false, true].map((before) => at(spot, before).map(({ box }) => box))];
+  };
+  expect(order(-1)).toEqual([0, [0, 1], [0, 1]]);
+  expect(order(boxes[1])).toEqual([1, [1, 0], [1, 0]]);
+  moving.own = -1;
+  moving.count = 0;
 });

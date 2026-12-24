@@ -70,9 +70,14 @@ export const light = {
   // counts the frames that add up to one picture, for noise that has to average out.
   turn: { value: 0 },
   // the last picture in linear light, small and in many levels. its alpha is how far away
-  // each thing stands, and less than nought for a thing that moves. lastLens brings a place in the world onto it.
+  // each thing stands, and less than nought for the own car when it moves. lastLens brings a place in the world onto it.
   lastPicture: { value: null },
   lastLens: { value: new Matrix4().multiplyScalar(0) },
+  // where the own car is and how far it has moved since that picture, and the same of the nearest other cars that move.
+  ownPlace: { value: new Vector3() },
+  ownStep: { value: new Vector3() },
+  carPlaces: { value: [0, 1, 2].map(() => new Vector3()) },
+  carSteps: { value: [0, 1, 2].map(() => new Vector3()) },
 };
 
 // the size of the table in sky.js, and the heights over which haze and mist thin out.
@@ -95,6 +100,7 @@ ShaderChunk.light = `
   uniform sampler2D skyPicture, lastPicture, cloudPicture;
   uniform highp sampler2D cloudShape;
   uniform highp mat4 lastLens, cloudLens, sunLens;
+  uniform highp vec3 ownPlace, ownStep, carPlaces[3], carSteps[3];
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }
@@ -239,13 +245,24 @@ ShaderChunk.light = `
 ShaderChunk.seen = `
 #ifndef SEEN
 #define SEEN
-  // the first look is that many metres away, and each one goes a third further than the one before.
-  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness, float first, int steps) {
+  // whether the own car stands in the last picture so close to a place. a look between the car and the road reads a
+  // distance that nothing has.
+  bool byCar(vec2 at, int wide) {
+    ivec2 first = ivec2(floor(at * vec2(textureSize(lastPicture, 0)) - .5));
+    for (int k = 0; k < 4; k++) if (texelFetch(lastPicture, first + ivec2(k & 1, k >> 1) * (2 * wide + 1) - wide, 0).a < 0.) return true;
+    return false;
+  }
+  // the first look is that many metres away, and each one goes a third further than the one before. world is where the
+  // surface was at the time of the last picture. the own car stood somewhere else then. a ray of its paint passes it by,
+  // and a ray of the road looks for it from a start of its own. such a ray meets the car in the first near looks or
+  // never. it has less than nought of them on the paint. solid is how many metres a thing close to the surface goes on
+  // behind what the picture shows of it: a ray that goes below a car meets its dark bottom and not the sky.
+  vec4 seenFrom(highp vec3 world, vec3 ray, float roughness, float first, int steps, highp vec4 start, int near, float solid) {
     highp vec4 from = lastLens * vec4(world, 1.), way = lastLens * vec4(ray, 0.);
     // a ray that comes back to the eye would see the far side of things.
     float sure = smoothstep(-.35, .1, way.w);
     if (sure <= 0. || from.w <= 0.) return vec4(0.);
-    float noise = grain(gl_FragCoord.xy), before = 0., off = 0., t = 0.;
+    float noise = grain(gl_FragCoord.xy), before = 0., off = 0., beside = 0., t = 0.;
     highp vec3 spot = vec3(0.);
     bool met = false;
     for (int i = 0; i < steps && !met; i++) {
@@ -253,19 +270,35 @@ ShaderChunk.seen = `
       highp vec4 p = from + way * t;
       vec3 next = vec3(p.xy / p.w, p.w);
       if (p.w < .2 || any(greaterThan(abs(next.xy - .5), vec2(.5)))) break;
-      float behind = p.w - abs(textureLod(lastPicture, next.xy, 0.).a);
+      float deep = max((t - before) * (.6 + abs(way.w)) + .25, t < 3. ? solid : 0.);
+      if (i < near) {
+        highp vec4 q = start + way * t;
+        float stood = textureLod(lastPicture, q.xy / q.w, 0.).a, behind = q.w - abs(stood);
+        if (stood < 0. && behind > 0. && behind < deep) {
+          met = true;
+          t = mix(before, t, beside / (beside + behind));
+          p = start + way * t;
+          spot = vec3(p.xy / p.w, p.w);
+          break;
+        }
+        beside = max(-behind, .001);
+      }
+      float stands = textureLod(lastPicture, next.xy, 0.).a, behind = p.w - stands;
       spot = next;
-      if (behind > 0. && behind < (t - before) * (.6 + abs(way.w)) + .25) {
+      if (behind > 0. && behind < deep && !(near > 0 && byCar(next.xy, 0))) {
         met = true;
-        t = mix(before, t, off / (off + behind));
+        // what stands behind the own car does not begin at the look before, which shows the car.
+        if (off >= 0.) t = mix(before, t, off / (off + behind));
         p = from + way * t;
         spot = vec3(p.xy / p.w, p.w);
       } else {
-        off = max(-behind, .001);
+        off = stands < 0. ? -1. : max(-behind, .001);
         before = t;
       }
     }
-    if (spot.z <= 0.) return vec4(0.);
+    if (!met && off < 0.) return vec4(0.);
+    // the lamps of the car are so bright that one step of the copy beside them is red too.
+    if (spot.z <= 0. || (near < 0 && byCar(spot.xy, 1))) return vec4(0.);
     // the light of far things is still right when the ray never met one.
     vec2 edge = smoothstep(vec2(0.), vec2(.07, .1), min(spot.xy, 1. - spot.xy));
     sure *= edge.x * edge.y * (met ? 1. : smoothstep(20., 60., before));
@@ -282,7 +315,22 @@ ShaderChunk.seen = `
     }
     return vec4(sum / total, sure);
   }
-  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness) { return seenAlong(world, ray, roughness, .22, 20); }
+  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness, float first, int steps) { return seenFrom(world, ray, roughness, first, steps, vec4(0.), -1, 0.); }
+  vec4 seenAlong(highp vec3 world, vec3 ray, float roughness) {
+    highp vec3 off = world - ownPlace, then = world;
+    bool near = dot(ownStep, ownStep) > 0. && dot(off, off) < 49.;
+    highp vec4 start = near ? lastLens * vec4(world - ownStep, 1.) : vec4(0.);
+    // the road close to another car goes with that one, or a pale gap lies between the car and its mirror image.
+    float least = 25.;
+    for (int i = 0; i < 3; i++) {
+      off = world - carPlaces[i];
+      float far = dot(off, off);
+      if (far >= least) continue;
+      least = far;
+      then = world - carSteps[i] * (1. - smoothstep(14., 25., far));
+    }
+    return seenFrom(then, ray, roughness, .22, 20, start, near ? 10 : 0, near || least < 25. ? 3. : 0.);
+  }
 #endif
 `;
 
@@ -435,10 +483,16 @@ change("lights_fragment_maps", [
 		: mix( skyLight( inverseTransformDirection( facing, viewMatrix ), material.roughness ), streetLight, hidden ) );
 	#ifdef WET
 
-		if ( wetness > 0. && material.roughness < .6 ) {
+		if ( wetness > 0. ) {
 
-			vec4 seen = seenAlong( herePoint, inverseTransformDirection( facing, viewMatrix ), material.roughness );
-			radiance = mix( radiance, seen.rgb, seen.a );
+			vec4 seen = vec4( 0. );
+			if ( material.roughness < .6 ) seen = seenAlong( herePoint, inverseTransformDirection( facing, viewMatrix ), material.roughness );
+			// each pixel looks at other places on its way. four neighbours share what they have found, or its edges are dots.
+			seen.rgb *= seen.a;
+			vec2 side = 2. - 4. * fract( gl_FragCoord.xy * .5 );
+			seen += .5 * side.x * dFdx( seen );
+			seen += .5 * side.y * dFdy( seen );
+			radiance = radiance * ( 1. - seen.a ) + seen.rgb;
 
 		}
 
