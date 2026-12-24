@@ -1,6 +1,6 @@
 use super::*;
 use crate::dynamics::{Motion, Spec, Surface};
-use crate::road::steering_rate;
+use crate::road::steer_toward;
 
 impl Driver {
     pub fn chassis_pose(&self) -> String {
@@ -97,7 +97,10 @@ impl Driver {
         // independent throttle, brake or the rack's travel at parking speed.
         let limit = 1. / (1. + pedal * pedal).sqrt();
         let demand = axis.x.clamp(-limit, limit);
-        let target = demand * (0.84 + 0.16 * demand.abs());
+        // the rear cannot break away ahead of the front wheels. rear lock
+        // lets less front deflection initiate the same slide.
+        let travel = self.steering.abs() * (3. + 1.2 * lock);
+        let target = (demand * (0.84 + 0.16 * demand.abs())).clamp(-travel, travel);
         let rate = if self.slide_steer * target <= 0. {
             6.5
         } else {
@@ -235,16 +238,14 @@ impl Driver {
             let lock = if handbrake { (pace / 2.5).min(1.) } else { 0. };
             self.handbrake = approach(self.handbrake, lock, if handbrake { 10. } else { 3.6 } * dt);
 
-            // an opposite command during rear lock should traverse the rack
-            // quickly enough to catch the slide before the tyres reattach.
-            let skid = ((self.rear_slip - 0.94) / 1.25).clamp(0., 1.);
-            let rate = steering_rate(self.steering, steer, pace)
-                + if self.yaw_rate * steer < 0. && across * steer > 0. {
-                    7.5 * skid
-                } else {
-                    0.
-                };
-            self.steering = approach(self.steering, steer, rate * dt);
+            steer_toward(
+                &mut self.steering,
+                &mut self.steering_velocity,
+                steer,
+                pace,
+                spec.lock,
+                dt,
+            );
             let mut motion = Motion {
                 speed,
                 lateral: across,
@@ -268,6 +269,7 @@ impl Driver {
             // caster helps the car settle after rear lock. a held wheel takes
             // precedence, even if the driver is deliberately continuing a slide.
             if speed > 3. && self.rear_slip > 0.94 {
+                let skid = ((self.rear_slip - 0.94) / 1.25).clamp(0., 1.);
                 let front = across + self.yaw_rate * spec.wheelbase * (1. - spec.front);
                 let slip = math::atan2(front, speed);
                 let released = (1. - self.steering.abs() / 0.65).max(0.);

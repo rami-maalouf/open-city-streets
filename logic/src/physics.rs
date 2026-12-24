@@ -107,6 +107,7 @@ pub(super) struct Driver {
     rear_slip: f32,
     drive_request: f32,
     rack: f32,
+    steering_velocity: f32,
     handbrake: f32,
     shift: f32,
     reverse_delay: f32,
@@ -145,6 +146,7 @@ impl Default for Driver {
             rear_slip: 0.,
             drive_request: 0.,
             rack: 0.,
+            steering_velocity: 0.,
             handbrake: 0.,
             shift: 0.,
             reverse_delay: 0.,
@@ -428,6 +430,7 @@ impl Driver {
         self.rear_slip = 0.;
         self.drive_request = 0.;
         self.rack = 0.;
+        self.steering_velocity = 0.;
         self.yaw_rate = 0.;
     }
 
@@ -1119,11 +1122,11 @@ mod tests {
                 }
                 sign * car.steering
             };
-            assert!((0.54..0.57).contains(&steer(1., 6)));
-            assert_eq!(steer(0., 4), 0.);
+            assert!((0.21..0.26).contains(&steer(1., 6)));
+            assert_eq!(steer(0., 9), 0.);
             assert!((0.21..0.23).contains(&steer(0.25, 6)));
-            assert_eq!(steer(1., 15), 1.);
-            assert_eq!(steer(0., 10), 0.);
+            assert_eq!(steer(1., 22), 1.);
+            assert_eq!(steer(0., 16), 0.);
         }
     }
 

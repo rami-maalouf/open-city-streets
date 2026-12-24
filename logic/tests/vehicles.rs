@@ -98,12 +98,12 @@ fn steering_does_not_release_the_accelerator() {
         game.key_down("KeyW");
         game.run(1100.);
         game.key_down("KeyA");
-        game.run(300.);
+        game.run(450.);
         let pose = fields(&game);
         assert_eq!(pose[13], 1., "{model} pedal pressure");
         assert!(pose[8] < -0.98, "{model} rack input {}", pose[8]);
         game.key_up("KeyA");
-        game.run(170.);
+        game.run(250.);
         let pose = fields(&game);
         assert_eq!(pose[13], 1.);
         assert_eq!(pose[8], 0.);
