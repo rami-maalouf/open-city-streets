@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildStreetcarBody, doors, hinges } from "../deck/streetcar-body.js";
-import { placeSections } from "../deck/streetcar.js";
+import { placeSections, rideSections } from "../deck/streetcar.js";
+import { moving } from "../deck/motion.js";
 
 test("rigid Flexity sections preserve their length as the four gangways turn", () => {
   const section = new Float32Array(20);
@@ -22,6 +23,29 @@ test("rigid Flexity sections preserve their length as the four gangways turn", (
     if (last) expect(Math.hypot(front.x - last.x, front.z - last.z)).toBeLessThan(0.1);
     last = rear;
   }
+});
+
+test("the picture knows how each of the five sections moves through a curve", () => {
+  const radius = 12, parts = Array.from({ length: 5 }, () => ({})), section = new Float32Array(20);
+  const track = (d) => ({ x: radius * (1 - Math.cos(d / radius)), y: 0.4, z: -radius * Math.sin(d / radius) });
+  const middles = (gone) => {
+    const sample = (d) => track(gone + d), origin = sample(0);
+    placeSections(sample, origin, section);
+    moving.frame++;
+    moving.count = 0;
+    rideSections(parts, origin, section);
+    return hinges.slice(1).map((end, i) => {
+      const [x, z, c, s] = section.subarray(4 * i, 4 * i + 4), middle = (hinges[i] + end) / 2;
+      return [origin.x + x + middle * s, origin.z + z + middle * c];
+    });
+  };
+  const seen = [middles(0), middles(0.2)];
+  expect(moving.count).toBe(5);
+  for (let i = 0; i < 5; i++) for (const [k, when] of [[12, 0], [0, 1]]) {
+    expect(moving.boxes[24 * i + k + 3]).toBeCloseTo(seen[when][i][0], 4);
+    expect(moving.boxes[24 * i + k + 11]).toBeCloseTo(seen[when][i][1], 4);
+  }
+  moving.count = 0;
 });
 
 test("Flexity door leaves stay on the right, and the pantograph reaches the wire", () => {

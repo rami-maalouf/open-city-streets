@@ -70,7 +70,7 @@ export const light = {
   // counts the frames that add up to one picture, for noise that has to average out.
   turn: { value: 0 },
   // the last picture in linear light, small and in many levels. its alpha is how far away
-  // each thing stands. lastLens brings a place in the world onto it.
+  // each thing stands, and less than nought for a thing that moves. lastLens brings a place in the world onto it.
   lastPicture: { value: null },
   lastLens: { value: new Matrix4().multiplyScalar(0) },
 };
@@ -253,7 +253,7 @@ ShaderChunk.seen = `
       highp vec4 p = from + way * t;
       vec3 next = vec3(p.xy / p.w, p.w);
       if (p.w < .2 || any(greaterThan(abs(next.xy - .5), vec2(.5)))) break;
-      float behind = p.w - textureLod(lastPicture, next.xy, 0.).a;
+      float behind = p.w - abs(textureLod(lastPicture, next.xy, 0.).a);
       spot = next;
       if (behind > 0. && behind < (t - before) * (.6 + abs(way.w)) + .25) {
         met = true;

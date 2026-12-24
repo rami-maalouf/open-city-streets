@@ -2,6 +2,7 @@
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { buildStreetcarBody, hinges } from "./streetcar-body.js";
+import { follow } from "./motion.js";
 
 const lines = {
   501: "QUEEN",
@@ -261,6 +262,8 @@ export function createStreetcar({ route = "501", destination = "Long Branch", nu
     state.braking.value = Number(braking);
     state.dusk.value = Math.min(1, Math.max(0, 6.5 - hour, hour - 19.95));
   }
+  const parts = shapes.map(() => ({}));
+  const ride = () => rideSections(parts, group.position, transforms);
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -272,7 +275,18 @@ export function createStreetcar({ route = "501", destination = "Long Branch", nu
       geometry = undefined;
     }
   }
-  return { group, update, dispose };
+  return { group, update, ride, dispose };
+}
+
+// each section goes its own way through a curve, and the picture has to know them all.
+const shapes = hinges.slice(1).map((end, i) => [[0, 1.8, (hinges[i] + end) / 2], [1.35, 1.85, (end - hinges[i]) / 2 + 0.2]]);
+const place = new T.Matrix4();
+export function rideSections(parts, { x, y, z }, transforms) {
+  for (const [i, [centre, half]] of shapes.entries()) {
+    const [u, v, cos, sin] = transforms.subarray(4 * i);
+    place.set(cos, 0, sin, x + u, 0, 1, 0, y, -sin, 0, cos, z + v, 0, 0, 0, 1);
+    follow(parts[i], place, centre, half);
+  }
 }
 
 // solve each rigid section on the chord between its pivots in track space.
