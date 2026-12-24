@@ -15,7 +15,7 @@ import numpy as np
 import osmium
 import rasterio
 import requests
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage
 from shapely import LineString, MultiLineString, line_merge
 
@@ -23,7 +23,6 @@ ROOT = Path(__file__).resolve().parent
 LAT, LON = 33.8938, 35.5018
 NORTH, WEST = -184320, 138240
 SIZE, STEP = 4096, 90
-DETAIL_NORTH, DETAIL_WEST, DETAIL_STEP = -30720, 9600, 12
 ELEVATION = "https://s3.amazonaws.com/elevation-tiles-prod/skadi"
 SENTINEL = "https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021"
 CLASS = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map"
@@ -42,17 +41,10 @@ def download(url, path):
     return path
 
 
-def detail_window(i):
-    # both windows span the metropolitan area and meet at the 34th parallel.
-    height = 3400 if i == 33 else 2400
-    return rasterio.windows.Window(4500, 0 if i == 33 else 9600, 7000, height), height
-
-
-def satellite(cache, i, j, detail=False):
+def satellite(cache, i, j):
     # use cloud-optimized overviews to avoid downloading full 10 m mosaics.
     tile = f"N{i}E{j:03}"
-    window, h = detail_window(i) if detail else (None, None)
-    dest = cache / (f"{tile}-beirut-{h}.npy" if detail else f"{tile}.npy")
+    dest = cache / f"{tile}.npy"
     if dest.exists():
         return
     url = f"{SENTINEL}/N{i}/ESA_WorldCover_10m_2021_v200_{tile}_S2RGBNIR.tif"
@@ -67,17 +59,13 @@ def satellite(cache, i, j, detail=False):
                 ),
                 rasterio.open(url) as src,
             ):
-                rgb = (
-                    src.read(window=window)
-                    if detail
-                    else src.read(
-                        out_shape=(4, 1500, 1500),
-                        resampling=rasterio.enums.Resampling.bilinear,
-                    )
+                rgb = src.read(
+                    out_shape=(4, 1500, 1500),
+                    resampling=rasterio.enums.Resampling.bilinear,
                 )
             break
         except rasterio.errors.RasterioIOError as error:
-            if not detail and "404" in str(error):
+            if "404" in str(error):
                 rgb = np.zeros((4, 1500, 1500), np.uint16)
                 break
             if attempt == 2:
@@ -85,37 +73,6 @@ def satellite(cache, i, j, detail=False):
             time.sleep(1)
     print(tile, rgb.mean(), flush=True)
     np.save(dest, rgb)
-
-
-def project_detail(cache):
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(lambda i: satellite(cache, i, 35, detail=True), (33, 34)))
-    axis = np.arange(SIZE, dtype=np.float64)
-    lat = LAT - (DETAIL_NORTH + (axis + 0.5) * DETAIL_STEP) / 111100
-    lon = LON - (DETAIL_WEST - (axis + 0.5) * DETAIL_STEP) / 92350
-    reflectance = np.empty((4, SIZE, SIZE), np.float32)
-    for i in (33, 34):
-        _, height = detail_window(i)
-        image = np.load(cache / f"N{i}E035-beirut-{height}.npy", mmap_mode="r")
-        rows = np.flatnonzero(lat.astype(int) == i)
-        y = (i + 1 - lat[rows]) * 12000 - (0 if i == 33 else 9600) - 0.5
-        x = (lon - 35) * 12000 - 4500 - 0.5
-        if y.min() < 0 or y.max() >= height or x.min() < 0 or x.max() >= image.shape[2]:
-            raise ValueError("detail texture exceeds satellite window")
-        for k in range(0, len(rows), 256):
-            coords = np.meshgrid(y[k : k + 256], x, indexing="ij")
-            for out, band in zip(reflectance, image):
-                out[rows[k : k + 256]] = ndimage.map_coordinates(band, coords, order=1)
-    yy = ((36 - lat) * 12000).astype(int)
-    xx = ((lon - 33) * 12000).astype(int)
-    window = rasterio.windows.Window(xx.min(), yy.min(), np.ptp(xx) + 1, np.ptp(yy) + 1)
-    with rasterio.open(cache / "N33E033.tif") as src:
-        cover = src.read(1, window=window)[np.ix_(yy - yy.min(), xx - xx.min())]
-    return (
-        project_height(cache, DETAIL_NORTH, DETAIL_WEST, DETAIL_STEP),
-        reflectance,
-        cover,
-    )
 
 
 def fetch(cache):
@@ -206,10 +163,7 @@ def project(cache):
     return height, reflectance, cover
 
 
-def roads_and_border(cache, detail=False):
-    north, west, step = (
-        (DETAIL_NORTH, DETAIL_WEST, DETAIL_STEP) if detail else (NORTH, WEST, STEP)
-    )
+def roads_and_border(cache):
     # keep the linework thin in the map even where streets overlap.
     mask = Image.new("L", (SIZE * 2, SIZE * 2))
     draw = ImageDraw.Draw(mask)
@@ -258,13 +212,11 @@ def roads_and_border(cache, detail=False):
         if road:
             value, width = road
             draw.line(
-                [((west - z) * 2 / step, (x - north) * 2 / step) for x, z in coords],
-                fill=round(value * 0.58) if detail else value,
+                [((WEST - z) * 2 / STEP, (x - NORTH) * 2 / STEP) for x, z in coords],
+                fill=value,
                 width=width,
             )
     mask = np.asarray(mask.resize((SIZE, SIZE), Image.Resampling.LANCZOS))
-    if detail:
-        return mask
     lines = line_merge(MultiLineString(paths))
     polylines = [
         [[round(x), round(z)] for x, z in line.simplify(110).coords]
@@ -285,11 +237,9 @@ def roads_and_border(cache, detail=False):
     return mask
 
 
-def colorize(height, rgb, cover, roads, step):
+def colorize(height, rgb, cover, roads):
     # identify the mediterranean by connectivity so inland depressions keep their elevation.
-    channels = (cover == 80) | (
-        (height[:-1, :-1] <= 0) & ((rgb[3] < 480) if step == DETAIL_STEP else True)
-    )
+    channels = (cover == 80) | (height[:-1, :-1] <= 0)
     seed = np.zeros_like(channels)
     seed[:, 0] = True
     ocean = ndimage.binary_propagation(seed, mask=channels)
@@ -299,15 +249,8 @@ def colorize(height, rgb, cover, roads, step):
         raise ValueError("check elevation outliers")
     print("terrain", height.min(), height.max(), "ocean", ocean.mean(), flush=True)
 
-    # at coastal scale use a round falloff around breakwaters and small islands.
-    if step == DETAIL_STEP:
-        distance = ndimage.distance_transform_edt(ocean).astype(np.float32)
-    else:
-        distance = ndimage.distance_transform_cdt(ocean, metric="chessboard").astype(
-            np.float32
-        )
-    distance *= step / STEP
-    dy, dx = np.gradient(ndimage.gaussian_filter(height, max(1.25, 48 / step)), step)
+    distance = ndimage.distance_transform_cdt(ocean, metric="chessboard").astype(np.float32)
+    dy, dx = np.gradient(ndimage.gaussian_filter(height, 1.25), STEP)
     shade = np.clip(1 + 0.78 * dx + 0.47 * dy, 0.53, 1.48)
     image = np.empty((SIZE, SIZE, 3), np.uint8)
     for row in range(0, SIZE, 256):
@@ -341,10 +284,6 @@ def colorize(height, rgb, cover, roads, step):
                 + shoal * (10, 80, 61)[k]
                 + np.exp(-distance[part] / 260) * (0, 11, 9)[k]
             )
-            if step == DETAIL_STEP:
-                # retain shallow-water reflectance around the port and beaches.
-                tint = np.clip((band - (135, 207, 342)[k]) * 0.09, -15, 48)
-                sea += tint * shoal**2 * 0.72
             image[part[0], :, k] = np.clip(np.where(marine, sea, base), 0, 255).astype(
                 np.uint8
             )
@@ -354,23 +293,15 @@ def colorize(height, rgb, cover, roads, step):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
-    parser.add_argument("--detail-only", action="store_true")
     args = parser.parse_args()
     cache = args.cache
     fetch(cache)
-    if not args.detail_only:
-        height, rgb, cover = project(cache)
-        roads = roads_and_border(cache)
-        colorize(height, rgb, cover, roads, STEP).save(
-            ROOT / "lebanon-color.webp", quality=87, method=4
-        )
-        height[::2, ::2].astype("<i2").tofile(ROOT / "lebanon-height.bin")
-    height, rgb, cover = project_detail(cache)
-    roads = roads_and_border(cache, detail=True)
-    result = colorize(height, rgb, cover, roads, DETAIL_STEP)
-    result.filter(ImageFilter.UnsharpMask(radius=1.25, percent=95, threshold=3)).save(
-        ROOT / "beirut-color.webp", quality=88, method=4
+    height, rgb, cover = project(cache)
+    roads = roads_and_border(cache)
+    colorize(height, rgb, cover, roads).save(
+        ROOT / "lebanon-color.webp", quality=87, method=4
     )
+    height[::2, ::2].astype("<i2").tofile(ROOT / "lebanon-height.bin")
 
 
 if __name__ == "__main__":

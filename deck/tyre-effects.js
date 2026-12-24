@@ -113,7 +113,7 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
   const point = new T.Vector3(), stamp = new T.Object3D(), shade = new T.Color();
   const right = new T.Vector3(), up = new T.Vector3();
   let bank = 1;
-  let cursor = 0, plume = 0, wait = 0, vent = 0, next = 0, marking = false, weather;
+  let cursor = 0, plume = 0, wait = 0, vent = 0, next = 0, boil = 0, marking = false, weather;
   function reset() {
     for (const cloud of clouds) cloud.life = 0;
     marks.count = cursor = plume = wait = vent = next = 0;
@@ -214,7 +214,8 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
     const ink = sliding && !snow && !rain;
     const pool = moving && pace > 2 && wading.length > 0;
     const cold = moving && pose.cold && !spray && !ink && pace < 9 && pose.rpm > 0;
-    if (!ink && !spray && !cold && !pool && !mist.visible) {
+    const { steam } = pose;
+    if (!ink && !spray && !cold && !pool && !steam && !mist.visible) {
       marking = false;
       wait = 0;
       return false;
@@ -247,6 +248,17 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
       if (next <= 0) for (const wheel of wading) splash(wheel, pose, pace, surface);
       if (next <= 0) next += 0.04;
     } else next = 0;
+
+    // a car that broke down steams, high enough to be seen over the traffic.
+    if (steam && dt > 0) {
+      boil -= dt;
+      if (boil <= 0) {
+        boil = 0.1;
+        const r = random();
+        emit(steam.x + 0.5 * (random() - 0.5), 0.95, steam.z + 0.5 * (random() - 0.5),
+          0.3 * (random() - 0.5), 1 + 0.8 * r, 0.3 * (random() - 0.5), 0.5, 0.75 + 0.35 * r, 2.3 + r, 1.15, 0.97);
+      }
+    }
 
     // short bursts of water vapour at cold idle. tyre spray takes priority.
     if (cold) {

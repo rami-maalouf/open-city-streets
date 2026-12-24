@@ -542,6 +542,7 @@ export function createPeople(scene, renderer, simulate) {
   }
   return {
     update,
+    guests: simulate.guests ?? [],
     reset: simulate.reset,
     dispose,
     canGreet,

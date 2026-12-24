@@ -1,6 +1,7 @@
-import { holds } from "./close-car.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { aroundEye } from "./motion.js";
+import { lampPosition } from "./lenses.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -232,7 +233,7 @@ function continuation(lane, graph) {
   return next;
 }
 
-export function createRoadLife({ scene, camera, data, height, roads, cars, signal }) {
+export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   const root = new T.Group();
   root.name = "regional street life";
   root.visible = false;
@@ -281,6 +282,12 @@ export function createRoadLife({ scene, camera, data, height, roads, cars, signa
   boards.frustumCulled = false;
   root.add(boards);
   const fleet = cars.map((car) => batch(car.geometry, car.material, capacity));
+  // the rear and the front lamp of each body, and how far a strip of light on it turns with the glass.
+  const lenses = cars.map((car) => ["Brakelight", "Headlight"].map((name, end) => {
+    const { geometry } = car.parent.getObjectByName(name), sign = end ? 1 : -1;
+    const [inner, outer] = [0.5, 0.7].map((lateral) => lampPosition(geometry, sign, lateral));
+    return Object.assign(lampPosition(geometry, sign), { turn: Math.atan2(inner.z - outer.z, Math.max(0.1, outer.x - inner.x)) });
+  }));
   const lights = batch(new T.BoxGeometry(), new T.MeshBasicMaterial({ toneMapped: false }), capacity * 4);
   const patch = canvasMap(64, 128, (c) => {
     c.fillStyle = "#000d";
@@ -332,7 +339,7 @@ export function createRoadLife({ scene, camera, data, height, roads, cars, signa
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
       if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
-      // in the foothills the highway verge has spruce stands and open shoulders.
+      // in the foothills the highway has open shoulders.
       if (calgary && s.z > 11500 && /Trans-Canada Highway|Highway 1A/.test(s.name)) continue;
       const { dx, dz, width } = s;
       const yaw = Math.atan2(-dx, -dz);
@@ -409,7 +416,8 @@ export function createRoadLife({ scene, camera, data, height, roads, cars, signa
             pz = b - dx * side * 1.6;
           const slope = height(px + dx, pz + dz) - height(px - dx, pz - dz);
           put(pools, px, height(px, pz) + 0.154, pz, h, 1, h * 1.55, yaw, null, Math.atan2(slope, 2));
-        } else if (width < 14 || dubai) {
+        } else if (dubai || (width < 14 && !place.land)) {
+          // the land grows its own trees where the satellite sees them.
           const h = (dubai ? 6.2 : 3.9) + (seed % 17) * 0.109;
           put(posts, x, y + h * 0.5, z, 0.31, h, 0.31, 0, 0x79624a);
           const scale = dubai ? 1 : 1.7 + (seed % 11) * 0.07;
@@ -520,40 +528,22 @@ export function createRoadLife({ scene, camera, data, height, roads, cars, signa
     const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
-    if (holds(camera, x, y, z, dx, dz)) return;
+    if (aroundEye(x, y, z, dx, dz, 2.6, 1.15)) return;
     const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
     const f = Math.min(1, 1 / s.length);
     const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
     const pitch = -Math.atan2(slope + rise, 2);
-    const suv = id % 5 === 0,
-      scale = suv ? 2.16 : 2.39;
-    const mesh = fleet[+suv];
-    put(
-      mesh,
-      x,
-      y - scale * mesh.geometry.boundingBox.min.y,
-      z,
-      scale,
-      scale,
-      scale,
-      yaw,
-      suv ? 0xffffff : colours[id % colours.length],
-      pitch,
-    );
+    const suv = id % 5 === 0;
+    put(fleet[+suv], x, y, z, 1, 1, 1, yaw, suv ? 0xffffff : colours[id % colours.length], pitch);
     put(contact, x, y + 0.02, z, 1, 1, 1, yaw, null, pitch);
-    // fit each strip to the sampled body at lens height. pitch around the mesh
-    // origin, which is above the tyres on both cars.
-    const floor = -scale * mesh.geometry.boundingBox.min.y;
     const sin = Math.sin(pitch),
       cos = Math.cos(pitch);
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) {
         const front = end > 0;
-        const across = side * (front ? (suv ? 0.65 : 0.63) : suv ? 0.62 : 0.535);
-        const depth = front ? (suv ? 1.796 : 2.05) : suv ? -1.9 : -2.11;
-        const vertical = (front ? (suv ? 0.94 : 0.755) : suv ? 1.08 : 0.943) - floor;
-        const along = depth * cos + vertical * sin;
-        const angle = side * (front ? (suv ? 0.56 : 0.71) : suv ? -0.37 : -0.32);
+        const lamp = lenses[+suv][+front];
+        const across = side * lamp.x,
+          along = lamp.z * cos + lamp.y * sin;
         const tint =
           end > 0
             ? dark > 0.2
@@ -567,12 +557,12 @@ export function createRoadLife({ scene, camera, data, height, roads, cars, signa
         put(
           lights,
           x + along * dx + across * dz,
-          y + floor + vertical * cos - depth * sin,
+          y + lamp.y * cos - lamp.z * sin,
           z + along * dz - across * dx,
           0.316,
           front ? 0.044 : v.braking ? 0.084 : 0.065,
           0.026,
-          yaw + angle,
+          yaw + side * lamp.turn,
           tint,
           pitch,
         );

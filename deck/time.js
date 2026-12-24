@@ -369,7 +369,7 @@ function cityLights(scene, renderer, city) {
     scene.traverse(add);
     player = scene.getObjectByName("player-car");
     lenses = player && playerLenses(player);
-    reflections = player && vehicleReflections(city.rooflines, lamps);
+    reflections = player && vehicleReflections(city.rooflines, lamps, player);
     player?.children.forEach(finish);
   }
   // the paint of a car mirrors its street, and shines in the lights of others.
@@ -459,7 +459,7 @@ export function createTime(scene, renderer, city, changed) {
     onBeforeRender.apply(scene, view);
     if (!light.indoors.value) sky.update();
     sun.color.copy(light.sunlight.value);
-    light.airEnd.value = Math.max(1900, view[2].far);
+    light.airEnd.value = Math.max(scene.userData.horizon ?? 1900, view[2].far);
   };
   city.dress(reach.attach);
   // the player's car stays out, its paint has a light of its own.

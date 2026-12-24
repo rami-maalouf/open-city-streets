@@ -66,7 +66,8 @@ export function createWalking({ scene, camera, world, view, life, parking, walke
     world.removeAttribute("data-greet");
     const [name, line] = reply(lastPose, target, lastHour);
     message.firstElementChild.textContent = name;
-    message.lastElementChild.textContent = line;
+    // someone with a story tells it, step by step.
+    message.lastElementChild.textContent = target.talk?.() ?? line;
     prompt.hidden = true;
     focus();
   }
@@ -81,7 +82,7 @@ export function createWalking({ scene, camera, world, view, life, parking, walke
   function dismiss() {
     if (speaking) {
       recent = speaking;
-      wait = 3;
+      wait = speaking.talk ? 0 : 3;
       walkers.greet(null);
     }
     target = speaking = null;
@@ -123,6 +124,8 @@ export function createWalking({ scene, camera, world, view, life, parking, walke
     }
     target = nearest;
     world.toggleAttribute("data-greet", !speaking);
+    const ask = target.ask ?? "Say hello";
+    if (prompt.lastChild.data !== ask) prompt.lastChild.data = ask;
     if (bubble.hidden) bubble.hidden = false;
     if (prompt.hidden !== !!speaking) prompt.hidden = !!speaking;
     const hideReply = !speaking || age < 0.36;
