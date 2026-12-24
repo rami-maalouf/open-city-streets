@@ -88,7 +88,7 @@
 }
 :is([data-flight="true"], [data-room], [data-clean], [data-transit]) .road-view .quick-menu,
 .road-view:is([data-garage], [data-replay], [data-transit-open="true"]) .quick-menu,
-.road-view:has(.atlas[aria-expanded="true"], .event-picker:not([hidden]), .event-result:not([hidden]), .loading) .quick-menu {
+.road-view:has(.atlas[aria-expanded="true"], .event-picker:not([hidden]), .event-result:not([hidden]), .solo-finish:not([hidden]), .loading) .quick-menu {
   display: none !important;
 }
 @media (max-width: 1110px), (pointer: coarse), (max-height: 540px) {
