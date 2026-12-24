@@ -18,7 +18,8 @@ export const moving = {
 // the eye of the chase camera is where the next car in a queue stands. a body has no inside, so only the wheels
 // would show from in there. nobody draws a vehicle around the eye.
 export const eye = new Vector3();
-// x, y and z are its middle on the road, dx and dz the way that it points, long and wide half of its size.
+// x, y and z are its middle on the road, dx and dz the way that it points. long and wide are half of its size and a
+// quarter of a metre more: a body that is closer than the near plane is cut open, and the wheels show again.
 export function aroundEye(x, y, z, dx, dz, long, wide) {
   const u = eye.x - x, v = eye.z - z;
   return Math.abs(u * dx + v * dz) < long && Math.abs(u * dz - v * dx) < wide && Math.abs(eye.y - y) < 3.2;
@@ -93,8 +94,8 @@ export function spread(now, past, rides, who) {
   for (const { b, left, right, low, high } of seen)
     for (let y = tile(low - near, down); y <= tile(high + near, down); y++)
       for (let x = tile(left - near, across); x <= tile(right + near, across); x++) {
-        const from = most * (y * across + x), free = who.indexOf(-1, from);
-        if (free >= from && free < from + most) who[free] = b;
+        // only in this tile. a search in the whole list goes on through all full tiles after it.
+        for (let free = most * (y * across + x), end = free + most; free < end; free++) if (who[free] < 0) { who[free] = b; break; }
       }
   return seen.length > 0;
 }

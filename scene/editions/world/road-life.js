@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { darkens } from "./air.js";
 import { aroundEye } from "./motion.js";
+import { splitWheels } from "./wheels.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -280,8 +281,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   const boards = new T.Mesh(new T.BufferGeometry(), atlas.material);
   boards.frustumCulled = false;
   root.add(boards);
-  const fleet = cars.map((car) => batch(car.geometry, car.material, capacity));
-  const lights = batch(new T.BoxGeometry(), new T.MeshBasicMaterial({ toneMapped: false }), capacity * 4);
+  // a car is its body and the lenses of both ends, which are pieces of the body that shine.
+  const lens = new T.MeshBasicMaterial({
+    side: T.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const models = cars.map((car) => {
+    const { front, rear } = splitWheels(car);
+    return [batch(car.geometry, car.material, capacity), batch(front, lens, capacity), batch(rear, lens, capacity)];
+  });
+  const fleet = models.flat();
   const patch = canvasMap(64, 128, (c) => {
     c.fillStyle = "#000d";
     c.filter = "blur(5px)";
@@ -521,64 +529,17 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
-    if (aroundEye(x, y, z, dx, dz, 2.6, 1.15)) return;
+    if (aroundEye(x, y, z, dx, dz, 2.8, 1.35)) return;
     const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
     const f = Math.min(1, 1 / s.length);
     const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
     const pitch = -Math.atan2(slope + rise, 2);
-    const suv = id % 5 === 0,
-      scale = suv ? 2.16 : 2.39;
-    const mesh = fleet[+suv];
-    put(
-      mesh,
-      x,
-      y - scale * mesh.geometry.boundingBox.min.y,
-      z,
-      scale,
-      scale,
-      scale,
-      yaw,
-      suv ? 0xffffff : colours[id % colours.length],
-      pitch,
-    );
+    const suv = id % 5 === 0, night = dark > 0.2;
+    const [body, front, rear] = models[+suv];
+    put(body, x, y, z, 1, 1, 1, yaw, suv ? 0xffffff : colours[id % colours.length], pitch);
+    put(front, x, y, z, 1, 1, 1, yaw, night ? 0xfff9d5 : 0x90989b, pitch);
+    put(rear, x, y, z, 1, 1, 1, yaw, v.braking ? 0xff3422 : night ? 0xfa2d18 : 0x962335, pitch);
     put(contact, x, y + 0.02, z, 1, 1, 1, yaw, null, pitch);
-    // fit each strip to the sampled body at lens height. pitch around the mesh
-    // origin, which is above the tyres on both cars.
-    const floor = -scale * mesh.geometry.boundingBox.min.y;
-    const sin = Math.sin(pitch),
-      cos = Math.cos(pitch);
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        const front = end > 0;
-        const across = side * (front ? (suv ? 0.65 : 0.63) : suv ? 0.62 : 0.535);
-        const depth = front ? (suv ? 1.796 : 2.05) : suv ? -1.9 : -2.11;
-        const vertical = (front ? (suv ? 0.94 : 0.755) : suv ? 1.08 : 0.943) - floor;
-        const along = depth * cos + vertical * sin;
-        const angle = side * (front ? (suv ? 0.56 : 0.71) : suv ? -0.37 : -0.32);
-        const tint =
-          end > 0
-            ? dark > 0.2
-              ? 0xfff9d5
-              : 0x90989b
-            : v.braking
-              ? 0xff3422
-              : dark > 0.2
-                ? 0xfa2d18
-                : 0x962335;
-        put(
-          lights,
-          x + along * dx + across * dz,
-          y + floor + vertical * cos - depth * sin,
-          z + along * dz - across * dx,
-          0.316,
-          front ? 0.044 : v.braking ? 0.084 : 0.065,
-          0.026,
-          yaw + angle,
-          tint,
-          pitch,
-        );
-      }
-    }
   }
   signal?.addEventListener(
     "abort",
@@ -590,6 +551,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         child.geometry.dispose();
         child.material.dispose();
       }
+      lens.dispose();
       patch.dispose();
       pool.dispose();
       atlas.map.dispose();
@@ -631,7 +593,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       populate(pose, target, initial);
       tick = 0.82;
     }
-    const moving = [...fleet, lights, contact];
+    const moving = [...fleet, contact];
     for (const mesh of moving) mesh.count = 0;
     for (let i = vehicles.length - 1; i >= 0; i--) {
       const v = vehicles[i];
