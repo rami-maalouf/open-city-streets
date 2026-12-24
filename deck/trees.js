@@ -1,186 +1,247 @@
+// the trees around the player.
+//
+// a tree arrives with the cell that it stands in. those nearby are models, with one draw
+// call for each kind and level. all others are cards, with one draw call together. there is
+// a largest number of each, so nothing here grows with the city.
 import * as T from "./three.js";
-import { mobile } from "./mobile.js";
-import { randomStream, canvasMap } from "./surfaces.js";
+import { kept, kindsAtMost, range, shadowShare, treeMaterials } from "./foliage.js";
+import { createPictures, paintPictures, tiles } from "./leaves.js";
+import { place } from "./location.js";
+import { species, streets } from "./species.js";
+import { randomStream } from "./surfaces.js";
+import { blow } from "./wind.js";
 
-// each crown is a collection of angled sprays built from a photographed branch
-export function plantTrees(scene, positions, maps) {
-  const random = randomStream(327);
-  const vector = (x, y, z) => new T.Vector3(x, y, z);
-  const up = vector(0, 1, 0);
-  const points = [],
-    coords = [],
-    colours = [],
-    indices = [],
-    normals = [];
-  const limbs = [];
-  const forks = [];
-  const origin = vector(0, 0, 0);
-  const fork = vector(-0.08, 2.63, 0.12);
-  function branch(from, to, radius, main = false) {
-    const transform = new T.Object3D();
-    transform.position.lerpVectors(from, to, 0.5);
-    transform.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
-    transform.scale.set(radius, to.distanceTo(from), radius);
-    transform.updateMatrix();
-    limbs.push(transform.matrix);
-    if (main) forks.push(transform.matrix);
-  }
-  branch(origin, fork, 0.205, true);
-  for (let i = 0; i < 11; i++) {
-    const a = i * 2.4,
-      reach = 2.38 - i * 0.16;
-    const centre = vector(Math.sin(a) * reach, 4.7 + i * 0.25 + random() * 1.31, Math.cos(a) * reach);
-    const elbow = centre.clone().lerp(fork, 0.54).addScaledVector(up, 0.43);
-    elbow.x += random() * 0.6 - 0.3;
-    elbow.z += random() * 0.6 - 0.3;
-    branch(fork, elbow, 0.085 - i * 0.003, true);
-    branch(elbow, centre, 0.041);
-    branch(elbow, centre.clone().add(vector(0.7 * Math.sin(a + 1.6), -0.15, 0.7 * Math.cos(a + 1.6))), 0.032);
-    for (let j = 0; j < 68; j++) {
-      const axis = vector(random() - 0.5, random() - 0.5, random() - 0.5).normalize();
-      const p = centre.clone().addScaledVector(axis, random() ** 0.43 * 1.27);
-      const size = 0.36 + random() * 0.38;
-      const u = vector(Math.cos(j), random() - 0.5, Math.sin(j)).multiplyScalar(size * 0.67);
-      const v = vector(random() - 0.5, random() * 0.9 + 0.16, random() - 0.5)
-        .normalize()
-        .multiplyScalar(size);
-      const normal = p.clone().sub(centre).normalize().addScaledVector(up, 0.65).normalize();
-      // bake a cooler underside and warmer sun-facing tips into the existing colours.
-      const exposure = Math.min(1, Math.max(0, (p.y - 3.6) * 0.22 + 0.14 * normal.y));
-      const brightness = (0.72 + random() * 0.75) * (0.64 + 0.54 * exposure);
-      const k = points.length / 3;
-      for (const [x, y] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ]) {
-        points.push(...p.clone().addScaledVector(u, x).addScaledVector(v, y).toArray());
-        colours.push(brightness * (0.76 + 0.36 * exposure), brightness * 1.08, brightness * (1.02 - 0.25 * exposure));
-        coords.push(x === -1 ? 0.005 : 0.46, y === -1 ? 0.94 : 0.02);
-        normals.push(...normal.toArray());
+const shares = Object.values(streets[place.key]), names = Object.keys(streets[place.key]);
+// the shadow map of the street reaches this far from the player.
+const shaded = 300;
+const most = { full: 96, part: range.models, shade: 512, far: 8192 };
+
+// grow one tree of each kind in a worker.
+function grow(kinds, signal) {
+  const worker = new Worker(new URL("./tree-worker.js", import.meta.url), { type: "module" }), close = () => worker.terminate();
+  signal.addEventListener("abort", close, { once: true });
+  return new Promise((done, fail) => {
+    worker.onmessage = ({ data }) => done(data);
+    worker.onerror = ({ message }) => fail(Error("the trees did not grow: " + message));
+    worker.postMessage({ kinds, tiles });
+  }).finally(close);
+}
+function geometryOf({ parts, index, corners }) {
+  const geometry = new T.BufferGeometry().setIndex(new T.BufferAttribute(index, 1));
+  for (const [name, list] of Object.entries(parts)) geometry.setAttribute(name, new T.BufferAttribute(list, list.length / corners, name !== "position"));
+  return geometry;
+}
+
+// eight numbers for each tree: its place and direction, then its size, its green and its kind.
+const width = 8;
+// one mesh for many trees of a shape.
+function crowd(geometry, material, room, corners = Infinity) {
+  const own = new T.InstancedBufferGeometry(), data = new T.InstancedInterleavedBuffer(new Float32Array(room * width), width);
+  own.setIndex(geometry.index);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) own.setAttribute(name, attribute);
+  data.setUsage(T.DynamicDrawUsage);
+  own.setAttribute("place", new T.InterleavedBufferAttribute(data, 4, 0));
+  own.setAttribute("build", new T.InterleavedBufferAttribute(data, 4, 4));
+  own.setDrawRange(0, corners);
+  own.instanceCount = 0;
+  const mesh = new T.Mesh(own, material);
+  mesh.frustumCulled = false;
+  let count = 0;
+  return {
+    mesh, data: data.array,
+    clear: () => (count = 0),
+    put(list, at) {
+      if (count < room) data.array.set(list.subarray(at, at + width), count++ * width);
+    },
+    send() {
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, count * width);
+      data.needsUpdate = mesh.visible = count > 0;
+    },
+    show: (yes) => (own.instanceCount = yes ? count : 0),
+  };
+}
+
+// grow and paint every kind of the city once. the pictures are painted later, when the card has
+// their shaders: prepare tells when.
+export async function growTrees(renderer, signal, prepare) {
+  const kinds = names.map((name) => species[name]);
+  const grown = (await grow(kinds, signal)).map((tree) => {
+    const { ends, index, wide, high } = tree;
+    // how many corners of the list a tree needs when only this share of its leaves shows.
+    const part = (share) => ends[Math.ceil(share * 1.06 * ends.length)] ?? index.length;
+    return { geometry: geometryOf(tree), wide, high, part: part(kept(range.split)), shade: part(shadowShare) };
+  });
+  const pictures = createPictures(kinds.length), materials = treeMaterials(pictures.texture, kinds, grown);
+  const models = grown.map(({ geometry, wide, high }, i) => {
+    const { mesh, data } = crowd(geometry, materials.portrait, 1);
+    data.set([0, 0, 0, 0, 1, 1, 0.5, i]);
+    mesh.geometry.instanceCount = 1;
+    return { kind: kinds[i], mesh, wide, high };
+  });
+  const paint = () => paintPictures(renderer, pictures, models, prepare);
+  paint();
+  renderer.domElement.addEventListener("webglcontextrestored", paint, { signal });
+  return {
+    grown, materials,
+    // one of each, so that their shaders are ready before the first street has a tree.
+    samples() {
+      const [{ mesh }] = models, shade = new T.Mesh(mesh.geometry, materials.near);
+      shade.castShadow = true;
+      shade.customDepthMaterial = materials.shadow;
+      return [new T.Mesh(mesh.geometry, materials.near), shade, crowd(new T.PlaneGeometry(2, 2), materials.far, 1).mesh];
+    },
+    dispose() {
+      for (const { mesh } of models) mesh.geometry.dispose();
+      for (const thing of [pictures, materials.shadow, materials.portrait]) thing.dispose();
+    },
+  };
+}
+
+// the same tree grows at a place on every visit. trees of one block were planted together,
+// so most neighbours are of one kind.
+const dice = (x, z) => randomStream((Math.imul(x * 100, 73856093) ^ Math.imul(z * 100, 19349663)) >>> 0);
+const total = shares.reduce((sum, share) => sum + share);
+function kindAt(x, z, random) {
+  const block = dice(Math.floor(x / 70) + 0.5, Math.floor(z / 70) + 0.5);
+  block();
+  let left = (random() < 0.72 ? block() : random()) * total;
+  return Math.max(0, shares.findIndex((share) => (left -= share) < 0));
+}
+
+// a tree is a row: where it stands in three numbers, then its kind and its height, if they
+// are known. a high one is not as much wider.
+function build(list, ground) {
+  const data = new Float32Array(list.length * width), point = new T.Vector3();
+  list.forEach(([x, y, z, name, height], i) => {
+    const random = dice(x, z);
+    random();
+    const own = names.indexOf(name), kind = own < 0 ? kindAt(x, z, random) : own;
+    const tall = height / species[names[kind]].height || 0.8 + 0.36 * random();
+    point.set(x, y, z).applyMatrix4(ground);
+    data.set([...point.toArray(), random() * 6.2832, Math.min(tall, tall ** 0.6) * (0.9 + 0.2 * random()), tall, random(), kind], i * width);
+  });
+  return data;
+}
+
+// all trees of a map below one parent. its meshes stand in world coordinates.
+export function plantTrees(parent, life, { grown, materials }) {
+  const { uniforms } = materials, groves = new Map();
+  const add = (...shape) => {
+    const level = crowd(...shape);
+    parent.add(level.mesh);
+    return level;
+  };
+  let main, dirty = true;
+  // a mirror shows the cards alone.
+  const models = grown.map(({ geometry, part }) => ({
+    full: add(geometry, materials.near, most.full),
+    part: add(geometry, materials.near, most.part, part),
+  }));
+  const near = models.flatMap(Object.values);
+  for (const level of near) level.mesh.onBeforeRender = (renderer, scene, camera) => level.show(camera === main);
+  const shades = grown.map(({ geometry, shade }) => {
+    const level = add(geometry, materials.near, most.shade, shade), { mesh } = level;
+    mesh.castShadow = true;
+    mesh.customDepthMaterial = materials.shadow;
+    mesh.onBeforeShadow = () => level.show(true);
+    mesh.onAfterShadow = () => level.show(false);
+    return level;
+  });
+  const cards = add(new T.PlaneGeometry(2, 2), materials.far, most.far);
+  cards.mesh.onBeforeRender = (renderer, scene, camera) => {
+    uniforms.from.value = camera === main ? uniforms.near.value : 0;
+    materials.far.uniformsNeedUpdate = true;
+    cards.show(true);
+  };
+
+  // the trees that are close enough for a model, and the ball around each.
+  let close = [];
+  const at = new T.Vector3(Infinity, 0, 0), crowds = new Uint16Array(range.far + 4), spare = 3;
+  function gather() {
+    close = [];
+    for (const level of shades) level.clear();
+    crowds.fill(0);
+    const each = (visit) => {
+      for (const list of groves.values()) for (let i = 0; i < list.length; i += width) {
+        visit(list, i, Math.hypot(list[i] - at.x, list[i + 1] - at.y, list[i + 2] - at.z));
       }
-      indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    }
-  }
-  const crown = new T.BufferGeometry();
-  for (const [key, array, size] of [
-    ["position", points, 3],
-    ["normal", normals, 3],
-    ["uv", coords, 2],
-    ["color", colours, 3],
-  ]) {
-    crown.setAttribute(key, new T.Float32BufferAttribute(array, size));
-  }
-  crown.setIndex(indices);
-  const foliage = new T.MeshStandardMaterial({
-    map: maps.leaves,
-    alphaMap: maps.opacity,
-    alphaTest: 0.42,
-    alphaToCoverage: true,
-    side: T.DoubleSide,
-    vertexColors: true,
-    roughness: 0.94,
-    emissive: 0x0b1005,
-  });
-  const bark = new T.MeshStandardMaterial({ map: maps.bark, color: 0x93816b });
-  // bake the common branch transforms once on phones. each tree then needs
-  // just one instance matrix, including when the distant branches are swapped in.
-  const cylinder = new T.CylinderGeometry(0.57, 1, 1, 7);
-  const trunk = mobile ? T.mergeGeometries(limbs.map((m) => cylinder.clone().applyMatrix4(m))) : cylinder;
-  const distantTrunk = mobile
-    ? T.mergeGeometries(forks.map((m) => new T.CylinderGeometry(0.57, 1, 1, 5, 1, true).applyMatrix4(m)))
-    : trunk;
-  const shade = canvasMap(128, 128, (ctx) => {
-    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    gradient.addColorStop(0, "#000b");
-    gradient.addColorStop(0.2, "#0006");
-    gradient.addColorStop(1, "#0000");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 128, 128);
-  });
-  const patch = new T.PlaneGeometry(5, 5).rotateX(-Math.PI / 2);
-  const shadow = new T.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false });
-  // at distance, retain the crown outline with fewer, broader sprays.
-  const sparse = new T.BufferGeometry();
-  const farPoints = [];
-  for (let i = 0; i < points.length; i += 12 * 6) {
-    for (let j = 0; j < 12; j++) {
-      const v = points[i + j],
-        opposite = points[i + ((j + 6) % 12)];
-      farPoints.push(v + 0.55 * (v - opposite));
-    }
-  }
-  sparse.setAttribute("position", new T.Float32BufferAttribute(farPoints, 3));
-  for (const [key, array, size] of [
-    ["normal", normals, 3],
-    ["uv", coords, 2],
-    ["color", colours, 3],
-  ]) {
-    sparse.setAttribute(
-      key,
-      new T.Float32BufferAttribute(
-        array.filter((_, i) => Math.floor(i / (4 * size)) % 6 === 0),
-        size,
-      ),
-    );
-  }
-  sparse.setIndex(indices.slice(0, farPoints.length / 2));
-
-  // separate spatial batches let three cull blocks outside the camera frustum.
-  const cells = new Map();
-  const tree = new T.Object3D();
-  const span = 112;
-  for (const [x, z] of positions) {
-    const u = (Math.floor(x / span) + 0.5) * span,
-      v = (Math.floor(z / span) + 0.5) * span;
-    const key = u + "," + v;
-    if (!cells.has(key)) cells.set(key, { u, v, items: [] });
-    tree.position.set(x, -0.15, z);
-    tree.rotation.y = random() * Math.PI * 2;
-    const height = 0.82 + random() * 0.61;
-    const spread = height * (0.95 + 0.14 * Math.sin(x * 13 + z * 7));
-    tree.scale.set(spread, height, spread);
-    tree.updateMatrix();
-    const matrix = tree.matrix.clone();
-    const colour = new T.Color(0.82 + random() * 0.6, 0.82 + random() * 0.26, 0.72 + random() * 0.25);
-    cells.get(key).items.push({ matrix, colour });
-  }
-  for (const cell of cells.values()) {
-    const n = cell.items.length;
-    const leaves = new T.InstancedMesh(crown, foliage, n);
-    const trunks = new T.InstancedMesh(trunk, bark, mobile ? n : n * limbs.length);
-    const shadows = new T.InstancedMesh(patch, shadow, n);
-    cell.items.forEach(({ matrix, colour }, i) => {
-      leaves.setMatrixAt(i, matrix);
-      leaves.setColorAt(i, colour);
-      if (mobile) trunks.setMatrixAt(i, matrix);
-      else
-        limbs.forEach((limb, j) =>
-          trunks.setMatrixAt(i * limbs.length + j, new T.Matrix4().multiplyMatrices(matrix, limb)),
-        );
-      matrix.elements[13] = 0.166;
-      shadows.setMatrixAt(i, matrix);
+    };
+    each((list, i, far) => far < crowds.length && crowds[far | 0]++);
+    // in a wood the pictures take over earlier.
+    let edge = 0;
+    for (let count = 0; edge < range.far && (count += crowds[edge]) <= most.part; ) edge++;
+    uniforms.near.value = Math.min(edge, uniforms.near.value + 1);
+    each((list, i, far) => {
+      const kind = list[i + 7];
+      if (far < shaded) shades[kind].put(list, i);
+      if (far >= Math.max(range.split, edge + spare)) return;
+      const { wide, high } = grown[kind], half = (high * list[i + 5]) / 2;
+      // the camera may still turn a little before the frame is drawn.
+      const ball = new T.Sphere(new T.Vector3(list[i], list[i + 1] + half, list[i + 2]), Math.hypot(wide * list[i + 4], half) + 1 + 0.06 * far);
+      close.push({ list, i, ball, seen: false, level: models[kind][far < range.split ? "full" : "part"] });
     });
-    leaves.castShadow = trunks.castShadow = true;
-    leaves.receiveShadow = trunks.receiveShadow = true;
-    scene.add(leaves, trunks, shadows);
-    Object.assign(cell, { leaves, trunks, shadows });
-    delete cell.items;
+    for (const level of near) level.stale = true;
+    for (const level of shades) level.send();
   }
-  let lastX = Infinity,
-    lastZ = Infinity;
-  return ({ x, z }) => {
-    if (Math.hypot(x - lastX, z - lastZ) < 12) return;
-    lastX = x;
-    lastZ = z;
-    for (const { u, v, leaves, trunks, shadows } of cells.values()) {
-      const distance = Math.hypot(x - u, z - v);
-      leaves.visible = distance < 570;
-      const close = distance < (mobile ? 132 : 230);
-      leaves.geometry = close ? crown : sparse;
-      trunks.geometry = close ? trunk : distantTrunk;
-      trunks.visible = shadows.visible = distance < 320;
+
+  // the graphics card gets only the models that the camera sees.
+  const lens = new T.Matrix4(), view = new T.Frustum();
+  function aim(camera) {
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const tree of close) {
+      const seen = view.intersectsSphere(tree.ball);
+      tree.level.stale ||= seen !== tree.seen;
+      tree.seen = seen;
     }
+    const stale = near.filter((level) => level.stale);
+    for (const level of stale) level.clear();
+    for (const { list, i, seen, level } of close) if (seen && level.stale) level.put(list, i);
+    for (const level of stale) {
+      level.send();
+      level.stale = false;
+    }
+  }
+
+  // trees come and go together: those of a cell, or of a block that another map builds.
+  function plant(grove, list) {
+    if (!list.length) return;
+    parent.updateWorldMatrix(true, false);
+    groves.set(grove, build(list, parent.matrixWorld));
+    dirty = true;
+  }
+  function clear(grove) {
+    dirty = groves.delete(grove) || dirty;
+  }
+  life.use({
+    add(cell) {
+      if (!cell.trees) return;
+      const { names: words, trees: { count, x, z, kind, height } } = cell;
+      plant(cell, Array.from({ length: count }, (_, i) => [x[i], 0, z[i], words[kind[i]], height[i]]));
+    },
+    remove: clear,
+  });
+  return {
+    plant, clear,
+    // true when trees came or went, because their shadows must follow.
+    follow(camera, dt, { kind, wind }) {
+      main = camera;
+      blow(dt, wind, kind);
+      uniforms.eye.value.copy(camera.position);
+      if (dirty) {
+        cards.clear();
+        for (const list of groves.values()) for (let i = 0; i < list.length; i += width) cards.put(list, i);
+        cards.send();
+      }
+      if (dirty || at.distanceTo(camera.position) > spare) {
+        at.copy(camera.position);
+        gather();
+      }
+      aim(camera);
+      const changed = dirty;
+      dirty = false;
+      return changed;
+    },
   };
 }

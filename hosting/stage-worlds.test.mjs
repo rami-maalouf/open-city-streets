@@ -1,12 +1,18 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkRuntime } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
+runtime.push("people/cast.js", ...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+const worldRuntime = (await readdir(join(import.meta.dir, "../scene/editions/world"))).filter(name => /\.(js|css)$/.test(name));
+// each city brings these modules itself, see scene/editions/game.mjs.
+const own = ["location.js", "courses.js", "signs.js"];
+// each test writes five whole games. a busy disk needs more than the usual five seconds for that.
+setDefaultTimeout(60000);
 let folder;
 const source = build => join(folder, build, "target/web-dist");
 const fixture = (build, name, value) => Bun.write(join(source(build), name), value);
@@ -19,14 +25,14 @@ beforeEach(async () => {
     await mkdir(join(source(build), "deck"), { recursive: true });
     await fixture(build, "exact.json", JSON.stringify({ app }));
     await fixture(build, "manifest.json", JSON.stringify({ ...app, start_url: "/" }));
-    await fixture(build, "index.html", '<base href="/"><script src="./glue.js"></script>');
+    await fixture(build, "index.html", '<base href="/"><script type="module" src="./deck/city.js"></script><script src="./glue.js"></script>');
     for (const name of ["glue.js", "app.wasm", "app.plan", "app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       await fixture(build, name, build);
     }
     const assets = [];
-    for (const name of [...runtime, "bremner.glb", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"]) {
-      const path = name === "location.js" ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    for (const name of new Set([...runtime, ...worldRuntime, ...own, "city/index.json", "facades.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+      const path = own.includes(name) ? "../scene/" + id : worldRuntime.includes(name) ? "../scene/editions/world" : "../deck";
+      const value = runtime.includes(name) || worldRuntime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }
@@ -41,13 +47,16 @@ test("each installed app and runtime is scoped to its signed-in world", async ()
   for (const [slug, { build }] of Object.entries(regions)) {
     const file = name => Bun.file(join(folder, "worlds", slug, name));
     const base = "/worlds/" + slug + "/";
-    expect(await file("index.html").text()).toContain('<base href="' + base + '">');
+    const page = await file("index.html").text();
+    expect(page).toContain('<base href="' + base + '">');
+    expect(page).toContain('<link rel="modulepreload" href="./deck/three.js">');
     expect(await file("manifest.json").json()).toEqual({ id: "com.exact." + build, scope: base, start_url: base });
     expect(await file("deck/world.bin").text()).toBe(build);
     expect(await file("app.wasm").text()).toBe(build);
     for (const name of ["app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       expect(await file(name).exists()).toBe(false);
     }
+    for (const name of characterAssets) expect(await file("deck/" + name).exists()).toBe(true);
     expect(await Bun.file(join(source(build), "index.html")).text()).toContain('<base href="/">');
   }
 });
@@ -77,4 +86,17 @@ test("toronto also checks the shared scripts against the current source", async 
   await checkRuntime(source(build));
   await fixture(build, "deck/routes.js", "old");
   await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/routes.js");
+});
+
+test("an old compact model cannot ship with a new wheel rig", async () => {
+  const { build, id } = Object.values(regions)[0];
+  const file = "deck/mobile/" + fleet[0];
+  await fixture(build, file, "previous model");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale " + file);
+});
+
+test("a retired character cannot stay in an incremental city build", async () => {
+  const { build, id } = Object.values(regions)[0];
+  await fixture(build, "deck/characters/retired.glb", "old");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("retired character asset");
 });

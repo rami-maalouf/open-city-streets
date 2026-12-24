@@ -1,32 +1,74 @@
 import * as T from "./three.js";
 
-// measured in metres on the two glbs. the crossover's tread is 380 mm
-// tall from hub to road but only 367 mm deep, so round it about the hub.
-const crossover = { scale: 2.16, radius: 0.38, axles: [-1.308, 1.207], halfTrack: 0.81, depth: 0.38 / 0.367 };
-const sedan = { scale: 2.39, radius: 0.35, axles: [-1.295, 1.45], halfTrack: 0.76, depth: 1 };
-
-// the shells are disconnected but share an index buffer. traffic draws
-// both tyres on each axle together, while steerable cars need four pivots.
-export function splitWheels(geometry, suv, byAxle = false) {
-  const model = suv ? crossover : sedan;
-  const { scale, radius, axles } = model;
-  const floor = -geometry.boundingBox.min.y * scale;
-  const points = geometry.attributes.position;
-  const indices = Array.from({ length: byAxle ? 3 : 5 }, () => []);
-  for (let i = 0; i < geometry.index.count; i += 3) {
-    const a = geometry.index.getX(i);
-    const x = points.getX(a) * scale;
-    const y = points.getY(a) * scale + floor;
-    const z = points.getZ(a) * scale;
-    const axle = Number(z > 0);
-    const tyre = Math.abs(x) > 0.62 && Math.hypot(y - radius, z - axles[axle]) < radius + 0.01;
-    const wheel = byAxle ? axle : 2 * axle + Number(x > 0);
-    indices[tyre ? wheel + 1 : 0].push(a, geometry.index.getX(i + 1), geometry.index.getX(i + 2));
+// the traffic mesh is a single draw when parked. the first uv component
+// marks painted panels (1), front lamps (-1) and rear lamps (-2). the
+// second identifies the static shell (0) or one of four rolling wheels.
+export function splitWheels(source) {
+  const { geometry } = source;
+  const { radius, axles, track, plate } = source.parent.getObjectByName("Chassis").userData;
+  const { uv } = geometry.attributes;
+  const buckets = Array.from({ length: 7 }, () => []);
+  const ids = geometry.index.array;
+  for (let i = 0; i < ids.length; i += 3) {
+    const vertex = ids[i];
+    const finish = uv.getX(vertex);
+    const part = finish < 0 ? 4 - finish : Math.round(uv.getY(vertex) * 4);
+    buckets[part].push(vertex, ids[i + 1], ids[i + 2]);
   }
-  const parts = indices.map((ids) => {
-    const part = new T.BufferGeometry().setIndex(ids);
-    for (const [name, attribute] of Object.entries(geometry.attributes)) part.setAttribute(name, attribute);
-    return part;
-  });
-  return { ...model, parts, floor };
+  function indexed(indices) {
+    const piece = new T.BufferGeometry().setIndex(indices);
+    for (const [name, attribute] of Object.entries(geometry.attributes)) piece.setAttribute(name, attribute);
+    return piece;
+  }
+  const [body, rl, rr, fl, fr, front, rear] = buckets;
+  return {
+    radius,
+    axles,
+    track,
+    plate,
+    parts: [indexed(body), indexed(rl.concat(rr)), indexed(fl.concat(fr))],
+    front: indexed(front),
+    rear: indexed(rear),
+  };
+}
+
+// the moving and parked fleets use the same paint mask. keep vertex
+// shading on the enamel and protect glass, chrome and rubber from both
+// material colour and per-instance colour.
+export function trafficPaint(car) {
+  const paint = car.material.clone();
+  paint.envMapIntensity = 1.52;
+  paint.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying float enamel;\n" +
+      shader.vertexShader.replace(
+        "#include <color_vertex>",
+        `#include <color_vertex>
+      enamel = step(.5, uv.x);
+      #ifdef USE_INSTANCING_COLOR
+        vColor.rgb = mix(color.rgb, vColor.rgb, enamel);
+      #endif`,
+      );
+    shader.fragmentShader =
+      "varying float enamel;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          "diffuseColor.rgb = mix(vec3(1.),diffuseColor.rgb,enamel) * vColor.rgb;",
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+        // the glazing has a cool vertex tint. leave rubber and trim matte.
+        float glazing = (1. - enamel) * smoothstep(.018,.04,vColor.b - vColor.r);
+        roughnessFactor = mix(roughnessFactor,.24,enamel);
+        roughnessFactor = mix(roughnessFactor,.115,glazing);`,
+        )
+        .replace(
+          "#include <lights_fragment_maps>",
+          `#include <lights_fragment_maps>
+        radiance *= 1. + .48 * enamel + 1.72 * glazing;`,
+        );
+  };
+  return paint;
 }

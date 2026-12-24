@@ -14,6 +14,10 @@ export function setController(frame) {
   input("controller-input", frame);
 }
 
+export function setFlightHandling(value) {
+  input("flight-handling", value);
+}
+
 // send a one-shot command through the same path as a physical key.
 export function tapKey(world, code) {
   const key = { BracketLeft: "[", BracketRight: "]" }[code] ?? code.replace(/^(Key|Digit)/, "").toLowerCase();
@@ -37,6 +41,16 @@ export function setPaused(paused) {
 
 export function selectVehicle(model) {
   input("vehicle-input", model);
+}
+
+let impacts = 0;
+export function reportImpact(hit) {
+  trafficImpact([++impacts, ...hit.map((n) => n.toFixed(5))].join(","));
+}
+
+// a part of the map, see deck/map-supply.js.
+export function givePiece(piece) {
+  input("map-piece", piece);
 }
 
 export function trafficImpact(contact) {

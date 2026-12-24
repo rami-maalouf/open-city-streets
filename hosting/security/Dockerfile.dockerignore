@@ -23,6 +23,12 @@
 !controller/index.html
 !deck/*.js
 !deck/*.css
+!deck/*.glb
+!deck/mobile/*.glb
+!deck/people/cast.js
+!deck/district.json
+!deck/city/index.json
+!deck/facades.json
 !launch/public/media/trailer.vtt
 !scene/package.json
 !scene/bun.lock
@@ -31,7 +37,11 @@
 !scene/live-air.test.mjs
 !scene/phone-relay*.mjs
 !scene/editions/runtime.mjs
+!scene/editions/world/*.js
+!scene/editions/world/*.css
 !scene/*/location.js
+!scene/*/courses.js
+!scene/*/signs.js
 !hosting/security/browser.sh
 !launch/public/*.js
 !launch/public/*.css

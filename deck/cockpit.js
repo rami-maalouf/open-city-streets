@@ -255,6 +255,81 @@ function wheelShape() {
   return rim;
 }
 
+// a single strip lets the steering wheel keep one material when changing cars.
+function wheelBadges() {
+  const map = canvasMap(512, 128, (ctx) => {
+    const disc = (radius, colour) => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const silver = "#d7dde0";
+    ctx.translate(64, 64);
+    disc(58, silver);
+    disc(54, "#090e19");
+    disc(39, silver);
+    ctx.fillStyle = "#167ccc";
+    for (const a of [0, Math.PI]) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, 37, a, a + Math.PI / 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = silver;
+    ctx.font = "bold 12px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("B M W", 0, -40);
+    ctx.translate(128, 0);
+    disc(61, silver);
+    disc(55, "#171922");
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = silver;
+      ctx.beginPath();
+      ctx.moveTo(0, -59);
+      ctx.lineTo(10, 1);
+      ctx.lineTo(-10, 1);
+      ctx.fill();
+      ctx.rotate(2 * Math.PI / 3);
+    }
+    ctx.translate(128, 0);
+    ctx.fillStyle = "#e1b258";
+    ctx.beginPath();
+    ctx.moveTo(-47, -50);
+    for (const [x, y] of [[0, -59], [47, -50], [43, 15], [29, 40], [0, 58], [-29, 40], [-43, 15]])
+      ctx.lineTo(x, y);
+    ctx.fill();
+    ctx.fillStyle = "#0e1017";
+    ctx.font = "bold 14px Arial";
+    ctx.fillText("PORSCHE", 0, -34);
+    for (const [x, y] of [[-40, -27], [2, 4]]) {
+      ctx.fillRect(x, y, 38, 10);
+      ctx.fillStyle = "#b41e29";
+      ctx.fillRect(x, y + 11, 33, 12);
+      ctx.fillStyle = "#0e1017";
+    }
+    disc(16, "#e1b258");
+    disc(11, "#201817");
+    ctx.translate(128, 0);
+    disc(59, "#ffffff");
+    disc(52, "#111827");
+    ctx.fillStyle = "#ffffff";
+    for (const x of [-18, 18]) {
+      ctx.beginPath();
+      ctx.arc(x, -9, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 3, 28, 0.37, Math.PI - 0.37);
+    ctx.stroke();
+  });
+  map.flipY = true;
+  map.repeat.x = 1 / 4;
+  return new T.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.3, metalness: 0.5 });
+}
+
 function steeringWheel(root, body, m) {
   const group = new T.Object3D();
   group.name = "steering-column";
@@ -287,7 +362,7 @@ function steeringWheel(root, body, m) {
   }
   box(m.black, 0, -9, 2, 158, 133, 82, 40);
   box(m.hide, 0, -7, 17, 151, 126, 81, 41);
-  for (const i of [-1, 0, 1]) box(m.metal, i * 14, 14, 59, 9, 28, 3, 1, 0, 0, -0.29);
+  put(m.badge, new T.PlaneGeometry(50, 50), 0, 22, 58.5);
   body.box(m.black, 0, -427, -608, 112, 98, 217, 49, -0.32);
   finish();
   return wheel;
@@ -300,6 +375,7 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
   root.scale.setScalar(0.001);
   scene.add(root);
   const m = {
+    badge: wheelBadges(),
     hide: leather(false),
     rim: leather(true),
     black: trim(0x0e1016, 0.67),
@@ -317,6 +393,7 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
   const gps = dashboardGPS(mapCanvas);
   // dashboard light is baked into the finishes instead of adding lights to the city
   const backlit = [
+    [m.badge, 0x7f92a9],
     [m.hide, 0x182438],
     [m.rim, 0x243244],
     [m.rubber, 0x1a2333],
@@ -343,20 +420,25 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
       root.visible = false;
     },
     update(pose, hour) {
+      const { y, nod, sway } = pose.lean;
       root.position.copy(camera.position);
-      root.rotation.set(pose.roadPitch || 0, -pose.carHeading, 0, "YXZ");
+      root.position.y += y;
+      root.rotation.set((pose.roadPitch || 0) - nod, -pose.carHeading, -sway, "YXZ");
       root.visible = true;
       if (lastPaint !== pose.paint) {
         lastPaint = pose.paint;
         m.paint.color.set(lastPaint || 0x6788a3);
       }
-      wheel.rotation.z = (-2.7 * pose.steering) / (1 + Math.abs(pose.speed) * 0.12);
+      wheel.rotation.z = pose.rack === undefined ? (-2.7 * pose.steering) / (1 + Math.abs(pose.speed) * 0.12) : -pose.rack * 6.2;
       accelerator.rotation.x = -0.34 + 0.29 * (pose.throttle || 0);
       brake.rotation.x = -0.34 + 0.29 * (pose.brake || 0);
       const night = sunlight(hour).lights;
-      const accent = cabinColours[pose.vehicle] || cabinColours.sedan;
+      const accent = pose.character ? pose.paint : cabinColours[pose.vehicle] || cabinColours.sedan;
       if (lastCabin !== accent) {
         lastCabin = accent;
+        const badge = pose.character ? 3 : pose.vehicle === "gt" ? 2 : pose.vehicle === "trail" ? 1 : 0;
+        m.badge.map.offset.x = badge * m.badge.map.repeat.x;
+        m.badge.color.set(pose.character ? accent : 0xffffff);
         m.strip.color.set(accent);
         m.yarn.color.set(accent);
         m.hide.color.setHex(

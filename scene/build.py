@@ -15,6 +15,8 @@ import bpy
 import district as city
 import mapbox_earcut
 import numpy as np
+from area import FIRST
+from compact import compact
 from district import ROOT, add_obstacle, features, parts, pose
 from mathutils import Vector
 from shapely import (
@@ -22,16 +24,22 @@ from shapely import (
     MultiLineString,
     Point,
     Polygon,
+    STRtree,
     line_merge,
     union_all,
 )
 from shapely import box as rectangle
 from shapely.ops import substring
 
+# blender brings mathutils along, so this one comes after it.
+import architecture  # isort: skip
+
 rng = random.Random(647)
 tau = math.tau
 up = Vector((0, 0, 1))
 batches = defaultdict(list)
+# what the walls of the ordinary buildings look up. see architecture.py.
+tables = {"buildings": [(0, 0, 0, 0)]}
 
 
 def point(xy, h=0):
@@ -40,6 +48,11 @@ def point(xy, h=0):
 
 def radial(a):
     return Vector((math.cos(a), math.sin(a), 0))
+
+
+def face(mat, corners, uv, number):
+    """a face of an ordinary building. it counts its texture down in metres from one."""
+    batches[mat].append((tuple(corners), [(u, 1 - v) for u, v in uv], number))
 
 
 def quad(mat, a, b, c, d, scale=1, fit=False, uv=None):
@@ -94,17 +107,20 @@ def revolved(centre, profile, steps=80):
             )
 
 
-def surface(mat, shape, height, scale=4):
+def triangles(shape):
     # triangulate with interior rings, so streets, traffic islands and water never overlap
     for poly in parts(shape):
         rings = [list(loop.coords)[:-1] for loop in [poly.exterior, *poly.interiors]]
         points = np.array(list(itertools.chain.from_iterable(rings)), dtype=np.float64)
         ends = np.cumsum([len(r) for r in rings], dtype=np.uint32)
-        indices = mapbox_earcut.triangulate_float64(points, ends)
-        vertices = [point(p, height) for p in points]
-        uv = [(p.x / scale, p.y / scale) for p in vertices]
-        for tri in indices.reshape((-1, 3)):
-            batches[mat].append((tuple(vertices[i] for i in tri), [uv[i] for i in tri]))
+        for tri in mapbox_earcut.triangulate_float64(points, ends).reshape((-1, 3)):
+            yield points[tri]
+
+
+def surface(mat, shape, height, scale=4):
+    for tri in triangles(shape):
+        corners = tuple(point(p, height) for p in tri)
+        batches[mat].append((corners, [(p.x / scale, p.y / scale) for p in corners]))
 
 
 def edges(mat, shape, bottom, top, scale=3):
@@ -618,130 +634,77 @@ def landmark_roofs():
             polygon(cap, pts, high)
 
 
-def district(custom=()):
-    profiles = {}
+def measured_roofs():
+    """the roofs for each mapped outline, from the committed height survey.
+
+    the roofs of one building share exact edges and always fill its outline.
+    a height of zero marks ground that belongs to a smaller overlapping outline.
+    """
+    rows = json.loads((ROOT / "scene/massing.json").read_text())
+    if [r["id"] for r in rows] != [key for _, _, key in city.buildings]:
+        raise RuntimeError("the outlines have moved. run scene/massing.py again")
+    for (shape, h, key), row in zip(city.buildings, rows):
+        ridges = row.get("ridges", {})
+        roofs = [
+            architecture.Roof(
+                Polygon(rings[0], rings[1:]) if rings else shape,
+                high,
+                ridges.get(str(i)),
+            )
+            for i, (high, *rings) in enumerate(row["roofs"])
+        ] or [architecture.Roof(shape, h)]
+        filled = sum(r.part.area for r in roofs)
+        if abs(filled - shape.area) > 0.5 + shape.area * 0.002:
+            raise RuntimeError(f"roofs do not fill building {key}")
+        yield roofs
+
+
+def plots(custom):
+    """the ordinary buildings: the key and the roofs of each."""
     if city.midtown:
         from nyc.setbacks import towers
 
-        profiles = towers(city.data)
-    # a stable per-building palette keeps the view deterministic after extending the map
-    for shape, h, key in city.buildings:
-        if key in custom or (not city.midtown and key == 4321312):
+        tiers = towers(city.data)
+        for shape, h, key in city.buildings:
+            if key in custom:
+                continue
+            (_, base), *upper = tiers.get(key, [(shape, h)])
+            yield key, [architecture.Roof(shape, base), *(architecture.Roof(part, top, low=base) for part, top in upper)]
+        return
+    for (_, _, key), roofs in zip(city.buildings, measured_roofs()):
+        if key not in custom and key not in landmark_bases and key != 4321312:
+            yield key, roofs
+
+
+def bases():
+    """the shells at the foot of the landmarks that have a builder of their own."""
+    for shape, _, key in city.buildings:
+        if key not in landmark_bases:
+            continue
+        name, h = landmark_bases[key]
+        if name in ("royal_york", "commerce_north", "st_james"):
+            landmark_frontage(name, shape, h)
             continue
         pts = [point(p) for p in shape.exterior.coords[:-1]]
-        kind = random.Random(key).choice(
-            ["facade", "slate", "balcony", "sand", "slate"]
-        )
-        central = city.core.intersects(shape)
-        # mill street and the former distillery have red masonry street fronts.
-        historic = not city.midtown and (
-            (h < 21 and -1150 < pts[0].x < -875 and 2340 < pts[0].y < 2710)
-            or key in (24626769, 300884214, 15089986)
-        )
-        if key in (4942687, 330718925, 198500761):
-            kind = "sand"
-        if key in landmark_bases and city.data.get("details"):
-            name, h = landmark_bases[key]
-            if name in ("royal_york", "commerce_north", "st_james"):
-                landmark_frontage(name, shape, h)
-                continue
-        if city.midtown:
-            kind = city.layout.facade(h, key, kind)
-        if key in profiles:
-            h = profiles[key][0][1]
-            for polygon, top in profiles[key][1:]:
-                edges(kind, polygon, h, top, 30)
-                surface("stone", polygon, top)
-        if h < 6 or historic:
-            kind = "brick"
-        extrude(pts, kind, h, 5 if kind == "brick" else 30)
-        if historic:
-            for a, b in zip(pts, pts[1:] + pts[:1]):
-                axis = (b - a).normalized()
-                out = Vector((axis.y, -axis.x, 0)) * (
-                    1 if shape.exterior.is_ccw else -1
-                )
-                count = int((b - a).length / 3.4)
-                for level in range(1, int(h) - 2, 4):
-                    for j in range(count):
-                        mid = a + (b - a) * ((j + 0.5) / count) + out * 0.12
-                        wall(
-                            "entryglass",
-                            mid - axis * 0.93,
-                            mid + axis * 0.93,
-                            level,
-                            level + 2.34,
-                            fit=True,
-                        )
-                wall("stone", a + out * 0.1, b + out * 0.1, h - 0.45, h)
+        if name not in ("legislature", "gooderham", "market"):
+            extrude(pts, "sand", h, 30)
             continue
-        if h < 9 or not city.extent.intersects(shape):
-            continue
-        centre = point(shape.representative_point().coords[0])
-        detail = (
-            h > 40
-            and (centre - point((0, 0) if city.midtown else (-95, 408))).length < 425
-        )
-        for a, b in zip(pts, pts[1:] + pts[:1]):
-            length = (b - a).length
-            if length < 7:
-                continue
-            n = (b - a).normalized()
-            out = Vector((n.y, -n.x, 0))
-            if not shape.exterior.is_ccw:
-                out = -out
-            edge = LineString([a[:2], b[:2]])
-            if not central:
-                if length > 9 and city.roadway.dwithin(edge, 15):
-                    wall("entryglass", a + out * 0.17, b + out * 0.17, 0.3, 4, 5)
-                continue
-            near_street = city.roadway.dwithin(edge, 26)
-            if detail and near_street:
-                # projecting slab edges and setbacks on the closest towers
-                depth = {"balcony": 1.5, "slate": 0.35, "facade": 0.72, "sand": 0.9}[
-                    kind
-                ]
-                interval = (
-                    10 if kind == "slate" else 20 / 3 if kind == "facade" else 10 / 3
-                )
-                for level in range(3, int(h / interval) + 1):
-                    y = level * interval
-                    v1, v2 = a + out * depth, b + out * depth
-                    wall(
-                        "rim" if kind in ("balcony", "sand") else "steel",
-                        v1,
-                        v2,
-                        y - 0.26,
-                        y,
-                    )
-                    quad(
-                        "dark",
-                        point(a, y - 0.26),
-                        point(b, y - 0.26),
-                        point(v2, y - 0.26),
-                        point(v1, y - 0.26),
-                    )
-            if near_street:
-                for j in range(min(12, int(length / 7))):
-                    pos = a + n * (j + 0.3) * 7 + out * 0.31
-                    wall("steel", pos - n * 0.2, pos + n * 0.2, 0, 7.5)
-                wall("entryglass", a + out * 0.21, b + out * 0.21, 0.3, 7.5, 5)
-                quad(
-                    "dark",
-                    a + up * 6,
-                    b + up * 6,
-                    b + up * 6 + out * 2,
-                    a + up * 6 + out * 2,
-                )
-                wall("rim", a + out * 2, b + out * 2, 6, 6.4)
-        if h > 40 and key not in profiles and (central or h > 85):
-            inner = [centre + (p - centre) * 0.54 for p in pts]
-            extrude(inner, "stone", h + 5, 4, h)
-            for v in pts:
-                if detail and (v - centre).length > 12:
-                    box("steel", v + up * h * 0.5, 0.38, 0.38, h)
+        extrude(pts, "brick", h, 5)
+        for a, axis, out, length in masonry_faces(shape):
+            count = int(length / 3.4)
+            for level in range(1, int(h) - 2, 4):
+                for j in range(count):
+                    mid = a + axis * (length * (j + 0.5) / count) + out * 0.12
+                    wall("entryglass", mid - axis * 0.93, mid + axis * 0.93, level, level + 2.34, fit=True)
+            b = a + axis * length
+            wall("stone", a + out * 0.1, b + out * 0.1, h - 0.45, h)
+
+
+def district(custom=()):
+    architecture.build(sys.modules[__name__], city, plots(custom), city.tables)
     if city.midtown:
         return
+    bases()
     # roundhouse brickwork and the sand and coaling tower
     pts = footprint(24008403)
     extrude(pts, "brick", 8, 5, roof="dark")
@@ -1327,8 +1290,9 @@ def export():
         # adjacent pavement triangles share positions. keep each loop's uv and
         # face normal so walls and the tops of curbs retain a hard edge.
         shared = {}
-        triangles = set()
-        for vs, uv in faces:
+        seen = set()
+        numbers = []
+        for vs, uv, *number in faces:
             if len(vs) == 3:
                 indices = []
                 for vertex in vs:
@@ -1339,17 +1303,23 @@ def export():
                 # adjoining survey volumes sometimes repeat the same roof.
                 # discard duplicate faces before blender validates the mesh.
                 face = tuple(sorted(indices))
-                if len(set(indices)) < 3 or face in triangles:
+                if len(set(indices)) < 3 or face in seen:
                     continue
-                triangles.add(face)
+                seen.add(face)
                 polys.append(indices)
             else:
                 polys.append(tuple(range(len(verts), len(verts) + len(vs))))
                 verts.extend(vs)
             coords.extend(uv)
+            for row, code in number:
+                numbers.extend((row, code, 0) * len(vs))
         mesh.from_pydata(verts, [], polys)
         layer = mesh.uv_layers.new(name="uv")
         layer.data.foreach_set("uv", np.asarray(coords, dtype=np.float32).ravel())
+        if numbers:
+            # two numbers alone would count as another uv map.
+            number = mesh.attributes.new("_BUILDING", "FLOAT_VECTOR", "CORNER")
+            number.data.foreach_set("vector", np.asarray(numbers, dtype=np.float32).ravel())
         faces.clear()
         mesh.update()
         obj = bpy.data.objects.new(name, mesh)
@@ -1358,16 +1328,24 @@ def export():
             obj["parking"] = json.dumps(
                 [[*city.local(p), angle] for p, angle in city.cars]
             )
+        if name == "wall":
+            for table, rows in tables.items():
+                obj[table] = json.dumps(list(itertools.chain.from_iterable(rows)))
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
+    # scene/pack/scenery.mjs cuts this into the files that the game loads.
+    path = ROOT / "target" / "city.glb"
+    path.parent.mkdir(exist_ok=True)
     bpy.ops.export_scene.gltf(
-        filepath=str(ROOT / "deck" / "bremner.glb"),
+        filepath=str(path),
         export_format="GLB",
         export_extras=True,
+        export_attributes=True,
         export_yup=True,
         export_cameras=False,
         export_lights=False,
     )
+    compact(path)
 
 
 signs = {
@@ -1411,6 +1389,41 @@ signs = {
 }
 
 
+# how a street plate writes the end of a name.
+short = {
+    "Avenue": "Ave",
+    "Boulevard": "Blvd",
+    "Court": "Ct",
+    "Crescent": "Cres",
+    "Drive": "Dr",
+    "Gardens": "Gdns",
+    "Lane": "Ln",
+    "Parkway": "Pkwy",
+    "Place": "Pl",
+    "Road": "Rd",
+    "Street": "St",
+    "Terrace": "Terr",
+    "North": "N",
+    "South": "S",
+    "East": "E",
+    "West": "W",
+}
+lights = STRtree([Point(p) for p in city.data.get("lights", [])])
+
+
+def plate(street):
+    """the name on the plate of a street, or its key when deck/surfaces.js writes the plate."""
+    first, *rest = street.split()
+    return signs.get(street) or " ".join([first.rstrip("."), *(short.get(w, w) for w in rest)])
+
+
+def has_lights(xy, street):
+    """around the first map the traffic lights stand where the city has them."""
+    if city.midtown or FIRST[0] <= xy[0] <= FIRST[2] and FIRST[1] <= xy[1] <= FIRST[3]:
+        return street in signs
+    return lights.query(Point(xy), "dwithin", 26).size > 0
+
+
 def paint(line, offset, width, mat, height, dashed=False):
     # take the offset once so the two ends of adjoining curve sections coincide
     centre = line.offset_curve(-offset, join_style="bevel") if offset else line
@@ -1429,44 +1442,8 @@ def paint(line, offset, width, mat, height, dashed=False):
                 quad(mat, p - d, p + d, q + d, q - d, 3)
 
 
-def crosswalk(line, width, one, s, direction, street):
-    p, angle = pose(line, s)
-    angle += 0 if direction > 0 else math.pi
-    across, toward = radial(angle), radial(angle + tau / 4)
-    stripes = round(width)
-    for i in range(stripes):
-        middle = point(p, 0.02) + across * (
-            (i + 0.5 - stripes / 2) * (width - 0.3) / stripes
-        )
-        u, v = across * 0.23, toward * 1.85
-        quad("white", middle - u - v, middle + u - v, middle + u + v, middle - u + v, 2)
-    if one and direction < 0:
-        return
-    left, right = (-width / 2 if one else 0) + 0.17, width / 2 - 0.17
-    a, b = (point(p, 0.02) + across * x - toward * 3.0 for x in [left, right])
-    quad("white", a, b, b + toward * 0.46, a + toward * 0.46)
-    if street in signs:
-        signals(point(p) + across * (width / 2 + 1.02), angle, signs[street])
-
-
-def rounded(line):
-    # short quadratic corners keep the paint smooth on sparsely sampled bends
-    pts = [point(p) for p in line.coords]
-    result = [pts[0][:2]]
-    for a, b, c in zip(pts, pts[1:], pts[2:]):
-        left, right = a - b, c - b
-        d = min(6, 0.4 * left.length, 0.4 * right.length)
-        if d < 0.5:
-            result.append(b[:2])
-            continue
-        left, right = left.normalized() * d, right.normalized() * d
-        result.extend(
-            (b + left * (1 - t) ** 2 + right * t * t)[:2] for t in (0, 0.5, 1)
-        )
-    return LineString([*result, pts[-1][:2]])
-
-
-def markings(name, width, one, line):
+def crossings(name, width, one, line):
+    # the signals stand where deck/street-map.js draws the bars of a crossing
     gaps = []
     for xy in line.coords:
         if xy not in city.junctions:
@@ -1476,39 +1453,23 @@ def markings(name, width, one, line):
         street = max(others, key=others.get)
         centre = line.project(Point(xy))
         radius = others[street] / 2 + 3.4
-        gaps.append((centre - radius, centre + radius, street))
-    intervals = []
-    start = 0
-    for i, (a, b, street) in enumerate(gaps):
+        gaps.append((centre - radius, centre + radius, street, xy))
+    for i, (a, b, street, xy) in enumerate(gaps):
+        if not has_lights(xy, street):
+            continue
         prev = gaps[i - 1][1] if i else -10
         next_start = gaps[i + 1][0] if i + 1 < len(gaps) else line.length + 10
+        ends = []
         if a >= 3.2 and a - prev > 9:
-            crosswalk(line, width, one, a, 1, street)
-        if b <= line.length - 3.2 and next_start - b > 9:
-            crosswalk(line, width, one, b, -1, street)
-        if a - 4.2 > start:
-            intervals.append((start, a - 4.2))
-        start = max(start, b + 4.2)
-    if start < line.length:
-        intervals.append((start, line.length))
-
-    for start, end in intervals:
-        if end - start < 1.5:
-            continue
-        part = substring(line, start, end)
-        if name == "Bremner Boulevard":
-            part = rounded(part)
-        for side in [-1, 1]:
-            mat = "yellow" if side < 0 and one else "white"
-            paint(part, side * (width / 2 - 0.52), 0.105, mat, 0.016)
-        if not one:
-            for offset in (-0.11, 0.11):
-                paint(part, offset, 0.105, "yellow", 0.019)
-        lanes = round(width / 3.6) if one else (4 if width > 13 else 2)
-        for lane in range(1, lanes):
-            if not one and lane * 2 == lanes:
-                continue
-            paint(part, width * (lane / lanes - 0.5), 0.13, "white", 0.014, True)
+            ends.append((a, 0))
+        if not one and b <= line.length - 3.2 and next_start - b > 9:
+            ends.append((b, math.pi))
+        for s, turn in ends:
+            p, angle = pose(line, s)
+            angle += turn
+            signals(
+                point(p) + radial(angle) * (width / 2 + 1.02), angle, plate(street)
+            )
 
 
 def street_end(line, width, s):
@@ -1537,14 +1498,12 @@ def street_end(line, width, s):
 def streets():
     if city.midtown:
         signs.update({name: "nyroad_" + name for name, *_ in city.roads})
-    road = city.asphalt
-    surface("asphalt", road, 0, 8.2)
+    # deck/street-look.js draws the lines, the joints and the kerb on these two
+    surface("asphalt", city.asphalt, 0, 8.2)
     surface("path", city.walk, 0.145, 3)
-    edges("stone", road, -0.08, 0.145)
-    surface("gutter", road.difference(road.buffer(-0.32, quad_segs=1)), 0.008, 1.6)
-    surface("rim", road.buffer(0.105, quad_segs=1).difference(road), 0.149)
+    edges("path", city.asphalt, -0.08, 0.145)
     for name, width, one, line in city.roads:
-        markings(name, width, one, line)
+        crossings(name, width, one, line)
         street_end(line, width, 0)
         street_end(line, width, line.length)
         for s in range(20, int(line.length) - 8, 35):
@@ -1556,25 +1515,12 @@ def streets():
             p, angle = pose(line, s, side * (width / 2 + 1.08))
             if not city.near_crossing(Point(p), 14):
                 lamp(point(p), angle, side)
-        for side in [-1, 1]:
-            if one and side < 0:
-                continue
-            # expansion joints along each run of sidewalk, stopping at the crossing
-            spacing = 5 if name in ("Yonge Street", "Bremner Boulevard") else 10
-            for s in range(spacing, int(line.length), spacing):
-                p, angle = pose(line, s, side * (width / 2 + 0.15))
-                q = point(p, 0.152)
-                axis = radial(angle) * side
-                end = q + axis * 4.6
-                if city.walk.contains(LineString([p, end[:2]])):
-                    t = radial(angle + tau / 4) * 0.021
-                    quad("seam", q, q + t, end + t, end)
 
 
 def waterfront():
     # the street base must end where the shore survey ends. beyond it the
     # regional map already supplies land, open water and the toronto islands.
-    ground = rectangle(-4800, city.shore[0][1], 2100, city.shore[-1][1])
+    ground = rectangle(city.area.bounds[0] - 1170, city.shore[0][1], 2100, city.shore[-1][1])
     surface("path", ground.difference(city.lake), -0.055, 3.5)
     surface("lake", ground.intersection(city.lake), -1.22)
     quay = LineString(city.shore).intersection(city.extent.buffer(60))
@@ -1684,17 +1630,8 @@ def railway():
         if kind == "tram":
             # the dedicated streetcar corridor is above the surrounding sidewalk
             bed = tracks.buffer(1.62, quad_segs=2).difference(city.asphalt)
-            surface("concrete", bed, 0.153, 2.5)
-            edges("stone", bed, -0.055, 0.153)
-            # grooved rails set into the street at the ttc's 1,495 mm gauge.
-            for track in parts(tracks.intersection(city.asphalt), LineString):
-                for side in [-1, 1]:
-                    paint(track, side * 0.7475, 0.178, "dark", 0.024)
-                    paint(track, side * 0.7475, 0.083, "rim", 0.029)
-            for track in parts(tracks.difference(city.asphalt), LineString):
-                for side in [-1, 1]:
-                    paint(track, side * 0.7475, 0.19, "dark", 0.161)
-                    paint(track, side * 0.7475, 0.085, "rim", 0.167)
+            surface("path", bed, 0.153)
+            edges("path", bed, -0.055, 0.153)
             continue
         if kind == "rail":
             surface(
@@ -1739,7 +1676,8 @@ def gardiner():
 
 
 def tree_positions():
-    # use mapped trees first, then fill the gaps along the signature promenade
+    # use mapped trees first, then fill the gaps along the signature promenade. the page
+    # chooses their kind and height.
     trees = []
     keep_clear = city.obstacles.copy()
     keep_clear.extend((p["x"], p["z"], 0.2) for p in city.props)
@@ -1751,7 +1689,7 @@ def tree_positions():
     for x, z, r in keep_clear:
         occupied[key(x, z)].append((x, z, r + 0.35))
 
-    def plant(p, spacing):
+    def plant(p, spacing, *looks):
         if not city.clear(p, 0.55) or not track_clear(p):
             return
         x, z = city.local(p)
@@ -1762,11 +1700,14 @@ def tree_positions():
                     if math.hypot(x - u, z - v) < (r or spacing):
                         return
         occupied[(a, b)].append((x, z, None))
-        trees.append([x, z])
+        trees.append([x, z, *looks])
         add_obstacle(p, 0.22)
 
     for p in city.data["trees"]:
         if city.midtown and math.hypot(*p) < 150:
+            continue
+        # around the first map the lists of the city know more trees than this one.
+        if not city.midtown and p[0] < FIRST[0]:
             continue
         plant(p, 3.8)
     if city.midtown:
@@ -1776,6 +1717,9 @@ def tree_positions():
     destinations.trees(plant)
     for s in range(156, 567, 9):
         plant(at(s, 9.1), 5)
+    listed = json.loads((ROOT / "scene/trees.json").read_text())
+    for x, y, kind, height in listed["trees"]:
+        plant((x, y), 2.4, listed["kinds"][kind], height)
     return trees
 
 
@@ -1795,7 +1739,6 @@ else:
     import nathan_phillips
     import sankofa
     import skyline
-    import storefronts
     import union_station
     import waterfront as harbour
 
@@ -1821,13 +1764,6 @@ else:
     destinations.build(builder, city)
     union_station.build(builder, city)
     skyline.build(builder, city)
-    storefronts.build(
-        builder,
-        city,
-        exclude=set(landmark_bases) | {
-            4321312, 14744491, bitondos.SHOP, *destinations.CUSTOM, *distillery.CUSTOM, *skyline.CUSTOM,
-        },
-    )
     landmark_roofs()
     nathan_phillips.build(builder, city)
     eaton_centre()
@@ -1849,7 +1785,7 @@ for base, angle, street, detailed in signal_sites:
 for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):
         add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
-trees = tree_positions()
+trees = tree_positions() + city.planted
 print(f"{len(trees)} trees, {len(city.cars)} parked cars")
 city.report()
 city.write_map()

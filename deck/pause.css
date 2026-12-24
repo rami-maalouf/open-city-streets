@@ -193,6 +193,52 @@
 .game-pause .pause-exit {
   color: #c8d8ed;
 }
+.game-pause .pause-handling {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 13px;
+  background: #132338;
+  border: 1px solid #acc9ed1a;
+  border-radius: 12px;
+}
+.game-pause .pause-handling h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #a1f5df;
+}
+.game-pause .handling-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #dae5f2;
+}
+.game-pause .handling-row small {
+  display: block;
+  font-size: 11px;
+  color: #9cb4cf;
+}
+.game-pause .handling-group {
+  display: flex;
+  gap: 4px;
+}
+.game-pause .pause-handling button {
+  height: 30px;
+  padding: 0 9px;
+  gap: 0;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #1c314b;
+}
+.game-pause .pause-handling button[aria-pressed="true"] {
+  background: #84f5d5;
+  color: #052631;
+  border-color: transparent;
+}
 .game-pause .pause-accept {
   justify-content: center;
   color: #ffb89b;
@@ -247,14 +293,14 @@
   .game-pause .pause-guide h3 { font-size: 16px; margin-bottom: 6px; }
   .game-pause :is(dt, dd) { min-height: 29px; }
 }
-@media (max-height: 520px), (max-width: 670px) and (max-height: 635px) {
+@media (max-height: 520px), (max-width: 670px) and (max-height: 665px) {
   .game-pause header { padding: 14px 18px 9px; }
   .game-pause h2 { font-size: 30px; margin-top: 4px; }
   .game-pause :is(button,a) { height: 44px; font-size: 15px; }
   .game-pause :is(.pause-actions, .pause-confirm) { padding: 4px 14px 14px; gap: 6px; }
   .game-pause .pause-guide { padding: 14px 16px; }
   .game-pause .pause-guide h3 { font-size: 16px; margin-bottom: 7px; }
-  .game-pause :is(dt, dd) { min-height: 29px; font-size: 13px; }
+  .game-pause :is(dt, dd) { min-height: 25px; font-size: 13px; }
   .game-pause kbd { font-size: 11px; }
   .game-pause :is(.pause-online, .pause-confirm p) { font-size: 13px; margin-bottom: 0; }
 }

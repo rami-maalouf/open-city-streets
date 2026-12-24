@@ -35,6 +35,15 @@ export function terrainHeight(x, z) {
     : (a + b - 1) * height(row + 1, col + 1) + (1 - a) * e + (1 - b) * s;
 }
 
+// the corners of a square of physics cells, row by row from the north-west. past the edge
+// of the simulation there are none.
+export function corners(row, col, count) {
+  if (row < 0 || col < 0 || row + count > cells || col + count > cells) return null;
+  const out = new Float32Array((count + 1) ** 2);
+  for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = samples[(row + r) * stride + col + c];
+  return out;
+}
+
 // even a distant tile keeps every edge vertex. a triangle fan along the rim
 // stitches it to any neighboring resolution without skirts or visible gaps.
 function topology(skip) {
@@ -87,100 +96,17 @@ async function asset(name) {
   return response;
 }
 
-// the national texture doubles as the chart. a second satellite pass covers
-// greater beirut at 12 m per pixel and fades out across a 3 km perimeter.
-function coastalDetail(material) {
-  const detailNorth = -30720,
-    detailWest = 9600,
-    width = 4096 * 12;
-  const westOffset = (detailWest - west).toFixed(1);
-  const northOffset = (detailNorth - north).toFixed(1);
-  const base = material.map;
-  const localMap = { value: base },
-    strength = { value: 0 };
-  let wanted = false,
-    pending = false,
-    failed = false,
-    loadedAt = 0;
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.coastMap = localMap;
-    shader.uniforms.coastStrength = strength;
-    shader.fragmentShader =
-      `
-      uniform sampler2D coastMap;
-      uniform float coastStrength;
-      ` +
-      shader.fragmentShader
-        .replace(
-          "#include <map_fragment>",
-          `
-        vec4 surface = texture2D(map, vMapUv);
-        if (coastStrength > 0.0) {
-          vec2 metres = (vMapUv - vec2(0.0,1.0)) * ${span.toFixed(1)};
-          vec2 offset = vec2(${westOffset}, ${northOffset});
-          vec2 localUv = vec2(0.0,1.0) + (metres + offset) / ${width.toFixed(1)};
-          vec2 edge = min(localUv, 1.0 - localUv);
-          float feather = smoothstep(0.0, 0.0625, min(edge.x,edge.y));
-          if (feather > 0.0) {
-            surface = mix(surface, texture2D(coastMap, localUv), feather * coastStrength);
-          }
-        }
-        diffuseColor *= surface;
-      `,
-        )
-        .replace(
-          "#include <fog_fragment>",
-          `
-        #if defined(USE_FOG) && defined(FOG_EXP2)
-          // keep the mountains visible in clear air. in thick weather the
-          // terrain and street meshes must fade into the same bank of fog.
-          float density = mix(.000033, fogDensity, smoothstep(.00018,.000275,fogDensity));
-          float haze = 1.0 - exp(-density * density * vFogDepth * vFogDepth);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
-        #endif`,
-        );
-  };
-  function release() {
-    wanted = false;
-    if (localMap.value !== base) localMap.value.dispose();
-    localMap.value = base;
-    strength.value = 0;
-  }
-  function update(x, z) {
-    // hysteresis avoids repeatedly loading a texture at the edge of visibility.
-    const distance = Math.max(Math.abs(x - detailNorth - width / 2), Math.abs(z - detailWest + width / 2));
-    if (distance > (wanted ? 94000 : 80000)) {
-      if (wanted) release();
-      return;
-    }
-    wanted = true;
-    if (localMap.value !== base) {
-      strength.value = clamp((performance.now() - loadedAt) / 440, 1);
-      return;
-    }
-    if (pending || failed) return;
-    pending = true;
-    new T.TextureLoader()
-      .loadAsync(new URL("beirut-color.webp", import.meta.url).href)
-      .then((map) => {
-        if (!wanted) return map.dispose();
-        map.colorSpace = T.SRGBColorSpace;
-        map.anisotropy = 8;
-        localMap.value = map;
-        loadedAt = performance.now();
-      })
-      .catch((error) => {
-        failed = true;
-        console.warn("Using national imagery for Beirut", error);
-      })
-      .finally(() => {
-        pending = false;
-      });
-  }
-  return { update, release };
-}
+// the sun and the sky of the hour shine on the picture of the land. it was painted for a
+// bright day, when both together send back about two.
+const lit = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <color_fragment>",
+    "#include <color_fragment>\n diffuseColor.rgb *= .5 * (skyAbove + sunlight * max(sun.y, 0.));",
+  );
+};
 
-export async function createTerrain(scene, profile) {
+// the heights that everything stands on, and the chart of the atlas.
+export async function loadHeights(profile) {
   cells = profile?.cells ?? 2048;
   stride = cells + 1;
   bounds = profile?.imageBounds ?? [-184320,-230400,184320,138240];
@@ -197,13 +123,18 @@ export async function createTerrain(scene, profile) {
   if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");
   samples = new Int16Array(data);
   street = false;
+  return { data, texture, border };
+}
+
+export async function createTerrain(scene, profile) {
+  const { data, texture, border } = await loadHeights(profile);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   const group = new T.Group();
   group.name = "Regional terrain";
   // the atlas already includes slope shading and a satellite-based natural light pass.
-  const material = new T.MeshBasicMaterial({ map: texture, toneMapped: false });
-  const detail = cells === 2048 ? coastalDetail(material) : {update(){},release(){}};
+  const material = new T.MeshBasicMaterial({ map: texture });
+  material.onBeforeCompile = lit;
   const chunks = [],
     levels = new Map();
   function rebuild(chunk, skip) {
@@ -249,21 +180,17 @@ export async function createTerrain(scene, profile) {
       if (chunk.skip !== skip) rebuild(chunk, skip);
     }
   }
-  function update(camera, light = 1) {
-    material.color.setScalar(light);
+  function update(camera) {
     if (!group.visible) return;
     const { x, z } = camera.position;
-    if (!street) detail.update(x, z);
     updateTiles(x, z);
   }
   function setStreetMode(enabled) {
     if (street === enabled) return;
     street = enabled;
-    if (street) detail.release();
     for (const chunk of chunks) if (gap(chunk, 0, 0) < 10000) rebuild(chunk, chunk.skip);
   }
   function dispose() {
-    detail.release();
     group.removeFromParent();
     for (const chunk of chunks) chunk.mesh.geometry.dispose();
     texture.dispose();

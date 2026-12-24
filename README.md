@@ -44,6 +44,8 @@ Try [editing the city picker heading](hosting/ocs/README.md#try-a-first-change) 
 
 ## Build your own city
 
+See the [design reference log](docs/design-references.md) for clips, lessons and proposed experiments for Open City Streets.
+
 What’s the first drive you’d take a friend on in your hometown? Start with one intersection, a route to a landmark and a detail only a local would notice. The [city contribution guide](CONTRIBUTING.md#build-your-own-city) shows how to propose a city, find the right map files and make your first change to the Calgary skyline.
 
 [Request a city](https://opencitystreets.com/#request) · [Support the project](https://github.com/sponsors/rami-maalouf?frequency=one-time) · [MIT license](LICENSE) · [Data and asset credits](NOTICES.md)
@@ -80,7 +82,7 @@ Start beside Rogers Centre on Bremner Boulevard. Follow the teal route along Bre
 
 For a first flight, press **F** or click **Fly** for a Porter Dash 8-400 at Billy Bishop. Press **P** or select **YYZ** for an Air Canada A220-300 at Pearson. Hold **W** through liftoff, then release it. Press **C** for the cockpit or **T** for a terminal panorama while stopped. Starting the takeoff roll brings the camera back to the plane.
 
-The playable web district covers 19.25 km² of central Toronto, from the waterfront north to Bloor and beyond. Press **M** and choose a gold landmark label for directions to Kensington, U of T, Queen’s Park, the ROM, St. Lawrence Market or the Distillery District. The map contains 11,811 mapped building shapes, 174 parks and 415 street names across 240.8 km of roads, counting each side of a divided road separately. The roads and footprints come from local map extracts. The skyline, glass atrium, storefronts, props and road widths are artistic reconstructions. Four Queen Street blocks marked for construction use their open alignment in the game. You can drive above Lake Shore on the Gardiner, park under Bremner and take a lift to the roof.
+The playable web district covers 39.7 km² of central Toronto, from the waterfront north to Eglinton Avenue. Drive up Yonge Street through Yorkville, Rosedale and Davisville, or take Spadina Road past Casa Loma to Forest Hill. Press **M** and choose a gold landmark label for directions to Kensington, U of T, Queen’s Park, the ROM, St. Lawrence Market or the Distillery District. The map contains 32,510 mapped building shapes, 265 parks and 808 street names across 461 km of roads, counting each side of a divided road separately. The roads and footprints come from local map extracts. The skyline, glass atrium, storefronts, props and road widths are artistic reconstructions. Four Queen Street blocks marked for construction use their open alignment in the game. You can drive above Lake Shore on the Gardiner, park under Bremner and take a lift to the roof.
 
 ### Existing SSD launcher
 
@@ -146,7 +148,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
-On a touchscreen, drag the drive stick up or down for speed and sideways for steering. The Brake button applies the handbrake. Tap the radio dial between those controls to change the music.
+On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
 
 ### Exploring on foot
 
@@ -193,7 +195,7 @@ Touch works over local HTTP. Use a trusted network because HTTP traffic is unenc
 
 ## Exploring Toronto
 
-After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default is the CN Tower on Bremner Boulevard. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
+After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
 
 Press **M** or tap the minimap, then choose **Places**. Use **Set GPS** to drive the route or **Drive here** to start nearby. **On foot** puts you at a viewpoint and leaves the car on the nearest selected street. Choose **Drive here** at the same place to get back in the car.
 
@@ -227,13 +229,13 @@ Toronto's traffic lights also break away on a hard hit. The arm, street sign and
 
 For a night flight, set the clock to 23:00. Distant lights follow mapped streets and settlements, and fade into the detailed lamps and windows as you descend. Lamp spacing, color, and which rooms are occupied are simulated. Toronto loads a compact street survey on the first night flight. The regional games reuse their own road networks and terrain heights. The lights have no dependency on a live service.
 
-Pedestrians walk along 1,708 sidewalk routes and 3,185 crossing paths. They walk alone or in pairs, pause at curbs and react to nearby cars. Crowd density changes by time of day and location. The game uses historical pedestrian counts at 557 intersections, weighted by survey age and proximity. Walkers run locally near the player. Crossings use individual timing, independent of signal phases.
+Pedestrians walk along 6,549 sidewalk routes and 5,723 crossing paths. They walk alone or in pairs, pause at curbs and react to nearby cars. Crowd density changes by time of day and location. The game uses historical pedestrian counts at 908 intersections, weighted by survey age and proximity. Walkers run locally near the player. Crossings use individual timing, independent of signal phases.
 
 If a walker cannot get out of the way, the speed and direction of your car determine how far they tumble and slide. They can roll off the hood, bounce off a building, get back up and walk to their route. The web game simulates each impacted body at 120 Hz and animates its limbs around the hips. This response applies to local street pedestrians. Other players and transit passengers are separate.
 
 Look for two raccoons on the right sidewalk as you pull away from the Bremner start. Others forage alone or in pairs on sidewalks and in parks throughout Toronto. They look up when you approach on foot and scamper away from traffic. Visit at dusk or night to see more of them. Each browser simulates nearby wildlife locally, with a maximum of 32 animals on screen.
 
-Traffic density follows historical vehicle counts at the same 557 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A collision transfers a limited impulse to both cars, then the traffic car steers back into its lane.
+Traffic density follows historical vehicle counts at the same 908 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A centred rear impact slows you down and pushes the other driver forward. Clipping a corner can turn both cars. The outcome depends on the two masses, the relative speed at the point of contact and how far that point is from each centre. Traffic and computer opponents steer back toward their lanes as they recover.
 
 ### Road conditions
 
@@ -245,11 +247,17 @@ Click the clock and choose **Clear**, **Overcast**, **Rain**, **Snow** or **Live
 
 Press **B** or select **Transit** from the street to see the 501 Queen at John Street. Select the destination on the ticket to change direction or try the 504 King, 505 Dundas, 506 Carlton, 509 Harbourfront, 510 Spadina or 511 Bathurst. Try the 509 at sunset for a view along the water. **C** cycles through Trackside, Follow and Front. Drag to look around, scroll to zoom in the exterior views, and press **N** to change the light.
 
-The five-section Flexity model follows the rails through curves. Watch for the pantograph under the contact wire, boarding passengers, four opening doors and the double bell at departure. The 215 stop calls count each route and direction separately. The destination display names the full service, while the simulation covers the downtown tracks. At the edge of the district the camera picks up the return service. This is a passenger view. It does not let you drive the streetcar.
+The five-section Flexity model follows the rails through curves. Watch for the pantograph under the contact wire, boarding passengers, four opening doors and the double bell at departure. The 229 stop calls count each route and direction separately. The destination display names the full service, while the simulation covers the tracks inside the district, from the waterfront to St. Clair Avenue West. At the edge of the district the camera picks up the return service. This is a passenger view. It does not let you drive the streetcar.
 
-Select **Subway** for Union or walk near a red subway entrance sign and press **B**. Use **Board train** to ride a six-car Toronto Rocket. **Platform** puts you on the current or approaching platform. The 7 km Line 1 segment connects 14 stations between Spadina and Bloor via Union. Street signs mark 50 entrances at 13 stations. Museum is available through the station picker. The stations share an interior design with local signs and colours.
+Select **Subway** for Union or walk near a red subway entrance sign and press **B**. Use **Board train** to ride a six-car Toronto Rocket. **Platform** puts you on the current or approaching platform. The 11.7 km Line 1 segment connects 20 stations between Dupont and Eglinton via Union. Street signs mark 70 entrances at 19 stations. Museum is available through the station picker. The stations share an interior design with local signs and colours.
 
 These are local tours. Starting one ends an active race. **Street** or **Esc** returns to your car or walking position. Transit uses a simulated timetable, with no live vehicle locations or arrival predictions.
+
+### A blocked streetcar
+
+Now and then a car breaks down on the rails of Queen Street while you drive freely in Toronto, and the 501 has to wait behind it. A line at the top of the screen and an amber pin on the map show the way. Park off the tracks, get out with **E** and press **Q** to talk to the driver, who will ask you to call a tow. The truck drives around the queue, backs up to the car and pulls it away. The same streetcar rings its bell and goes on.
+
+There is no clock and no score. The cross leaves the call to a city crew, and the crew also comes by itself after four minutes. Your own car keeps the tow away for as long as it stands on the tracks. The next call comes some minutes later at another of six stops between Augusta Avenue and Sherbourne Street. Races, flights, transit tours and online rooms have clear rails.
 
 ## Flying
 
@@ -270,9 +278,12 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 
 | Flight control | What it does |
 | --- | --- |
-| W / S | Increase or decrease throttle. Releasing the key holds the current setting. Add power to recover from a stall. |
-| A / D or left / right | Steer on the ground or bank in the air. Release to level the wings. |
+| W / S or = / - | Increase or decrease throttle. Releasing the key holds the current setting. Add power to recover from a stall. |
+| A / D or left / right | Steer on the ground or bank in the air. Taps make gentle corrections; holding ramps to full roll authority. |
 | Up / down | Pitch up to climb or down to descend. |
+| , / . | Rudder pedals left or right for aerodynamic yaw slip and ground steering. |
+| V | Smoothly level wings and pitch. Use **Flight handling** in the Pause menu to switch **Response** (Gentle / Standard / Quick) or toggle **Auto-level** (release to level vs. attitude hold). |
+| Scroll wheel | Zoom in or out in exterior and passenger window views. |
 | [ / ] | Slow down or fast-forward flight time one step. You can keep holding the throttle or banking while you click the multiplier beside the compass and choose a speed. |
 | 1 through 6 / 0 | Pick one of the six speeds in order. Press 0 to return to 1× immediately. |
 | L or Land | Start on final approach to the selected runway. Hold Space through touchdown until stopped. |
@@ -295,11 +306,11 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 ## Driving and events
 
-Open **Garage** while stopped. The Vector GT coupe, Avenue S sedan and Highland crossover come with the game. The Vector R adds a rear wing, faster shifts, more torque, stronger brakes and extra grip. Each star in your best city event ratings earns 1,000 credits. Buy the R for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of seven paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
+Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
-Try a brisk turn under power on Bremner at about 45 to 55 km/h. As the car rotates, ease off the steering and throttle to catch the rear. The six-speed automatic, weight transfer and lateral grip respond to the road surface. A small steering correction stays composed, while a committed corner lets the rear slide. Space locks the rear for a much bigger slide. The gear readout and rev bar share their inputs with the engine sound.
+Try a brisk turn under power on Bremner at about 45 to 55 km/h. As the car rotates, ease off the steering and throttle to catch the rear. Both Porsches and the eight-speed M3 drive the rear wheels. The nine-speed G 63 drives all four. On a slope or under braking the weight on each tyre changes. A wheel on park grass loses grip and adds rolling resistance even if the others are on the pavement. A small steering correction stays composed, while a committed corner lets the rear slide. Space locks the rear for a much bigger slide. The gear readout and rev bar share their inputs with the engine sound.
 
 Steer briefly into a slide to help the rear regain grip. On dry pavement the rear tyres leave darker marks and thicker smoke as slip increases. Select **Rain** or **Snow** in the weather menu to see spray or powder instead. In snow or live weather at 6 °C and below, watch for exhaust vapour at idle. Live wind moves the plumes with an estimate of shelter at street level. These effects are local to your car. The renderer shares a 16-puff budget across both tyres and the exhaust.
 
@@ -307,7 +318,7 @@ Steer briefly into a slide to help the rear regain grip. On dry pavement the rea
 
 Press **M** to open the map. Select a numbered pin or a name under **Races** or **Jobs**. Choose **Set GPS** to drive there, or start from the event card. Slow down near a start and press **Enter** or tap the prompt to see its details. Hold **W** during the three-second countdown to launch on green.
 
-Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The seven street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. These are simulated opponents. They change lanes and brake to avoid the player, without exchanging collision forces. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
+Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The seven street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
 
 For **Bitondo’s Pizza Run**, open [11 Clinton Street](https://playthe6ix.com/play/?start=bitondos) or find the gold **Bitondo’s** label on the west side of the map. Choose **Teleport** to pull up outside the shop. Press **Enter** or tap the courier prompt and choose **Start job**. Stop in the first gate for the pizza, follow College, Manning and Dundas, then stop at the Eaton Centre before the 3½ minutes run out.
 
@@ -330,50 +341,87 @@ The four solo events restart the car on Bremner and wait for motion before start
 | Downtown circuit | 5.539 km, 58 gates. Continue past Eaton Centre on Dundas, then take University, King, Blue Jays Way and Navy Wharf back to Bremner. |
 | Street scramble | Score for 90 seconds anywhere in the district. A sustained drift earns 75 points, a post 100 and a displaced car 200. Chain within three seconds for up to 4×. |
 
-Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs are in `deck/pace.json`. They were recorded before the latest cornering adjustment.
+Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs in [pace.json](deck/pace.json) are recorded by driving the three courses with keyboard input in the browser.
+
+For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
+
+At the finish, each row compares that section of your run with your previous fastest time through it. The theoretical best combines the fastest sections you have driven in this car and weather. Only a completed, faster run replaces the ghost. Choose **Retry** to take another run or **Free drive** to leave the event.
 
 In Street scramble, posts and cars score only once each. Drive fast enough to break a lamp away from its base or move a parked car at least 45 cm. A drift needs 0.3 seconds of sustained sideways motion and continues scoring every half second. A collision interrupts the drift.
 
 ## How it works
 
-Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. Three overlapping discs approximate the vehicle body. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 5,495 streetlights, 856 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
+Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. The [drivetrain](logic/src/drive.rs) and [four tyre contacts](logic/src/dynamics.rs) advance four times per tick. Five overlapping discs approximate each vehicle body for fixed street and parked car collisions. Moving traffic and race opponents use oriented boxes with a lever arm for off-centre hits. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 10,745 streetlights, 1,206 traffic signal poles, 33 bollards and eight parking signs. Buildings and trees stay fixed. On foot you can return to the car where you left it.
 
 The web renderer uses the impact velocity and angle to throw each broken object into the air. The base, shaft and lamp head can strike building edges and fixed obstacles. If a falling pole comes to rest on your car, it drops when you pull away. Poles that land on the ground stay there until restart. They no longer block driving, and debris can pass through other vehicles. A wheel can briefly intersect a curb because the car follows the surface height at its centre. The native fallback is the earlier simplified environment.
 
-`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against a 3 m grid generated from the downtown meshes, plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. The grid records the highest surface in each cell, so there is no flying under overhangs.
+`logic/src/flight.rs` simulates the plane, including lift-off assistance, banking, stalls, landing and collisions. The web aircraft, cockpits, terminal façades and airfield lighting are built locally in `deck/`. The aircraft samples heights at the nose and across the wings against squares of 4 m that hold [the highest point of the city](scene/pack/roofs.mjs), plus building footprints and tower volumes at both airports. Runways share the same mapped endpoints in the simulation, on the ground and on the chart. The two airports use a common flat datum. Outlying buildings, traffic and parked planes are visual scenery. Each square records its highest surface, so there is no flying under overhangs.
 
 The simulation publishes speed and pose through `app.contract`. The web renderer in `deck/city.js` uses this pose to update the camera, vehicle, sound, moving minimap and street name. Street geometry, collision locations and the map use one coordinate system. Local X points south and Z points west, with the origin at 43.6407061, -79.3915229. Nearby trees use the full crown mesh. More distant blocks use fewer leaves or are culled. Static shadows refresh as the player crosses the district.
 
+Each mapped building keeps its street outline and takes its roof levels from [measured heights](scene/massing.json). The [finish](deck/building-finish.js) picks brick, stone or glass tones per building. A sharp shadow map covers about two blocks around the player. Beyond it, [the light field](deck/daylight.js) draws each cell of the city once from above into a height map. When the sun moves, a few full-screen passes sweep that map along the sun's direction. One small texture then tells every surface whether the sun reaches it and how much sky it sees. [Glass](deck/glass.js) reflects the same [sky](deck/air.js) that the dome draws. The [ground](deck/ground.js) between buildings shows lawns, paving, tree cover and rail gravel. Devices that cannot draw to float textures keep the plain lighting.
+
+The city comes in square cells of 512 m. [The packer](scene/pack/scenery.mjs) splits it into three files per cell. The base has streets, shells, landmarks and street lamps. The detail has storefronts and railings. The life file has tables of everything that stands, grows or moves there. [The renderer](deck/scenery.js) asks for what the player can see and [a worker](deck/stream-worker.js) unpacks it. The cells share [one block of graphics memory](deck/arena.js) that never grows, so a material stays one draw however many cells are here. A cell that the player leaves stays until something nearer needs its place. A jump across town drops requests that no longer matter and keeps the last picture until the new streets arrive. Each cell also brings the [height of its pavement](deck/pavement.js), the [roof edges](deck/rooflines.js) for the reflections on a car, and the [pieces of road and track](deck/ways.js) that the [street shader](deck/street-finish.js) and the wheels read. The start fetches only the cells around the player, and a larger map needs no more graphics memory and no more draws.
+
+A plane sees further than that memory holds. From the air every house of the city also exists as [a box of 32 bytes](deck/far-city.js) with its place, height, roof and colours. [A small table](deck/held-cells.js) with one point for each cell tells the graphics card which cells are here in full. It leaves out the boxes, the plain land and the distant lamps there, so nothing shows twice and no house has to be moved when a cell comes or goes. The trees and the gravel on the ground come with each cell too, and lie in [one picture of a fixed size](deck/ground-cover.js) that wraps around the player.
+
+[The life of a cell](deck/life.js) has its trees, parked cars, lamp posts, signals, streets, sidewalks and building outlines. Every system that needs them registers once with `life.use({ add, remove })` and hears about each cell that comes or goes. `add` may be a generator, so a frame only does as much of the work as it has time for. A system that asks what stands near a place calls `life.near` or `life.over` instead of keeping a list of its own. [The lamps](deck/lamps.js) draw their pools of light into four windows around the player, each wider and coarser than the one before.
+
+Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/town-map.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
+
+The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the whole map](logic/src/ground.rs) and gives the same drive, to the last digit.
+
+A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
+
+On a first visit the graphics card has to build every shader, one after the other, about 50 ms for each kind of surface. So the city does not wait for the engine. [The opening](deck/opening.js) begins with the page: it asks for the files of the first street and gives the card its shaders while the engine still wakes up. The view takes over when there is a world. The [warm-up](deck/warmup.js) hands the shaders over while the files are still on their way, and the loading screen stays until all are ready. Later the last picture stays for a moment when something new comes into the scene, for example the first plane. Exact draws its own view of the world behind the city, so [empty shaders](deck/hidden-picture.js) stand in for that. What costs the time is new fragment code: 45 to 70 ms for a surface that takes light. A shader whose fragment code exists already costs almost nothing, even with other vertices. Five rules keep the start short, and [a check](scene/check-loading.mjs) counts the shaders:
+
+- Put the differences between surfaces into uniforms. All plain surfaces share [one shader](deck/shader-families.js), which switches off what a surface does not have, such as a picture or a relief. Surfaces with code of their own share it too: all glazed walls do, and so do the named office towers.
+- Put more code on a surface with [`addLayer`](deck/layers.js), not with one more wrapper around `onBeforeCompile`. A layer on a plain surface then brings only its numbers.
+- Create a thing with everything that it will ever have, for example a first colour for each instance. Whatever comes later needs another shader.
+- Ask the card for nothing while it builds. An answer comes only after everything before it is done, and the first draw with a shader is such a question. The warm-up asks once, when the shaders are there. A large picture is a question too, because the page waits until the card has room for it, so send it with `warmup.send`. The pictures of a material and the shaders of its shade go ahead by themselves. Something that stops the page anyway, for example opening the sound, belongs into `warmup.aside`: it runs while the card is busy. Keep a canvas that is read again in normal memory, and let `createImageBitmap` unpack pictures.
+- Give each picture that is drawn aside the format of the main one, as the [mirrors](deck/mirrors.js) do.
+
 ## Rebuilding
+
+To grow Toronto, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms.
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
+`scene/massing.py` measures the roofs in `scene/massing.json` and the ground cover in `scene/cover.webp`, which the packer cuts into the cells. Run it again only when the building outlines or the surveys change, or with `--cover` for the ground cover alone. `scene/build.py` stops if the outlines no longer match. Download and unpack the [multipatch geodatabase](https://open.toronto.ca/dataset/3d-massing/) first. The script fetches the part of the lidar mosaic that it needs and keeps it in the cache folder.
+
 ```sh
+bun install --cwd scene --frozen-lockfile
+bun run --cwd scene build
+uv run scene/massing.py /path/to/3DMassingMultipatch_2026_WGS84.gdb /path/to/cache
+uv run scene/facts.py toronto /path/to/surveys
 uv run scene/build.py
 uv run scene/footways.py
+uv run scene/activity.py
+uv run scene/traffic.py
+uv run scene/trees.py /path/to/current-street-tree-data.csv /path/to/tree_wgs84.zip
+bun scene/pack/scenery.mjs toronto target/city.glb deck/city
 uv run scene/streetcars.py /path/to/opendata_ttc_schedules.zip
 uv run scene/subway.py /path/to/opendata_ttc_schedules.zip /path/to/Toronto.osm.pbf
-uv run scene/traffic.py
 bun scene/collisions.mjs
-bun scene/airspace.mjs
 uv run scene/airports.py /path/to/Toronto.osm.pbf
 uv run scene/region.py /path/to/Toronto.osm.pbf
 uv run scene/flight-lamps.py /path/to/Toronto.osm.pbf
 bun scene/airports.mjs
-bun install --cwd scene --frozen-lockfile
-bun run --cwd scene build
 bun exact.mjs web-build
 ```
 
-The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
-To rebuild the bundled GT after installing the scene dependencies, run `bun scene/import-gt.mjs`. You can pass a local copy of the source GLB as the last argument. The importer checks its SHA-256 digest before removing the logo textures and preparing the wheel rig.
+The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
+
+Exact Racing shares the same road cars. Its `tools/motors/garage.mjs` copies the three full meshes from this project. Run `bun tools/motors/specs.mjs --city` in Exact Racing to update this project's [chassis](logic/src/road_data.rs), tyre forces, gearbox, [speed planning data](deck/vehicle-data.js) and [chase view](deck/chase.js). Append `--check` to compare the shared files. The city [guide](deck/racing-line.js) estimates a clear route using the selected car's acceleration, grip, weather, damage and changes in elevation. It has no connection to the driver's steering controls.
+
+A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.
 
 ## Verification
 
 ```sh
 bun scene/collisions.mjs --check
-bun scene/airspace.mjs --check
 bun scene/airports.mjs --check
 bun test scene/
 bun exact.mjs test-rust
@@ -381,17 +429,25 @@ bun exact.mjs contract build app.contract --json
 bun exact.mjs test web
 # run against the local game with the checkout's playwright chromium installed
 bun scene/check.mjs
+# the number of shaders that a start may build
+bun scene/check-loading.mjs
 bun scene/check-radio.mjs
 bun scene/check-dashboard.mjs
 bun scene/check-walking.mjs
 bun scene/check-pause.mjs
 bun scene/check-world.mjs
 bun scene/check-transit.mjs
+# call a tow for a car on the rails of the 501, and leave another one to the city
+bun scene/check-callout.mjs
 bun scene/check-plane.mjs
 bun scene/check-aerial-scenery.mjs
 bun scene/check-flight-speed.mjs
 TOUCH=1 bun scene/check-flight-speed.mjs http://127.0.0.1:8785/
 bun scene/check-handling.mjs
+# the two knocks of a seam, against the toronto game and against the new york game
+bun scene/check-seam.mjs
+bun scene/check-seam.mjs http://127.0.0.1:8785/
+bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs
@@ -418,12 +474,14 @@ The [Financial District model](scene/skyline.py) combines the mapped footprints 
 
 Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/). [Traffic volumes at intersections for all modes](https://open.toronto.ca/dataset/traffic-volumes-at-intersections-for-all-modes/) provides the historical pedestrian counts in `deck/activity.json` and vehicle counts in `deck/traffic.json`. The game uses a local snapshot.
 
+Roof levels in `scene/massing.json` combine two public surveys. The City of Toronto's [3D Massing](https://open.toronto.ca/dataset/3d-massing/), refreshed on December 9, 2026, supplies drawn edges under the same licence. The 2023 [High Resolution Digital Elevation Model](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995) of Natural Resources Canada, project TRCA-GTA_2023, supplies one metre lidar heights. It contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). The same lidar gives the tree cover in `scene/cover.webp`. The outlines and the rail lines come from OpenStreetMap. Pitched roofs, party walls and small roof steps are simplified. The colour and material of an ordinary building are invented.
+
+The trees in `scene/trees.json` come from two lists of the City of Toronto under the same licence. [Street Tree Data](https://open.toronto.ca/dataset/street-tree-data/) gives the species and the trunk of each tree that the city cares for. [Topographic Mapping - Physical Location of Trees](https://open.toronto.ca/dataset/topographic-mapping-physical-location-of-trees/) gives the place and the height of the trees on all ground, public or private. [The importer](scene/trees.py) joins the two. A tree without a species takes one from the streets around it.
+
 The [TTC schedule feed](https://open.toronto.ca/dataset/ttc-routes-and-schedules/) from December 20, 2026 to January 2, 2027 supplies the streetcar routes, service destinations, stop positions and subway distances. The streetcar importer follows the most frequent rail pattern in each direction and skips replacement buses. It matches these patterns to local tracks. The streetcars and trains are original models. References include the [TTC floor plan](https://cdn.ttc.ca/-/media/Project/TTC/DevProto/Images/Home/Safety-and-Security/StreetCarCameras_v4.jpg) and [Flexity fleet photos](https://www.barraclou.com/bus/toronto/flexity.html).
 
-Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin` and `logic/src/skyline.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
+Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/city/`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin`, `scene/massing.json`, `scene/cover.webp` and `logic/src/skyline.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
 
-[Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02), [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and [Urban Street 01](https://polyhaven.com/a/urban_street_01). The sky and reflection photographs were taken outside this simulated street.
+[Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Granular Concrete](https://polyhaven.com/a/granular_concrete), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02) and [Urban Street 01](https://polyhaven.com/a/urban_street_01), which lights the portraits of the garage. The game computes its own sky and clouds. [ambientCG](https://ambientcg.com/) provides three more scans of asphalt under CC0: [026 A](https://ambientcg.com/a/Asphalt026A), [031](https://ambientcg.com/a/Asphalt031) and [032](https://ambientcg.com/a/Asphalt032).
 
-The Vector GT and Vector R adapt [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, based on Unity Fan’s CC0 Concept Car 004. The model is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [source license](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CarConcept/LICENSE.md) excludes logos and associated trademarks. We removed the branded textures, changed the finish, lights and plates, rigged the wheels and added a track variant. See [vehicle credits](deck/vehicle-credits.txt) in the garage.
-
-The [sedan](https://mint.gg/free-3d-models/realistic-modern-car) and [crossover](https://mint.gg/free-3d-models/red-crossover-suv) models are CC0 from Mint. The local Three.js bundle includes the GLTF and HDR loaders and is distributed under the [MIT license](deck/three-license.txt).
+The [current fleet](deck/vehicle-credits.txt) uses original Blender geometry, with separate mobile and traffic versions. The local Three.js bundle includes the GLTF and HDR loaders under the [MIT license](deck/three-license.txt) and a [meshoptimizer decoder](deck/meshopt-license.txt) for the vehicle meshes. The cells of the city use the same decoder from `deck/meshopt.js`.

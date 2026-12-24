@@ -1,24 +1,30 @@
 import { mobile } from "./mobile.js";
+import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
+import { randomStream } from "./random.js";
+import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
+import { shopWindows } from "./shop-window.js";
 import { bitondosMaterials } from "./bitondos.js";
 import { destinationMaterials } from "./destinations.js";
-import { skylineMaterials } from "./skyline.js";
+import { offices, skylineMaterials } from "./skyline.js";
 import { unionStation } from "./union-station.js";
 import { nathanPhillipsMaterials } from "./nathan-phillips.js";
 import { waterfrontMaterials } from "./waterfront.js";
 import { distilleryMaterials } from "./distillery.js";
 import { squareScreens } from "./square-screens.js";
+import { brickFront, flatRoof, roofTones } from "./building-finish.js";
+import { parkland, yards } from "./ground.js";
+import { place } from "./location.js";
+export { randomStream };
 
-export function randomStream(seed) {
-  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-}
-
+// these pictures are drawn once and handed over. a canvas in the graphics card would have to come
+// back first, and the page would wait for everything the card has to do until then.
 export function canvasMap(width, height, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  draw(canvas.getContext("2d"), width, height);
+  draw(canvas.getContext("2d", { willReadFrequently: true }), width, height);
   const map = new T.CanvasTexture(canvas);
   map.flipY = false;
   map.wrapS = map.wrapT = T.RepeatWrapping;
@@ -80,76 +86,77 @@ for (const [name, label] of Object.entries({
   streetNames[name] = [label, "#fff", "#13558b", 4.6];
 for (let i = 5; i <= 9; i++) signs["gate" + i] = ["GATE   " + i, "#fff", "#0d326c", 4.6];
 
-function lettering([text, ink, background, ratio], height = 256) {
+function lettering(sign, height = 256) {
   if (mobile) height = Math.round(height / 2);
-  return canvasMap(Math.round(height * ratio), height, (ctx, w, h) => {
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, w, h);
-    if (text === "TORONTO") {
-      ctx.fillStyle = "#006fb2";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, h);
-      ctx.lineTo(w, h * 0.65);
-      ctx.fill();
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.fillStyle = "#da2837";
-      ctx.font = "bold 42px Georgia";
-      ctx.fillText("T", w * 0.35, h * 0.28);
-      ctx.translate(w * 0.5, h * 0.65);
-      ctx.rotate(-Math.PI / 2);
-      ctx.font = "bold 30px Arial";
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.fillText(text, 0, 10, h * 0.59);
-      return;
-    }
-    ctx.fillStyle = ink;
-    ctx.textAlign = "center";
-    ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
-    if (text.startsWith("CF  ")) {
-      ctx.textAlign = "left";
-      ctx.font = "bold 169px Georgia";
-      ctx.fillText("CF", 91, 185, 226);
-      ctx.font = "162px Arial";
-      ctx.fillText(text.slice(4), 363, 183, w - 458);
-      return;
-    }
-    if (text === "H&M") {
-      ctx.font = "italic bold 219px Georgia";
-      ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
-      return;
-    }
-    if (text === "CF" || text === "ENTRANCE") {
-      ctx.textBaseline = "middle";
-      ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
-      ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
-      ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
-      return;
-    }
-    if (text === "ROGERS CENTRE") {
-      ctx.shadowColor = "#372621";
-      ctx.shadowOffsetY = 9;
-      ctx.shadowOffsetX = -5;
-      ctx.shadowBlur = 7;
-      ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
-    } else {
-      ctx.strokeStyle = ink;
-      const border = h * 0.035;
-      ctx.lineWidth = h * 0.02;
-      ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
-      ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
-    }
-  });
+  return canvasMap(Math.round(height * sign[3]), height, (ctx, w, h) => write(ctx, sign, w, h));
 }
 
-export function streetNameMap(name) {
-  const map = lettering(streetNames[name]);
-  map.flipY = true;
-  return map;
+function write(ctx, [text, ink, background], w, h) {
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, w, h);
+  if (text === "TORONTO") {
+    ctx.fillStyle = "#006fb2";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(w, h * 0.65);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.22, w * 0.32, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#da2837";
+    ctx.font = "bold 42px Georgia";
+    ctx.fillText("T", w * 0.35, h * 0.28);
+    ctx.translate(w * 0.5, h * 0.65);
+    ctx.rotate(-Math.PI / 2);
+    ctx.font = "bold 30px Arial";
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.fillText(text, 0, 10, h * 0.59);
+    return;
+  }
+  ctx.fillStyle = ink;
+  ctx.textAlign = "center";
+  ctx.font = "bold " + (text === "ROGERS CENTRE" ? 242 : h * 0.672) + "px Arial";
+  if (text.startsWith("CF  ")) {
+    ctx.textAlign = "left";
+    ctx.font = "bold 169px Georgia";
+    ctx.fillText("CF", 91, 185, 226);
+    ctx.font = "162px Arial";
+    ctx.fillText(text.slice(4), 363, 183, w - 458);
+    return;
+  }
+  if (text === "H&M") {
+    ctx.font = "italic bold 219px Georgia";
+    ctx.fillText(text, w / 2, h * 0.82, w * 0.88);
+    return;
+  }
+  if (text === "CF" || text === "ENTRANCE") {
+    ctx.textBaseline = "middle";
+    ctx.font = (text === "CF" ? "bold 164px" : "bold 120px") + " Arial";
+    ctx.letterSpacing = text === "CF" ? "-10px" : "7px";
+    ctx.fillText(text, w * 0.5, h * 0.53, w * 0.91);
+    return;
+  }
+  if (text === "ROGERS CENTRE") {
+    ctx.shadowColor = "#372621";
+    ctx.shadowOffsetY = 9;
+    ctx.shadowOffsetX = -5;
+    ctx.shadowBlur = 7;
+    ctx.fillText(text, w * 0.5, h * 0.82, w * 0.96);
+  } else {
+    ctx.strokeStyle = ink;
+    const border = h * 0.035;
+    ctx.lineWidth = h * 0.02;
+    ctx.strokeRect(border, border, w - 2 * border, h - 2 * border);
+    ctx.fillText(text, w * 0.5, h * 0.72, w * 0.89);
+  }
+}
+
+// the name of a street as white letters on black, for the signs in deck/props.js.
+export function streetName(ctx, name, w, h) {
+  write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
 }
 
 // a warm, lit display behind the mall's dark curtain wall.
@@ -407,39 +414,64 @@ function windows(name) {
   });
 }
 
-export async function textures() {
-  const loader = new T.TextureLoader();
+// the pictures of the materials. they are there at once, so the shaders that read them do not have
+// to wait, and show something when loaded comes true. the shaders of the walls have the list of a
+// city in them, so they wait for known.
+// send(bytes, run) says when the card takes the next one, see deck/warmup.js.
+export function textures(renderer, signal, send) {
   const entries = {};
   const pending = [];
-  function add(name, file, colour) {
-    pending.push(
-      loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
-        map.wrapS = map.wrapT = T.RepeatWrapping;
-        map.flipY = false;
-        map.anisotropy = 8;
-        if (colour) map.colorSpace = T.SRGBColorSpace;
-        entries[name] = map;
-      }),
-    );
+  const material = (file) => `materials/${mobile ? "mobile/" : ""}${file}`;
+  // the browser takes a picture apart beside the page.
+  async function read(file) {
+    const response = await fetch(new URL(file, import.meta.url), { signal });
+    if (!response.ok) throw Error(`${file}: ${response.status}`);
+    return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   }
-  for (const [key, name] of Object.entries({
-    road: "asphalt_02",
-    paving: "concrete_pavement_02",
-    concrete: "concrete_wall_004",
-    brick: "red_brick_03",
-    grass: "grass_path_2",
+  async function load(map, file) {
+    const image = await read(file);
+    await send(image.width * image.height * 4, () => {
+      map.image = image;
+      map.needsUpdate = true;
+      renderer.initTexture(map);
+      // its pixels are not needed twice.
+      image.close();
+    });
+  }
+  // webp needs half the bytes for the same look, see scene/photographs.py. a jpeg stays where
+  // webp would blur: the edges of the bricks, and the streets, whose channels are no colours.
+  for (const [name, file] of Object.entries({
+    paving: "concrete_pavement_02_Diffuse.webp",
+    pavingNormal: "concrete_pavement_02_nor_gl.webp",
+    concrete: "concrete_wall_004_Diffuse.webp",
+    concreteNormal: "concrete_wall_004_nor_gl.webp",
+    brick: "red_brick_03_Diffuse.webp",
+    brickNormal: "red_brick_03_nor_gl.jpg",
+    grass: "grass_path_2_Diffuse.webp",
+    bark: "tree_small_02_branch_diff.webp",
   })) {
-    add(key, name + "_Diffuse", true);
-    if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
+    const map = (entries[name] = new T.Texture());
+    map.flipY = false;
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    if (!name.endsWith("Normal")) map.colorSpace = T.SRGBColorSpace;
+    pending.push(load(map, material(file)));
   }
-  add("leaves", "tree_small_02_leaves_diff", true);
-  add("opacity", "tree_small_02_leaves_alpha", false);
-  add("bark", "tree_small_02_branch_diff", true);
-  await Promise.all(pending);
-  return entries;
+  pending.push(streetPictures(renderer, (name) => read(material(name + ".jpg")), send));
+  const known = loadFacades(renderer, signal, send).then((facades) => void (entries.facades = facades));
+  pending.push(known.then(() => entries.facades.loaded));
+  return { maps: entries, known, loaded: Promise.all(pending) };
 }
 
-export function applyMaterials(model, maps, citySigns) {
+// flat on the ground, so nothing falls into their shade.
+const flat = new Set(["asphalt", "white", "yellow", "grass", "path", "gutter", "lake", "boatShadow"]);
+export const castsShadow = (name) => !flat.has(name);
+
+// the look of every surface in the city. a material is made when the first part that
+// wears it comes near, so a landmark across town costs nothing. sign is the picture of
+// the lit letters on the square, see deck/nathan-phillips.js. buildings holds a row for each
+// ordinary building around the player, see deck/facades.js.
+export function citySurfaces(maps, citySigns, sign, buildings) {
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
@@ -448,6 +480,9 @@ export function applyMaterials(model, maps, citySigns) {
       normalScale: new T.Vector2(amount, amount),
     };
   }
+  // the picture of the concrete is darker and yellower than most stones. these are the
+  // shares of the light that a stone sends back.
+  const rock = (r, g, b, amount) => surface("concrete", new T.Color(r / 0.181, g / 0.171, b / 0.126), amount);
   const settings = {
     bronze: { color: 0xbd7258, metalness: 0.76, roughness: 0.26, envMapIntensity: 1.7 },
     skylight: {
@@ -459,15 +494,15 @@ export function applyMaterials(model, maps, citySigns) {
       depthWrite: false,
       envMapIntensity: 1.55,
     },
-    asphalt: { ...surface("road", 0x92989d, 0.5), roughness: 0.63 },
-    white: surface("road", 0xffffff, 0.2),
-    yellow: surface("road", 0xffae18, 0.2),
-    gutter: surface("concrete", 0x999694),
-    stone: surface("concrete", 0xc3c0bb),
-    concrete: surface("concrete", 0xe7dfd1),
+    asphalt: { onBeforeCompile: asphalt },
+    white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
+    yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
+    gutter: rock(0.2, 0.2, 0.19),
+    stone: rock(0.24, 0.23, 0.21),
+    concrete: rock(0.33, 0.32, 0.29),
     cnTower: { color: 0xffffff },
-    tower: surface("concrete", 0xe9e4da, 0.16),
-    path: surface("paving", 0xe7e2dc),
+    tower: rock(0.36, 0.35, 0.32, 0.16),
+    path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
     grass: { map: maps.grass, color: 0x92ab6f },
@@ -491,29 +526,46 @@ export function applyMaterials(model, maps, citySigns) {
     amber: { color: 0xffae08 },
     ivory: { color: 0xf6f5e9 },
   };
-  for (const key of ["white", "yellow"]) {
-    // paint follows the aggregate roughness but stays visible against dark pavement
-    settings[key].color = new T.Color(settings[key].color).multiplyScalar(4.8);
-  }
+  // the rest draws pictures first, so it waits here. materials that share their pictures
+  // are made together.
+  const packs = new Map();
+  const later = (names, make) => {
+    for (const name of names) packs.set(name, () => {
+      for (const other of names) packs.delete(other);
+      Object.assign(settings, make());
+    });
+  };
+  const each = (names, make) => {
+    for (const name of names) later([name], () => ({ [name]: make(name) }));
+  };
   // the generic wall tiles combine masonry and glass. reserve the sharpest
   // reflections for uninterrupted glazing and polished entry doors.
   for (const [key, metalness, roughness] of [
     ["entryglass", .52, .14], ["stadiumglass", .52, .14], ["door", .45, .18],
     ["balcony", .19, .43], ["facade", .32, .3], ["sand", .08, .61], ["slate", .23, .39],
-  ]) {
-    settings[key] = { map: windows(key), metalness, roughness, envMapIntensity: 1.15 };
-  }
-  const sprayTime = { value: 0 };
-  if (citySigns) citySigns(settings);
-  else {
-    Object.assign(settings, nathanPhillipsMaterials(model));
-    Object.assign(settings, waterfrontMaterials(canvasMap, randomStream));
-    Object.assign(settings, distilleryMaterials(canvasMap, randomStream, surface));
-    Object.assign(settings, bitondosMaterials(canvasMap, randomStream));
-    Object.assign(settings, destinationMaterials(canvasMap, randomStream));
-    Object.assign(settings, skylineMaterials(canvasMap, randomStream));
+  ]) each([key], () => ({ map: windows(key), metalness, roughness, envMapIntensity: 1.15 }));
+  const lit = (map, emissiveIntensity, more) =>
+    ({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity, ...more });
+  if (citySigns) {
+    // the other cities build on these.
+    for (const make of [...packs.values()]) make();
+    citySigns(settings);
+    if (settings.shopfront) shopWindows(settings.shopfront, canvasMap);
+  } else {
+    later(["nathanLights", "nathanPool"], () => nathanPhillipsMaterials(sign));
+    later(["lake", "harbourPanels", "beach", "parasolPink", "parasolYellow", "boatShadow"],
+      () => waterfrontMaterials(canvasMap, randomStream));
+    later(["millGlow", "millArches", "millBrick", "millGreen", "millBulb", "millSigns", "millWindows",
+      "millKiosk", "millClock", "millCask", "millLocks", "millPavers"],
+      () => distilleryMaterials(canvasMap, randomStream, surface));
+    later(["clintonBlue", "clintonBrick", "bitondos"], () => bitondosMaterials(canvasMap, randomStream));
+    later(["cityPlaques", "learningCentre", "tmuBlue", "campusWindows", "palmGlass", "pond", "goldBone"],
+      () => destinationMaterials(canvasMap, randomStream));
+    later(["blackSteel", "stainless", "redGranite", "gilt", "officeSigns", ...Object.keys(offices)],
+      () => skylineMaterials(canvasMap, randomStream));
     settings.granite = surface("paving", 0x858489, 0.28);
     settings.sankofalight = { color: 0xfff8d9, emissive: 0xffecb2, emissiveIntensity: 1.8 };
+    const sprayTime = { value: 0 };
     settings.sankofawater = {
       color: 0xbce4ec,
       transparent: true,
@@ -521,6 +573,9 @@ export function applyMaterials(model, maps, citySigns) {
       depthWrite: false,
       roughness: 0.23,
       emissive: 0x709fb7,
+      onBeforeRender() {
+        sprayTime.value = performance.now() / 1000;
+      },
       onBeforeCompile(shader) {
         shader.uniforms.sprayTime = sprayTime;
         shader.vertexShader =
@@ -536,110 +591,68 @@ export function applyMaterials(model, maps, citySigns) {
           );
       },
     };
-    settings.rotunda = {
+    each(["rotunda"], () => ({
       map: windows("entryglass"),
       color: 0xbffaff,
       metalness: 0.61,
       roughness: 0.09,
       envMapIntensity: 2.3,
-    };
+    }));
     settings.mintglass = { color: 0xa9d7d5, roughness: 0.21, metalness: 0.25 };
-    for (const [key, map] of [
-      ["squarescreens", squareScreens(canvasMap)],
-      ["mallled", mallScreen()],
-    ])
-      settings[key] = { map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 1.06, roughness: 0.48 };
+    each(["squarescreens"], () => lit(squareScreens(canvasMap), 1.06, { roughness: 0.48 }));
+    each(["mallled"], () => lit(mallScreen(), 1.06, { roughness: 0.48 }));
     settings.patina = { color: 0x527f76, metalness: 0.34, roughness: 0.56 };
-    settings.buffstone = { ...surface("concrete", 0xe0c99f), emissive: 0x302613 };
-    settings.limestone = { ...surface("concrete", 0xfff3e1, 0.32), emissive: 0x393327 };
-    settings.masonry = { map: masonry(), roughness: 0.74 };
-    const station = unionStation(canvasMap);
-    settings.union = {
-      map: station,
-      alphaTest: 0.26,
-      emissiveMap: station,
-      emissive: 0xfff5e5,
-      emissiveIntensity: 0.21,
-    };
-    const shops = shopfronts(canvasMap);
-    settings.shopfront = {
-      map: shops,
-      emissiveMap: shops,
-      emissive: 0xfff4e8,
-      emissiveIntensity: 0.52,
-      metalness: 0.14,
-      roughness: 0.29,
-    };
-    for (const [key, design] of Object.entries(signs)) settings[key] = { map: lettering(design) };
-    for (const key of [
-      "eaton",
-      "eatoncf",
-      "eatonentry",
-      "square",
-      "royalyork",
-      "hm",
-      "retail",
-      "cinema",
-      "tenor",
-      "skates",
-    ]) {
-      const map = settings[key].map;
-      Object.assign(settings[key], { emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.65 });
-    }
-    settings.pennant = { map: pennant(), roughness: 0.95 };
-    const band = lettering(["ROGERS CENTRE", "#ffffff", "#c91731", 6]);
-    settings.stadiumstrip = { map: band, emissiveMap: band, emissive: 0xffffff, emissiveIntensity: 0.46 };
-    const display = displayWindow();
-    settings.mallwindow = {
-      map: display,
-      emissiveMap: display,
-      emissive: 0xffeee0,
-      emissiveIntensity: 0.52,
-      roughness: 0.24,
-      metalness: 0.18,
-    };
-    for (const key of ["led", "ledportrait"]) {
-      const map = billboard(key === "ledportrait");
-      settings[key] = { map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 1.35 };
-    }
-  }
-  model.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    const name = mesh.material.name;
-    if (streetNames[name] && !settings[name]) settings[name] = { map: lettering(streetNames[name]) };
-    if (name.startsWith("nyroad_")) {
-      const label = name
-        .slice(7)
-        .replace(/^West /, "W ")
-        .replace(/^East /, "E ")
-        .replace("Street", "St")
-        .replace("Avenue", "Av")
-        .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
-      settings[name] = { map: lettering([label, "#fff", "#006344", 4.6], 96) };
-    }
-    if (!settings[name]) throw new Error("Missing surface " + name);
-    mesh.material.dispose();
-    mesh.material = new T.MeshStandardMaterial({
-      name,
-      roughness: 0.81,
-      side: T.DoubleSide,
-      ...settings[name],
+    settings.buffstone = rock(0.4, 0.32, 0.21);
+    settings.limestone = rock(0.46, 0.43, 0.37, 0.32);
+    each(["masonry"], () => ({ map: masonry(), roughness: 0.74 }));
+    settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
+    settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
+    each(["rowhouse"], () => ({ map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 }));
+    each(["rooftop"], () =>
+      ({ map: flatRoof(canvasMap, randomStream, mobile), roughness: 0.94, onBeforeCompile: roofTones }));
+    each(["union"], () => lit(unionStation(canvasMap), 0.21, { alphaTest: 0.26, emissive: 0xfff5e5 }));
+    each(["shopfront"], () => {
+      const front = lit(shopfronts(canvasMap), 0.52, { emissive: 0xfff4e8, metalness: 0.14, roughness: 0.29 });
+      shopWindows(front, canvasMap);
+      return front;
     });
-    if (name === "sankofawater")
-      mesh.material.onBeforeRender = () => {
-        sprayTime.value = performance.now() / 1000;
-      };
-    if (["rogers", "parking", "aquarium", "banner"].includes(name)) mesh.material.side = 0;
-    mesh.castShadow = ![
-      "asphalt",
-      "white",
-      "yellow",
-      "grass",
-      "path",
-      "gutter",
-      "lake",
-      "boatShadow",
-    ].includes(name);
-    mesh.receiveShadow = true;
+    const glowing = new Set([
+      "eaton", "eatoncf", "eatonentry", "square", "royalyork", "hm", "retail", "cinema", "tenor", "skates",
+    ]);
+    const oneSided = new Set(["rogers", "parking", "aquarium", "banner"]);
+    each(Object.keys(signs), (key) => {
+      const map = lettering(signs[key]);
+      if (glowing.has(key)) return lit(map, 0.65);
+      return oneSided.has(key) ? { map, side: T.FrontSide } : { map };
+    });
+    each(["pennant"], () => ({ map: pennant(), roughness: 0.95 }));
+    each(["stadiumstrip"], () => lit(lettering(["ROGERS CENTRE", "#ffffff", "#c91731", 6]), 0.46));
+    each(["mallwindow"], () => lit(displayWindow(), 0.52, { emissive: 0xffeee0, roughness: 0.24, metalness: 0.18 }));
+    each(["led", "ledportrait"], (key) => lit(billboard(key === "ledportrait"), 1.35));
+  }
+  each(["wall"], () => wallMaterial(maps, "survey", buildings));
+  each(["roofing"], () => roofMaterial(maps, buildings));
+  function find(name) {
+    packs.get(name)?.();
+    if (settings[name]) return settings[name];
+    if (streetNames[name]) return { map: lettering(streetNames[name]) };
+    if (!name.startsWith("nyroad_")) throw Error("Missing surface " + name);
+    const label = name
+      .slice(7)
+      .replace(/^West /, "W ")
+      .replace(/^East /, "E ")
+      .replace("Street", "St")
+      .replace("Avenue", "Av")
+      .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
+    return { map: lettering([label, "#fff", "#006344", 4.6], 96) };
+  }
+  return (name) => new T.MeshStandardMaterial({
+    name,
+    roughness: 0.81,
+    side: T.DoubleSide,
+    // see-through sheets are thin and write no depth. drawing their two sides apart
+    // needs two shaders, and three looks both of them up again on every frame.
+    forceSinglePass: true,
+    ...find(name),
   });
 }

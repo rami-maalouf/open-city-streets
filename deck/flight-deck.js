@@ -12,7 +12,7 @@ const bearing = (angle) => String(heading(angle) || 360).padStart(3, "0") + "°"
 export function flightPose(raw, runways, previous) {
   if (!raw) return null;
   const fields = raw.split(",").map(Number);
-  if (fields.length !== 16 || !fields.every(Number.isFinite)) return null;
+  if ((fields.length !== 16 && fields.length !== 20) || !fields.every(Number.isFinite)) return null;
   const [
     x,
     y,
@@ -30,6 +30,10 @@ export function flightPose(raw, runways, previous) {
     gear,
     rate,
     maxRate,
+    aileron = 0,
+    elevator = 0,
+    rudder = 0,
+    gLoad = 1,
   ] = fields;
   const pose = {
     x,
@@ -48,6 +52,10 @@ export function flightPose(raw, runways, previous) {
     gear,
     rate,
     maxRate,
+    aileron,
+    elevator,
+    rudder,
+    gLoad,
     canFastForward: rate < maxRate,
     airport: runways?.[runway]?.code ?? (type === 1 ? "YYZ" : "YTZ"),
   };
@@ -69,7 +77,7 @@ export function createInstruments(view, signal) {
       <div class="power-bar"><i></i></div>
     </div>
     <div class="flight-message" role="status"><strong></strong><span></span></div>
-    <div class="flight-help"><span><b>W S</b> Throttle</span><span><b>A D</b> Bank</span><span><b>↑ ↓</b> Pitch</span><span><b>Space</b> Brake</span><span><b>C</b> Camera</span></div>`;
+    <div class="flight-help"><span><b>W S</b> Throttle</span><span><b>A D</b> Bank</span><span><b>↑ ↓</b> Pitch</span><span><b>, .</b> Rudder</span><span><b>V</b> Level</span><span><b>Space</b> Brake</span><span><b>C</b> Camera</span></div>`;
   view.append(box);
   const speed = createFlightSpeed(box, signal, (rate) => {
     tapKey(view.parentElement, "Digit" + (rates.indexOf(rate) + 1));
@@ -201,13 +209,13 @@ export function createInstruments(view, signal) {
 
 export const flightBounds = [-14400, -8800, 8600, 25700];
 
-// the full chart shows the flight boundary. the inset follows the aircraft.
-export function flightChart(button, atlas, bounds, region) {
+// the full chart shows the flight boundary. the inset follows the aircraft. town has the
+// streets, see deck/town-map.js.
+export function flightChart(button, town, region) {
   const canvas = button.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
   const strips = runwayGeometry(region.airports);
-  const [north, east, south, west] = bounds;
   const [airNorth, airEast, airSouth, airWest] = flightBounds;
   const airWidth = airWest - airEast,
     airHeight = airSouth - airNorth;
@@ -231,7 +239,6 @@ export function flightChart(button, atlas, bounds, region) {
   );
   g.fillStyle = "#081a32ad";
   g.fillRect(0, 0, airWidth, airHeight);
-  g.drawImage(atlas, airWest - west, north - airNorth, west - east, south - north);
   for (const site of region.airports) {
     g.beginPath();
     for (const [x, z] of site.outline) g.lineTo(airWest - z, x - airNorth);
@@ -273,6 +280,7 @@ export function flightChart(button, atlas, bounds, region) {
       !force &&
       revision === last?.revision &&
       last &&
+      last.streets === town.version &&
       last.full === full &&
       last.w === w &&
       last.h === h &&
@@ -280,7 +288,7 @@ export function flightChart(button, atlas, bounds, region) {
       Math.abs(p.heading - last.heading) < 0.01
     )
       return;
-    last = { ...p, w, h, full, revision };
+    last = { ...p, w, h, full, revision, streets: town.version };
     const dpr = Math.min(2, devicePixelRatio);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -307,7 +315,7 @@ export function flightChart(button, atlas, bounds, region) {
     ctx.fillStyle = "#0c1725";
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(map, left, top, airWidth * scale, airHeight * scale);
-    if (camera) ctx.drawImage(atlas, X(west), Y(north), (west - east) * scale, (south - north) * scale);
+    town.paint(ctx, { X, Y, scale, w, h, dpr });
     ctx.strokeStyle = "#eabb73";
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1;

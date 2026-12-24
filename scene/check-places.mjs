@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
@@ -41,7 +42,13 @@ try {
   await page.keyboard.down("Space");
   await page.waitForFunction(() => +document.querySelector("[data-testid=speed]").textContent === 0);
   await page.keyboard.up("Space");
-  const parked = (await pose()).slice(3, 6);
+  // the display says zero before the last millimetres are over.
+  let parked, last;
+  do {
+    last = parked;
+    await page.waitForTimeout(200);
+    parked = (await pose()).slice(3, 6);
+  } while (String(parked) !== String(last));
   assert.ok(parked[1] < 14.8);
   await press("e");
   await page.locator('[data-walking="true"] .place-go').waitFor();
@@ -69,6 +76,12 @@ try {
     const { startGrid } = await import("/deck/drive-controls.js");
     startGrid({ x: -53.11, z: -1179.74, heading: -0.45 });
   });
+  // the player goes on at the old place until the ground of the new one is here.
+  await page.waitForFunction(
+    () => Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[1]) < -1100,
+    null,
+    { timeout: 10000 },
+  );
   await page.locator(".place-go:disabled").waitFor({ timeout: 10000 });
   await world.focus();
   await press("e");

@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
 import { createProps } from "../deck/props.js";
+import { openLife } from "./pack/life.mjs";
 
 const here = { x: 0, z: 0 };
 
 function lamp(row, buildings = []) {
   const scene = new T.Scene();
-  const props = createProps(scene, { props: [{ ...here, kind: "lamp" }], buildings });
+  const life = openLife({ district: { props: [{ ...here, kind: "lamp" }], buildings } });
+  const props = createProps(scene, life);
+  life.work();
   const mesh = scene.getObjectByName("street-lamp");
   const matrix = new T.Matrix4();
   expect(props.sync(row)).toBe(1);
@@ -101,4 +104,45 @@ test("a spinning lamp stays outside the facade and lands consistently across fra
     return [airborne, matrix];
   }
   expect(flight(30)).toEqual(flight(144));
+});
+
+test("a wall hit beside a stopped car cannot launch a lamp into the sky", () => {
+  const wall = [[5, -50], [5, 50], [8, 50], [8, -50]];
+  const { sample, props } = lamp("0,25,0,-1,0", [wall]);
+  const car = { ...here, carX: -1, carZ: 0, carHeading: Math.PI / 2 };
+  let peak = 0, near = 0;
+  for (let i = 0; i < 900 && props.active; i++) {
+    for (const p of sample(1 / 60, car)) {
+      peak = Math.max(peak, p.y);
+      near = Math.max(near, p.x);
+    }
+  }
+  expect(near).toBeGreaterThan(4.5);
+  expect(near).toBeLessThan(5);
+  expect(peak).toBeLessThan(12);
+  expect(props.active).toBe(0);
+});
+
+test("a broken lamp lies where it fell when its street comes back", () => {
+  const scene = new T.Scene(), matrix = new T.Matrix4(), after = new T.Matrix4();
+  const life = openLife({ district: { props: [{ x: 9, z: 9, kind: "lamp" }, { ...here, kind: "lamp" }] } });
+  const props = createProps(scene, life);
+  life.work();
+  const cell = life.cell(0, 0), lamp = () => scene.getObjectByName("street-lamp");
+  expect(props.sync("1,15,0,-1,0")).toBe(1);
+  for (let i = 0; i < 900 && props.active; i++) props.update(here, 1 / 60);
+  lamp().getMatrixAt(1, matrix);
+  life.remove(0, 0);
+  life.work();
+  expect(lamp()).toBeUndefined();
+  // it stays broken while nobody sees it, and a second hit of the same number is no news.
+  expect(props.sync("1,15,0,-1,0;0,1,0,-1,0")).toBe(1);
+  life.add(cell);
+  life.work();
+  lamp().getMatrixAt(1, after);
+  expect(after).toEqual(matrix);
+  expect(props.active).toBe(1);
+  props.sync("");
+  lamp().getMatrixAt(1, after);
+  expect(after.elements.slice(12, 15)).toEqual([0, 0, 0]);
 });

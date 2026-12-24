@@ -5,7 +5,7 @@ export const offices = {
   scotiaPlaza: { frame: "#96392f", glass: "#381d2a", side: 2.8, top: 4, end: 19, metalness: 0.16, light: 0xffdec4 },
   tdCentre: { frame: "#101317", glass: "#25303c", side: 0.9, top: 4, end: 22, metalness: 0.44 },
   commerceWest: { frame: "#c5c6be", glass: "#344556", side: 0.55, top: 6, end: 20, metalness: 0.38 },
-  royalBank: { frame: "#664324", glass: "#ffbf38", side: 0.45, top: 1, end: 23, metalness: 0.67, light: 0xffc666 },
+  royalBank: { frame: "#6b4f22", glass: "#1a140c", side: 0.45, top: 1, end: 23, metalness: 0.1, light: 0xffc666 },
   brookfield: { frame: "#aba298", glass: "#315566", side: 1.6, top: 4, end: 20, metalness: 0.28 },
 };
 
@@ -62,7 +62,7 @@ export function skylineMaterials(canvasMap, randomStream) {
     blackSteel: { color: 0x10141a, metalness: 0.48, roughness: 0.37 },
     stainless: { color: 0xcacac4, metalness: 0.48, roughness: 0.3 },
     redGranite: { color: 0x872f29, roughness: 0.42, emissive: 0x380b04 },
-    gilt: { color: 0xeaa637, metalness: 0.73, roughness: 0.25, emissive: 0x3c2306 },
+    gilt: { color: 0x6e4e2a, metalness: 0.85, roughness: 0.34 },
     officeSigns: { map: signs, emissiveMap: signs, emissive: 0xffffff, emissiveIntensity: 0.22 },
   };
   for (const [name, style] of Object.entries(offices)) {

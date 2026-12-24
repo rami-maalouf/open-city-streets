@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { torontoHour, timeText } from "../deck/clock.js";
 import { place } from "../deck/location.js";
 const url = process.argv[2] || "http://127.0.0.1:8765/";
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: process.env.HEADED !== "1", channel: "chromium" });
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -98,7 +98,7 @@ try {
   const atlas = page.locator(".atlas canvas");
   await snapshot("map");
   const { road, label } = place.sights.find(site => site.id === "drift");
-  const { bounds: [north, east, south, west] } = await (await fetch(new URL("deck/district.json", url))).json();
+  const { bounds: [north, east, south, west] } = await (await fetch(new URL("deck/city/index.json", url))).json();
   const { width: w, height: h } = await atlas.boundingBox();
   const scale = Math.min((w - 20) / (west - east), (h - 20) / (south - north));
   await atlas.click({ position: {

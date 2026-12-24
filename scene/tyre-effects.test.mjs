@@ -5,7 +5,7 @@ import { streetWind } from "../deck/conditions.js";
 
 function rig() {
   const scene = new T.Scene();
-  const fx = tyreEffects(scene, new T.PerspectiveCamera(), null, () => null);
+  const fx = tyreEffects(scene, new T.PerspectiveCamera(), () => null);
   const mist = scene.getObjectByName("tyre-mist");
   const marks = scene.getObjectByName("tyre-marks");
   const axle = { x: 0.81, z: -1.31 };
@@ -57,6 +57,16 @@ test("cold exhaust comes from behind the stopped car and dissipates after exit",
   expect(mist.geometry.attributes.position.getZ(0)).toBeGreaterThan(2);
   for (let i = 0; i < 60; i++) step({ walking: true, cold: true, speed: 0 });
   expect(mist.visible).toBeFalse();
+});
+
+test("cold plumes follow the 911 centre pipes, M3 diffuser and G 63 side exits", () => {
+  for (const [vehicle, x, z] of [["gt", 0.073, 2.32], ["sedan", 0.421, 2.42], ["trail", 1.01, 0.727]]) {
+    const { step, mist } = rig();
+    step({ vehicle, speed: 0, cold: true });
+    const p = mist.geometry.attributes.position;
+    expect(Math.abs((p.getX(0) + p.getX(2)) / 2 - x)).toBeLessThan(0.01);
+    expect(Math.abs((p.getZ(0) + p.getZ(2)) / 2 - z)).toBeLessThan(0.01);
+  }
 });
 
 test("wind follows the south and west scene axes and is sheltered at street level", () => {

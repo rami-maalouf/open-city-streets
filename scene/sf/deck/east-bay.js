@@ -1,6 +1,5 @@
 import * as T from "./three.js";
 import { surfaces } from "./house-materials.js";
-import { tree } from "./hill-streets.js";
 import { campus } from "./campus.js";
 import { oakland } from "./oakland.js";
 
@@ -30,17 +29,17 @@ function lettering() {
   return { material, write };
 }
 
-function district(model, height, material, vegetation) {
-  const walls = surfaces(),
-    trees = surfaces(),
-    signs = surfaces();
+function district(model, height, material) {
+  const walls = surfaces(true),
+    signs = surfaces(),
+    grove = [];
   const sheet = lettering();
   const slots = new Map();
   model({
     height,
     face: walls.face,
     tree(x, z, size) {
-      tree(trees.face, x, height(x, z), z, size, x + z);
+      grove.push([x, height(x, z), z, "", size]);
     },
     sign(a, b, c, d, text, bg, ink) {
       const width = Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -54,11 +53,11 @@ function district(model, height, material, vegetation) {
     },
   });
   const group = new T.Group();
-  group.add(walls.finish(material), trees.finish(vegetation), signs.finish(sheet.material));
-  return { group, lettering: sheet.material };
+  group.add(walls.finish(material), signs.finish(sheet.material));
+  return { group, grove, lettering: sheet.material };
 }
 
-export function eastBayLandmarks(scene, height, material, vegetation) {
+export function eastBayLandmarks(scene, height, material, trees) {
   const sites = [
     { x: -1400, z: -11000, build: oakland },
     { x: -8530, z: -12140, build: campus },
@@ -68,11 +67,12 @@ export function eastBayLandmarks(scene, height, material, vegetation) {
       for (const site of sites) {
         const close = Math.hypot(p.x - site.x, p.z - site.z) < (flight ? 5000 : 2050);
         if (!site.group && close) {
-          Object.assign(site, district(site.build, height, material, vegetation));
+          Object.assign(site, district(site.build, height, material));
           scene.add(site.group);
         }
         if (site.group) {
-          site.group.visible = close;
+          if (close !== site.close) close ? trees.plant(site, site.grove) : trees.clear(site);
+          site.close = site.group.visible = close;
           site.lettering.color.setScalar(0.8 + 0.2 * day);
         }
       }

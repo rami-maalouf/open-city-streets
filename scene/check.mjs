@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const out = process.env.SHOTS;
-const browser = await chromium.launch({ headless: false });
+const browser = await chromium.launch({ headless: process.env.HEADED !== "1", channel: "chromium" });
 const errors = [];
 async function load(page) {
   page.on("pageerror", (e) => errors.push(e.message));
@@ -111,7 +111,7 @@ async function waterfront(page) {
     const turn = direction - heading - steer * (0.07 + Math.abs(steer) * 0.08);
     const error = Math.atan2(Math.sin(turn), Math.cos(turn));
     await hold("w", speed < target - 0.3);
-    await hold("Space", speed > target + 1);
+    await hold("s", speed > target + 1);
     await hold("a", error < -0.042);
     await hold("d", error > 0.042);
     if (last !== index) {
@@ -162,16 +162,22 @@ try {
   const pose = page.getByTestId("city-pose");
   const start = await pose.textContent();
   const reset = async () => {
-    await page.getByTestId("restart").click();
-    await page.waitForFunction(
-      (s) => document.querySelector("[data-testid=city-pose]").textContent === s,
-      start,
-      { timeout: 4000 },
-    );
+    // live traffic can be passing the start. it moves on within a few seconds.
+    for (let attempt = 1; ; attempt++) {
+      await page.getByTestId("restart").click();
+      const back = page.waitForFunction(
+        (s) => document.querySelector("[data-testid=city-pose]").textContent === s,
+        start,
+        { timeout: 2000 },
+      );
+      if (await back.then(() => true, () => false)) break;
+      assert.ok(attempt < 5, "restart should return the car to its start");
+    }
     assert.equal(await page.evaluate(() => document.activeElement.dataset.testid), "world");
   };
   console.log("Start", start);
   assert.equal(await page.locator(".street").textContent(), "Bremner Blvd");
+  await camera(page, "chase");
   await shot(page, "arrival");
   await page.keyboard.press("m");
   await page.locator(".atlas[aria-expanded=true]").waitFor();
@@ -225,8 +231,17 @@ try {
   );
   await shot(page, "shunt");
   await page.keyboard.up("w");
+  // above 120 km/h use the service brakes. the handbrake locks only the rear.
+  await page.keyboard.down("s");
+  await page.waitForFunction(
+    () => Math.abs(Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[7])) < 5,
+    null,
+    { timeout: 8000 },
+  );
+  // hold the car once it slows. holding the reverse pedal alone backs up.
   await page.keyboard.down("Space");
   await waitPose(page, 7, 0);
+  await page.keyboard.up("s");
   await page.keyboard.up("Space");
   await reset();
   assert.equal(await page.getByTestId("parked").textContent(), "");
@@ -234,14 +249,17 @@ try {
   // turn from the regular spawn changes trajectory with each powertrain.
   const [x, z] = [-6, -301];
   const heading = Math.atan2(-16.1 - x, z + 288.57);
-  await page.evaluate(
-    async (grid) => {
-      const { startGrid } = await import("/deck/drive-controls.js");
-      startGrid(grid);
-    },
-    { x, z, heading },
-  );
-  await waitPose(page, 0, x);
+  const park = async () => {
+    await page.evaluate(
+      async (grid) => {
+        const { startGrid } = await import("/deck/drive-controls.js");
+        startGrid(grid);
+      },
+      { x, z, heading },
+    );
+    await waitPose(page, 0, x);
+  };
+  await park();
   await page.keyboard.down("w");
   await page.waitForFunction(
     () => document.querySelector("[data-testid=broken]")?.textContent?.length > 0,
@@ -290,7 +308,10 @@ try {
   await page.waitForTimeout(800);
   await page.keyboard.up("s");
   assert.ok(Number((await pose.textContent()).split(",")[1]) > Number(start.split(",")[1]));
+  // a passing driver can nudge a car left in the lane while the cameras change.
   await reset();
+  await park();
+  const parked = await pose.textContent();
   await page.keyboard.press("c");
   await camera(page, "driver");
   await shot(page, "driver");
@@ -305,7 +326,7 @@ try {
   await page.mouse.move(490, 690, { steps: 10 });
   await page.mouse.up();
   await camera(page, "free");
-  assert.equal(await pose.textContent(), start);
+  assert.equal(await pose.textContent(), parked);
   await shot(page, "look");
   await page.locator(".sound").click();
   assert.equal(await page.locator(".sound").getAttribute("aria-pressed"), "false");
@@ -335,9 +356,17 @@ try {
   await page.keyboard.press("e");
   await waitPose(page, 6, 0);
   await camera(page, "chase");
-  assert.equal(await pose.textContent(), start);
-  await waterfront(page);
+  // the driver returns to the car they left. passing traffic may have nudged it.
+  const [left, found] = [start, await pose.textContent()].map((text) => text.split(",").map(Number));
+  assert.ok(Math.hypot(found[0] - left[0], found[1] - left[1]) < 0.5, "the parked car should stay in place");
   await page.close();
+
+  // give the live traffic a consistent start. the lamp and walking checks
+  // take different amounts of wall time depending on the renderer.
+  const drive = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await load(drive);
+  await waterfront(drive);
+  await drive.close();
 
   const phone = await browser.newPage({
     hasTouch: true,
@@ -367,8 +396,11 @@ try {
   await separated(parking, event);
   await separated(garage, phone.locator(".tach"));
   assert.ok(await phone.getByTestId("drive").isVisible());
+  await camera(phone, "chase");
   await phoneAction("view");
-  await phone.waitForTimeout(660);
+  await camera(phone, "tower");
+  await phoneAction("view");
+  await camera(phone, "chase");
   await shot(phone, "touchdrive");
   const stick = await phone.getByTestId("drive").boundingBox();
   const session = await phone.context().newCDPSession(phone);
@@ -416,11 +448,13 @@ try {
   await phone.close();
 
   const failure = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await failure.route("**/deck/bremner.glb", (route) => route.abort());
+  // the list of the city arrives, but none of its cells.
+  const city = /\/deck\/city\/.*\.bin/;
+  await failure.route(city, (route) => route.abort());
   await failure.goto(url);
   await failure.getByRole("button", { name: "Reload" }).waitFor({ timeout: 15000 });
   await shot(failure, "failure");
-  await failure.unroute("**/deck/bremner.glb");
+  await failure.unroute(city);
   await failure.getByRole("button", { name: "Reload" }).click();
   await failure.waitForSelector(".road-view > canvas");
   await failure.waitForSelector(".loading", { state: "detached" });

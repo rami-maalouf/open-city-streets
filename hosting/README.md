@@ -27,7 +27,7 @@ The landing page, trailer, multiplayer preview and privacy notice are public. [P
 
 Solo play runs without a public drive connection. The hosted game still needs internet access to sign in and fetch assets. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
 
-When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Vector GT. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
+When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
 
 Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the verified session before serving either game page. A ten-minute signed cookie tied to that session speeds up asset requests. The Worker rechecks the session when the cookie expires.
 
@@ -201,7 +201,7 @@ The local Worker binds to loopback on port 9180. Local development uses independ
 
 ### Map streaming and shared assets
 
-Standalone Exact builds retain the original scene. Hosting [splits a disposable copy](spatial-pack.mjs) into a compressed base with streets, building shells, landmarks and gameplay geometry plus separately compressed 512 m cells for street and building details. [The renderer](../deck/scenery.js) follows the player, drops distant detail and cancels obsolete requests on a jump. It retains the skyline during high flight and retries failed downloads while parked. The target for resident detail is 16 MiB on mobile and 36 MiB on desktop, measured in decoded GLB bytes. Those figures exclude the core, textures, JavaScript heap and GPU allocations.
+The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets a signed-in browser keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
 
 [Packing](shared-pack.mjs) groups identical files from different cities by SHA-256 and extension. The game Worker checks access both at the original path and at the shared URL. A browser can reuse validated bytes between games. Each city still owns its map, runtime entry point and saves. Keep the R2 bucket private, with no public development URL or custom domain. Retain prior versions of objects for rollback.
 

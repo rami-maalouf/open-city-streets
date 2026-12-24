@@ -318,6 +318,12 @@
     bottom: max(40px, env(safe-area-inset-bottom));
   }
 }
+/* leave the hub visible between the gauges and station on portrait phones. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .road-view[data-cabin] .car-radio {
+    bottom: max(25px, env(safe-area-inset-bottom));
+  }
+}
 @media (max-width: 360px) {
   .fm-name {
     display: none;

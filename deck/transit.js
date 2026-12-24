@@ -6,7 +6,7 @@ import { mobile } from "./mobile.js";
 
 export function transitData(signal) {
   return Promise.all(
-    ["streetcars", "subway", "traffic"].map(async (name) => {
+    ["streetcars", "subway"].map(async (name) => {
       const response = await fetch(new URL(name + ".json", import.meta.url), { signal });
       if (!response.ok) throw Error("Missing " + name + " data");
       return response.json();
@@ -18,17 +18,17 @@ const front =
 function label(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
-export function cityTransit(view, scene, renderer, cars, district, assets, controls) {
+export function cityTransit(view, scene, renderer, cars, life, assets, controls) {
   // the cockpit also renders the traffic behind us into the mirrors.
   const trafficCamera = (camera) => (mobile && view.dataset.camera !== "driver" ? camera : null);
   if (!assets) {
-    const traffic = createTraffic(scene, district, cars, { sites: [] }, [], controls.signals);
+    const traffic = createTraffic(scene, life, cars, [], controls.broken);
     return {
       active: false,
       underground: () => false,
       dispose: () => traffic.dispose(),
       update(pose, dt, flight, hour, camera, walkers, closedRoad) {
-        const moving = walkers.update(pose, dt, flight, hour, closedRoad);
+        const moving = walkers.update(pose, dt, flight, hour, closedRoad, traffic.seconds);
         const driving = traffic.update(pose, dt, flight, hour, walkers.people, [], closedRoad, trafficCamera(camera));
         view.dataset.traffic = String(traffic.count);
         view.dataset.pedestrians = String(walkers.count);
@@ -36,11 +36,11 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       },
     };
   }
-  const [routes, metro, volumes] = assets;
-  const { signal, focus, schedule, clock, sound, home, rig } = controls;
+  const [routes, metro] = assets;
+  const { signal, focus, schedule, clock, sound, home, rig, picture } = controls;
   const rail = createTrams(scene, renderer, routes, sound);
   const subway = createSubway(scene, metro);
-  const traffic = createTraffic(scene, district, cars, volumes, routes.services, controls.signals);
+  const traffic = createTraffic(scene, life, cars, routes.services, controls.broken);
   const world = view.parentNode;
   const css = document.createElement("link");
   css.rel = "stylesheet";
@@ -217,7 +217,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
   );
   function underground(dt) {
     if (!subway.active) return false;
-    subway.render(renderer, dt, sound.effectsLevel);
+    subway.render(renderer, picture, dt, sound.effectsLevel);
     redraw();
     return true;
   }
@@ -225,7 +225,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     lastPose = pose;
     if (flight && mode) close();
     const eye = rail.update(pose, dt, flight, hour, traffic, walkers.people, closedRoad);
-    const moving = walkers.update(eye, dt, flight, hour, closedRoad);
+    const moving = walkers.update(eye, dt, flight, hour, closedRoad, traffic.seconds);
     if (rail.focus) {
       rail.cameraView(camera);
       redraw();
@@ -254,6 +254,8 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     get active() {
       return !!mode;
     },
+    rail,
+    streets: traffic.flow,
     toggleSound() {
       sound.toggle(silent());
       if (subway.active) sound.rail(0, 120);

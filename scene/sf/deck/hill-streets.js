@@ -15,52 +15,14 @@ const blades = [
   "Grove",
 ];
 
-// crossed canopies use irregular clusters, with smaller highlights at the
-// upper left. the same cutout sheet carries the street names and stop signs.
-export function streetMaterial() {
+// one sheet carries the stop sign and the names of the streets.
+export function streetSigns() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext("2d");
-  let seed = 123;
-  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i <= blades.length; i++) {
     ctx.setTransform(1, 0, 0, 1, (i % 4) * 256, Math.floor(i / 4) * 256);
-    if (i < 3) {
-      ctx.fillStyle = "#5c4c39";
-      ctx.beginPath();
-      ctx.moveTo(120, 254);
-      ctx.lineTo(128, 72);
-      ctx.lineTo(137, 254);
-      ctx.fill();
-      for (let k = 0; k < 12; k++) {
-        ctx.beginPath();
-        ctx.strokeStyle = "#514233";
-        ctx.lineWidth = 3 + random() * 3;
-        ctx.moveTo(128, 205 - random() * 33);
-        ctx.lineTo(128 + (random() - 0.5) * 99, 115);
-        ctx.stroke();
-      }
-      for (let n = 0; n < 84; n++) {
-        const angle = n * 2.4,
-          radius = Math.sqrt(random());
-        const x = 128 + Math.cos(angle) * radius * 91,
-          y = 102 + Math.sin(angle) * radius * 67;
-        const r = 15 + random() * 18;
-        const sun = 0.85 - y / 210 + random() * 0.36;
-        for (let leaf = 0; leaf < 130; leaf++) {
-          const a = random() * 6.28,
-            d = r * Math.sqrt(random());
-          const u = Math.cos(a) * d,
-            v = Math.sin(a) * d;
-          const light = 16 + sun * 18 - (9 * v) / r + random() * 9;
-          ctx.fillStyle =
-            "hsl(" + (i === 1 ? 88 : i === 2 ? 108 : 79) + " " + (26 + random() * 18) + "% " + light + "%)";
-          ctx.beginPath();
-          ctx.ellipse(x + u, y + v, 2 + random() * 4, 1 + random() * 3, a, 0, 6.29);
-          ctx.fill();
-        }
-      }
-    } else if (i === 3) {
+    if (!i) {
       ctx.beginPath();
       for (let j = 0; j < 8; j++)
         ctx.lineTo(
@@ -87,7 +49,7 @@ export function streetMaterial() {
       ctx.fillStyle = "#202328";
       ctx.font = "bold 39px Arial";
       ctx.textAlign = "center";
-      ctx.fillText(blades[i - 4].toUpperCase() + " ST", 128, 57, 225);
+      ctx.fillText(blades[i - 1].toUpperCase() + " ST", 128, 57, 225);
     }
   }
   const map = new T.CanvasTexture(canvas);
@@ -102,21 +64,6 @@ export function streetMaterial() {
 }
 
 const white = 0xffffff;
-export function tree(face, x, y, z, scale, angle) {
-  for (let i = 0; i < 3; i++) {
-    const a = angle + (i * Math.PI) / 3;
-    const dx = Math.cos(a) * scale * 0.37,
-      dz = Math.sin(a) * scale * 0.37;
-    face(
-      [x - dx, y, z - dz],
-      [x + dx, y, z + dz],
-      [x + dx, y + scale, z + dz],
-      [x - dx, y + scale, z - dz],
-      white,
-      i,
-    );
-  }
-}
 
 function post(face, x, y, z, h, r, color) {
   for (let i = 0; i < 5; i++) {
@@ -127,7 +74,7 @@ function post(face, x, y, z, h, r, color) {
   }
 }
 
-export function streetDetails(solid, cutout, height, [a, b, c, d, half, left, right, name]) {
+export function streetDetails(solid, cutout, plant, height, [a, b, c, d, half, left, right, name]) {
   const length = Math.hypot(c - a, d - b);
   if (length < 28) return;
   const dx = (c - a) / length,
@@ -149,8 +96,8 @@ export function streetDetails(solid, cutout, height, [a, b, c, d, half, left, ri
         solid(at(u, q, 0.082), at(v, q, 0.082), at(v, q + 4, 0.082), at(u, q + 4, 0.082), 0x87925b);
       }
     for (let k = 0; k < 22; k++) {
-      const [x, y, z] = at(14 + ((k * 71) % 75), 14 + ((k * 37) % 61), 0.03);
-      tree(cutout, x, y, z, 7 + (k % 6), k);
+      // cypresses and other old evergreens stand around the top of the lawn.
+      plant(...at(14 + ((k * 71) % 75), 14 + ((k * 37) % 61), 0), k % 3 ? "montereyCypress" : "eucalyptus", 8 + (k % 6) * 1.3);
     }
   }
   for (let dir of [-1, 1]) {
@@ -171,15 +118,15 @@ export function streetDetails(solid, cutout, height, [a, b, c, d, half, left, ri
       // soil and iron edging anchor each trunk in the sidewalk.
       const grate = (i, j) => at(u + i, off + j, 0.326);
       solid(grate(-0.74, -0.61), grate(0.74, -0.61), grate(0.74, 0.61), grate(-0.74, 0.61), 0x574d44);
-      tree(cutout, x, y, z, h, u);
+      plant(x, y, z, "", 1.3 * h);
     }
     if (index < 0 || !(dir === 1 ? right : left)) continue;
     const [x, y, z] = at(dir === 1 ? length - 7.25 : 7.25, dir * (half + 1.18), 0.2);
     post(solid, x, y, z, 3.67, 0.042, 0x6a6a66);
     const board = (u, h) => [x - dx * dir * 0.075 - dz * u * dir, y + h, z - dz * dir * 0.075 + dx * u * dir];
     const blade = (u, h) => [x - dx * u * dir, y + h, z - dz * u * dir];
-    if (!hyde) cutout(board(-0.37, 2.1), board(0.37, 2.1), board(0.37, 2.84), board(-0.37, 2.84), white, 3);
-    cutout(blade(-0.62, 3.19), blade(0.62, 3.19), blade(0.62, 3.46), blade(-0.62, 3.46), white, 4 + index);
+    if (!hyde) cutout(board(-0.37, 2.1), board(0.37, 2.1), board(0.37, 2.84), board(-0.37, 2.84), white, 0);
+    cutout(blade(-0.62, 3.19), blade(0.62, 3.19), blade(0.62, 3.46), blade(-0.62, 3.46), white, 1 + index);
   }
   if (name === "Filbert Street" || name === "Wisconsin Street" || name === "Fillmore Street") {
     const steps = Math.ceil(length / 44),

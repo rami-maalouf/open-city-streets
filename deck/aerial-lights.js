@@ -1,4 +1,6 @@
 import * as T from "./three.js";
+import { light } from "./air.js";
+import { cellHere, nowhere } from "./held-cells.js";
 
 // kilometre-scale tiles keep the cost independent of the size of the country.
 // each source registers its local cells once, on the first flight after dusk.
@@ -12,65 +14,59 @@ const palette = [
   [0.25, 0.285, 0.32],
 ];
 
-function cityGlow(range) {
+function cityGlow(range, held) {
   return new T.ShaderMaterial({
-    uniforms: {
-      night: { value: 0 },
-      reach: { value: range },
-      fogDensity: { value: 0 },
-      fogColor: { value: new T.Color() },
-    },
-    fog: true,
+    uniforms: { ...light, ...held, night: { value: 0 }, reach: { value: range }, pixels: { value: 1 } },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
+      #include <light>
+      ${cellHere}
       attribute vec4 radiance;
-      varying vec3 light;
+      varying vec3 lamp;
       varying float footprint;
-      uniform float night;
-      uniform float reach;
-      uniform float fogDensity;
+      uniform float night, reach, pixels;
       void main(){
         vec4 center = modelViewMatrix*vec4(position,1.);
         float d = max(1.,length(center.xyz));
         float elevation = abs(cameraPosition.y-position.y)/d;
-        float haze = d*fogDensity;
         // dissolve from the detailed fixtures. reduce overlap at grazing angles.
         float visible = smoothstep(380.,650.,d) * (1.-smoothstep(.76*reach,reach,d));
         float angle = mix(.075,1.,smoothstep(.012,.22,elevation));
-        float attenuation = angle * exp(-.5*haze*haze)/(1.+.00022*d+.000000032*d*d);
+        float attenuation = angle/(1.+.00022*d+.000000032*d*d);
 
         // distant towns can sit level with the cockpit. retain small, warm
         // cores on rising ground without boosting towers on the coastal plain.
         float hill = smoothstep(20.,320.,radiance.w);
         float distant = smoothstep(2200.,8500.,d);
-        float clearAir = 1.-smoothstep(.00018,.000275,fogDensity);
-        float mountainHaze = d*min(fogDensity,.000045);
-        float beacon = exp(-.5*mountainHaze*mountainHaze)/(1.+.00024*d+.000000022*d*d);
-        float relief = distant*clearAir*(.055+.90*hill);
+        float beacon = 1./(1.+.00024*d+.000000022*d*d);
+        float relief = distant*(.055+.90*hill);
         float lift = relief*max(0.,beacon-attenuation);
         // soften the brightest highways where several lamps share a pixel.
         vec3 distantColor = radiance.rgb * vec3(1.,.92,.76) / (1.+.14*radiance.r);
         // a wide cockpit or portrait view projects more lights onto each pixel.
         float focus = min(1.,.5*projectionMatrix[1][1]);
-        light = (radiance.rgb*attenuation + distantColor*lift) * visible * night * mix(1.,focus,distant);
+        lamp = (radiance.rgb*attenuation + distantColor*lift) * visible * night * mix(1.,focus,distant);
+        lamp = lamp*lamp * airTo((modelMatrix*vec4(position,1.)).xyz).through;
         // the luminous core stays small. reflected light spreads further on
         // nearby roads and fades into a narrow strand towards the horizon.
         footprint = 7. + 32. * (1.-smoothstep(620.,4700.,d));
-        gl_PointSize = footprint;
+        gl_PointSize = footprint*pixels;
         gl_Position = projectionMatrix*center;
+        // the streets that are here have lamps of their own.
+        if (cellHere((modelMatrix*vec4(position,1.)).xz, 0.)) gl_Position = vec4(2.,2.,2.,1.);
       }
     `,
     fragmentShader: `
-      varying vec3 light;
+      varying vec3 lamp;
       varying float footprint;
       void main(){
         vec2 p = gl_PointCoord*2.-1.;
         float r = dot(p,p);
         float pixels = r*footprint*footprint;
-        float glow = 1.55 * exp(-.49*pixels) + .28 * exp(-.07*pixels) + .10*exp(-3.7*r);
-        gl_FragColor = vec4(light*glow,1.);
+        float glow = 2.6 * exp(-.49*pixels) + .1 * exp(-.09*pixels) + .012*exp(-4.*r);
+        gl_FragColor = vec4(lamp*glow,1.);
       }
     `,
   });
@@ -93,15 +89,21 @@ function build(tile, material) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("radiance", new T.Float32BufferAttribute(colors, 4));
-  return new T.Points(geometry, material);
+  const points = new T.Points(geometry, material);
+  // a lamp keeps its size on the screen, whatever the picture is drawn with.
+  points.onBeforeRender = (renderer) => {
+    const { height } = renderer.getRenderTarget() ?? renderer.domElement;
+    material.uniforms.pixels.value = Math.max(0.5, height / 1350);
+  };
+  return points;
 }
 
-export function createAerialLights(parent, survey, range = 28000) {
+export function createAerialLights(parent, survey, range = 28000, held = nowhere) {
   const group = new T.Group();
   group.name = "flight lights";
   group.visible = false;
   parent.add(group);
-  const material = cityGlow(range);
+  const material = cityGlow(range, held);
   let tiles,
     pending = [],
     cx = Infinity,

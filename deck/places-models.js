@@ -1,7 +1,9 @@
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
+import { createLife } from "./life.js";
 import { plantTrees } from "./trees.js";
-import { streetClearance } from "./spatial.js";
+import { trafficPaint } from "./wheels.js";
+import { plan, streetClearance } from "./spatial.js";
 
 const sides = [-1, 1];
 const parked = [
@@ -177,7 +179,6 @@ function parkingFloor(group, surface) {
 
 function garage(parts, cars, site) {
   const { group, box, led, sign, floor } = parts;
-  group.add(new T.HemisphereLight(0xcde6ff, 0x595b71, 1.05));
   parkingFloor(group, floor(32, 42, 0xa9b1ba, "concrete"));
   box(0x58616c, 0, 4.44, 0, 32.5, 0.4, 42.5);
   const grey = 0x8e979d,
@@ -247,11 +248,10 @@ function garage(parts, cars, site) {
   parked.forEach(([s, j], i) => {
     const source = cars[i % 3 ? 0 : 1];
     const mesh = source.clone();
-    mesh.material = source.material.clone();
+    mesh.material = trafficPaint(source);
     if (i % 3) mesh.material.color.setHex([0xcbd2cc, 0x384352, 0x899ca2, 0xb1aba4, 0xd5d1cb][i % 5]);
-    mesh.scale.setScalar(i % 3 ? 2.39 : 2.16);
     mesh.rotation.y = -s * Math.PI * 0.5;
-    mesh.position.set(12.85 * s, 0.02 - source.geometry.boundingBox.min.y * mesh.scale.y, j * 3.2);
+    mesh.position.set(12.85 * s, 0.02, j * 3.2);
     mesh.castShadow = false;
     group.add(mesh);
   });
@@ -278,7 +278,6 @@ function relief({ box, glow }, site, x) {
 
 function lobby(parts, site) {
   const { group, box, sign, glow, floor } = parts;
-  group.add(new T.HemisphereLight(0xffedd4, 0xc89076, 1.1));
   const tile = floor(16, 14, 0x827974, "concrete", 4);
   tile.material.roughness = 0.37;
   for (let x = -8; x <= 8; x += 2) box(0x2d2724, x, 0.006, 0, 0.018, 0.008, 14);
@@ -356,7 +355,7 @@ function terrace(parts, site) {
   );
 }
 
-function harbour(parts, maps) {
+function harbour(parts, maps, nursery) {
   const { group, box, sign, floor } = parts;
   const grass = floor(400, 300, 0x9dbf80, "grass", 9, -0.12);
   grass.position.z = 123;
@@ -389,7 +388,10 @@ function harbour(parts, maps) {
     const sign = random() > 0.5 ? 1 : -1;
     positions.push([sign * (66 + random() * 54), -21 + random() * 110]);
   }
-  const trees = plantTrees(group, positions, maps);
+  const garden = createLife(), [x, z] = [0, 1].map((k) => positions.map((place) => place[k]));
+  // these have no kind and no height of their own.
+  garden.add({ x: 0, z: 0, names: [], trees: { count: positions.length, x, z, kind: [], height: [] } });
+  const trees = plantTrees(group, garden, nursery);
   const boat = new T.Object3D();
   const deck = kit(boat, maps);
   deck.box(0x1f5b4b, 0, 1.4, 0, 8, 2.5, 20);
@@ -422,7 +424,16 @@ function harbour(parts, maps) {
     camera.lookAt(-220, 102, -710);
     camera.rotateZ(0.008 * Math.sin(4 * left));
   }
-  return { trees, ferry };
+  return {
+    // the garden grows where the island stands, and that is known at the first look at it.
+    trees: {
+      follow(...look) {
+        garden.work();
+        trees.follow(...look);
+      },
+    },
+    ferry,
+  };
 }
 
 function roomCamera(room, origin) {
@@ -441,11 +452,11 @@ function roomCamera(room, origin) {
       for (let i = 0; i < 8; i++) obstacles.push([side * 7, -17 + i * 7.5, 0.29]);
     }
   }
-  const sweep = streetClearance({ buildings: outlines, obstacles });
+  const sweep = streetClearance(plan({ buildings: outlines, obstacles }));
   return (x, z, dx, dz, reach) => sweep(x - origin, z, dx, dz, reach);
 }
 
-export function buildPlace(room, cars, maps, site, origin) {
+export function buildPlace(room, cars, maps, site, origin, nursery) {
   const group = new T.Object3D();
   group.name = room;
   const parts = kit(group, maps);
@@ -453,7 +464,7 @@ export function buildPlace(room, cars, maps, site, origin) {
   if (room === "garage") garage(parts, cars, site);
   if (room === "lobby") lobby(parts, site);
   if (room === "roof") terrace(parts, site);
-  if (room === "island") extra = harbour(parts, maps);
+  if (room === "island") extra = harbour(parts, maps, nursery);
   parts.finish();
   return { group, cameraClearance: roomCamera(room, origin), ...extra };
 }

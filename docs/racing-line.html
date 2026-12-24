@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open City Streets | Braking into a corner</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 840px; font-variant-numeric: tabular-nums; }
+  main { display: grid; gap: 14px; }
+  figure { margin: 0; overflow: hidden; color: #fff; background: #131e27; border-radius: var(--radius, 14px); }
+  canvas { display: block; width: 100%; height: auto; }
+  figcaption { padding: 14px 17px 0; display: grid; grid-template-columns: 1fr auto 1fr; }
+  figcaption div:nth-child(2) { text-align: center; }
+  figcaption div:last-child { text-align: right; }
+  small { display: block; font-size: 11px; color: #bac6d1; }
+  strong { font-size: clamp(18px, 3.2vw, 24px); font-weight: 650; line-height: 1.35; letter-spacing: -.02em; }
+  .scene { position: relative; margin-top: 10px; }
+  .views { display: flex; gap: 2px; position: absolute; bottom: 9px; right: 10px; background: #101923d9; padding: 3px; border-radius: 9px; }
+  button { background: transparent; border: 0; border-radius: 6px; color: #eaf1f7; font: 550 12px system-ui; padding: 7px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { color: #14212e; background: #f2f5f8; }
+  button:focus-visible { outline: 2px solid #59c9ff; }
+  section { display: grid; gap: 20px; grid-template-columns: 1.5fr 1fr .84fr; align-items: start; }
+  label { font-weight: 550; font-size: 13px; }
+  input, select { display: block; width: 100%; margin: 5px 0 0; height: 37px; font: inherit; }
+  input { accent-color: var(--foreground, currentColor); cursor: ew-resize; }
+  select { padding: 0 9px; background: var(--secondary, Field); color: inherit; border-radius: 7px; border: 1px solid var(--border, #80808066); }
+  output { float: right; }
+  p { margin: 0; font-size: 13px; }
+  @media (max-width: 540px) {
+    section { grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+    section label:first-child { grid-column: 1 / -1; }
+    figcaption { padding: 12px 12px 0; grid-template-columns: auto auto auto; justify-content: space-between; }
+    small { font-size: clamp(9px, 2.8vw, 11px); }
+    strong { font-size: clamp(14px, 4.3vw, 18px); }
+    select { font-size: 16px; }
+    .views { right: 6px; bottom: 6px; }
+    button { font-size: 11px; padding: 6px 9px; }
+    input { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <figure>
+    <figcaption aria-live="polite">
+      <div><small>Driver cue</small><strong id="cue"></strong></div>
+      <div><small>Target in 30 m</small><strong>60 km/h</strong></div>
+      <div><small>Full brake distance</small><strong id="distance"></strong></div>
+    </figcaption>
+    <div class="scene">
+      <canvas width="1520" height="614" aria-label="Separate track markers tilt up as the required braking increases"></canvas>
+      <div class="views" role="group" aria-label="View">
+        <button id="driver" aria-pressed="true">Driver</button>
+        <button id="track" aria-pressed="false">Overview</button>
+      </div>
+    </div>
+  </figure>
+  <section aria-label="Compare braking distances">
+    <label>Approach speed <output id="speed" for="pace"></output>
+      <input id="pace" type="range" min="35" max="150" value="90" step="1" aria-label="Approach speed in kilometres per hour">
+    </label>
+    <label>Car
+      <select id="car">
+        <option value="1.09">911 GT3 Touring</option><option value="1.16">911 GT3</option>
+        <option value="1">BMW M3</option><option value="0.91">AMG G 63</option>
+      </select>
+    </label>
+    <label>Surface
+      <select id="surface"><option value="1">Dry</option><option value=".82">Rain</option><option value=".52">Snow</option></select>
+    </label>
+  </section>
+  <p>Drag the speed down to flatten the markers. Select Overview to see their angles from the side. Each approach marker shows the brake effort needed if you reach it at the selected speed. The corner target is illustrative.</p>
+</main>
+<script>
+  const canvas = document.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  ctx.scale(2, 2);
+  const get = id => document.getElementById(id);
+  const turn = 30, radius = 20, exit = turn + Math.PI * radius / 2;
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const smooth = x => clamp(x) ** 2 * (3 - 2 * clamp(x));
+
+  // s follows the road in metres. each marker pivots about its own rear edge.
+  function road(s, offset = 0, height = 0) {
+    const angle = clamp((s - turn) / (exit - turn)) * Math.PI / 2;
+    return [
+      radius - (radius - offset) * Math.cos(angle) + Math.max(0, s - exit),
+      (radius - offset) * Math.sin(angle) + Math.min(s, turn),
+      height,
+    ];
+  }
+
+  function project([x, z, height]) {
+    if (overview) return [318 + (x + z - turn) * 6.35, 144 + (x - z + turn) * 3.05 - height * 7.9];
+    const scale = 510 / (z + 4.7);
+    return [231 + (x + 3.95) * scale, 74 + (3.6 - height) * scale];
+  }
+  const point = (...args) => project(road(...args));
+
+  function shape(points, colour, stroke = 0) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x, y);
+    if (stroke) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = stroke;
+      ctx.stroke();
+    } else {
+      ctx.closePath();
+      ctx.fillStyle = colour;
+      ctx.fill();
+    }
+  }
+
+  function strip(start, end, a, b, colour, height = 0) {
+    const edge = [];
+    for (let s = start; s < end; s += .5) edge.push(s);
+    edge.push(end);
+    shape([...edge.map(s => point(s, a, height)), ...edge.reverse().map(s => point(s, b, height))], colour);
+  }
+
+  function gradient(top, bottom, a, b) {
+    const fill = ctx.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, a);
+    fill.addColorStop(1, b);
+    return fill;
+  }
+
+  function skyline() {
+    ctx.fillStyle = gradient(0, 88, "#84b5d4", "#fff1d8");
+    ctx.fillRect(0, 0, 760, 90);
+    let seed = 711;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 62; i++) {
+      const x = (i * 137) % 765;
+      const h = 9 + random() * 28 + 15 * Math.sin(x/116) ** 4;
+      const w = 10 + i % 12;
+      ctx.fillStyle = i < 34 ? "#a4b7c0" : "#7b94a6";
+      ctx.fillRect(x, 86 - h, w, h);
+      ctx.fillRect(x+2, 83 - h, w/2, 3);
+      ctx.fillStyle = "#e2d8c677";
+      ctx.fillRect(x, 86 - h, w/3, h);
+      ctx.fillStyle = "#f4faff38";
+      for (let y = 89 - h; y < 83; y += 4) ctx.fillRect(x+1,y,w-2,1);
+    }
+    ctx.fillStyle = "#647e8f";
+    ctx.fillRect(439, 8, 1.5, 74);
+    ctx.fillRect(437, 31, 5, 51);
+    shape([[429, 29], [451, 29], [446, 35], [433, 35]], "#647e8f");
+    for (let x = 0; x < 790; x += 4) {
+      ctx.fillStyle = x % 12 ? "#415b59" : "#4c675d";
+      ctx.beginPath();
+      ctx.arc(x, 83, 5 + 8 * Math.sin(x * .43) ** 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = gradient(86, 315, "#75916b", "#344f43");
+    ctx.fillRect(0, 86, 760, 230);
+  }
+
+  function circuit() {
+    ctx.fillStyle = "#18252c";
+    ctx.fillRect(0, 0, 760, 307);
+    if (!overview) skyline();
+    const start = overview ? -40 : -2;
+    strip(start, 116, -8.2, 8.2, "#48615e");
+    strip(start, 116, -6, 6, gradient(100, 307, "#696f74", "#333941"));
+    for (const side of [-1,1]) {
+      strip(start, 116, side*5.6, side*5.76, "#f0f0e7");
+      for (let i = side === 1 ? 32 : 2; i < (side === 1 ? 59 : 30); i += 1.65) {
+        strip(i, i+1.66, side*5.8, side*6.82, "#ece0c9");
+        strip(i, i+.82, side*5.8, side*6.82, "#db4339");
+      }
+    }
+    for (let s = 0; s < 90; s++) {
+      for (const side of [-1,1]) {
+        const a = lane(s) + side * 1.05;
+        const b = lane(s+1) + side * 1.05;
+        shape([point(s,a-.28),point(s+1,b-.28),point(s+1,b+.28),point(s,a+.28)], "#161b2429");
+      }
+    }
+    if (overview) {
+      for (const side of [-1,1]) strip(start,116,side*7.5,side*7.86,"#a8b6bb");
+      const compact = canvas.clientWidth < 500;
+      for (let s = 0; s <= turn; s += compact ? 30 : 10) {
+        const [x,y] = point(s,-9);
+        shape([point(s,-7),point(s,-8.8)], "#a9bfce", 1.5);
+        ctx.font = compact ? "500 23px system-ui" : "500 15px system-ui";
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ccd7df";
+        ctx.fillText(s === turn ? "Turn in" : (turn-s) + " m", x-5,y-5);
+      }
+    } else {
+      // fence uprights, rail and distance boards on the outside of the turn.
+      for (let i = 100; i >= 0; i -= 4) {
+        const post = (s,h) => point(s,-7.8,h);
+        for (const h of [1.2, 2.1, 3.2]) shape([post(i,h),post(i+4,h)], "#334b55a6", 1);
+        shape([post(i,0),post(i,3.2)], "#374851", 1.6);
+        shape([post(i,0),post(i+4,0),post(i+4,1),post(i,1)], i%16 ? "#1e3c52" : "#e8bb60");
+        shape([post(i,1),post(i+4,1)], "#d5dee4", 1.2);
+      }
+      for (const s of [20,10]) {
+        const [x,y] = point(s,-7.4,1.5);
+        const size = 450/(s+4.7);
+        ctx.fillStyle = "#f2f1e9";
+        ctx.fillRect(x-size,y-size,size*1.8,size);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#192230";
+        ctx.font = "bold " + size*.78 + "px system-ui";
+        ctx.fillText(turn-s,x-size*.1,y-size*.22);
+      }
+    }
+  }
+
+  // start wide, approach the inside of the bend, then open up on exit.
+  function lane(s) {
+    return -2.2 + 5.6 * (smooth((s-23)/22) - smooth((s-45)/22));
+  }
+
+  function tile(s, pitch, colour) {
+    const base = road(s, lane(s));
+    const next = road(s+.1, lane(s+.1));
+    const heading = Math.atan2(next[0] - base[0], next[1] - base[1]);
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    // rotate along the tangent, keeping the transverse edge on the tarmac.
+    function vertex(across, length) {
+      const forward = length * Math.cos(pitch);
+      return project([
+        base[0] + cos * across + sin * forward,
+        base[1] - sin * across + cos * forward,
+        .03 + length * Math.sin(pitch),
+      ]);
+    }
+    const corners = [vertex(-.84,0),vertex(-.84,.58),vertex(0,.64),vertex(.84,.58),vertex(.84,0)];
+    shape(corners, colour);
+    shape([corners[0],corners[4]], "#ffffff70", 1);
+  }
+
+  function profile(index, pitch, colour) {
+    // enlarged side views of the six approach tiles, in driving order.
+    const x = 28 + index * 121;
+    const end = [x + 47 * Math.cos(pitch), 57 - 47 * Math.sin(pitch)];
+    shape([[x-7,61],[x+98,61]], "#617583", 1.5);
+    shape([[x,57],end], colour, 7);
+    ctx.textAlign = "right";
+    ctx.font = "500 22px system-ui";
+    ctx.fillStyle = "#edf3f7";
+    ctx.fillText(Math.round(pitch * 180 / Math.PI) + "°", x+98, 51);
+  }
+
+  function drawGuide(metres, speed) {
+    // the approach assumes constant speed up to each tile. beyond turn-in,
+    // illustrate holding the target through the apex, then accelerating.
+    for (let i = 18; i >= 0; i--) {
+      const s = 4 + i * 5;
+      const effort = s < turn ? metres / (turn - s) : 0;
+      const brake = smooth((effort - .2) / .8);
+      const drive = speed < 58 || s >= 52;
+      const pitch = (drive ? 0 : 3 + 49 * brake) * Math.PI / 180;
+      const colour = drive ? "#53ed79b8" : `hsla(${56 - 56 * brake},100%,56%,.76)`;
+      tile(s, pitch, colour);
+      if (overview && s < turn) profile(i, pitch, colour);
+    }
+  }
+
+  function car() {
+    const pos = (s,x,h) => point(s, x-2.2, h);
+    function panel(a,b,width,h,fill) {
+      shape([pos(a,-width,h),pos(b,-width,h),pos(b,width,h),pos(a,width,h)],fill);
+    }
+    panel(-2.65, 2.7, 1.3, 0, "#13151dd6");
+    panel(-2.25, 2.25, 1.05, .3, "#11161a");
+    panel(-2.25, 2.25, 1.05, .72, "#e6eaf2");
+    panel(-1.4, 1.15, .88, .94, "#1e3447");
+    panel(-.94, .49, .81, 1.35, "#f6f9fd");
+    panel(1.2, 2.2, .16, .77, "#fc7336");
+    panel(-2.27,-2.07,.96,.75,"#ff433e");
+    panel(-2.15,-1.87,1.15,1.15,"#0f1621");
+  }
+
+  let overview = false;
+  function draw() {
+    const speed = Number(get("pace").value);
+    // continuous approximation of paved braking in logic/src/physics.rs and powertrain.rs.
+    const decel = 13.6 * Number(get("car").value) * Number(get("surface").value);
+    const metres = Math.max(0, ((speed/3.6)**2 - (60/3.6)**2) / (2*decel));
+    const demand = metres/turn;
+    const under = speed < 58;
+    const cue = demand > 1 ? "Brake earlier" : demand > .5 ? "Brake hard" : speed > 62 ? "Brake gently" : under ? "Add power" : "Hold speed";
+    get("cue").innerText = cue;
+    get("cue").style.color = demand > .5 ? "#ff757a" : under ? "#46edaa" : "#ffd357";
+    get("distance").innerText = metres.toFixed(1) + " m";
+    get("speed").innerText = speed + " km/h";
+    circuit();
+    drawGuide(metres, speed);
+    if (overview) car();
+  }
+  for (const id of ["driver", "track"]) {
+    get(id).onclick = () => {
+      overview = id === "track";
+      get("driver").setAttribute("aria-pressed", String(!overview));
+      get("track").setAttribute("aria-pressed", String(overview));
+      draw();
+    };
+  }
+  document.querySelector("main").addEventListener("input", draw);
+  window.addEventListener("resize", draw);
+  draw();
+</script>
+</body>
+</html>

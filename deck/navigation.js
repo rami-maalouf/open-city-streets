@@ -1,12 +1,11 @@
-import { carriageways } from "./carriageways.js";
+import { paintCell } from "./town-map.js";
 import { approaches } from "./gardiner.js";
 import { place } from "./location.js";
-import { mobile } from "./mobile.js";
 // local x is south, local z is west. every view of the map faces north.
 import { eventColor } from "./events.js";
-import { spatialGrid } from "./spatial.js";
 import { flightChart } from "./flight-deck.js";
-import { shortName as abbreviate } from "./routes.js";
+import { shortName as abbreviate } from "./route.js";
+import { ground } from "./map-streets.js";
 const landmarks = place.landmarks ?? [
   [-209, -357, "CN Tower"],
   [-92, -192, "Rogers Centre"],
@@ -29,122 +28,33 @@ function drivingSpan(speed) {
   return 180 + 480 * t * t * (3 - 2 * t);
 }
 
-export function navigation(button, district) {
-  const {
-    roads,
-    buildings,
-    water = [],
-    parks = [],
-    bounds: [north, east, south, west],
-  } = district;
+// metres from the middle of a street that still count as on it.
+const beside = 32;
+
+// life has the streets around the player, see deck/life.js, and town those of the whole city.
+export function navigation(button, { bounds, life, town }, { signal, schedule } = {}) {
+  const [north, east, south, west] = bounds;
   const width = west - east,
     height = south - north;
-  const atlas = document.createElement("canvas");
-  const density = Math.min(2, (mobile ? 1920 : 3200) / Math.max(width, height));
-  atlas.width = Math.ceil(width * density);
-  atlas.height = Math.ceil(height * density);
-  // the inset uses one bitmap. when pixels become visible, redraw only the
-  // shapes covering the viewport at the actual screen resolution.
-  const layers = [
-    [parks, "#244b43"],
-    [buildings, "#2b3c4d"],
-    [water, "#174968"],
-    [roads, "#8396a6"],
-  ];
-  function visible(shapes, camera, w, h) {
-    if (!camera) return shapes;
-    if (!shapes.length) return [];
-    let cells = index.get(shapes);
-    if (!cells) {
-      cells = spatialGrid(200);
-      for (const shape of shapes) {
-        let n = Infinity,
-          e = Infinity,
-          s = -Infinity,
-          west = -Infinity;
-        for (const [x, z] of shape.points ?? shape) {
-          n = Math.min(n, x);
-          s = Math.max(s, x);
-          e = Math.min(e, z);
-          west = Math.max(west, z);
-        }
-        const pad = shape.width ?? 0;
-        cells.add(n - pad, e - pad, s + pad, west + pad, shape);
-      }
-      index.set(shapes, cells);
-    }
-    const nw = camera.point(0, 0),
-      se = camera.point(w, h);
-    return new Set(cells.overlap(nw.x, se.z, se.x, nw.z));
-  }
-  const index = new Map();
-  function surface(pen, camera, w, h) {
-    function path(points) {
-      pen.beginPath();
-      for (const [x, z] of points) pen.lineTo(-z, x);
-    }
-    pen.fillStyle = "#142334";
-    pen.fillRect(-west, north, width, height);
-    pen.lineJoin = pen.lineCap = "round";
-    for (const [shapes, ink] of layers) {
-      pen.fillStyle = pen.strokeStyle = ink;
-      for (const shape of visible(shapes, camera, w, h)) {
-        if (shape.points) {
-          path(shape.points);
-          pen.lineWidth = shape.width;
-          pen.stroke();
-        } else {
-          path(shape);
-          pen.fill();
-        }
-      }
-    }
-    if (place.flight && !place.regional) {
-      for (const lane of carriageways) {
-        path(lane);
-        pen.lineWidth = 10;
-        pen.strokeStyle = "#172435";
-        pen.stroke();
-        pen.lineWidth = 6;
-        pen.strokeStyle = "#d8ab61";
-        pen.stroke();
-      }
-    }
-  }
-  const pen = atlas.getContext("2d");
-  pen.setTransform(density, 0, 0, density, density * west, -density * north);
-  surface(pen);
-  const streets = new Map(),
-    nearby = spatialGrid(64);
-  for (const road of roads) {
-    for (let i = 1; i < road.points.length; i++) {
-      const [x, z] = road.points[i - 1],
-        [x1, z1] = road.points[i];
-      const dx = x1 - x,
-        dz = z1 - z;
-      if (!dx && !dz) continue;
-      const segment = { x, z, dx, dz, square: dx * dx + dz * dz, name: abbreviate(road.name) };
-      if (!streets.has(segment.name)) streets.set(segment.name, []);
-      streets.get(segment.name).push(segment);
-      nearby.add(
-        Math.min(x, x1) - 32,
-        Math.min(z, z1) - 32,
-        Math.max(x, x1) + 32,
-        Math.max(z, z1) + 32,
-        segment,
-      );
-    }
-  }
   function street(pose) {
     if (pose.carriageway && !place.regional) return approaches[pose.carriageway - 1].name;
-    let best = Infinity,
+    const { x: px, z: pz } = pose;
+    let best = beside ** 2,
       label = place.district;
-    for (const { x, z, dx, dz, square, name } of nearby.at(pose.x, pose.z)) {
-      const t = Math.max(0, Math.min(1, ((pose.x - x) * dx + (pose.z - z) * dz) / square));
-      const d = (x + t * dx - pose.x) ** 2 + (z + t * dz - pose.z) ** 2;
-      if (d < best && d < 32 ** 2) {
-        best = d;
-        label = name;
+    for (const { streets, names } of life.over(px - beside, pz - beside, px + beside, pz + beside)) {
+      if (!streets) continue;
+      const { x, z, start, box, name } = streets;
+      for (let i = 0; i < streets.count; i++) {
+        const k = i * 4;
+        if (px < box[k] - beside || pz < box[k + 1] - beside || px > box[k + 2] + beside || pz > box[k + 3] + beside) continue;
+        for (let n = start[i] + 1; n < start[i + 1]; n++) {
+          const dx = x[n] - x[n - 1], dz = z[n] - z[n - 1];
+          const t = Math.max(0, Math.min(1, ((px - x[n - 1]) * dx + (pz - z[n - 1]) * dz) / (dx * dx + dz * dz || 1)));
+          const d = (x[n - 1] + t * dx - px) ** 2 + (z[n - 1] + t * dz - pz) ** 2;
+          if (d >= best) continue;
+          best = d;
+          label = abbreviate(names[name[i]]);
+        }
       }
     }
     return label;
@@ -153,14 +63,44 @@ export function navigation(button, district) {
   const ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
   let last;
+  let opened = false;
   let transform;
+  // the live hud changes throughout a frame. measuring its layout here for
+  // every map draw forces a full style update during the driving loop.
+  let w, h;
+  if (signal) {
+    const size = new ResizeObserver(([{ contentRect }]) => {
+      w = Math.round(contentRect.width);
+      h = Math.round(contentRect.height);
+      schedule();
+    });
+    size.observe(canvas);
+    signal.addEventListener("abort", () => size.disconnect(), { once: true });
+  }
   const targets = [],
     pins = [];
-  function draw(pose, nav, dt) {
+  // the corner of the screen shows the streets that are here anyway.
+  function around({ X, Y, scale, w, h }, { x, z }) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(X(west), Y(north), width * scale, height * scale);
+    ctx.clip();
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, 0, w, h);
+    const u = h / 2 / scale, v = w / 2 / scale;
+    for (const cell of life.over(x - u, z - v, x + u, z + v)) paintCell(ctx, cell, X, Y, scale);
+    ctx.restore();
+  }
+  function draw(pose, nav, dt, pin) {
     const full = button.getAttribute("aria-expanded") === "true";
-    const w = canvas.clientWidth,
+    if (last?.full !== full || !signal) {
+      w = canvas.clientWidth;
       h = canvas.clientHeight;
+    }
     if (!w || !h) return false;
+    // what only the open map and a plane need leaves with them.
+    if (opened && !full) town.close();
+    opened = full;
 
     const explorer = full ? draw.explorer : null;
     const camera = explorer?.camera;
@@ -180,14 +120,17 @@ export function navigation(button, district) {
       if (Math.abs(span - target) < 0.3) span = target;
     }
     const zooming = span !== target;
+    const streets = full ? town.version : life.version;
     if (
       last &&
       last.span === span &&
+      last.streets === streets &&
       last.revision === revision &&
       last.regionalRoute === regionalRoute &&
       last.route === nav.route &&
       last.pins === nav.pins &&
       last.sight === nav.sight &&
+      last.pin === pin &&
       last.selected === nav.selected &&
       !nav.rivals &&
       !last.rivals &&
@@ -203,6 +146,7 @@ export function navigation(button, district) {
     last = {
       ...pose,
       span,
+      streets,
       revision,
       regionalRoute,
       w,
@@ -214,6 +158,7 @@ export function navigation(button, district) {
       sight: nav.sight,
       selected: nav.selected,
       rivals: nav.rivals,
+      pin,
     };
     if (full && nav.selected) {
       const route = nav.selected.route;
@@ -227,7 +172,7 @@ export function navigation(button, district) {
       canvas.height = Math.round(h * dpr);
     }
     const scale = camera?.scale ?? (full ? Math.min((w - 20) / width, (h - 20) / height) : w / span);
-    const detail = !camera || scale >= camera.fitScale(district.bounds) * 0.58;
+    const detail = !camera || scale >= camera.fitScale(bounds) * 0.58;
     const left = camera ? camera.X(west) : full ? (w - width * scale) / 2 : w / 2 - (west - pose.z) * scale;
     const top = camera ? camera.Y(north) : full ? (h - height * scale) / 2 : h / 2 - (pose.x - north) * scale;
     transform = { left, top, scale };
@@ -238,21 +183,16 @@ export function navigation(button, district) {
     ctx.fillRect(0, 0, w, h);
     explorer?.base(ctx, { w, h, scale, X, Y }, detail);
     if (detail) {
-      if (camera && scale * dpr > density * 1.25) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(left, top, width * scale, height * scale);
-        ctx.clip();
-        ctx.translate(X(0), Y(0));
-        ctx.scale(scale, scale);
-        surface(ctx, camera, w, h);
-        ctx.restore();
-      } else ctx.drawImage(atlas, left, top, width * scale, height * scale);
-      ctx.strokeStyle = "#eebd80";
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(left, top, width * scale, height * scale);
-      ctx.setLineDash([]);
+      const viewport = { X, Y, scale, w, h, dpr };
+      if (full) town.paint(ctx, viewport);
+      else around(viewport, pose);
+      if (left >= -1 || top >= -1 || left + width * scale <= w + 1 || top + height * scale <= h + 1) {
+        ctx.strokeStyle = "#eebd80";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(left, top, width * scale, height * scale);
+        ctx.setLineDash([]);
+      }
     }
     ctx.lineJoin = "round";
     ctx.textAlign = "center";
@@ -305,39 +245,25 @@ export function navigation(button, district) {
     const avoid = [];
     if (full && detail && (scale > 0.5 || (w > 490 && h > 390))) {
       ctx.font = "500 12px system-ui";
-      const major = place.streets ?? [
-        "Bloor St W",
-        "College St",
-        "Bathurst St",
-        "Queen St E",
-        "Yonge St",
-        "Dundas St W",
-        "Queen St W",
-        "Bay St",
-        "University Ave",
-        "King St W",
-        "Church St",
-        "Front St W",
-        "Queens Quay W",
-        "Bremner Blvd",
-        "Spadina Ave",
-        "Lake Shore Blvd W",
-        "Lower Simcoe St",
-        "Rees St",
-        "York St",
-        "Blue Jays Way",
-        "Harbour St",
-      ];
-      const names = new Set(major);
+      const visible = (s) => X(s.z) > 72 && X(s.z) < w - 72 && Y(s.x) > 35 && Y(s.x) < h - 32;
+      const names = new Map((place.streets ?? []).map((name) => [name, []]));
+      // close to the ground every street has its name.
       if (camera && scale > 0.5) {
-        const nw = camera.point(0, 0),
-          se = camera.point(w, h);
-        for (const s of nearby.overlap(nw.x, se.z, se.x, nw.z)) if (s.name) names.add(s.name);
+        for (const { streets, names: list } of town.over(X, Y, scale, w, h)) {
+          const { x, z, start, name, count = 0 } = streets ?? {};
+          for (let i = 0; i < count; i++) {
+            const label = abbreviate(list[name[i]]);
+            if (!label) continue;
+            if (!names.has(label)) names.set(label, []);
+            for (let n = start[i] + 1; n < start[i + 1]; n++) {
+              const s = { x: x[n - 1], z: z[n - 1], dx: x[n] - x[n - 1], dz: z[n] - z[n - 1] };
+              if (visible(s)) names.get(label).push({ ...s, square: s.dx ** 2 + s.dz ** 2 });
+            }
+          }
+        }
       }
-      for (const name of names) {
-        const road = (streets.get(name) ?? []).filter(
-          (s) => X(s.z) > 72 && X(s.z) < w - 72 && Y(s.x) > 35 && Y(s.x) < h - 32,
-        );
+      for (const [name, near] of names) {
+        const road = near.length ? near : (town.labels.get(name) ?? []).filter(visible);
         road.sort((a, b) => b.square - a.square);
         for (const { x, z, dz, dx } of road) {
           const px = X(z + dz * 0.5),
@@ -465,6 +391,13 @@ export function navigation(button, district) {
       ctx.stroke();
     }
     for (const rival of nav.rivals || []) circle(X(rival.z), Y(rival.x), 4.5, rival.color);
+    if (pin) {
+      // a call from outside the corner map waits at its edge.
+      const u = X(pin.z) - w / 2,
+        v = Y(pin.x) - h / 2,
+        far = full ? 1 : Math.max(1, Math.abs(u) / (w / 2 - 10), Math.abs(v) / (h / 2 - 10));
+      circle(w / 2 + u / far, h / 2 + v / far, full ? 8 : 6, "#ffb02e");
+    }
     if (pose.walking) {
       const px = X(pose.carZ),
         py = Y(pose.carX);
@@ -500,9 +433,24 @@ export function navigation(button, district) {
     ctx.fillStyle = "#6dffe0";
     ctx.fill();
     ctx.restore();
-    ctx.font = "bold 11px system-ui";
-    if (explorer) explorer.paint(ctx);
-    else labelAt("N", w - 17, 19, "#fff");
+    if (explorer) {
+      ctx.font = "bold 11px system-ui";
+      explorer.paint(ctx);
+    } else {
+      // draw north as a path. resolving a system font here also forces style calculation.
+      ctx.beginPath();
+      ctx.moveTo(w - 20, 18.2);
+      ctx.lineTo(w - 20, 11.8);
+      ctx.lineTo(w - 14, 18.2);
+      ctx.lineTo(w - 14, 11.8);
+      ctx.lineCap = ctx.lineJoin = "round";
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = "#0b1726";
+      ctx.stroke();
+      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
     return zooming;
   }
   draw.location = (cx, cy) => {
@@ -530,7 +478,8 @@ export function navigation(button, district) {
   draw.flight = (p, region) => {
     const fromGround = Boolean(last);
     last = null;
-    chart ??= flightChart(button, atlas, district.bounds, region);
+    opened = true;
+    chart ??= flightChart(button, town, region);
     chart(p, fromGround, draw.explorer);
   };
   return draw;

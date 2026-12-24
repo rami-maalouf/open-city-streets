@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openLife } from "../../pack/life.mjs";
 
 // the regional build places shared modules and the selected city in one deck.
 const scene = join(import.meta.dir, "../..");
@@ -31,8 +32,10 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
       const { demand } = await import(join(dir, "traffic-flow.js"));
       const { footTraffic } = await import(join(dir, "foot-traffic.js"));
       place.activityAt = activityAt;
-      const traffic = demand([]);
-      const walkers = footTraffic(paths);
+      const life = openLife({ footways: paths });
+      const traffic = demand(life);
+      const walkers = footTraffic(life);
+      life.work();
       const count = (hour) => walkers(focus, 0, null, hour).length;
       for (let i = 0; i < 96; i++) {
         const hour = i / 4;
@@ -56,5 +59,5 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // a busy machine needs more than the usual five seconds.
 }

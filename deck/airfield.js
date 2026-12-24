@@ -2,6 +2,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { horizon } from "./horizon.js";
 import { sunlight } from "./time.js";
+import { airside } from "./street-finish.js";
 import { axis, equipment, layer } from "./airport-geometry.js";
 import { buildTerminals } from "./airport-terminals.js";
 import { mobile } from "./mobile.js";
@@ -58,6 +59,7 @@ function pavement(group, scene, airport, parts, label) {
   function ground(name, y, repeat, color, units) {
     const material = scene.getObjectByName(name).material.clone();
     material.color.setHex(color);
+    if (airside[name]) material.onBeforeCompile = airside[name];
     material.polygonOffset = true;
     material.polygonOffsetUnits = -units;
     const part = layer(group, material, y, repeat);
@@ -85,15 +87,12 @@ function pavement(group, scene, airport, parts, label) {
   };
   const shore = ground("concrete", 0, 6, 0x7c7971, 0);
   const apron = ground("concrete", 0.03, 20, 0xd8d7cd, 2);
-  const taxi = ground("asphalt", 0.045, 14, 0xb5b6b6, 3);
-  const gold = ground("yellow", 0.058, 10, 0xffcb24, 4);
-  const shoulder = ground("asphalt", 0.064, 18, 0x8d8d89, 5);
-  const runway = ground("asphalt", 0.077, 12, 0x969ba3, 6);
-  const white = ground("white", 0.093, 12, 0xffffff, 7);
+  const taxi = ground("asphalt", 0.045, 14, 0x676560, 3);
+  const gold = ground("yellow", 0.058, 10, 0xd6a21c, 4);
+  const shoulder = ground("asphalt", 0.064, 18, 0x53514e, 5);
+  const runway = ground("asphalt", 0.077, 12, 0x5e5c59, 6);
+  const white = ground("white", 0.093, 12, 0xdedcd4, 7);
 
-  // retain the asphalt grain under the brighter, faded paint.
-  white.material.color.multiplyScalar(2.65);
-  gold.material.color.multiplyScalar(2.2);
   const rubber = layer(
     group,
     new T.MeshBasicMaterial({
@@ -355,7 +354,7 @@ function airportScene(parent, scene, airport, makeLabels) {
   };
 }
 
-export function createAirfield(scene, group, region) {
+export function createAirfield(scene, group, region, maps, city) {
   const lake = scene.getObjectByName("lake");
   const { airports } = region;
   group.name = "Airports";
@@ -373,7 +372,7 @@ export function createAirfield(scene, group, region) {
       }
       const labels = markingAtlas([...ids]);
       const fields = airports.map((airport) => airportScene(group, scene, airport, labels));
-      const updateHorizon = horizon(group, scene, { region });
+      const updateHorizon = horizon(group, scene, { region, maps, city });
       animate = (p, t, clock) => {
         const dark = sunlight(clock).lights;
         for (const update of fields) update(p, t, dark);

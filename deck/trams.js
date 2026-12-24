@@ -2,6 +2,7 @@ import { createStreetcar } from "./streetcar.js";
 import { createPeople } from "./pedestrians.js";
 import { railService, clamp, separation } from "./rail-service.js";
 import { overhead } from "./overhead.js";
+import { aroundEye } from "./motion.js";
 
 function passenger(car, j) {
   return {
@@ -31,7 +32,6 @@ function boarders(car, queue, dt) {
       dist < 1.6 ? p.y + 0.31 * clamp((1.6 - dist) / 0.5, 0, 1) : dist > stop[2] - 0.55 ? 0.145 : p.y;
     person.yaw = Math.atan2(-slope * p.dz, slope * p.dx);
     person.walking = progress > 0 && progress < 1 ? 1 : 0;
-    person.gait += dt * 5 * person.walking;
     person.moving = !!person.walking;
     person.distance2 = 0;
     queue.push(person);
@@ -45,6 +45,10 @@ export function createTrams(scene, renderer, data, sound) {
   const boarding = createPeople(scene, renderer, () => queue);
   const wires = overhead(service.lines);
   scene.add(wires);
+  // one streetcar that nobody sees, so the lights and the shaders are ready for the others.
+  const sample = createStreetcar();
+  sample.group.visible = false;
+  scene.add(sample.group);
   let angle = 0,
     tilt = 0,
     mode = 0,
@@ -63,7 +67,7 @@ export function createTrams(scene, renderer, data, sound) {
       to = car.sample(14.5);
     const heading = Math.atan2(to.x - from.x, to.z - from.z);
     const base = mode === 2 ? car.sample(15.16) : mode === 1 ? car.sample(-6) : car.sample(8);
-    const reserved = ["509", "510", "511"].includes(car.line.route);
+    const reserved = ["509", "510", "511", "512"].includes(car.line.route);
     const yaw = heading + angle + (mode === 0 ? (reserved ? -0.308 : -0.35) : mode === 1 ? Math.PI : 0);
     const reach = mode === 2 ? 0 : (mode === 0 ? (reserved ? 17.5 : 16.1) : 24) * range;
     const dx = Math.sin(yaw),
@@ -103,6 +107,7 @@ export function createTrams(scene, renderer, data, sound) {
           number: car.number,
         });
         vehicles.set(car, model);
+        model.group.name = "streetcar";
         scene.add(model.group);
         car.passengers ??= Array.from({ length: 4 }, (_, j) => passenger(car, j));
       }
@@ -114,6 +119,7 @@ export function createTrams(scene, renderer, data, sound) {
       boarders(car, queue, dt);
       for (let i = -14.4; i <= 14.5; i += 2.4) {
         const p = car.sample(i);
+        if (!focus && aroundEye(p.x, p.y, p.z, p.dx, p.dz, 1.3, 1.5)) model.group.visible = false;
         obstacles.push({
           ...p,
           front: i > 14,
@@ -122,6 +128,7 @@ export function createTrams(scene, renderer, data, sound) {
           speed: car.speed,
           doors: car.doors,
           dwelling: car.dwell > 0,
+          stuck: car.jam > 2,
         });
       }
       if (car.ring && distance < 55) sound.bell(distance);
@@ -154,6 +161,7 @@ export function createTrams(scene, renderer, data, sound) {
     cameraView,
     obstacles,
     lines: service.lines,
+    fleet: service.fleet,
     get focus() {
       return service.focus;
     },

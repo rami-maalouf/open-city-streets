@@ -2,7 +2,7 @@
 
 The north-up atlas covers 368.64 km on each side. Its origin is central Beirut at 33.8938° N, 35.5018° E. The game uses a local projection with 111,100 metres per degree south along x and 92,350 metres per degree west along z. A height of zero corresponds to sea level. The map extends beyond Lebanon so the surrounding mountains and Mediterranean remain visible from the air.
 
-Greater Beirut has a second 49.152 km square texture at 12 m per pixel. It uses full-resolution windows of the same Sentinel-2 composite and land cover data. The renderer loads this layer near Beirut on the ground and in flight, blends its edges over 3.072 km and releases it when you travel far enough away. The regional map always uses the national atlas.
+This atlas is the regional map. The ground that you see comes from [the tiles of the land](../editions/land-sources.md).
 
 ## Credits
 
@@ -16,4 +16,4 @@ Greater Beirut has a second 49.152 km square texture at 12 m per pixel. It uses 
 
 Run `uv run scene/lebanon/terrain.py /path/to/ssd-cache` from the repository root. The script caches source tiles and the Lebanon extract there. An empty cache uses the latest Geofabrik snapshot. Reusing the original cache preserves the original source data.
 
-The resulting `lebanon-height.bin` has 2,049 × 2,049 signed little-endian 16-bit elevation samples at 180 m spacing. The 4,096 × 4,096 `lebanon-color.webp` texture covers the same extent at 90 m per pixel. The border file contains polylines of local [x, z] coordinates. Use `--detail-only` to regenerate just `beirut-color.webp`. Run `./play-city beirut --refresh --build-only` after regenerating the terrain. Staging copies the color layers as `deck/world.webp` and `deck/beirut-color.webp`, and writes the adjusted heights to `deck/world.bin` and `logic/src/terrain.bin`. The border file remains a source artifact. The browser needs no external map service or API key.
+The resulting `lebanon-height.bin` has 2,049 × 2,049 signed little-endian 16-bit elevation samples at 180 m spacing. The 4,096 × 4,096 `lebanon-color.webp` texture covers the same extent at 90 m per pixel. The border file contains polylines of local [x, z] coordinates. Run `./play-city beirut --refresh --build-only` after regenerating the terrain. Staging copies the color layer as `deck/world.webp` and writes the adjusted heights to `deck/world.bin` and `logic/src/terrain.bin`. The border file remains a source artifact. The browser needs no external map service or API key.

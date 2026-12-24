@@ -198,6 +198,7 @@
       [data-testid="dashboard"],
       [data-testid="drive"],
       [data-testid="brake"],
+      [data-testid="handbrake"],
       [data-testid="climb"],
       [data-testid="descend"],
       [data-testid="approach"],

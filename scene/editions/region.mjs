@@ -35,13 +35,12 @@ export async function geography(city, root, source, place) {
   assert.equal(heights.length, (cells + 1) ** 2);
   await copyFile(file("world.json.gz"), join(root, "deck/world.json.gz"));
   await copyFile(lebanon ? local("lebanon-color.webp") : file("world.webp"), join(root, "deck/world.webp"));
-  if (lebanon) await copyFile(local("beirut-color.webp"), join(root, "deck/beirut-color.webp"));
   const runwayPairs = {};
   const scenicApproaches = [];
   // use the same wing and body dimensions for roof collisions as for the rendered jet.
   const jetDimensions = airports.map(({ id }) => {
     const { span, length, center, wing } = aircraftShape(airlineFor(id, true).type);
-    return [span / 2, wing[1], wing[6], length / 2, center];
+    return [span / 2, wing[0][3], wing.at(-1)[3] - wing[0][3], length / 2, center];
   });
   const strips = [],
     gates = [],

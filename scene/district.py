@@ -34,7 +34,9 @@ if midtown:
     core = box(-720, -440, 1020, 965)
     extent = area.buffer(95, join_style="mitre")
     landmarks = set()
+    tables = SOURCE / "nyc"
 else:
+    tables = SOURCE
     ROOT = Path(__file__).resolve().parent.parent
     data = json.loads((ROOT / "scene/toronto.json").read_text())
     features = json.loads((ROOT / "scene/neighbourhood.json").read_text())["features"]
@@ -93,7 +95,7 @@ def road_width(r):
         return 8.2
     if r["name"] == "Queens Quay West":
         return 4.2 if r["one"] else 9.5
-    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3}.get(r["lanes"], 8.2)
+    return {1: 5.2, 2: 8.2, 3: 10.8, 4: 14.4, 5: 17.3, 6: 18.4}.get(r["lanes"], 8.2)
 
 
 def get_roads():
@@ -322,6 +324,14 @@ def add_obstacle(p, radius):
         obstacles.append([*local(p), radius])
 
 
+# trees with a kind and a height of their own. build.py plants all others.
+planted = []
+
+
+def tree(p, kind, height):
+    planted.append([*local(p), kind, round(height, 2)])
+
+
 def prop(kind, p, angle, side=1, detailed=False, sign=None):
     x, z = local(p)
     props.append(
@@ -337,6 +347,26 @@ def prop(kind, p, angle, side=1, detailed=False, sign=None):
     )
 
 
+def tracks():
+    # the rails in the street, and those with a way of their own beside it. the ground of
+    # deck/street-map.js draws them
+    rails = [
+        (LineString(points).intersection(area), kind)
+        for kind, points in data.get("rails", [])
+        if kind in ("tram", "cable")
+    ]
+    return [
+        [kind, [[round(x, 2), round(-y, 2)] for x, y in line.simplify(0.04).coords]]
+        for track, own in rails
+        for shape, kind in [
+            (track.intersection(asphalt), own),
+            (track.difference(asphalt), "tramway"),
+        ]
+        for line in parts(shape, LineString)
+        if line.length > 1
+    ]
+
+
 def write_map():
     output = {
         "bounds": [area.bounds[0], -area.bounds[3], area.bounds[2], -area.bounds[1]],
@@ -349,6 +379,7 @@ def write_map():
             }
             for name, width, one, line in roads
         ],
+        "tracks": tracks(),
         "buildings": [outline(shape.simplify(0.25)) for shape in footprints],
         "water": [
             outline(shape.simplify(0.4)) for shape in parts(area.intersection(lake))

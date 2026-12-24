@@ -20,7 +20,7 @@ const shared = section('<svg xmlns=', '</svg>') + section('<dialog id="cinema"',
   .replace('media/trailer.vtt', 'data:text/vtt;charset=utf-8,' + encodeURIComponent(captions))
   .replace('</p>\n  </dialog>\n  <audio', `</p>
     <p>Cover art and map stickers are illustrations. Map drawn from the Toronto game data. The showroom uses a custom studio lighting setup and previews paint locally.</p>
-    <p><a href="anton-license.txt">Anton</a> · <a href="three-license.txt">Three.js</a> · <a href="vehicle-credits.txt">Vehicle credits</a></p>
+    <p><a href="anton-license.txt">Anton</a> · <a href="three-license.txt">Three.js</a> · <a href="meshopt-license.txt">meshoptimizer</a> · <a href="vehicle-credits.txt">Vehicle credits</a></p>
   </dialog>
   <audio`);
 const game = new URL(process.env.GAME_URL || 'http://127.0.0.1:8765/');
@@ -38,7 +38,7 @@ for (const file of ['fonts','wordmark.svg','mark.svg','media']) {
   await cp(join(site, file), join(out, file), { recursive: true });
 }
 await cp(join(source, 'scenes'), join(out, 'media'), { recursive: true });
-for (const file of ['three-license.txt','vehicle-credits.txt']) {
+for (const file of ['three-license.txt','meshopt-license.txt','vehicle-credits.txt']) {
   await cp(join(source, '../../deck', file), join(out, file));
 }
 const build = await Bun.build({
@@ -52,4 +52,9 @@ const build = await Bun.build({
 if (!build.success) throw new AggregateError(build.logs, 'Could not build the showroom');
 const logo = await Bun.file(join(site, 'wordmark.svg')).text();
 await Bun.write(join(out, 'ink.svg'), logo.replaceAll('#fffaf0', '#102c40').replaceAll('#102444','#102c40'));
+if (process.argv.includes('--poster')) {
+  const { renderPoster } = await import('./poster.mjs');
+  await renderPoster(join(out, 'garage.html'), join(source, 'car.webp'));
+  await cp(join(source, 'car.webp'), join(out, 'car.webp'));
+}
 console.log(join(out, 'index.html'));

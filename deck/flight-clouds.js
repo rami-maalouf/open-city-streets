@@ -1,6 +1,9 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
-import { skyName, smooth } from "./time.js";
+import { light } from "./air.js";
+import { flyer, flyerFrom } from "./airliner-ground.js";
+import { deck, mist } from "./mist.js";
+import { smooth } from "./time.js";
 import { cloudBase as base, cloudTop as top } from "./weather.js";
 
 // measure actual frame delivery, including the city, before reserving any gpu memory.
@@ -65,7 +68,7 @@ const march = `
   uniform vec3 sunDirection;
   uniform int steps;
   uniform float clearance;
-  uniform float thickness;
+  uniform float thickness, turn;
   void main() {
     vec3 dir = normalize(ray);
     float vy = abs(dir.y) < .0001 ? .0001 : dir.y;
@@ -75,7 +78,7 @@ const march = `
     float end = min(range, max(limits.x, limits.y));
     if (end <= start) { gl_FragColor = vec4(0.); return; }
     float stride = (end - start) / float(steps);
-    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715))));
     float distanceM = start + stride * (.15 + .7 * jitter);
     float light = 0., depth = 0., remaining = 1.;
     for (int i = 0; i < 24; i++) {
@@ -104,9 +107,14 @@ const march = `
 // the average distance in green so aircraft and nearby towers stay in front.
 const composite = `
   varying vec3 ray;
+  uniform float flyerThere;
+  uniform highp mat4 flyerFrom;
+  uniform highp mat3 flyerFrame;
+  uniform vec3 flyerCentre;
+  uniform highp sampler2D flyerShade;
   uniform sampler2D cloudMap;
   uniform vec2 screen;
-  uniform vec3 shade, sunlit;
+  uniform vec3 cloudShade, cloudSun;
   uniform float strength;
   uniform mat4 projectionMatrix;
   void main() {
@@ -118,22 +126,34 @@ const composite = `
     float distanceM = 600. * fog.g / max(.001, fog.a - fog.g);
     float eye = distanceM / length(ray);
     gl_FragDepth = .5 * (1. - projectionMatrix[2][2] + projectionMatrix[3][2] / max(1., eye));
-    gl_FragColor = vec4(mix(shade, sunlit, fog.r / fog.a), fog.a * strength);
+    float lit = fog.r / fog.a;
+    vec3 glory = vec3(0.);
+    if (flyerThere > 0.) {
+      // the own aircraft throws its shadow on the cloud below. small drops send the light back
+      // to where it came from, so a rainbow stands around that shadow.
+      highp vec3 q = flyerFrame * ((flyerFrom * vec4(cameraPosition + ray * eye, 1.)).xyz - flyerCentre);
+      if (q.z < 0.) {
+        if (max(abs(q.x), abs(q.y)) < 1.) lit *= 1. - .8 * textureLod(flyerShade, q.xy * .5 + .5, 3.).g;
+        vec3 off = (length(q.xy) / length(q) - vec3(.062, .054, .047)) / .011, wide = (length(q.xy) / length(q) - vec3(.122, .108, .095)) / .015;
+        glory = .3 * exp(-off * off) + .1 * exp(-wide * wide);
+      }
+    }
+    gl_FragColor = vec4(cloudShade * (.6 + .4 * lit) + cloudSun * lit * (1. + glory), fog.a * strength);
   }
 `;
 
 function makeLayer(scene, renderer, field, camera) {
-  const sky = scene.getObjectByName(skyName).material.uniforms;
-  const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false, stencilBuffer: false });
+  const target = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const geometry = new T.PlaneGeometry(2, 2);
   const uniforms = {
     field: { value: field }, drift: { value: new T.Vector2(0.28, 0.235) },
-    sunDirection: sky.sunDirection,
+    sunDirection: light.sun, turn: light.turn,
     steps: { value: 0 }, clearance: { value: 0 }, thickness: { value: 0 },
   };
   const lighting = {
     cloudMap: { value: target.texture }, screen: { value: new T.Vector2() },
-    shade: { value: new T.Color() }, sunlit: { value: new T.Color() }, strength: { value: 0 },
+    cloudShade: light.cloudShade, cloudSun: light.cloudSun, strength: { value: 0 },
+    ...flyer, flyerFrom: { value: flyerFrom },
   };
   const quad = (fragmentShader, uniforms, transparent) => {
     const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
@@ -147,31 +167,36 @@ function makeLayer(scene, renderer, field, camera) {
   const overlay = quad(composite, lighting, true);
   overlay.name = "flight-clouds";
   overlay.renderOrder = 1;
+  // it is drawn into the picture, which has fewer pixels than the canvas.
+  overlay.onBeforeRender = () => {
+    const { width, height } = renderer.getRenderTarget() ?? renderer.domElement;
+    lighting.screen.value.set(width, height);
+  };
   // queue shader compilation during the runway roll, before the first cloud draw.
   pass.add(volume, overlay);
   renderer.compile(pass, camera);
   overlay.visible = false;
   scene.add(overlay);
-  let quality;
+  mist.mistField.value = field;
+  mist.mistDrift.value = uniforms.drift.value;
+  let quality, wide = 0, high = 0;
   function draw(camera, flight, dt, kind, tier, strength, wind) {
     overlay.visible = strength > 0;
-    if (!overlay.visible) return;
+    if (!overlay.visible) return void (mist.mistThick.value = 0);
     const { width, height } = renderer.domElement;
-    const screen = lighting.screen.value;
-    if (tier !== quality || width !== screen.x || height !== screen.y) {
+    if (tier !== quality || width !== wide || height !== high) {
       target.setSize(...cloudSize(width, height, tier));
-      screen.set(width, height);
+      wide = width;
+      high = height;
       quality = tier;
     }
     uniforms.steps.value = tier === 1 ? 12 : 24;
     uniforms.thickness.value = kind === "overcast" ? 0.035 : 0.054;
-    uniforms.clearance.value = Math.max(35, camera.position.distanceTo(flight) + 28);
+    deck.room = uniforms.clearance.value = Math.max(35, camera.position.distanceTo(flight) + 28);
+    mist.mistThick.value = uniforms.thickness.value * strength;
     const drift = uniforms.drift.value;
     drift.x -= dt * (wind?.x ?? 1.8) / 1600;
     drift.y -= dt * (wind?.z ?? 0.7) / 1600;
-    const day = sky.daylight.value, dusk = sky.twilight.value;
-    lighting.shade.value.setRGB(.09 + .34 * day + .19 * dusk, .12 + .39 * day + .13 * dusk, .19 + .44 * day + .1 * dusk);
-    lighting.sunlit.value.setRGB(.24 + .70 * day + .46 * dusk, .29 + .67 * day + .26 * dusk, .37 + .61 * day + .11 * dusk);
     lighting.strength.value = strength;
     const previous = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
@@ -182,6 +207,8 @@ function makeLayer(scene, renderer, field, camera) {
     }
   }
   function dispose() {
+    mist.mistThick.value = 0;
+    mist.mistField.value = null;
     scene.remove(overlay);
     field.dispose();
     target.dispose();

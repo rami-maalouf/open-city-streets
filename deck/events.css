@@ -495,10 +495,10 @@
 }
 @media (max-height: 660px) {
   .road-view .event-list .courses button {
-    height: clamp(38px, calc((100vh - 204px) / 4), 70px);
+    height: clamp(42px, calc((100vh - 246px) / 4), 70px);
   }
   .road-view .event-list .courses :is(canvas, svg) {
-    max-height: 38px;
+    max-height: 34px;
   }
   .road-view .event-list p {
     display: none;
@@ -513,7 +513,7 @@
     top: 65px;
   }
   .road-view .event-list .courses button {
-    height: clamp(36px, calc((100vh - 195px) / 4), 67px);
+    height: clamp(40px, calc((100vh - 237px) / 4), 67px);
   }
 }
 @media (max-width: 365px) {
@@ -733,5 +733,39 @@
   }
   .road-view .replay input {
     margin: 0;
+  }
+}
+
+.line-mode {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #cbdae7;
+}
+.line-mode span {
+  margin-right: auto;
+}
+.road-view .event-list .line-mode button {
+  padding: 0 12px !important;
+  border-radius: 9px;
+  height: 34px;
+  font-size: 13px !important;
+  background: #1a2a3a !important;
+  box-shadow: none;
+}
+.road-view .event-list .line-mode button[aria-pressed="true"] {
+  background: #72f6d2 !important;
+  color: #082c2b;
+}
+@media (max-width: 380px) {
+  .road-view .event-list .line-mode button {
+    padding: 0 8px !important;
+  }
+}
+@media (max-height: 660px) {
+  .line-mode {
+    margin-bottom: 8px;
   }
 }

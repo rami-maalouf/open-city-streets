@@ -29,7 +29,11 @@ fn fields(game: &Sim<TorontoDrive>) -> Vec<f32> {
 fn garage_cars_have_independent_powertrains() {
     let speed = |model: &str| fields(&launch(model).0)[7];
     let speeds = ["trail", "sedan", "gt", "track"].map(speed);
-    assert!(speeds.windows(2).all(|s| s[1] > s[0] + 0.6), "{speeds:?}");
+    // both 911s share the flat six and pdk. the wing changes the high
+    // speed balance, with almost no effect on the first second of launch.
+    assert!(speeds[1] > speeds[0] + 0.6, "{speeds:?}");
+    assert!(speeds[2].min(speeds[3]) > speeds[1] + 0.9, "{speeds:?}");
+    assert!((speeds[2] - speeds[3]).abs() < 0.08, "{speeds:?}");
 }
 
 #[test]
@@ -67,7 +71,8 @@ fn map_travel_keeps_the_selected_vehicle_and_its_damage() {
     settings.traffic = format!("1,{},{},0,-1,0,4", pose[0], pose[1] - 3.);
     g.bind(&settings.values(), None).unwrap();
     g.run(18.);
-    let damage = |g: &Sim<TorontoDrive>| g.world().published("damage").unwrap().as_number().unwrap();
+    let damage =
+        |g: &Sim<TorontoDrive>| g.world().published("damage").unwrap().as_number().unwrap();
     let loss = damage(&g);
     assert!(loss > 0.);
     settings.journey = "1,drive,9,-333,0.98".into();
@@ -80,4 +85,27 @@ fn map_travel_keeps_the_selected_vehicle_and_its_damage() {
     g.bind(&settings.values(), None).unwrap();
     g.run(34.);
     assert_eq!(damage(&g), 0.);
+}
+
+#[test]
+fn steering_does_not_release_the_accelerator() {
+    for model in ["track", "sedan", "gt", "trail"] {
+        let mut game = Sim::<TorontoDrive>::new(Options {
+            vehicle: model.to_owned(),
+            ..Options::default()
+        })
+        .unwrap();
+        game.key_down("KeyW");
+        game.run(1100.);
+        game.key_down("KeyA");
+        game.run(300.);
+        let pose = fields(&game);
+        assert_eq!(pose[13], 1., "{model} pedal pressure");
+        assert!(pose[8] < -0.98, "{model} rack input {}", pose[8]);
+        game.key_up("KeyA");
+        game.run(170.);
+        let pose = fields(&game);
+        assert_eq!(pose[13], 1.);
+        assert_eq!(pose[8], 0.);
+    }
 }

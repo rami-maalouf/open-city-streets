@@ -11,15 +11,16 @@ afterAll(() => {
   else globalThis.devicePixelRatio = dpr;
 });
 
-// read the world width from the rendered atlas, including cached frames.
-function fixture() {
+// read the world width from the drawn map, including cached frames.
+function fixture(lifecycle) {
   let span,
+    closed = 0,
     full = false;
-  const width = 4800;
   const brush = new Proxy(
     {
-      drawImage(_atlas, _left, _top, pixels) {
-        span = (width * canvas.clientWidth) / pixels;
+      // a cell and its brim.
+      drawImage(_picture, _left, _top, pixels) {
+        span = (516 * canvas.clientWidth) / pixels;
       },
       measureText() {
         return { width: 36 };
@@ -41,7 +42,9 @@ function fixture() {
   let draw;
   try {
     globalThis.document = { createElement: () => canvas };
-    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], roads: [], buildings: [] });
+    const life = { version: 1, over: () => [{ x: -1, z: -1, picture: {} }] };
+    const town = { version: 1, labels: new Map(), over: () => [], close: () => closed++, paint: (_, { scale }) => (span = canvas.clientWidth / scale) };
+    draw = navigation(button, { bounds: [-3600, -3000, 400, 1800], life, town }, lifecycle);
   } finally {
     if (document) globalThis.document = document;
     else delete globalThis.document;
@@ -53,7 +56,7 @@ function fixture() {
       { sight },
       dt,
     );
-    return { span, active, location: draw.location };
+    return { span, active, closed, location: draw.location };
   };
 }
 
@@ -106,8 +109,43 @@ test("the district map, walking and a fresh start don't inherit highway zoom", (
   const full = step(160, { expanded: true });
   expect(full.span).toBeGreaterThan(4800);
   expect(step(0, { expanded: true })).toEqual(full);
+  expect(full.closed).toBe(0);
+  // what only the open map needs leaves with it, once.
   expect(step(0).span).toBeCloseTo(180);
+  expect(step(20).closed).toBe(1);
   expect(step(10, { walking: true }).span).toBeCloseTo(118);
   expect(step(160).span).toBeCloseTo(660);
   expect(step(0, { ticks: 0 }).span).toBeCloseTo(180);
+});
+
+test("driving uses the observed map size until it changes or the full map opens", () => {
+  const previous = globalThis.ResizeObserver;
+  const events = new AbortController();
+  let canvas, notify, disconnected = false, redraws = 0;
+  globalThis.ResizeObserver = class {
+    constructor(callback) { notify = callback; }
+    observe(target) { canvas = target; }
+    disconnect() { disconnected = true; }
+  };
+  try {
+    const step = fixture({ signal: events.signal, schedule: () => redraws++ });
+    step(15);
+    let reads = 0;
+    Object.defineProperty(canvas, "clientHeight", { get() { reads++; return 127; } });
+    for (let i = 16; i < 80; i++) step(i);
+    expect(reads).toBe(0);
+    notify([{ contentRect: { width: 175, height: 114 } }]);
+    step(81);
+    expect(redraws).toBe(1);
+    expect([canvas.width, canvas.height]).toEqual([175, 114]);
+    expect(reads).toBe(0);
+    step(81, { expanded: true });
+    expect(reads).toBe(1);
+    expect([canvas.width, canvas.height]).toEqual([206, 127]);
+    events.abort();
+    expect(disconnected).toBe(true);
+  } finally {
+    if (previous) globalThis.ResizeObserver = previous;
+    else delete globalThis.ResizeObserver;
+  }
 });

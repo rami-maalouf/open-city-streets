@@ -90,7 +90,7 @@ const sights = [
   { id: "kensington", title: "Kensington Market", label: "Kensington", subtitle: "Augusta Ave", road: { x: -1568.13, z: 854.54 } },
 ];
 
-// a blank id keeps the original bremner opening shot. shared walking and
+// a blank id keeps the original bremner start. shared walking and
 // transit links have their own starts, separate from the road outside.
 const spawns = [
   { id: "", title: "CN Tower", street: "Bremner Boulevard" },
@@ -118,6 +118,12 @@ export const place = {
   startHour: 15,
   start: [21.745, -268.604],
   heading: -0.47884,
+  // the names that the map shows first.
+  streets: [
+    "Bloor St W", "College St", "Bathurst St", "Queen St E", "Yonge St", "Dundas St W", "Queen St W", "Bay St",
+    "University Ave", "King St W", "Church St", "Front St W", "Queens Quay W", "Bremner Blvd", "Spadina Ave",
+    "Lake Shore Blvd W", "Lower Simcoe St", "Rees St", "York St", "Blue Jays Way", "Harbour St",
+  ],
   pizzeria,
   sights,
   spawns,
@@ -137,6 +143,5 @@ export const place = {
   towerName: "CN Tower",
   flight: true,
   rail: true,
-  surveys: true,
   ghosts: true,
 };

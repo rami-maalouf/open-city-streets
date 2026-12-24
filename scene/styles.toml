@@ -1,0 +1,398 @@
+# what toronto is built of. scene/styles.py reads this table and picks a style for each building.
+# scene/beirut/styles.toml explains the words.
+
+boards = ["17191b", "5e1a1a", "1d3b2a", "d4cfc2", "1b3357", "a5752a", "33251c", "6f7578"]
+
+# around the survey only the size of a house is known: its height in metres, its ground in
+# square metres and how high it lies over the sea. often weighs the styles that fit. the ends
+# of a house in a row face the street.
+far = [
+  { style = "house", high = [0, 9], wide = [0, 500], often = 8 },
+  { style = "walkup", high = [7, 16], wide = [200, 2500], often = 3 },
+  { style = "slab", high = [14, 80], wide = [250, 6000], often = 6 },
+  { style = "condo", high = [36, 400], wide = [0, 5000], often = 4 },
+  { style = "office", high = [9, 40], wide = [500, 9000], often = 2 },
+  { style = "main", high = [6, 13], wide = [0, 700], often = 2 },
+  { style = "shed", high = [0, 26], wide = [700, 1000000], often = 7 },
+]
+
+[districts]
+cityplace = "CityPlace and Fort York, The Waterfront, Harbourfront-CityPlace, Fort York-Liberty Village"
+bank = "Financial District"
+king = "Toronto Downtown West, Liberty Village"
+yonge = "Downtown Yonge, Yonge-Bay Corridor, Church-Wellesley Village, Bay-Cloverhill, Downtown Yonge East, Bloor-Yorkville, Church-Wellesley, Yonge & St. Clair"
+old = "Old Town Toronto, St Lawrence-East Bayfront-The Islands, Historic Queen East"
+market = "Kensington Market"
+china = "Chinatown"
+main = "Queen Street West, West Queen West, Little Italy, Korea Town, Bloor Annex, Harbord Street, Mirvish Village, Cabbagetown, Riverside District, Broadview Danforth, Dupont by the Castle, Rosedale Main Street, Midtown Yonge, Uptown Yonge, The Eglinton Way, Mount Pleasant Village, Forest Hill Village, Bayview Leaside"
+homes = "*"
+
+[mix]
+cityplace = { shops = 0.4, condo = 5, block = 4, grid = 3, office = 0.6, warehouse = 0.4 }
+bank = { shops = 0.4, glass = 4, tower = 4, stone = 4, condo = 0.6, office = 1.5 }
+king = { shops = 0.6, warehouse = 6, condo = 4, block = 1, grid = 1.5, office = 1.5, main = 3, glass = 0.8, stone = 0.6 }
+yonge = { shops = 0.6, condo = 5, slab = 2, main = 4, office = 2, stone = 1.5, glass = 1, grid = 1, walkup = 1.5, house = 1 }
+old = { shops = 0.6, warehouse = 3, condo = 3, grid = 3, main = 4, stone = 1.5, office = 1, house = 0.8 }
+market = { shops = 0.8, street = "stalls", painted = 6, main = 3, house = 2, walkup = 0.5, slab = 0.5 }
+china = { shops = 0.8, street = "china", main = 5, painted = 2, office = 1, warehouse = 1.5, slab = 1, condo = 1 }
+main = { shops = 0.7, main = 6, painted = 1.2, walkup = 1.5, office = 0.8, condo = 1.2, house = 1.5, warehouse = 0.6 }
+homes = { shops = 0.1, house = 8, walkup = 1.4, slab = 2, main = 1, condo = 1, office = 0.6, grid = 0.6 }
+
+[names]
+# invented names. a bar parts two languages on one board.
+shops = [
+  "Maple & Main", "The Corner Grocer", "Northern Threads", "Red Kettle Coffee", "Harbour Books", "Blue Door Bakery", "Lakeside Optical", "Union Barbers",
+  "Little Owl Toys", "Copper Pot Kitchen", "Second Story Records", "Paper Crane", "Fern & Stone", "City Shoe Repair", "Snowline Outfitters", "Green Fork",
+  "Rosewood Florist", "Queen Street Cycle", "Bright Side Dental", "The Tea Room", "Sweet Prairie Pies", "Station Hardware", "Night Owl Diner", "Cedar Pharmacy",
+  "Atlas Travel", "Velvet Hanger", "Birch & Barley", "Old Mill Antiques", "Pixel Phone Repair", "Garden Noodle", "Lucky Seven Variety", "Golden Loaf",
+  "Riverbend Yoga", "Main Street Dry Cleaners", "Tamarack Gallery", "Compass Coffee", "Hillside Vintage", "Sunrise Fruit Market", "Thread & Needle", "Moose Lane Books",
+]
+china = [
+  "金龍餐廳 | Golden Dragon", "幸福餅家 | Happy Bakery", "永安參茸 | Wing On Herbs", "東方書店 | Orient Books", "好運超市 | Lucky Market", "蓮花茶莊 | Lotus Tea",
+  "新香港燒臘", "明珠珠寶 | Pearl Jewellery", "四季火鍋 | Four Seasons Hot Pot", "和平藥房 | Peace Pharmacy", "長城貿易", "翠園小館 | Jade Garden",
+  "Pho Mai", "大地水果 | Earth Fruit", "雲吞麵家 | Wonton House", "紅燈籠 | Red Lantern",
+]
+
+[streets]
+# what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
+# goods are what the shops sell, see scene/modules/goods.py.
+shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], goods = ["cafe", "books", "dresses", "plants", "cakes", "radios", "antiques", "bags"], names = "shops" }
+stalls = { wide = ["stall", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "dresses", "bags", "cakes", "antiques", "plants"], names = "shops" }
+china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "care", "suits", "furniture", "bags", "dresses", "cans", "plants"], names = "shops" }
+lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
+flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "gate", single = true }
+home = { wide = ["porch", "porch", "porch", "porch"], narrow = ["porch", "porch", "porch", "porch"], door = "porch", single = true }
+works = { wide = ["dock", "dock", "dock", "dock"], narrow = ["dock", "basement", "dock", "basement"], door = "gate", single = true }
+
+[style.condo]
+glass = 0.12
+about = "cityplace: window walls of pale green glass, thin white slab edges, and stacks of balconies behind sheets of glass."
+use = ["flats", "hotel"]
+made = ["glass"]
+floors = [12, 95]
+years = [1996, 2040]
+bay = 3.0
+floor = 2.9
+ground = 5.4
+top = ["louvres", 3.4]
+edge = "coping"
+front = ["pane", "inset", 0.36]
+side = "pane"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["5b5d5e", "6d6a65", "8a857c", "4a4d50"]
+trims = ["d3d6d3", "c2c7c5", "b3b8b8", "dcdcd6"]
+accents = ["6f8580", "5f7576", "7d8f8c", "56666d"]
+roofs = ["8f8d88", "9b9892"]
+rooftop = ["plant"]
+dirt = 0
+
+[style.block]
+glass = 0.06
+about = "long blocks on spadina and bremner: bands of brick red over dark glass that is set back."
+use = ["flats"]
+made = ["brick", "concrete"]
+floors = [7, 32]
+years = [1996, 2040]
+bay = 3.2
+floor = 2.95
+ground = 5.0
+top = ["coping", 1.0]
+front = ["band", "terrace", 0.2]
+side = "band"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["7d3b2c", "8a4633", "6e3529", "55504c", "9c8d78"]
+trims = ["b9b6ae", "8f8d88", "c9c6bd"]
+accents = ["4c4f52", "3f4448"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
+rooftop = ["plant"]
+dirt = 1
+
+[style.grid]
+about = "newer blocks of middle height: a pale frame of precast stone or brick with white windows."
+use = ["flats", "hotel", "civic"]
+made = ["stone", "concrete", "brick"]
+floors = [4, 16]
+years = [1988, 2040]
+bay = 3.4
+floor = 3.0
+ground = 4.8
+top = ["coping", 1.0]
+front = ["grid", "terrace", 0.22]
+side = "grid"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["b5a78e", "c3b89f", "a08f78", "8c5a45", "74706a"]
+trims = ["d5d3cb", "c4c2ba", "4b4d4f"]
+accents = ["5b6063", "6e716f"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
+rooftop = ["plant"]
+dirt = 1
+
+[style.slab]
+about = "blocks of flats of the sixties: buff and brown brick with a balcony for each flat."
+use = ["flats"]
+made = ["brick", "concrete"]
+floors = [6, 45]
+years = [1950, 1992]
+bay = 3.7
+floor = 2.75
+ground = 3.8
+top = ["coping", 1.2]
+front = ["flats", "wide", 0.3]
+side = "wide"
+street = "flats"
+coat = "brick"
+walls = ["a08e78", "8b745f", "ad9f8b", "7a6051", "9b948a"]
+trims = ["c4c0b5", "b3aea2", "d0ccc2"]
+accents = ["7a8c94", "a8a59b", "5d6a5f", "8a6d50"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
+rooftop = ["stair", "plant"]
+dirt = 3
+
+[style.glass]
+glass = 0.2
+about = "office towers of the banks: glass from edge to edge behind thin fins."
+use = ["office"]
+made = ["glass", "metal"]
+floors = [14, 90]
+years = [1965, 2040]
+bay = 3.0
+floor = 3.9
+ground = 8.0
+top = ["louvres", 5.0]
+edge = "coping"
+front = ["curtain"]
+side = "curtain"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["4a4a49", "77746d", "8d8a82"]
+trims = ["8c9194", "6b6f72", "a8abab"]
+accents = ["2e3234", "3f4d55", "5d6b6c", "7b6a45"]
+roofs = ["8f8d88", "7f7c76"]
+rooftop = ["plant"]
+dirt = 0
+
+[style.tower]
+glass = 0.14
+about = "office towers of the seventies: piers of white marble, red granite or concrete from the street to the sky."
+use = ["office", "hotel"]
+made = ["stone", "concrete"]
+floors = [12, 80]
+years = [1960, 2005]
+bay = 3.0
+floor = 3.8
+ground = 7.0
+top = ["louvres", 4.0]
+edge = "coping"
+front = ["piers"]
+side = "piers"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["cfcbc2", "7a4a3f", "b7ae9e", "a39c91", "5f5a55"]
+trims = ["a9a69e", "8d8a83"]
+accents = ["2f3133", "3a3835"]
+roofs = ["8f8d88"]
+rooftop = ["plant"]
+dirt = 1
+
+[style.stone]
+about = "the old banks: limestone and brick with pairs of sash windows and a heavy cornice."
+use = ["office", "hotel", "civic", "shops"]
+made = ["stone", "brick"]
+floors = [4, 34]
+years = [1880, 1945]
+bay = 3.2
+floor = 3.7
+ground = 6.0
+top = ["cornice", 1.6]
+base = "plinth"
+cap = "attic"
+front = ["punched"]
+side = "punched"
+street = "lobby"
+shops = "plaza"
+coat = "ashlar"
+walls = ["b8ac96", "a99a82", "c4b9a3", "998b78"]
+trims = ["c9bea8", "bbb09b"]
+accents = ["8f8672", "5c6f63", "a89a80"]
+roofs = ["8f8d88", "7f7c76"]
+rooftop = ["stair", "plant"]
+dirt = 4
+
+[style.office]
+about = "offices of the sixties: strips of windows between strips of brick or concrete."
+use = ["office", "civic", "shops"]
+made = ["brick", "concrete", "metal", "render"]
+floors = [2, 18]
+years = [1948, 2010]
+bay = 3.0
+floor = 3.6
+ground = 4.6
+top = ["coping", 1.0]
+front = ["ribbon"]
+side = "ribbon"
+street = "lobby"
+shops = "plaza"
+coat = "concrete"
+walls = ["a39c90", "8d8579", "b5ad9f", "77706a", "8a6a55"]
+trims = ["b4b1a9", "8f8c85"]
+accents = ["565a5c", "6d716f"]
+roofs = ["8f8d88", "a9a7a1", "c2c0ba", "7f7c76"]
+rooftop = ["stair", "plant"]
+dirt = 3
+
+[style.warehouse]
+about = "king west: warehouses of dark red brick with wide windows of many panes between piers."
+use = ["office", "shops", "works", "flats"]
+made = ["brick"]
+floors = [3, 13]
+years = [1880, 1935]
+bay = 4.2
+floor = 3.9
+ground = 4.6
+top = ["cornice", 1.2]
+front = ["loft"]
+side = "single"
+street = "lobby"
+shops = "plaza"
+coat = "brick"
+walls = ["734a40", "654139", "805449", "896857", "957f67"]
+trims = ["b9ad97", "a59a86", "c4bba8"]
+accents = ["3c3f3e", "5b4a3c", "46524a"]
+roofs = ["7f7c76", "a9a7a1", "6f6c67", "8f8d88"]
+rooftop = ["barrel", "stair", "plant"]
+dirt = 4
+
+[style.main]
+about = "a victorian main street: red and buff brick rows with arched windows and a cornice over the shops."
+use = ["shops", "office"]
+made = ["brick"]
+floors = [2, 5]
+years = [1860, 1940]
+bay = 2.8
+floor = 3.2
+ground = 3.9
+top = ["cornice", 1.1]
+front = ["row"]
+side = "single"
+street = "shops"
+hang = ["cooler", 0.12]
+coat = "brick"
+walls = ["7d5149", "8d5b4d", "6d483c", "a0866e", "ae9e89", "78594d"]
+trims = ["c4b79e", "b0a48c", "d0c8b8"]
+accents = ["47564c", "6d3b32", "a39a88", "35424c", "7c6a50"]
+roofs = ["6f6c67", "8f8d88", "a9a7a1", "5f5d59"]
+rooftop = ["stair", "plant"]
+dirt = 4
+
+[style.painted]
+about = "kensington market: the same rows and houses under paint of every colour."
+use = ["shops", "house"]
+made = ["render", "wood", "brick"]
+floors = [1, 4]
+bay = 2.8
+floor = 3.0
+ground = 3.7
+top = ["cornice", 0.9]
+front = ["row"]
+side = "single"
+street = "shops"
+hang = ["cooler", 0.2]
+coat = "brick"
+walls = ["5d7f8a", "a8514a", "c9a24f", "7d9a78", "8b6a94", "d2c8b2", "46605e", "c07f55", "6c8fae", "b9b4a8"]
+trims = ["ddd8c9", "c2b8a2", "e0d3b0"]
+accents = ["38474b", "7a3a36", "d6ceb8", "2f4a3c", "b98a3c"]
+roofs = ["6f6c67", "5f5a55"]
+rooftop = ["stair"]
+dirt = 6
+
+[style.walkup]
+about = "small blocks of flats from between the wars: brown brick, single windows, a stone door."
+use = ["flats"]
+made = ["brick"]
+floors = [2, 7]
+years = [1905, 1965]
+bay = 2.7
+floor = 3.0
+ground = 3.6
+top = ["coping", 0.9]
+front = ["single"]
+side = "single"
+street = "flats"
+hang = ["cooler", 0.15]
+coat = "brick"
+walls = ["846253", "967960", "765348", "ab9884", "6b5147"]
+trims = ["c4b79e", "b9ad97"]
+accents = ["4d5652", "7a6a56"]
+roofs = ["7f7c76", "a9a7a1", "6f6c67"]
+rooftop = ["stair", "plant"]
+dirt = 3
+
+[style.house]
+about = "bay and gable: narrow brick houses with a bay window, a porch and a steep roof."
+use = ["house"]
+made = ["brick", "wood", "render"]
+floors = [1, 4]
+bay = 5.2
+floor = 3.1
+ground = 3.4
+top = ["eaves", 0.5]
+front = ["gable"]
+gables = 0.75
+side = "single"
+street = "home"
+roof = "hip"
+coat = "brick"
+walls = ["7d5149", "8d5b4d", "6d483c", "9c8069", "ae9e89", "866356", "a7a198", "ccc8be"]
+trims = ["d6d1c4", "c4b79e", "b9b2a2", "5c4636"]
+accents = ["3f5a4c", "6d3b32", "33424d", "8a6a48", "a83f38"]
+roofs = ["5c5852", "4f4b47", "6b5a4c", "5a5f5e"]
+rooftop = []
+dirt = 3
+
+[style.shed]
+about = "garages, sheds and workshops."
+only = ["works"]
+floors = [1, 12]
+bay = 4.4
+floor = 3.4
+ground = 4.2
+top = ["coping", 0.6]
+front = ["ribbon"]
+side = "single"
+street = "works"
+coat = "brick"
+walls = ["8f8a82", "786054", "a6a19a", "929493"]
+trims = ["b4b1a9", "8f8c85"]
+accents = ["565a5c", "6b4a3c"]
+roofs = ["8f8d88", "b4b2ac", "c2c0ba", "7f7c76"]
+rooftop = []
+dirt = 5
+
+[style.hall]
+about = "churches and old halls: brick and stone with few and tall windows."
+only = ["church"]
+floors = [1, 9]
+bay = 4.2
+floor = 5.0
+ground = 5.5
+top = ["cornice", 0.9]
+front = ["loft"]
+side = "loft"
+street = "flats"
+roof = "hip"
+coat = "brick"
+walls = ["765348", "8d7e6c", "a89e8f", "6d483c"]
+trims = ["c9bea8", "b9ad97"]
+accents = ["5c4636", "46524a"]
+roofs = ["4f4b47", "5a5f5e"]
+rooftop = []
+dirt = 3

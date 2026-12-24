@@ -1,4 +1,6 @@
 import * as T from "./three.js";
+import { roadway } from "./street-finish.js";
+import { numberOf } from "./street-map.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
 import { lightingPlan, nextFixture, poleClearance } from "./motorway-fixtures.js";
@@ -134,8 +136,8 @@ function meshTile(chunk, profile, height, materials, data, roads) {
     for (const p of [a, b, c, d]) {
       points.push(p[0], p[1], p[2]);
       if (batch >= 2) continue;
-      // bare boxes are the supports and unpainted metalwork. the road and
-      // strips carry their own coordinates and diffuse response from point().
+      // bare boxes are the supports and unpainted metalwork. the road and its
+      // barriers carry their own coordinates and diffuse response from point().
       lamps.push(p[3] ?? 0.5, p[4] ?? 0, p[5] ?? 5, p[6] ?? 0.105);
     }
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
@@ -150,8 +152,7 @@ function meshTile(chunk, profile, height, materials, data, roads) {
   }
   const concrete = 0xc6beb0,
     shade = 0x837f77,
-    steel = 0x89969c,
-    stripe = 0xf9f7ed;
+    steel = 0x89969c;
   function box(a, b, y, w, d, h, dx, dz, color, batch = 1) {
     const p = (s, t, u) => [a + dx * t - dz * s, y + u, b + dz * t + dx * s];
     const base = [p(-w, -d, 0), p(w, -d, 0), p(w, d, 0), p(-w, d, 0)];
@@ -206,40 +207,31 @@ function meshTile(chunk, profile, height, materials, data, roads) {
         albedo,
       ];
     }
-    function strip(a, b, h, tint, top = h, from = 0, to = 1) {
-      const albedo = h < 0 ? 0.064 : h === top && h < 0.08 ? 0.39 : 0.22;
-      quad(
-        1,
-        point(from, a, h, albedo),
-        point(from, b, top, albedo),
-        point(to, b, top, albedo),
-        point(to, a, h, albedo),
-        tint,
-      );
+    function strip(a, b, h, tint, top = h) {
+      const albedo = h < 0 ? 0.064 : 0.22;
+      quad(1, point(0, a, h, albedo), point(0, b, top, albedo), point(1, b, top, albedo), point(1, a, h, albedo), tint);
     }
-    const ext = Math.min(0.16 / len, 0.12);
-    const corners = [point(-ext, -w, 0), point(-ext, w, 0), point(1 + ext, w, 0), point(1 + ext, -w, 0)];
-    quad(
-      0,
-      ...corners,
-      null,
-      corners.flatMap(([a, , b]) => [a / 7, b / 7]),
-    );
     // ramp centrelines commonly begin inside a through carriageway. let the
     // through lanes carry their own markings until the ramps diverge.
-    if (link && merging(roads, data, x, z, y, dx, dz, w)) continue;
+    const merges = link && merging(roads, data, x, z, y, dx, dz, w), under = merges ? -0.03 : 0;
+    const ext = Math.min(0.16 / len, 0.12), number = numberOf([data.roads[list[i + 8]][4]]);
+    quad(
+      0,
+      point(-ext, -w, under), point(-ext, w, under), point(1 + ext, w, under), point(1 + ext, -w, under),
+      null,
+      [-ext, -ext, 1 + ext, 1 + ext].flatMap((t) => [s + t * len, merges ? -lanes : lanes, number]),
+    );
+    if (merges) continue;
     const road = w - (link ? 0.56 : 0.86);
     const elevated = (y + end) / 2 > 1.2;
     for (const side of [-1, 1]) {
       const a = road * side,
         b = w * side;
-      strip(a - 0.09, a + 0.09, 0.036, side < 0 ? 0xffbe19 : stripe);
       const barrier = elevated || (e11 && side < 0);
       if (barrier) {
         strip(b - side * 0.18, b, 0, concrete, 0.87);
         strip(b, b + side * 0.23, 0.87, 0xebe2d1);
         strip(b + side * 0.23, b + side * 0.23, 0.87, concrete, elevated ? -0.91 : -0.1);
-        strip(b - side * 0.16, b - side * 0.42, 0.022, 0x342f2c);
         if (elevated) strip(b + side * 0.23, b * 0.61, -0.91, shade, -1.42);
       }
       const pitch = link ? 7.5 : 12;
@@ -252,13 +244,6 @@ function meshTile(chunk, profile, height, materials, data, roads) {
       }
     }
     if (elevated) strip(-w * 0.61, w * 0.61, -1.42, shade);
-    for (let lane = 1; lane < lanes; lane++) {
-      const center = road * ((2 * lane) / lanes - 1);
-      for (let m = -s % 10; m < len; m += 10) {
-        if (m + 4 < 0) continue;
-        strip(center - 0.08, center + 0.08, 0.041, stripe, 0.041, clamp(m / len), clamp((m + 4) / len));
-      }
-    }
     const floor = height(x, z);
     const block = (q, h, width, depth, top, color, material) =>
       box(x - dz * q, z + dx * q, floor + h, width / 2, depth / 2, top, dx, dz, color, material);
@@ -341,7 +326,7 @@ function meshTile(chunk, profile, height, materials, data, roads) {
     geometry.setIndex(indices);
     geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
     if (colors.length) geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-    if (uv.length) geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    if (uv.length) geometry.setAttribute(i ? "uv" : "carriageway", new T.Float32BufferAttribute(uv, i ? 2 : 3));
     if (lamps.length) geometry.setAttribute("lamp", new T.Float32BufferAttribute(lamps, 4));
     if (i < 2) geometry.computeVertexNormals();
     const mesh = new T.Mesh(geometry, materials[i]);
@@ -396,15 +381,9 @@ export async function motorways({ scene, data, height, roads, signal }) {
   const response = await fetch(new URL("./motorways.bin", import.meta.url), { signal });
   if (!response.ok) throw new Error("Dubai motorway data missing");
   const profile = network(await response.arrayBuffer());
-  const asphalt = await new T.TextureLoader().loadAsync(
-    new URL("materials/asphalt_02_Diffuse.jpg", import.meta.url).href,
-  );
-  asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping;
-  asphalt.colorSpace = T.SRGBColorSpace;
-  asphalt.anisotropy = 8;
   const signs = gantries();
   const materials = [
-    new T.MeshStandardMaterial({ map: asphalt, color: 0x999fa4, side: T.DoubleSide, roughness: 0.73 }),
+    new T.MeshStandardMaterial({ side: T.DoubleSide }),
     new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.78 }),
     new T.MeshBasicMaterial({ map: signs, side: T.DoubleSide, toneMapped: false }),
   ];
@@ -464,7 +443,6 @@ export async function motorways({ scene, data, height, roads, signal }) {
     const i = cell(p.x),
       j = cell(p.z);
     const range = flight && flight.y > 900 ? -1 : flight ? 2 : 3;
-    materials[0].roughness = weather === "rain" ? 0.39 : 0.73;
     lighting.update(p, flight, sunlight(hour).lights);
     for (const [id, tile] of loaded) {
       const { a, b } = profile.chunks.get(id);
@@ -488,7 +466,6 @@ export async function motorways({ scene, data, height, roads, signal }) {
     for (const [id, tile] of loaded) drop(id, tile);
     for (const m of materials) m.dispose();
     signs.dispose();
-    asphalt.dispose();
   }
   return { update, dispose, arrival, position, rise: profile.rise, replaces: profile.replaces };
 }

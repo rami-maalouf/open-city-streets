@@ -59,6 +59,7 @@ function fixture() {
       gear: 3,
       rpm: 4100,
       steering: 0,
+      lean: { y: 0, nod: 0, sway: 0 },
       ...extra,
     };
     camera.position.set(-212.86, 14.25, -566.8);
@@ -99,14 +100,18 @@ test("instruments follow speed, gear and steering, dim at night and switch out s
   expect(root.visible).toBeFalse();
   update({ steering: 1 });
   expect(wheel.rotation.z).toBeLessThan(0);
-  expect(cluster.map.image.labels).toEqual(["90", "D3"]);
+  expect(cluster.map.image.labels).toEqual(["M3", "90", "D3"]);
   expect(gps.map.image.labels).toContain("Bremner Blvd");
   const version = cluster.map.version;
   update({ steering: -1 });
   expect(cluster.map.version).toBe(version);
   expect(wheel.rotation.z).toBeGreaterThan(0);
-  update({ speed: -5, gear: -1, replay: true }, 23);
-  expect(cluster.map.image.labels.slice(-2)).toEqual(["18", "R"]);
+  update({ vehicle: "trail" });
+  expect(cluster.map.image.labels.slice(-3)).toEqual(["AMG G 63", "90", "D3"]);
+  update({ vehicle: "trail", character: "test" });
+  expect(cluster.map.image.labels.slice(-3)).toEqual(["TEST", "90", "D3"]);
+  update({ vehicle: "gt", speed: -5, gear: -1, replay: true }, 23);
+  expect(cluster.map.image.labels.slice(-3)).toEqual(["911 GT3", "18", "R"]);
   expect(gps.map.image.labels).toContain("Event replay");
   expect(cluster.color.r).toBeLessThan(1);
   update({ indoor: true });

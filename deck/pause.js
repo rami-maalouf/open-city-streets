@@ -60,7 +60,9 @@ function guide(world, flight) {
     ["Throttle", "W S", "Fly up / down"],
     ["Bank", "A D", "Fly left / right"],
     ["Pitch", "↑ ↓", "Climb / Descend"],
-    ["Brake", "Space", "Brake"],
+    ["Rudder", ", .", "Coordinated turns"],
+    ["Level wings", "V", "Auto-level"],
+    ["Brake / glide", "Space", "Brake"],
     ["Practice landing", "L", "Land"],
     ["Flight speed", "[ ]", "Tap multiplier"],
     ["Switch camera", "C", "Camera"],
@@ -76,7 +78,11 @@ function guide(world, flight) {
     [foot ? "Move" : "Gas / reverse", "W S", stick + " up / down"],
     [foot ? "Turn" : "Steer", "A D", stick + " left / right"],
   ];
-  if (!foot) rows.push(["Handbrake", "Space", "Brake"], ["Switch camera", "C", viaMenu + "Camera"]);
+  if (!foot) rows.push(
+    ["Slow / stop", "S", "Brake"],
+    ["Handbrake", "Space", "Slide"],
+    ["Switch camera", "C", viaMenu + "Camera"],
+  );
   else {
     rows.push(["Run forward", "Shift + W", "Hold Run + walk"], ["Switch camera", "C", "Camera"]);
     if (!room) rows.push(["Greet someone nearby", "Q", "Say hello"]);
@@ -112,7 +118,7 @@ function showGuide(dialog, world, flight) {
   }
 }
 
-export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
+export function pauseMenu(world, view, { signal, focus, ready, info, change, handling }) {
   const button = document.createElement("button");
   button.className = "pause-game";
   button.type = "button";
@@ -148,6 +154,21 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
         <svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg>
         Exit to main menu
       </a>
+      <section class="pause-handling" hidden aria-label="Flight handling">
+        <h3>Flight handling</h3>
+        <div class="handling-row">
+          <span>Response</span>
+          <div class="handling-group" role="group" aria-label="Turn response">
+            <button type="button" data-response="gentle">Gentle</button>
+            <button type="button" data-response="standard">Standard</button>
+            <button type="button" data-response="quick">Quick</button>
+          </div>
+        </div>
+        <div class="handling-row">
+          <span>Auto-level<small></small></span>
+          <button type="button" class="handling-toggle" aria-pressed="true"></button>
+        </div>
+      </section>
     </div>
     <section class="pause-guide">
       <h3></h3>
@@ -162,11 +183,37 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
   const find = selector => dialog.querySelector(selector);
   const restart = find(".pause-restart");
   const actions = find(".pause-actions");
+  const handlingBox = find(".pause-handling");
+  const responseButtons = [...dialog.querySelectorAll("[data-response]")];
+  const levelToggle = find(".handling-toggle");
+  const levelHint = handlingBox.querySelector("small");
   const confirmation = find(".pause-confirm");
   const accept = find(".pause-accept");
   const cancel = find(".pause-cancel");
   find(".pause-city").textContent = place.city;
   document.body.append(dialog);
+  function syncHandling() {
+    if (!handling) return;
+    const current = handling.read();
+    for (const choice of responseButtons) {
+      choice.setAttribute("aria-pressed", String(choice.dataset.response === current.response));
+    }
+    levelToggle.setAttribute("aria-pressed", String(current.autoLevel));
+    levelToggle.textContent = current.autoLevel ? "On" : "Hold";
+    levelHint.textContent = current.autoLevel ? "Release levels wings" : "Holds bank · V levels";
+  }
+  for (const choice of responseButtons) {
+    choice.onclick = () => {
+      handling?.write({ response: choice.dataset.response });
+      syncHandling();
+    };
+  }
+  levelToggle.onclick = () => {
+    const current = handling?.read();
+    if (!current) return;
+    handling.write({ autoLevel: !current.autoLevel });
+    syncHandling();
+  };
   view.addEventListener("drive-solo", () => {
     find(".pause-online").hidden = true;
   }, { signal });
@@ -179,6 +226,8 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
     confirmation.hidden = true;
     find(".pause-location").textContent = state.location || place.district;
     find(".pause-online").hidden = !state.online;
+    handlingBox.hidden = !state.flight || !handling;
+    if (!handlingBox.hidden) syncHandling();
     restart.hidden = !state.canRestart;
     restart.querySelector("span").textContent = state.flight ? "Reset flight" : "Restart drive";
     find("#pause-question").textContent = state.flight ? "Reset flight?" : "Restart drive?";
@@ -232,7 +281,7 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
     if (event.altKey || event.ctrlKey || event.metaKey || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
     const panel = confirmation.hidden ? actions : confirmation;
-    const choices = [...panel.querySelectorAll("button:not([hidden]), a")];
+    const choices = [...panel.querySelectorAll("button, a")].filter(el => !el.closest("[hidden]"));
     const current = choices.indexOf(document.activeElement);
     const step = event.key === "ArrowDown" ? 1 : -1;
     choices[(current + step + choices.length) % choices.length].focus();

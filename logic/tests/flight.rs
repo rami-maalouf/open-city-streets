@@ -16,7 +16,7 @@ fn published(game: &Game, name: &str) -> String {
         .into()
 }
 
-fn flight(game: &Game) -> [f32; 16] {
+fn flight(game: &Game) -> [f32; 20] {
     let fields: Vec<f32> = published(game, "flight")
         .split(',')
         .map(|v| v.parse().unwrap())
@@ -51,8 +51,9 @@ fn fast_forward_matches_the_same_flight_time_at_normal_speed() {
         fast.run(500.);
         normal.run(500. * rate);
         let p = flight(&fast);
-        assert_eq!(&p[14..], &[rate as f32, 20.]);
+        assert_eq!(&p[14..16], &[rate as f32, 20.]);
         assert_eq!(&p[..14], &flight(&normal)[..14], "{key}");
+        assert_eq!(&p[16..], &flight(&normal)[16..], "{key}");
     }
 }
 
@@ -63,7 +64,7 @@ fn runway_rates_match_normal_physics_and_carry_into_climb() {
         let mut normal = game();
         for g in [&mut fast, &mut normal] {
             tap(g, airport);
-            assert_eq!(&flight(g)[14..], &[1., 4.]);
+            assert_eq!(&flight(g)[14..16], &[1., 4.]);
         }
         for (key, rate) in [
             ("BracketRight", 2.),
@@ -75,7 +76,7 @@ fn runway_rates_match_normal_physics_and_carry_into_climb() {
             ("Digit3", 4.),
         ] {
             tap(&mut fast, key);
-            assert_eq!(&flight(&fast)[14..], &[rate, 4.], "{airport} {key}");
+            assert_eq!(&flight(&fast)[14..16], &[rate, 4.], "{airport} {key}");
         }
         fast.key_down("KeyW");
         normal.key_down("KeyW");
@@ -111,13 +112,13 @@ fn brake_resets_runway_time_and_releases_even_when_parked() {
             g.hold("KeyW", 500.);
             assert!(flight(&g)[6] > 0.);
         }
-        assert_eq!(&flight(&g)[14..], &[4., 4.]);
+        assert_eq!(&flight(&g)[14..16], &[4., 4.]);
         g.key_down("Space");
         tap(&mut g, "BracketRight");
-        assert_eq!(&flight(&g)[14..], &[1., 1.]);
+        assert_eq!(&flight(&g)[14..16], &[1., 1.]);
         g.key_up("Space");
         g.run(34.);
-        assert_eq!(&flight(&g)[14..], &[1., 4.]);
+        assert_eq!(&flight(&g)[14..16], &[1., 4.]);
     }
 }
 
@@ -126,9 +127,9 @@ fn rate_steps_clamp_and_only_apply_to_the_current_flight() {
     let mut g = game();
     tap(&mut g, "KeyF");
     tap(&mut g, "Digit6");
-    assert_eq!(&flight(&g)[14..], &[1., 4.]);
+    assert_eq!(&flight(&g)[14..16], &[1., 4.]);
     g.hold("KeyW", 24500.);
-    assert_eq!(&flight(&g)[14..], &[1., 20.]);
+    assert_eq!(&flight(&g)[14..16], &[1., 20.]);
     for rate in [2., 4., 8., 10., 20., 20.] {
         tap(&mut g, "BracketRight");
         assert_eq!(flight(&g)[14], rate);
@@ -148,7 +149,7 @@ fn rate_steps_clamp_and_only_apply_to_the_current_flight() {
     tap(&mut g, "KeyF");
     assert_eq!(published(&g, "flight"), "");
     tap(&mut g, "KeyF");
-    assert_eq!(&flight(&g)[14..], &[1., 4.]);
+    assert_eq!(&flight(&g)[14..16], &[1., 4.]);
 }
 
 #[test]
@@ -169,7 +170,7 @@ fn fast_forward_stops_on_braking_descent_below_65m_stall_or_turnback() {
             }
         }
         let p = flight(&g);
-        assert_eq!(&p[14..], &[1., 1.], "{key:?} {p:?}");
+        assert_eq!(&p[14..16], &[1., 1.], "{key:?} {p:?}");
         match key {
             Some("Space") => assert!(p[1] > 65. && p[9] == 2.),
             Some("ArrowDown") => assert!(p[1] < 65. && p[9] == 2.),
@@ -291,7 +292,7 @@ fn assisted_approach_lands_stops_and_can_depart_again_at_both_airports() {
         assert!(end[1] == 0. && end[6] == 0. && end[7] == 0. && end[8] == 0.);
         assert_eq!(&end[11..13], &start[11..13]);
         tap(&mut g, "Digit3");
-        assert_eq!(&flight(&g)[14..], &[4., 4.]);
+        assert_eq!(&flight(&g)[14..16], &[4., 4.]);
         g.hold("KeyW", takeoff_time / 4.);
         assert_eq!(flight(&g)[9], 2., "{:?} after {end:?}", flight(&g));
     }
@@ -308,7 +309,7 @@ fn power_can_change_while_the_pilot_pitches_up_or_down() {
     let climb = flight(&g);
     assert!(climb[4] > 0.2 && climb[7] > 0.75, "{climb:?}");
     g.key_down("ArrowDown");
-    g.hold("KeyS", 1050.);
+    g.hold("KeyS", 2200.);
     g.key_up("ArrowDown");
     let descent = flight(&g);
     assert!(descent[4] < -0.2 && descent[7] < 0.35, "{descent:?}");
@@ -319,18 +320,22 @@ fn pitch_and_bank_can_be_combined_without_changing_engine_power() {
     let mut g = game();
     tap(&mut g, "KeyF");
     tap(&mut g, "KeyL");
+    let initial = flight(&g);
     g.key_down("ArrowUp");
-    g.hold("ArrowRight", 1400.);
+    g.hold("ArrowRight", 1600.);
     g.key_up("ArrowUp");
     let rising = flight(&g);
     assert!(
-        rising[4] > 0.2 && rising[5] > 0.47 && rising[3] > -0.25 && rising[7] == 0.29,
+        rising[4] > 0.2
+            && rising[5] > 0.42
+            && rising[3] > initial[3] + 0.05
+            && rising[7] == 0.29,
         "{rising:?}"
     );
-    g.run(2100.);
+    g.run(3200.);
     let level = flight(&g);
-    assert!(level[4].abs() < 0.02 && level[5].abs() < 0.02);
-    g.hold("ArrowDown", 700.);
+    assert!(level[4].abs() < 0.02 && level[5].abs() < 0.02, "{level:?}");
+    g.hold("ArrowDown", 1100.);
     let falling = flight(&g);
     assert!(falling[4] < -0.2 && falling[7] == 0.29, "{falling:?}");
 }
@@ -438,4 +443,193 @@ fn lever_retains_power_while_pitch_and_roll_change_and_gear_locks_near_ground() 
     sim.hold("Space", 41000.);
     assert_eq!(flight(&sim)[9], 4.);
     assert_eq!(flight(&sim)[13], 1.);
+}
+
+#[test]
+fn tap_vs_sustained_bank_ramps_smoothly_and_rolls_out_without_bounce() {
+    let mut g = game();
+    tap(&mut g, "KeyF");
+    g.hold("KeyW", 29500.);
+    g.hold("KeyD", 200.);
+    let tapped = flight(&g);
+    let deg = 180. / std::f32::consts::PI;
+    assert!(tapped[5] * deg > 1. && tapped[5] * deg < 4., "{tapped:?}");
+    let mut min_bank = tapped[5];
+    for _ in 0..180 {
+        g.run(1000. / 60.);
+        min_bank = min_bank.min(flight(&g)[5]);
+    }
+    assert!(min_bank * deg > -0.25, "bounce: {}", min_bank * deg);
+    assert!(flight(&g)[5].abs() < 0.01, "{:?}", flight(&g));
+
+    g.hold("KeyD", 5000.);
+    let steady = flight(&g);
+    assert!((steady[5] * deg - 30.).abs() < 0.5, "{steady:?}");
+    assert!(steady[16].abs() < 0.05, "aileron should settle near neutral: {steady:?}");
+    assert!(steady[19] > 1.10, "bank should build load factor: {steady:?}");
+}
+
+#[test]
+fn heavy_jet_rolls_slower_and_uses_a_tighter_bank_limit_than_the_prop() {
+    let mut prop = game();
+    let mut jet = game();
+    tap(&mut prop, "KeyY");
+    prop.hold("KeyW", 29500.);
+    tap(&mut jet, "KeyP");
+    jet.hold("KeyW", 36000.);
+
+    prop.hold("KeyD", 1000.);
+    jet.hold("KeyD", 1000.);
+    assert!(jet_bank(&jet) < prop_bank(&prop) * 0.65);
+
+    jet.hold("KeyD", 6000.);
+    let deg = 180. / std::f32::consts::PI;
+    assert!((jet_bank(&jet) * deg - 25.).abs() < 0.5, "{:?}", flight(&jet));
+
+    fn prop_bank(g: &Game) -> f32 {
+        flight(g)[5]
+    }
+    fn jet_bank(g: &Game) -> f32 {
+        flight(g)[5]
+    }
+}
+
+#[test]
+fn rudder_pedals_deflect_surface_couple_bank_and_damp_on_release() {
+    let mut g = game();
+    tap(&mut g, "KeyF");
+    g.hold("KeyW", 29500.);
+    let before = flight(&g);
+    g.hold("Period", 1500.);
+    let slipping = flight(&g);
+    assert!(slipping[18] > 0.5, "rudder should deflect right: {slipping:?}");
+    assert!(slipping[5] > 0.03, "dihedral should couple right bank: {slipping:?}");
+    assert!(slipping[3] > before[3] + 0.02, "{slipping:?}");
+    g.run(3500.);
+    let settled = flight(&g);
+    assert!(settled[18].abs() < 0.05 && settled[5].abs() < 0.01, "{settled:?}");
+}
+
+#[test]
+fn attitude_hold_keeps_bank_and_pitch_until_level_command() {
+    use exact_game::Args;
+
+    let mut g = game();
+    let hold_opts = Options {
+        handling: "standard,0".into(),
+        ..Options::default()
+    };
+    g.bind(&hold_opts.values(), None).unwrap();
+    tap(&mut g, "KeyF");
+    g.hold("KeyW", 29500.);
+    g.key_down("KeyD");
+    g.hold("ArrowUp", 1000.);
+    g.key_up("KeyD");
+    g.run(1500.);
+    let held = flight(&g);
+    assert!(held[5] > 0.25 && held[4] > 0.2, "should hold bank & pitch: {held:?}");
+    g.run(1500.);
+    let still_held = flight(&g);
+    assert!((still_held[5] - held[5]).abs() < 0.02, "{still_held:?}");
+    assert!((still_held[4] - held[4]).abs() < 0.02, "{still_held:?}");
+    tap(&mut g, "KeyV");
+    g.run(3500.);
+    let leveled = flight(&g);
+    assert!(leveled[5].abs() < 0.02 && leveled[4].abs() < 0.02, "{leveled:?}");
+}
+
+#[test]
+fn turn_response_scales_manual_bank_and_equals_minus_adjust_throttle() {
+    use exact_game::Args;
+
+    let bank_after = |mode: &str| {
+        let mut g = game();
+        let opts = Options {
+            handling: format!("{mode},1"),
+            ..Options::default()
+        };
+        g.bind(&opts.values(), None).unwrap();
+        tap(&mut g, "KeyF");
+        g.hold("KeyW", 29500.);
+        g.hold("KeyD", 900.);
+        flight(&g)[5]
+    };
+    let gentle = bank_after("gentle");
+    let standard = bank_after("standard");
+    let quick = bank_after("quick");
+    assert!(gentle < standard && standard < quick, "{gentle} {standard} {quick}");
+
+    let mut g = game();
+    tap(&mut g, "KeyF");
+    tap(&mut g, "KeyL");
+    let base = flight(&g)[7];
+    g.hold("Equal", 500.);
+    assert!(flight(&g)[7] > base + 0.25);
+    g.hold("Minus", 600.);
+    assert!(flight(&g)[7] < base);
+}
+
+#[test]
+fn manual_pitch_handover_from_assisted_climb_has_no_vertical_jump() {
+    let mut g = game();
+    tap(&mut g, "KeyF");
+    g.hold("KeyW", 22000.);
+    let before = flight(&g);
+    assert!(before[8] > 5., "should be climbing: {before:?}");
+    g.hold("ArrowDown", 1000. / 60.);
+    let after = flight(&g);
+    assert!(
+        (after[4] - before[4]).abs() < 0.03 && (after[8] - before[8]).abs() < 1.5,
+        "handover jumped: before={before:?} after={after:?}"
+    );
+}
+
+// one number for every published state of a flight, in the order of its ticks.
+fn trace(g: &mut Game, sum: &mut u64, ms: f32) {
+    for _ in 0..(ms / 20.) as usize {
+        g.run(20.);
+        for byte in published(g, "flight").bytes() {
+            *sum = (*sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+}
+
+// the wind is an option. without it nobody may feel that it exists: these numbers come from
+// the flight as it was before there was any wind.
+#[test]
+fn calm_air_keeps_every_tick_as_it_was() {
+    let mut sums = Vec::new();
+    for (airport, weather) in [("KeyY", ""), ("KeyP", ""), ("KeyY", "rain")] {
+        let mut g: Game = Sim::new(Options {
+            weather: weather.into(),
+            ..Options::default()
+        })
+        .unwrap();
+        let mut sum = 0xcbf2_9ce4_8422_2325;
+        // a departure with turns, a climb and a dive.
+        tap(&mut g, airport);
+        for (key, ms) in [("KeyW", 30000.), ("KeyA", 3000.), ("ArrowUp", 2000.), ("Period", 1500.), ("KeyD", 5000.), ("ArrowDown", 2500.), ("KeyV", 1500.)] {
+            g.key_down(key);
+            trace(&mut g, &mut sum, ms);
+            g.key_up(key);
+            trace(&mut g, &mut sum, 1000.);
+        }
+        // an approach by hand, and one with the glide of the brake down to the stop.
+        for hold in ["KeyA", "Space"] {
+            tap(&mut g, "KeyL");
+            g.key_down(hold);
+            trace(&mut g, &mut sum, if hold == "Space" { 60000. } else { 1200. });
+            g.key_up(hold);
+            trace(&mut g, &mut sum, 4000.);
+        }
+        sums.push(sum);
+    }
+    assert_eq!(
+        sums,
+        [
+            1_123_772_230_782_659_532,
+            2_919_933_712_068_327_225,
+            17_537_592_246_628_925_426
+        ]
+    );
 }

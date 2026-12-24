@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
-import { crowdActivity } from "../deck/activity.js";
 import survey from "../deck/activity.json";
 import district from "../deck/district.json";
 import { footTraffic } from "../deck/foot-traffic.js";
 import paths from "../deck/footways.json";
-import { createPedestrians, createPeople, legPose } from "../deck/pedestrians.js";
-import { Matrix4, Scene } from "../deck/three.js";
+import { act } from "../deck/pedestrians.js";
 import { streetClearance } from "../deck/spatial.js";
+import { trafficLights } from "../deck/traffic-flow.js";
 import { carSweep, strike, tumble } from "../deck/walker-impacts.js";
+import { dress } from "../deck/wardrobe.js";
+import { crowdActivity } from "./pack/crowd.mjs";
+import { openLife } from "./pack/life.mjs";
 
 const parked = { x: 0, z: 0, carX: 120, carZ: 120, carHeading: 0, speed: 0 };
 const crossing = { walks: [], crossings: [[[-6, 0], [6, 0], 1.7, 10.3]] };
@@ -21,6 +23,21 @@ const sidewalk = {
   crossings: [],
 };
 
+// the people on some footways, in a city where everything is here already.
+function walkersOn(footways, crowd, ground, clearance) {
+  const life = openLife({ footways, crowd }), update = footTraffic(life, ground, clearance);
+  life.work();
+  return update;
+}
+
+// somebody who walks along the middle of the sidewalk.
+function stroller(update) {
+  for (let i = 0; i < 3000; i++) {
+    const found = update(parked, i && 1 / 30).find((p) => p.moving && p.x > 10 && p.x < 35 && p.z > 0);
+    if (found) return found;
+  }
+}
+
 test("baked routes have a curb at both ends of each crossing and lie inside the district", () => {
   expect(paths.bounds).toEqual(district.bounds);
   const [north, east, south, west] = paths.bounds;
@@ -32,15 +49,10 @@ test("baked routes have a curb at both ends of each crossing and lie inside the 
         inside(a) && inside(b) && start > 0 && end > start && end < Math.hypot(b[0] - a[0], b[1] - a[1]),
     ),
   ).toBe(true);
-  const stale = createPedestrians(null, { bounds: [0, 0, 0, 0] }, null, null, paths);
-  expect(stale.update(parked, 0)).toBe(false);
-  expect(stale.canGreet({})).toBeFalse();
-  expect(stale.greet(null)).toBeFalse();
-  expect(stale.greeting).toBeNull();
 });
 
 test("the opening block has pedestrians by day, fewer after midnight and none in high flight", () => {
-  const update = footTraffic(paths, crowdActivity(survey.sites));
+  const update = walkersOn(paths, crowdActivity(survey.sites));
   const spawn = { ...parked, x: 21.745, z: -268.604, carX: 21.745, carZ: -268.604 };
   const nearby = update(spawn, 0, null, 14);
   const day = nearby.length;
@@ -51,8 +63,8 @@ test("the opening block has pedestrians by day, fewer after midnight and none in
 });
 
 test("busier pavements get more walkers, with pairs keeping their place as the camera moves", () => {
-  const quiet = footTraffic(sidewalk, () => 0.55);
-  const busy = footTraffic(sidewalk, () => 1.65);
+  const quiet = walkersOn(sidewalk, () => 0.55);
+  const busy = walkersOn(sidewalk, () => 1.65);
   const before = busy(parked, 0);
   expect(before.length).toBeGreaterThan(quiet(parked, 0).length);
   expect(
@@ -63,26 +75,26 @@ test("busier pavements get more walkers, with pairs keeping their place as the c
     expect(p.y).toBeCloseTo(0.147);
     expect(Math.abs(p.x - positions.get(p.style))).toBeLessThan(0.06);
   }
-  const replay = footTraffic(sidewalk, () => 1.65);
+  const replay = walkersOn(sidewalk, () => 1.65);
   expect(replay(parked, 0).map((p) => p.style)).toEqual([...positions.keys()]);
 });
 
 test("walkers wait on a raised pavement, descend onto the crossing and yield to an approaching car", () => {
-  const update = footTraffic(crossing);
+  const update = walkersOn(crossing);
   let waited = false,
     crossed = false,
     departure;
-  for (let i = 0; i < 60 * 60; i++) {
+  for (let i = 0; i < 60 * 400; i++) {
     const [p] = update(parked, 1 / 60);
     if (!p.moving && p.y > 0.14) waited = true;
     if (p.moving && p.y < 0.03) crossed = true;
-    if (waited && crossed && p.moving && p.s < 0.1 && Math.sin(p.yaw) > 0) {
+    if (waited && crossed && p.legs[p.leg].street && p.moving && p.y > 0.14 && p.x < 0 && Math.sin(p.yaw) > 0) {
       departure = p;
       break;
     }
   }
   expect(departure).toBeDefined();
-  const car = { ...parked, carX: departure.x, carZ: 8, speed: 9 };
+  const car = { ...parked, carX: departure.x + 2.5, carZ: 8, speed: 9 };
   const start = departure.x;
   for (let i = 0; i < 60; i++) update(car, 1 / 60);
   expect(departure.x - start).toBeLessThan(0.2);
@@ -92,9 +104,95 @@ test("walkers wait on a raised pavement, descend onto the crossing and yield to 
   expect(departure.y).toBeCloseTo(0.022);
 });
 
+test("people wait for the light, look, go together and have crossed before the cars drive", () => {
+  const footways = {
+    walks: [[[-40, -7.7], [40, -7.7]], [[-40, 7.7], [40, 7.7]]],
+    crossings: [[[0, -7.7], [0, 7.7], 1.7, 13.7]],
+  };
+  const signals = [{ x: -9, y: 5, z: 5, dx: 1, dz: 0, delay: 0 }, { x: 9, y: 5, z: -5, dx: -1, dz: 0, delay: 0 }];
+  const life = openLife({ footways, crowd: () => 2, planted: { signals } }), lights = trafficLights(life);
+  const update = footTraffic(life);
+  life.work();
+  const over = new Set();
+  let ready = 0, together = 0, glances = 0;
+  for (let i = 0; i < 30 * 48 * 4; i++) {
+    lights.step(i / 30);
+    const people = update(parked, 1 / 30, null, 14, i / 30).filter((p) => p.path.crossing);
+    const waiting = people.filter((p) => !p.moving && Math.abs(p.z) < 7.7 && Math.abs(p.x) < 2), street = people.filter((p) => p.y < 0.03);
+    if (lights.color(0) === "green" && i > 30 * 48) expect(street).toHaveLength(0);
+    if (lights.color(0) === "amber") ready = Math.max(ready, waiting.length);
+    for (const p of waiting) if (Math.abs(p.look) > 0.4) glances++;
+    together = Math.max(together, street.length);
+    for (const p of street) over.add(p);
+    for (const [k, a] of waiting.entries())
+      for (const b of waiting.slice(0, k)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.4);
+  }
+  expect(ready).toBeGreaterThanOrEqual(8);
+  expect(together).toBeGreaterThanOrEqual(7);
+  expect(glances).toBeGreaterThan(30);
+  expect(over.size).toBe(20);
+});
+
+test("people walk around a car that stands on their crossing, and past one at the kerb", () => {
+  const crossings = [[[0, -7.7], [0, 7.7], 1.7, 13.7]], walks = [[[-40, -7.7], [40, -7.7]], [[-40, 7.7], [40, 7.7]]];
+  for (const [carX, carZ] of [[0, 0], [1.4, -2], [-12, -4.9]]) {
+    const life = openLife({ footways: { walks, crossings }, crowd: () => 2, planted: { signals: [{ x: -9, y: 5, z: 5, dx: 1, dz: 0, delay: 0 }] } });
+    const update = footTraffic(life), car = { ...parked, x: 0, z: 0, carX, carZ, carHeading: Math.PI / 2 }, stood = new Map(), crossed = new Set();
+    life.work();
+    for (let i = 0; i < 30 * 48 * 3; i++) {
+      for (const p of update(car, 1 / 30, null, 14, i / 30)) {
+        const across = Math.abs(p.z - carZ), along = Math.abs(p.x - carX), street = p.path.crossing && Math.abs(p.z) < 5.8;
+        expect(across < 1 && along < 2.3, "inside the car").toBe(false);
+        // whoever walks along the pavement or has set foot in the street goes on.
+        const still = p.moving && p.pace < 0.2 && (street || (!p.path.crossing && along < 6)) ? (stood.get(p) ?? 0) + 1 / 30 : 0;
+        stood.set(p, still);
+        expect(still, "stands in the way").toBeLessThan(2.5);
+        if (street) crossed.add(p.style);
+      }
+    }
+    expect(crossed.size).toBeGreaterThan(8);
+  }
+});
+
+test("whoever stands in the way of a car on the pavement jumps aside, away from the wall", () => {
+  // a pavement with houses along one side.
+  const wall = (x, z, dx, dz, reach) => (dz > 0 ? Math.min(reach, (1.9 - z) / dz) : reach);
+  const update = walkersOn(sidewalk, () => 3, () => 0.145, wall);
+  const people = update(parked, 0), groups = people.filter((p) => p.talk);
+  expect(groups.length).toBeGreaterThan(1);
+  for (const p of groups) expect(groups.filter((q) => q.talk === p.talk)).toHaveLength(p.talk.size);
+  // from one end of the street to the other, half on the lanes of the walkers.
+  let closest = Infinity;
+  for (let x = -45; x < 120; x += 9 / 60) {
+    const car = { ...parked, x, z: 0.6, carX: x, carZ: 0.6, carHeading: Math.PI / 2, speed: 9 };
+    for (const p of update(car, 1 / 60)) {
+      expect(p.fall).toBeFalsy();
+      if (Math.abs(p.x - x) < 2.2) closest = Math.min(closest, Math.abs(p.z - 0.6));
+    }
+  }
+  expect(closest).toBeGreaterThan(1.2);
+  for (let i = 0; i < 240; i++) update(parked, 1 / 60);
+  for (const p of groups) expect(Math.hypot(p.offX, p.offZ)).toBeCloseTo(0);
+});
+
+test("neighbours do not walk in step", () => {
+  const update = walkersOn(sidewalk, () => 4), people = update(parked, 0).filter((p) => p.moving);
+  for (const p of people) p.clothes = dress(p.style);
+  for (let i = 0; i < 600; i++) {
+    update(parked, 1 / 60);
+    for (const p of people) act(p, 1 / 60);
+  }
+  for (const [k, a] of people.entries())
+    for (const b of people.slice(0, k)) {
+      if (Math.hypot(a.x - b.x, a.z - b.z) > 4 || a.move !== b.move) continue;
+      expect(Math.abs(Math.sin((a.gait - b.gait) / 2))).toBeGreaterThan(0.02);
+    }
+  expect(new Set(people.map((p) => p.speed)).size).toBeGreaterThan(people.length / 2);
+});
+
 test("a pedestrian sidesteps, looks at the car and resumes walking once it passes", () => {
-  const update = footTraffic(sidewalk);
-  const walker = update(parked, 0).find((p) => p.x > 10 && p.x < 35 && p.z > 0);
+  const update = walkersOn(sidewalk);
+  const walker = stroller(update);
   const lane = walker.z;
   const car = { ...parked, carZ: 8, carX: walker.x, speed: 8 };
   for (let i = 0; i < 20; i++) update(car, 1 / 60);
@@ -109,9 +207,9 @@ test("a pedestrian sidesteps, looks at the car and resumes walking once it passe
 
 test("walkers pass the player at walking and running speeds, then regain their lane", () => {
   for (const speed of [0, 1.6, 6]) {
-    const update = footTraffic(sidewalk);
+    const update = walkersOn(sidewalk);
     const player = { ...parked, walking: true, speed };
-    const walker = update(player, 0).find(p => p.x > 10 && p.x < 35 && p.z > 0);
+    const walker = stroller(update);
     const lane = walker.z;
     player.x = walker.x - 2.7;
     player.z = lane;
@@ -129,10 +227,10 @@ test("walkers pass the player at walking and running speeds, then regain their l
 });
 
 test("a greeting pauses one trip, turns toward the player and releases without catching up", () => {
-  const update = footTraffic(sidewalk);
-  const player = { ...parked, walking: true, x: 24, z: -2 };
-  const crowd = update(player, 0);
-  const walker = crowd.find(p => p.distance2 < 9);
+  const update = walkersOn(sidewalk);
+  const crowd = update(parked, 0), walker = crowd.find(p => p.moving);
+  const player = { ...parked, walking: true, x: walker.x, z: walker.z - 2 };
+  update(player, 0);
   const neighbour = crowd.find(p => p !== walker && p.moving);
   const { x, z, yaw, phase } = walker;
   const neighbourPhase = neighbour.phase;
@@ -159,9 +257,10 @@ test("a greeting pauses one trip, turns toward the player and releases without c
 });
 
 test("running past a speaker leaves room without dragging them off their path", () => {
-  const update = footTraffic(sidewalk);
-  const player = { ...parked, walking: true, x: 24, z: -2, heading: Math.PI };
-  const walker = update(player, 0).find(p => p.distance2 < 9);
+  const update = walkersOn(sidewalk);
+  const walker = update(parked, 0).find(p => p.moving);
+  const player = { ...parked, walking: true, x: walker.x, z: walker.z - 2, heading: Math.PI };
+  update(player, 0);
   const { x, z } = walker;
   player.x = x;
   expect(update.greet(walker)).toBeTrue();
@@ -175,17 +274,22 @@ test("running past a speaker leaves room without dragging them off their path", 
 });
 
 test("greetings are local to active street walkers and cannot freeze recovery or road crossings", () => {
-  const update = footTraffic(sidewalk);
-  const player = { ...parked, walking: true, x: 80, z: 2 };
-  const pair = update(player, 0).filter(p => p.distance2 < 9);
+  // the place of a pavement decides who walks there. take the first one with two people
+  // who stand at its end, one beside the other.
+  let update, player, pair;
+  for (let z = 0; pair?.length !== 2 && z < 400; z++) {
+    update = walkersOn({ walks: [[[0, z], [80, z]]], crossings: [] });
+    player = { ...parked, walking: true, x: 80, z: z + 2 };
+    pair = update(player, 0).filter(p => p.distance2 < 9 && !p.moving);
+  }
   expect(pair).toHaveLength(2);
-  expect(pair.every(p => !p.moving && update.canGreet(p))).toBeTrue();
+  expect(pair.every(p => update.canGreet(p))).toBeTrue();
   expect(update.greet({ ...pair[0] })).toBeFalse();
   expect(update.canGreet({ ...pair[0], fall: {} })).toBeFalse();
   expect(update.canGreet({ ...pair[0], returnTo: {} })).toBeFalse();
   for (const [mode, flight] of [
     [{ walking: false }], [{ replay: true }], [{ spectating: true }], [{ room: "lobby" }],
-    [{ roadY: 12 }], [{ x: 65 }], [{}, { x: 80, z: 0, y: 100 }],
+    [{ roadY: 12 }], [{ x: 65 }], [{}, { x: 80, z: player.z - 2, y: 100 }],
   ]) {
     update(player, 0);
     expect(update.greet(pair[0])).toBeTrue();
@@ -193,10 +297,10 @@ test("greetings are local to active street walkers and cannot freeze recovery or
     expect(update.greeting).toBeNull();
     expect(update.greet(pair[1])).toBeFalse();
   }
-  const intersection = footTraffic(crossing);
-  const observer = { ...player, x: 0 };
+  const intersection = walkersOn(crossing);
+  const observer = { ...player, x: 0, z: 2 };
   let person;
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 6000; i++) {
     [person] = intersection(observer, 1 / 30);
     if (person.y < 0.03) break;
   }
@@ -204,44 +308,9 @@ test("greetings are local to active street walkers and cannot freeze recovery or
   expect(intersection.greet(person)).toBeFalse();
 });
 
-test("the existing hand instance rises to eye level, waves, then rests", () => {
-  const scene = new Scene();
-  const previous = globalThis.document;
-  const context = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
-  let crowd;
-  try {
-    globalThis.document = { createElement: () => ({ getContext: () => context }) };
-    crowd = createPeople(scene, { domElement: { clientWidth: 390 } }, footTraffic(sidewalk));
-  } finally {
-    if (previous) globalThis.document = previous;
-    else delete globalThis.document;
-  }
-  const player = { ...parked, walking: true, x: 24, z: -2 };
-  crowd.update(player, 0);
-  const i = crowd.people.findIndex(p => p.distance2 < 9);
-  const walker = crowd.people[i];
-  expect(crowd.greet(walker)).toBeTrue();
-  const matrix = new Matrix4();
-  const hands = scene.getObjectByName("foot-hand");
-  const raised = [];
-  for (let frame = 0; frame < 135; frame++) {
-    crowd.update(player, 1 / 60);
-    hands.getMatrixAt(i * 2 + 1, matrix);
-    if (matrix.elements[13] > walker.y + 1.6 * walker.scale) raised.push(matrix.elements[12]);
-  }
-  expect(raised.length).toBeGreaterThan(30);
-  expect(Math.max(...raised) - Math.min(...raised)).toBeGreaterThan(0.15);
-  expect(matrix.elements[13]).toBeLessThan(walker.y + walker.scale);
-  expect(hands.count).toBe(2 * crowd.count);
-  crowd.reset();
-  expect(crowd.greeting).toBeNull();
-  expect(crowd.greet(walker)).toBeFalse();
-  crowd.dispose();
-});
-
 function approach(speed = 14, options = {}, flight = null) {
-  const update = footTraffic(sidewalk, undefined, () => 0.145);
-  const walker = update(parked, 0).find((p) => p.x > 10 && p.x < 35 && p.z > 0);
+  const update = walkersOn(sidewalk, undefined, () => 0.145);
+  const walker = stroller(update);
   const { x, z } = walker;
   const car = { ...parked, x, carX: x, speed, ...options };
   for (let offset = 2.8; offset > 0 && !walker.fall; offset -= Math.abs(speed) / 60) {
@@ -311,7 +380,8 @@ test("sweeps catch a hit between frames, distinguish a near miss and reject a te
 });
 
 test("wall deflection keeps the body outside the building and the result stable across frame rates", () => {
-  const clearance = streetClearance({ buildings: [[[-10, -5], [10, -5], [10, -8], [-10, -8]]] }, { radius: 0.28 });
+  const block = [[-10, -5], [10, -5], [10, -8], [-10, -8]];
+  const clearance = streetClearance(openLife({ district: { buildings: [block] } }), { radius: 0.28 });
   const results = [];
   for (const fps of [24, 60, 120]) {
     const p = launch();
@@ -343,20 +413,4 @@ test("a walker caught on the hood slides off before recovering", () => {
   }
   expect(supported).toBe(true);
   expect(p.fall).toBeNull();
-});
-
-test("the knee links reach the ankle while the planted foot counters forward motion", () => {
-  for (let frame = 0; frame < 60; frame++) {
-    const phase = (frame / 60) * 2 * Math.PI;
-    const { hip, z, lift, upper, lower } = legPose(phase, 1);
-    expect(-0.424 * (Math.sin(upper) + Math.sin(lower))).toBeCloseTo(z, 5);
-    expect(hip - 0.424 * (Math.cos(upper) + Math.cos(lower))).toBeCloseTo(0.087 + lift, 5);
-    if (frame <= 30) {
-      expect(lift).toBeCloseTo(0);
-      expect(z + (frame * 0.655) / 30).toBeCloseTo(0.655 / 2);
-    } else {
-      expect(lift).toBeGreaterThan(0);
-      expect(legPose(phase + Math.PI, 1).lift).toBeCloseTo(0);
-    }
-  }
 });

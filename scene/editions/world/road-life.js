@@ -1,4 +1,7 @@
 import * as T from "./three.js";
+import { darkens } from "./air.js";
+import { aroundEye } from "./motion.js";
+import { splitWheels } from "./wheels.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -8,15 +11,6 @@ const dubai = place.key === "dubai-drive",
   sf = place.key === "sf-drive",
   calgary = place.key === "calgary-drive",
   northAmerica = ny || sf || calgary;
-const stores = calgary
-  ? ["BOW RIVER   COFFEE", "STEPHEN AVE   DELI", "CHINOOK   MARKET", "FOOTHILLS   BAKERY"]
-  : sf
-    ? ["GOLDEN GATE   BAKERY", "PACIFIC   COFFEE", "NORTH BEACH   PIZZA", "BAYVIEW   MARKET"]
-    : ny
-      ? ["FIFTH & FINCH   DELI", "ORCHARD   COFFEE", "EAST RIVER   PIZZA", "STATION   DRUGS"]
-      : dubai
-        ? ["NOOR   •   نور", "KARAK   •   كرك", "OASIS MARKET   •   الواحة", "SAFA   •   الصفا"]
-        : ["FOURNIL   •   فرن", "CAFÉ SOUK   •   قهوة", "MAISON DU CÈDRE   •   الأرز", "ZAYTOUN   •   زيتون"];
 const arabic = {
   "Burj Khalifa": "برج خليفة",
   "Dubai Mall": "دبي مول",
@@ -45,71 +39,38 @@ const arabic = {
   Tyre: "صور",
 };
 
-// a single atlas keeps all destination boards and windows in one draw call.
-function storefronts(places) {
-  const rows = Math.ceil((places.length + stores.length) / 4);
+// a single atlas keeps all destination boards in one draw call.
+function roadSigns(places) {
+  const rows = Math.ceil(places.length / 4);
   const map = canvasMap(1536, rows * 128, (c) => {
-    const signs = [...stores, ...places.map((p) => p[0])];
-    signs.forEach((name, i) => {
+    places.forEach(([name], i) => {
       c.save();
       c.translate((i % 4) * 384, Math.floor(i / 4) * 128);
       c.textBaseline = "middle";
       c.textAlign = "center";
-      if (i < stores.length) {
-        c.fillStyle = "#241e1b";
-        c.fillRect(0, 0, 384, 128);
-        c.fillStyle = ["#9c3527", "#1b5258", "#264266", "#435e39"][i];
-        c.fillRect(3, 3, 378, 40);
-        c.fillStyle = "#fff4c8";
-        c.font = "bold 21px Arial";
-        c.fillText(name, 192, 23, 340);
-        for (let b = 0; b < 5; b++) {
-          const x = 7 + b * 75;
-          const glass = c.createLinearGradient(0, 46, 0, 126);
-          glass.addColorStop(0, "#fcdca2");
-          glass.addColorStop(0.16, "#805841");
-          glass.addColorStop(0.42, "#2e4045");
-          glass.addColorStop(1, "#568083");
-          c.fillStyle = glass;
-          c.fillRect(x, 46, 70, 74);
-          c.fillStyle = "#faead5";
-          c.fillRect(x + 20, 50, 30, 3);
-          c.fillStyle = "#ebdec2";
-          c.fillRect(x + 34, 46, 2, 74);
-          if (b === 2) {
-            c.fillRect(x + 27, 82, 2, 12);
-            c.fillRect(x + 41, 82, 2, 12);
-          } else {
-            c.fillStyle = "#11191d";
-            c.fillRect(x, 101, 70, 4);
-            c.fillRect(x, 83, 70, 4);
-          }
-        }
+      c.fillStyle = northAmerica ? "#075f47" : dubai ? "#0c488d" : "#125a94";
+      c.fillRect(0, 0, 384, 128);
+      c.strokeStyle = "#f8f7e7";
+      c.lineWidth = 4;
+      c.strokeRect(6, 6, 372, 116);
+      c.fillStyle = c.strokeStyle;
+      c.font = "bold 38px Arial";
+      c.fillText(name, 224, northAmerica ? 58 : 84, 279);
+      if (!northAmerica) {
+        c.font = "bold 32px Arial";
+        c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
       } else {
-        c.fillStyle = northAmerica ? "#075f47" : dubai ? "#0c488d" : "#125a94";
-        c.fillRect(0, 0, 384, 128);
-        c.strokeStyle = "#f8f7e7";
-        c.lineWidth = 4;
-        c.strokeRect(6, 6, 372, 116);
-        c.fillStyle = c.strokeStyle;
-        c.font = "bold 38px Arial";
-        c.fillText(name, 224, northAmerica ? 58 : 84, 279);
-        if (!northAmerica) {
-          c.font = "bold 32px Arial";
-          c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
-        } else {
-          c.font = "bold 16px Arial";
-          c.fillText(calgary ? "CALGARY" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
-        }
-        c.beginPath();
-        c.moveTo(47, 94);
-        c.lineTo(47, 33);
-        c.moveTo(25, 55);
-        c.lineTo(47, 33);
-        c.lineTo(69, 55);
-        c.lineWidth = 9;
-        c.stroke();
+        c.font = "bold 16px Arial";
+        c.fillText(calgary ? "CALGARY" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
       }
+      c.beginPath();
+      c.moveTo(47, 94);
+      c.lineTo(47, 33);
+      c.moveTo(25, 55);
+      c.lineTo(47, 33);
+      c.lineTo(69, 55);
+      c.lineWidth = 9;
+      c.stroke();
       c.restore();
     });
   });
@@ -278,7 +239,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   root.visible = false;
   scene.add(root);
   const clear = airportClearance(data);
-  const atlas = storefronts(data.places);
+  const atlas = roadSigns(data.places);
   const metal = new T.MeshStandardMaterial({ roughness: 0.68 });
   const leaf = new T.MeshStandardMaterial({ roughness: 0.88, side: T.DoubleSide });
   const lamps = new T.MeshBasicMaterial({ toneMapped: false });
@@ -320,8 +281,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   const boards = new T.Mesh(new T.BufferGeometry(), atlas.material);
   boards.frustumCulled = false;
   root.add(boards);
-  const fleet = cars.map((car) => batch(car.geometry, car.material, capacity));
-  const lights = batch(new T.BoxGeometry(), new T.MeshBasicMaterial({ toneMapped: false }), capacity * 4);
+  // a car is its body and the lenses of both ends, which are pieces of the body that shine.
+  const lens = new T.MeshBasicMaterial({
+    side: T.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const models = cars.map((car) => {
+    const { front, rear } = splitWheels(car);
+    return [batch(car.geometry, car.material, capacity), batch(front, lens, capacity), batch(rear, lens, capacity)];
+  });
+  const fleet = models.flat();
   const patch = canvasMap(64, 128, (c) => {
     c.fillStyle = "#000d";
     c.filter = "blur(5px)";
@@ -329,7 +297,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   });
   const contact = batch(
     new T.PlaneGeometry(2.95, 5.9).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false }),
+    darkens(new T.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false })),
     capacity,
   );
   function put(mesh, x, y, z, w, h, d, yaw, tint, pitch = 0) {
@@ -372,7 +340,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
       if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
-      // in the foothills the highway verge has spruce stands and open shoulders.
+      // in the foothills the highway has open shoulders.
       if (calgary && s.z > 11500 && /Trans-Canada Highway|Highway 1A/.test(s.name)) continue;
       const { dx, dz, width } = s;
       const yaw = Math.atan2(-dx, -dz);
@@ -429,7 +397,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
               -dz * side,
               5.4,
               1.8,
-              target + stores.length,
+              target,
             );
             signs++;
             continue;
@@ -449,7 +417,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             pz = b - dx * side * 1.6;
           const slope = height(px + dx, pz + dz) - height(px - dx, pz - dz);
           put(pools, px, height(px, pz) + 0.154, pz, h, 1, h * 1.55, yaw, null, Math.atan2(slope, 2));
-        } else if (width < 14 || dubai) {
+        } else if (dubai || (width < 14 && !place.land)) {
+          // the land grows its own trees where the satellite sees them.
           const h = (dubai ? 6.2 : 3.9) + (seed % 17) * 0.109;
           put(posts, x, y + h * 0.5, z, 0.31, h, 0.31, 0, 0x79624a);
           const scale = dubai ? 1 : 1.7 + (seed % 11) * 0.07;
@@ -466,57 +435,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
           );
         }
       }
-    }
-    // select an existing street-facing wall, never a floating roadside shop.
-    let shops = 0;
-    for (const [x, z, w, d, h, a] of blocks) {
-      if (shops >= 44) break;
-      if (h < 4 || Math.max(w, d) > 75 || (x - poseX) ** 2 + (z - poseZ) ** 2 > 160 ** 2 || !available(x, z))
-        continue;
-      let nearest,
-        quality = Infinity;
-      for (const s of near) {
-        if (s.layer || s.width > 14) continue;
-        const q = dist2(s, x, z);
-        if (q < quality) {
-          quality = q;
-          nearest = s;
-        }
-      }
-      if (!nearest) continue;
-      const along = projection(nearest, x, z);
-      const u = nearest.x + along * nearest.dx - x,
-        v = nearest.z + along * nearest.dz - z;
-      const c = Math.cos(a),
-        b = Math.sin(a);
-      const normalX = u * c + v * b,
-        normalZ = v * c - u * b;
-      const across = Math.abs(normalX) > Math.abs(normalZ);
-      const span = across ? d : w,
-        depth = across ? w : d;
-      const sign = Math.sign(across ? normalX : normalZ);
-      const dx = sign * (across ? c : -b),
-        dz = sign * (across ? b : c);
-      const setback = u * dx + v * dz - depth / 2 - nearest.width / 2;
-      if (span < 6 || setback < 0.35 || setback > 14) continue;
-      const m = x + dx * (depth / 2 + 0.08),
-        n = z + dz * (depth / 2 + 0.08);
-      const base = height(m, n);
-      if (Math.abs(base - height(x, z)) > 1) continue;
-      const width = Math.min(12, span - 0.4);
-      panel(m, base + 0.08, n, dx, dz, width, 3.28, Math.floor(Math.abs(x + z)) % stores.length);
-      put(
-        bars,
-        m + dx * 0.32,
-        base + 3.43,
-        n + dz * 0.32,
-        width + 0.16,
-        0.14,
-        0.83,
-        Math.atan2(dx, dz),
-        0x4f4941,
-      );
-      shops++;
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
@@ -611,63 +529,17 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
+    if (aroundEye(x, y, z, dx, dz, 2.8, 1.35)) return;
     const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
     const f = Math.min(1, 1 / s.length);
     const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
     const pitch = -Math.atan2(slope + rise, 2);
-    const suv = id % 5 === 0,
-      scale = suv ? 2.16 : 2.39;
-    const mesh = fleet[+suv];
-    put(
-      mesh,
-      x,
-      y - scale * mesh.geometry.boundingBox.min.y,
-      z,
-      scale,
-      scale,
-      scale,
-      yaw,
-      suv ? 0xffffff : colours[id % colours.length],
-      pitch,
-    );
+    const suv = id % 5 === 0, night = dark > 0.2;
+    const [body, front, rear] = models[+suv];
+    put(body, x, y, z, 1, 1, 1, yaw, suv ? 0xffffff : colours[id % colours.length], pitch);
+    put(front, x, y, z, 1, 1, 1, yaw, night ? 0xfff9d5 : 0x90989b, pitch);
+    put(rear, x, y, z, 1, 1, 1, yaw, v.braking ? 0xff3422 : night ? 0xfa2d18 : 0x962335, pitch);
     put(contact, x, y + 0.02, z, 1, 1, 1, yaw, null, pitch);
-    // fit each strip to the sampled body at lens height. pitch around the mesh
-    // origin, which is above the tyres on both cars.
-    const floor = -scale * mesh.geometry.boundingBox.min.y;
-    const sin = Math.sin(pitch),
-      cos = Math.cos(pitch);
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        const front = end > 0;
-        const across = side * (front ? (suv ? 0.65 : 0.63) : suv ? 0.62 : 0.535);
-        const depth = front ? (suv ? 1.796 : 2.05) : suv ? -1.9 : -2.11;
-        const vertical = (front ? (suv ? 0.94 : 0.755) : suv ? 1.08 : 0.943) - floor;
-        const along = depth * cos + vertical * sin;
-        const angle = side * (front ? (suv ? 0.56 : 0.71) : suv ? -0.37 : -0.32);
-        const tint =
-          end > 0
-            ? dark > 0.2
-              ? 0xfff9d5
-              : 0x90989b
-            : v.braking
-              ? 0xff3422
-              : dark > 0.2
-                ? 0xfa2d18
-                : 0x962335;
-        put(
-          lights,
-          x + along * dx + across * dz,
-          y + floor + vertical * cos - depth * sin,
-          z + along * dz - across * dx,
-          0.316,
-          front ? 0.044 : v.braking ? 0.084 : 0.065,
-          0.026,
-          yaw + angle,
-          tint,
-          pitch,
-        );
-      }
-    }
   }
   signal?.addEventListener(
     "abort",
@@ -679,6 +551,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         child.geometry.dispose();
         child.material.dispose();
       }
+      lens.dispose();
       patch.dispose();
       pool.dispose();
       atlas.map.dispose();
@@ -720,7 +593,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       populate(pose, target, initial);
       tick = 0.82;
     }
-    const moving = [...fleet, lights, contact];
+    const moving = [...fleet, contact];
     for (const mesh of moving) mesh.count = 0;
     for (let i = vehicles.length - 1; i >= 0; i--) {
       const v = vehicles[i];

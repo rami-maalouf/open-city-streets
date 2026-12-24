@@ -1,4 +1,6 @@
+import { trialResults } from "./sector-results.js";
 import { place } from "./location.js";
+import { racingGuide } from "./racing-guide.js";
 import { createRivals } from "./rivals.js";
 import { tiers } from "./rival-drivers.js";
 import { cityEvents, eventRun, career } from "./events.js";
@@ -7,7 +9,8 @@ import { createReplay } from "./replay.js";
 import { setGridHold } from "./drive-controls.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
-import { start, eaton, makeCourses, metres, distance } from "./routes.js";
+import { distance, metres } from "./route.js";
+import { eaton, start, tracks } from "./routes.js";
 import { readRecord, sprint, clock } from "./sprint.js";
 import { stunt, stuntBest } from "./stunt.js";
 
@@ -43,13 +46,13 @@ function courseArt(canvas, route) {
   }
 }
 
-function raceObjects(scene, car) {
+function raceObjects(scene, car, controls) {
+  const racingLine = racingGuide(scene, controls.eye);
   const ghost = car.clone();
   ghost.material = car.material.clone();
   Object.assign(ghost.material, { transparent: true, opacity: 0.34, depthWrite: false, roughness: 0.35 });
   ghost.material.color.setHex(0x73ffdf);
   ghost.material.emissive.setHex(0x15816f);
-  ghost.scale.setScalar(2.39);
   ghost.castShadow = false;
   ghost.visible = false;
   const gate = new T.Object3D();
@@ -109,17 +112,19 @@ function raceObjects(scene, car) {
   const temp = new T.Object3D();
   scene.add(markers);
   let lastLine, lastStep;
-  return (race, pose, route, along, off, elapsed) => {
+  return (race, pose, route, along, off, elapsed, mode) => {
     const run = race && race.phase !== "complete";
     gate.visible = Boolean(run);
     ghost.visible = false;
-    markers.visible = Boolean(run && off < 20);
+    const solo = run && !race.course.type;
+    racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
+    markers.visible = Boolean(run && !solo && off < 20);
     if (!run) return;
     const replay = race.ghost(elapsed);
     if (replay) {
       const [x, z, h] = replay;
       ghost.visible = Math.hypot(x - pose.x, z - pose.z) > 3;
-      ghost.position.set(x, 0.02 - car.geometry.boundingBox.min.y * 2.39, z);
+      ghost.position.set(x, 0.02, z);
       ghost.rotation.y = Math.PI - h;
     }
     const m = route.gates[race.passed],
@@ -130,6 +135,7 @@ function raceObjects(scene, car) {
     beam.color.setHex(last ? 0xffca64 : 0x54ffd1);
     stripe.color.copy(beam.color);
     stripe.opacity = 0.74;
+    if (solo) return;
     const step = Math.max(0, Math.floor(along / 6) - 1);
     if (step === lastStep && lastLine === route) return;
     lastLine = route;
@@ -148,11 +154,12 @@ function raceObjects(scene, car) {
   };
 }
 
-export function createRaces(view, scene, car, district, controls) {
-  const { directions, courses } = makeCourses(district.roads);
-  const events = cityEvents(directions);
+// routes has the finished courses, see deck/course-file.js. directions finds any other way.
+export function createRaces(view, scene, car, { routes, directions }, controls) {
+  const courses = tracks.map(({ id, name }) => ({ id, name, route: routes.get("trial/" + id) }));
+  const events = cityEvents(({ id }) => routes.get("event/" + id));
   const raceCount = events.filter((event) => event.type === "race").length;
-  const objects = raceObjects(scene, car);
+  const objects = raceObjects(scene, car, controls);
   const ui = document.createElement("div");
   ui.className = "racing";
   ui.innerHTML = `
@@ -172,6 +179,12 @@ export function createRaces(view, scene, car, district, controls) {
             <span><strong>Street scramble</strong><small>90 s · Drift &amp; smash</small></span><b class="best"></b>
           </button>
         </div>
+        <div class="line-mode" role="group" aria-label="Solo racing line">
+          <span>Solo racing line</span>
+          <button type="button" data-line="full">Full</button>
+          <button type="button" data-line="corners">Corners</button>
+          <button type="button" data-line="off">Off</button>
+        </div>
         <div class="event-actions"><button type="button" class="cruise">Free drive</button><button type="button" class="directions"></button></div>
         <p>Select a city event to race other drivers, or chase your best ghost in a solo time trial.</p>
       </div>
@@ -182,6 +195,25 @@ export function createRaces(view, scene, car, district, controls) {
     panel = el(".event-picker"),
     guide = el(".guide"),
     timer = el(".timing");
+  const lineKey = place.key + ":racing-line";
+  const modes = ui.querySelectorAll("[data-line]");
+  let lineMode = "full";
+  try {
+    const saved = localStorage.getItem(lineKey);
+    if (saved === "corners" || saved === "off") lineMode = saved;
+  } catch {}
+  const showMode = () => {
+    for (const option of modes) option.setAttribute("aria-pressed", String(option.dataset.line === lineMode));
+  };
+  for (const option of modes) option.onclick = () => {
+    lineMode = option.dataset.line;
+    showMode();
+    try {
+      localStorage.setItem(lineKey, lineMode);
+    } catch {}
+    controls.schedule();
+  };
+  showMode();
   const records = new Map(courses.map((c) => [c.id, readRecord(c)]));
   let challenge = null,
     highScore = stuntBest(),
@@ -191,7 +223,9 @@ export function createRaces(view, scene, car, district, controls) {
     route = courses[0].route,
     along = 0,
     off = 0,
-    lastReroute = null;
+    lastReroute = null,
+    // counts the questions for a way.
+    asked = 0;
   let pending = null,
     lastPoint = null,
     lastTick = 0,
@@ -199,13 +233,18 @@ export function createRaces(view, scene, car, district, controls) {
     userPose,
     oldPassed = 0;
 
+  const results = trialResults(ui, () => begin(race.course), () => navigate(null, ""));
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
-  const rivals = createRivals(scene, car, district, controls.positions);
+  const rivals = createRivals(scene, car);
   const replay = createReplay(view, controls, rivals);
   const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
+    if (!results.panel.hidden) {
+      results.panel.hidden = true;
+      setGridHold(false);
+    }
     replay.reset();
     if (race?.course.type && race.phase !== "racing") setGridHold(false);
     board.reset();
@@ -222,6 +261,7 @@ export function createRaces(view, scene, car, district, controls) {
     race = eventRun(course, tier);
     replay.reset(course);
     challenge = target = lastPoint = lastReroute = pending = null;
+    asked++;
     route = course.route;
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
@@ -235,6 +275,7 @@ export function createRaces(view, scene, car, district, controls) {
   };
 
   function toggle(open = panel.hidden) {
+    if (open && !results.panel.hidden) navigate(null, "");
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     if (open) {
@@ -250,10 +291,11 @@ export function createRaces(view, scene, car, district, controls) {
   }
   function reset() {
     dismiss();
-    challenge = pending?.id === "stunt" ? stunt(controls.positions) : null;
+    challenge = pending?.id === "stunt" ? stunt(controls.bay) : null;
     race = pending && !challenge ? sprint(pending, records.get(pending.id), controls.pace[pending.id]) : null;
     target = race || challenge ? null : eaton;
     targetName = place.destinationName;
+    asked++;
     route = challenge ? null : race ? race.course.route : courses[0].route;
     along = 0;
     lastPoint = null;
@@ -275,11 +317,22 @@ export function createRaces(view, scene, car, district, controls) {
     challenge = null;
     target = point;
     targetName = name;
-    route = point && directions(userPose ? [userPose.x, userPose.z] : start, point);
+    asked++;
+    route = null;
     lastPoint = null;
     lastReroute = null;
     along = 0;
+    if (point) seek(userPose ? [userPose.x, userPose.z] : start);
     toggle(false);
+  }
+  // find the way to the target. an old way stays until the new one is here, and an answer
+  // that nobody waits for any more changes nothing.
+  async function seek(from) {
+    const question = ++asked, found = await directions(from, target);
+    if (question !== asked || !found) return;
+    route = found;
+    lastPoint = null;
+    controls.schedule();
   }
   for (const course of courses) {
     const item = document.createElement("button");
@@ -364,7 +417,11 @@ export function createRaces(view, scene, car, district, controls) {
       if (race.passed !== oldPassed) {
         oldPassed = race.passed;
         controls.beep(race.phase === "complete");
-        if (race.phase === "complete" && race.record) records.set(race.course.id, race.best);
+        if (race.phase === "complete") {
+          if (race.record) records.set(race.course.id, race.best);
+          setGridHold(true);
+          results.show(race, pose.track ? "track" : pose.vehicle, controls.weather());
+        }
       }
     }
     const active = race && race.phase !== "complete";
@@ -372,18 +429,14 @@ export function createRaces(view, scene, car, district, controls) {
     const changed = !lastPoint || distance(lastPoint, p) > 0.2;
     if (changed && route) {
       const prev = active && race.passed > 0 ? route.gates[race.passed - 1] : 0;
-      let match = route.closest(
+      const match = route.closest(
         p,
         Math.max(0, prev - 22),
         active ? route.gates[race.passed] + 8 : route.length,
       );
       if (!race && target && match.d > 23 && (!lastReroute || distance(lastReroute, p) > 18)) {
         lastReroute = p;
-        const reroute = directions(p, target);
-        if (reroute) {
-          route = reroute;
-          match = route.closest(p);
-        }
+        seek(p);
       }
       along = match.along;
       off = match.d;
@@ -478,7 +531,7 @@ export function createRaces(view, scene, car, district, controls) {
               : metres(remaining) + " remaining",
       );
     }
-    objects(race, pose, route, along, off, elapsed);
+    objects(race, pose, route, along, off, elapsed, lineMode);
     Object.assign(state, {
       route: guide.hidden ? null : route,
       along,
@@ -495,7 +548,7 @@ export function createRaces(view, scene, car, district, controls) {
     board,
     replay,
     get closedRoad() {
-      return !!race?.course.type;
+      return !!race && (race.phase !== "complete" || !!race.course.type);
     },
     suspend() {
       board.hideMarker();

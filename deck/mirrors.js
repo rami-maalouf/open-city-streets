@@ -1,9 +1,10 @@
 import * as T from "./three.js";
 import { createCockpit } from "./cockpit.js";
+import { plain } from "./picture.js";
 import { windshield } from "./windshield.js";
 
 // a single rear-facing render feeds all three mirrors. keep it out of the
-// normal chase/flight render path, including the first shader compilation.
+// normal chase/flight render path.
 export function driverView(scene, camera, renderer, view) {
   let target,
     rear,
@@ -16,12 +17,17 @@ export function driverView(scene, camera, renderer, view) {
     glass?.hide();
     elapsed = 1;
   }
-  function update(pose, hour, weather, dt) {
+  // the cabin stays hidden until the first update. its shaders can compile before that.
+  function prepare() {
     if (!cabin) {
-      target = new T.WebGLRenderTarget(576, 160);
+      target = new T.WebGLRenderTarget(864, 240, plain);
       rear = new T.PerspectiveCamera(34, 3.6, 0.35, 285);
       cabin = createCockpit(scene, camera, view.querySelector(".atlas canvas"), target.texture);
     }
+    return cabin.root;
+  }
+  function update(pose, hour, weather, dt) {
+    prepare();
     if (!view.hasAttribute("data-cabin")) view.dataset.cabin = "true";
     elapsed += dt;
     const indoor = view.parentNode.dataset.room === "garage";
@@ -55,6 +61,7 @@ export function driverView(scene, camera, renderer, view) {
     } else glass?.hide();
   }
   return {
+    prepare,
     update,
     hide,
     dispose() {

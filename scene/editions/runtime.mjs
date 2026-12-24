@@ -1,17 +1,38 @@
 // all editions copy the shared deck scripts and styles. each region supplies its own location.
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
 
+export const fleet = [...trafficFiles, vehicleFiles.gt];
+export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 const root = resolve(import.meta.dir, "../..");
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
-  for (const name of await readdir(deck)) {
-    if (!/\.(js|css)$/.test(name)) continue;
-    const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
+  const installed = await readdir(join(site, "deck/characters")).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  for (const name of installed) {
+    if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
+      throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
+  }
+  const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
+  const shared = [...code, "people/cast.js", ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)];
+  const regional = city
+    ? (await readdir(join(root, "scene/editions/world"))).filter((name) => /\.(js|css)$/.test(name))
+    : [];
+  const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
+  const worldOwn = new Set(regional);
+  for (const name of new Set([...shared, ...regional, ...cityOwn])) {
+    const folder = cityOwn.has(name)
+      ? join(root, "scene", city)
+      : worldOwn.has(name)
+        ? join(root, "scene/editions/world")
+        : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));
-    if (source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {
+    if (!(await output.exists()) || source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {
       throw Error("refresh " + (city || "toronto") + " build, stale deck/" + name);
     }
   }

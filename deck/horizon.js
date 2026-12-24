@@ -1,8 +1,8 @@
 // the flight surface and the chart share the same projected regional map.
 import * as T from "./three.js";
-import { randomStream } from "./surfaces.js";
 import { createAerialLights } from "./aerial-lights.js";
-import { attachNightWindows } from "./night-windows.js";
+import { farHouses } from "./far-houses.js";
+import { suburbs } from "./ground.js";
 import { skyName } from "./time.js";
 
 function water(group, scene) {
@@ -34,7 +34,7 @@ function water(group, scene) {
   group.add(lake);
 }
 
-export function horizon(group, scene, { region }) {
+export function horizon(group, scene, { region, maps, city }) {
   const { north, west, step, width, height, tiles, buildings } = region;
   const w = (step * width) / tiles.length,
     h = step * height;
@@ -55,49 +55,25 @@ export function horizon(group, scene, { region }) {
         polygonOffsetUnits: -1,
       }),
     );
+    land.material.onBeforeCompile = (shader) => suburbs(shader, maps.held);
     land.position.set(north + h / 2, -0.02, west - w * (i + 0.5));
     group.add(land);
   }
   // keep draw calls local even on the flight between the two airports.
   const batches = new Map();
   for (const building of buildings) {
-    const [x, z, w, h, d] = building;
+    const [x, z, w, h, d, turn] = building;
     if (w < 1 || h < 1 || d < 1) continue;
     const id = Math.floor(x / 3200) + "," + Math.floor(z / 3200);
     if (!batches.has(id)) batches.set(id, []);
-    batches.get(id).push(building);
+    batches.get(id).push([x, z, w, d, h, -turn]);
   }
-  const facade = scene.getObjectByName("facade").material.clone();
-  facade.side = 0;
-  facade.roughness = 0.52;
-  facade.metalness = 0.28;
-  const windows = attachNightWindows(facade, "toronto");
-  // the top face doubles as the roof. omit the underside buried in the terrain.
-  const cube = new T.BoxGeometry();
-  const bottom = cube.groups[3];
-  const indices = Array.from(cube.index.array);
-  indices.splice(bottom.start, bottom.count);
-  cube.clearGroups();
-  cube.setIndex(indices);
-  const temp = new T.Object3D(),
-    random = randomStream(313);
-  for (const rows of batches.values()) {
-    const walls = new T.InstancedMesh(cube, facade, rows.length);
-    rows.forEach(([x, z, w, h, d, angle], i) => {
-      temp.rotation.y = angle;
-      temp.position.set(x, h * 0.5, z);
-      temp.scale.set(w, h, d);
-      temp.updateMatrix();
-      walls.setMatrixAt(i, temp.matrix);
-      const c = 0.6 + random() * 0.6;
-      walls.setColorAt(i, new T.Color(c, c * 0.94, c * 0.91));
-    });
-    group.add(walls);
-  }
+  const raise = farHouses(maps);
+  for (const rows of batches.values()) group.add(raise(rows));
+  city?.far.show(raise.stand, group);
   water(group, scene);
-  const aerial = createAerialLights(group, torontoSurvey, 11500);
+  const aerial = createAerialLights(group, torontoSurvey, 11500, maps.held);
   return (dark, pose) => {
-    windows.value = dark;
     aerial.update(pose, dark);
   };
 }

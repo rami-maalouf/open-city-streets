@@ -10,8 +10,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const pearsonTerminal = [-4500, 17752, 35];
-export function createAircraft(scene, camera, view, parent) {
-  const airframe = makeAirframe(scene, parent);
+export function createAircraft(scene, camera, view, parent, renderer) {
+  const airframe = makeAirframe(scene, parent, renderer);
   let panel = mobile ? null : cockpit(airframe.plane),
     passenger;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -32,7 +32,13 @@ export function createAircraft(scene, camera, view, parent) {
     lag = 0,
     lastSpeed,
     viewYaw = 0,
-    viewPitch = 0;
+    viewPitch = 0,
+    zoomScale = 1,
+    headY = 0,
+    headZ = 0,
+    leadX = 0,
+    leadY = 0,
+    leadZ = 0;
   function cabinView() {
     if (glance) return;
     const viewMode = mode === "free" ? freeFrom : mode;
@@ -43,8 +49,9 @@ export function createAircraft(scene, camera, view, parent) {
     mode = freeFrom = "chase";
     glance = false;
     pan = lastSpeed = undefined;
-    lag = framing = 0;
+    lag = framing = headY = headZ = leadX = leadY = leadZ = 0;
     yaw = orbit = viewYaw = viewPitch = 0;
+    zoomScale = 1;
     elevation = 0.31;
   }
   function setMode(next) {
@@ -54,7 +61,15 @@ export function createAircraft(scene, camera, view, parent) {
     glance = false;
     if (previous !== cabinView()) pan = undefined;
     if (next === "cinematic" || next === "tower") orbit = 0;
-    if (next !== "free") viewYaw = viewPitch = 0;
+    if (next !== "free") {
+      viewYaw = viewPitch = 0;
+      zoomScale = 1;
+    }
+  }
+  function zoom(deltaY) {
+    if (glance || cabinView() === "driver") return false;
+    zoomScale = clamp(zoomScale * Math.exp(deltaY * 0.0011), 0.62, 2.15);
+    return true;
   }
   function rearView(held) {
     if (held !== glance) pan = undefined;
@@ -96,7 +111,7 @@ export function createAircraft(scene, camera, view, parent) {
     if (cabin !== "window") passenger?.hide();
     if (cabin === "window") {
       passenger ??= createPassengerWindow(camera, view);
-      passenger(airframe.plane, spec, pose, dt, viewYaw, viewPitch);
+      passenger(airframe.plane, spec, pose, dt, viewYaw, viewPitch, zoomScale);
     } else if (terminal && mode === "tower" && !glance) {
       // from the apron, frame terminal 1 or the island gates against the waterfront.
       orbit += dt * 0.078;
@@ -110,8 +125,18 @@ export function createAircraft(scene, camera, view, parent) {
       camera.near = 8;
       camera.fov = 56 + portrait * 20;
     } else if (inside) {
+      const air = clamp(y / 12, 0, 1);
+      const motion = reduced.matches ? 0 : air;
+      const gDip = clamp(((pose.gLoad ?? 1) - 1) * -0.016, -0.022, 0.012) * motion;
+      const targetHeadZ = clamp((pose.throttle - 0.72) * 0.01, -0.01, 0.01) * motion;
+      headY = damp(headY, gDip, 10, dt);
+      headZ = damp(headZ, targetHeadZ, 10, dt);
       seat
-        .set(-0.49, spec.center + (spec.cockpitHeight ?? 0.723), -spec.length / 2 + spec.cockpit)
+        .set(
+          -0.49,
+          spec.center + (spec.cockpitHeight ?? 0.723) + headY,
+          -spec.length / 2 + spec.cockpit + headZ,
+        )
         .applyQuaternion(airframe.plane.quaternion);
       camera.position.copy(airframe.plane.position).add(seat);
       look.rotation.set(viewPitch - 0.076, -viewYaw, 0, "YXZ");
@@ -121,6 +146,8 @@ export function createAircraft(scene, camera, view, parent) {
     } else {
       const cinema = mode === "cinematic" && !glance;
       const tower = mode === "tower" && !glance;
+      const chase = mode === "chase" && !glance;
+      const air = clamp(y / 12, 0, 1);
       const wide = clamp((aspect - 0.5) / 1.12, 0, 1);
       const angle = cinema ? 43 : 49 + 4 * fast;
       const fov = tower ? 62 - 17 * wide : angle + (84 - angle) * portrait;
@@ -139,44 +166,56 @@ export function createAircraft(scene, camera, view, parent) {
           elevation = 0.16 + 0.16 * Math.sin(orbit * 2);
         } else {
           yaw = -0.33 * (1 - clamp(speed / 24, 0, 1)) * (1 - clamp(y / 10, 0, 1));
-          elevation = 0.386 + 0.039 * clamp(y / 120, 0, 1) - pitch * 0.53;
-          // leave room below the compass for the front ranges on westbound flights.
-          if (place.mountainHeading != null) {
-            const toward = clamp(2 * Math.cos(heading - place.mountainHeading) - 0.9, 0, 1);
-            elevation -= 0.135 * toward * (1 - portrait);
-          }
+          // the eye looks just over the tail: low enough for the horizon, and the runway stays free.
+          elevation = 0.09 + (spec.height - spec.center - 0.755) / (1.2 * spec.length) - pitch * (0.53 - 0.19 * air);
         }
       }
       const bearing = heading + (glance ? Math.PI : yaw);
-      const targetRoll = mode === "chase" && !glance ? -bank * 0.15 : 0;
+      const targetRoll = chase ? -bank * (0.15 + 0.11 * air) : 0;
       const targetElev = glance ? 0.21 : elevation;
-      const ease = mode === "free" ? 22 : 8;
+      const panEase = mode === "free" ? 22 : chase ? 7.5 + (4.2 - 7.5) * air : 8;
+      const tiltEase = mode === "free" ? 22 : chase ? 7.5 + (5.2 - 7.5) * air : 8;
+      const rollEase = chase ? 4.2 : 5;
+      const leadDist = chase && !reduced.matches ? air * spec.length * 0.11 : 0;
+      const targetLeadX = Math.sin(heading) * leadDist;
+      const targetLeadY = Math.sin(pitch) * leadDist * 0.35;
+      const targetLeadZ = -Math.cos(heading) * leadDist;
       if (pan === undefined) {
         pan = bearing;
         tilt = targetElev;
         roll = targetRoll;
+        leadX = targetLeadX;
+        leadY = targetLeadY;
+        leadZ = targetLeadZ;
         camera.fov = fov;
         framing = Number(tower);
       }
-      pan = bearing - damp(wrap(bearing - pan), 0, ease, dt);
-      roll = damp(roll, targetRoll, 5, dt);
-      tilt = damp(tilt, targetElev, ease, dt);
+      pan = bearing - damp(wrap(bearing - pan), 0, panEase, dt);
+      roll = damp(roll, targetRoll, rollEase, dt);
+      tilt = damp(tilt, targetElev, tiltEase, dt);
+      leadX = damp(leadX, targetLeadX, 6.5, dt);
+      leadY = damp(leadY, targetLeadY, 6.5, dt);
+      leadZ = damp(leadZ, targetLeadZ, 6.5, dt);
       camera.fov = damp(camera.fov, fov, 6, dt);
       framing = damp(framing, Number(tower), 8, dt);
       const halfHeight = Math.tan((camera.fov * Math.PI) / 360);
-      const chase = mode === "chase" && !glance;
-      const normalReach = Math.max(
-        spec.length * (cinema ? 1.22 : 1.196 + fast * 0.082 + (chase ? lag : 0)),
-        (spec.span * 0.68) / (aspect * halfHeight),
-        (spec.length * 0.75 * Math.abs(Math.sin(tilt))) / halfHeight,
-      );
+      const normalReach =
+        (Math.max(
+          spec.length * (cinema ? 1.22 : 1.196 + fast * 0.082 + (chase ? lag : 0)),
+          (spec.span * 0.68) / (aspect * halfHeight),
+          (spec.length * 0.75 * Math.abs(Math.sin(tilt))) / halfHeight,
+        ) +
+          leadDist * 1.1) *
+        zoomScale;
       const frameReach =
-        Math.max(spec.length, spec.span) * Math.max(1.55, (0.72 + 0.3 * wide) / (aspect * halfHeight));
+        Math.max(spec.length, spec.span) *
+        Math.max(1.55, (0.72 + 0.3 * wide) / (aspect * halfHeight)) *
+        zoomScale;
       const reach = normalReach + (frameReach - normalReach) * framing;
-      const center = y + spec.center + 0.755;
+      const center = y + spec.center + 0.755 + leadY;
       const arm = Math.cos(tilt) * reach;
       const rise = Math.max(1.08 - center, reach * Math.sin(tilt));
-      camera.position.set(x - Math.sin(pan) * arm, center + rise, z + Math.cos(pan) * arm);
+      camera.position.set(x + leadX - Math.sin(pan) * arm, center + rise, z + leadZ + Math.cos(pan) * arm);
       // preserve nearby pavement on the runway, then use the available depth
       // precision for distant roads as the external camera climbs.
       camera.near = clamp(Math.min(y, camera.position.y) * 0.06, 0.55, 12);
@@ -195,6 +234,7 @@ export function createAircraft(scene, camera, view, parent) {
     update,
     setMode,
     drag,
+    zoom,
     rearView,
     hide,
     reset,

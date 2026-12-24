@@ -1,21 +1,9 @@
 import { expect, test } from "bun:test";
 import { offices } from "../deck/skyline.js";
+import { readCity } from "./pack/read.mjs";
 
-// read only the glb directory. the position bounds and index counts are
-// enough to catch a missing landmark or a batch accidentally split per shop.
-const file = Bun.file(new URL("../deck/bremner.glb", import.meta.url));
-const header = new DataView(await file.slice(0, 20).arrayBuffer());
-const scene = await file.slice(20, 20 + header.getUint32(12, true)).json();
-
-function batch(name) {
-  const parts = scene.meshes
-    .flatMap((mesh) => mesh.primitives)
-    .filter((part) => scene.materials[part.material].name === name);
-  expect(parts).toHaveLength(1);
-  const [part] = parts;
-  const bounds = scene.accessors[part.attributes.POSITION];
-  return { ...bounds, triangles: scene.accessors[part.indices].count / 3 };
-}
+// the bounds and the triangle counts are enough to catch a missing landmark.
+const { batch } = await readCity(new URL("../deck/city/", import.meta.url).pathname);
 
 test("financial district window batches follow the surveyed roofs and folds", () => {
   for (const [name, height] of Object.entries({
@@ -82,11 +70,17 @@ test("the pizzeria signs and windows share one batch facing clinton street", () 
   expect(batch("clintonBrick").max[1]).toBeCloseTo(7.55);
 });
 
-test("mapped shop windows and fascias stay batched at street level", () => {
-  const shops = batch("shopfront");
-  expect(shops.triangles).toBeGreaterThan(8000);
-  expect(shops.max[1]).toBeLessThan(4.5);
-  expect(shops.min[1]).toBeGreaterThan(0);
+test("the ordinary buildings are plain walls and roofs across the whole city", async () => {
+  const walls = batch("wall"), roofs = batch("roofing");
+  // one wall is two triangles, whatever its windows and shops look like.
+  const { buildings } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+  expect(walls.triangles).toBeGreaterThan(8 * buildings.length);
+  expect(walls.triangles).toBeLessThan(25 * buildings.length);
+  for (const { min, max } of [walls, roofs]) {
+    expect(max[0] - min[0]).toBeGreaterThan(3500);
+    expect(max[1]).toBeGreaterThan(150);
+  }
+  expect(walls.min[1]).toBe(0);
 });
 
 test("both waterfront beaches have sand, shade and walkable gaps between chairs", async () => {
@@ -169,25 +163,13 @@ test("the distillery gate admits pedestrians, and the elevated conveyor leaves t
 test("the CN Tower is a single landmark with both decks and a walkable entrance canopy", async () => {
   const tower = batch("cnTower");
   expect(tower.max[1]).toBeCloseTo(553.33, 2);
-  const part = scene.meshes.find((mesh) => mesh.name === "cnTower").primitives[0];
-  async function attribute(name, width) {
-    const accessor = scene.accessors[part.attributes[name]];
-    const view = scene.bufferViews[accessor.bufferView];
-    expect(accessor.componentType).toBe(5126);
-    const start = 28 + header.getUint32(12, true) + view.byteOffset + (accessor.byteOffset ?? 0);
-    return new Float32Array(await file.slice(start, start + accessor.count * width * 4).arrayBuffer());
-  }
-  const points = await attribute("POSITION", 3);
-  const surfaces = await attribute("TEXCOORD_0", 2);
   const roles = new Set();
   const feet = new Set();
   let lower = 0, upper = 0;
-  for (let i = 0; i < tower.count; i++) {
-    const x = points[i * 3], h = points[i * 3 + 1], z = points[i * 3 + 2];
+  for (const [x, h, z, role, light] of tower.points) {
     const radius = Math.hypot(x + 209, z + 357);
-    const role = surfaces[i * 2];
     roles.add(role);
-    if (!(surfaces[i * 2 + 1] > 0)) throw Error("unlit tower surface");
+    if (!(light > 0)) throw Error("unlit tower surface");
     if (role === 1 && h === 0 && radius > 27) feet.add([x.toFixed(2), z.toFixed(2)].join(","));
     if (role === 6 && h > 340 && h < 355) lower = Math.max(lower, radius);
     if (role === 6 && h > 440) upper = Math.max(upper, radius);

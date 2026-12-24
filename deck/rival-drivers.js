@@ -1,4 +1,4 @@
-import { spatialGrid } from "./spatial.js";
+import { transfer } from "./traffic-contact.js";
 import { vehicleTune, forwardAccel, topSpeed, brakeDecel, lateralLimit } from "./car-envelope.js";
 
 // every rival drives the player's car. each driver only scales its drive force, braking and
@@ -36,69 +36,24 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
 const mix = (a, b, t) => a + (b - a) * t;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function courseEdges(district, parking) {
-  const widths = spatialGrid(20),
-    objects = spatialGrid(20);
-  for (const road of district.roads) {
-    for (let i = 1; i < road.points.length; i++) {
-      const [x, z] = road.points[i - 1],
-        [u, v] = road.points[i];
-      widths.add(Math.min(x, u) - 1, Math.min(z, v) - 1, Math.max(x, u) + 1, Math.max(z, v) + 1, {
-        x,
-        z,
-        dx: u - x,
-        dz: v - z,
-        width: road.width,
-      });
-    }
-  }
-  function include(x, z, r) {
-    objects.add(x - 8, z - 8, x + 8, z + 8, { x, z, r });
-  }
-  for (const [x, z, r] of district.obstacles ?? []) include(x, z, r);
-  for (const { x, z } of district.props ?? []) include(x, z, 0.22);
-  for (const [x, z, angle] of parking) {
-    for (const t of [-1.27, 0, 1.27]) include(x - Math.sin(angle) * t, z - Math.cos(angle) * t, 0.99);
-  }
-  return (x, z, heading) => {
-    let width = 9.5,
-      best = 1;
-    for (const edge of widths.at(x, z)) {
-      const u = x - edge.x,
-        v = z - edge.z;
-      const t = clamp((u * edge.dx + v * edge.dz) / (edge.dx ** 2 + edge.dz ** 2 || 1), 0, 1);
-      const d = (u - t * edge.dx) ** 2 + (v - t * edge.dz) ** 2;
-      if (d < best) {
-        best = d;
-        width = edge.width;
-      }
-    }
-    let right = Math.max(0, Math.min(2.38, width / 2 - (width < 7 ? 2.12 : 1.36))),
-      left = -right;
-    const co = Math.cos(heading),
-      si = Math.sin(heading);
-    for (const ob of objects.at(x, z)) {
-      const u = ob.x - x,
-        v = ob.z - z;
-      const along = u * si - v * co;
-      if (Math.abs(along) > 3.45 + ob.r) continue;
-      const side = u * co + v * si;
-      if (side > 0) right = Math.min(right, Math.max(0, side - ob.r - 1.22));
-      else left = Math.max(left, Math.min(0, side + ob.r + 1.22));
-    }
-    return { right, left };
-  };
-}
+// metres that a car leaves the middle of the road at most.
+const furthest = 2.38;
+// how far it may go at one place of a course, see scene/pack/courses.mjs. reserve is what the
+// car is wider than the usual one, on each side.
+export const lanes = ({ left, right }, i, reserve = 0) => ({
+  left: Math.max(-furthest, Math.min(0, left[i] + reserve)),
+  right: Math.min(furthest, Math.max(0, right[i] - reserve)),
+});
 
 // lay a smooth racing line through the original route, retaining its metre scale
 // for ranking, checkpoints and the map. constrain both lanes before narrow gaps.
-function racingLine(route, edges) {
-  const n = Math.ceil(route.length / 2),
+function racingLine(route) {
+  const n = route.free.left.length - 1,
     step = route.length / n;
   const path = Array.from({ length: n + 1 }, (_, i) => {
     const along = i * step;
     const [x, z] = route.at(along);
-    const limits = edges(x, z, route.heading(along));
+    const limits = lanes(route.free, i);
     let sx = x,
       sz = z;
     for (let d = 2; d <= 8; d += 2) {
@@ -170,6 +125,8 @@ function position(car, point, steer = 0) {
   car.x = x + Math.cos(h) * car.offset;
   car.z = z + Math.sin(h) * car.offset;
   car.heading = h + steer;
+  car.dx = Math.sin(car.heading);
+  car.dz = -Math.cos(car.heading);
   car.steering = clamp(point.bend * 6 + steer * 1.55, -1, 1);
 }
 const lanePosition = (line, side) => (side < 0 ? Math.max(line.left, -2.21) : Math.min(line.right, 2.21));
@@ -191,12 +148,12 @@ export function tierFor(course) {
   return tiers[course.difficulty] ?? tiers.club;
 }
 
-// `car` is the player's selection: the garage model id and whether it is the track edition.
-export function rivalField(course, district, parking = [], tier = tierFor(course), car = {}) {
+// `selection` is the player's car: the garage model id and whether it is the track edition.
+export function rivalField(course, tier = tierFor(course), selection = {}, reportImpact) {
   const { route } = course;
-  const track = racingLine(route, courseEdges(district, parking));
+  const track = racingLine(route);
   const difficulty = tier.pace;
-  const tune = vehicleTune(car.vehicle, car.track);
+  const tune = vehicleTune(selection.vehicle, selection.track);
   const rivals = drivers.map((base, i) => {
     const torque = base.power * tier.power;
     const driver = {
@@ -238,9 +195,13 @@ export function rivalField(course, district, parking = [], tier = tierFor(course
     const feeler = 4.7 + car.speed * 0.66;
     const upcoming = track.sample(car.along + feeler);
     // form a single file before a pinch point, while there is still room to brake.
-    const beyond = track.sample(car.along + 1.8 * feeler);
-    const distant = track.sample(car.along + 3.0 * feeler);
-    const merge = [road, upcoming, beyond, distant].some((p) => p.right - p.left < 2.65);
+    // cars that brake side by side cannot separate, so look past the braking distance.
+    const ahead = Math.max(3 * feeler, feeler * 1.5 + car.speed ** 2 / (1.4 * car.brake * grip));
+    let merge = road.right - road.left < 2.65;
+    for (let d = feeler; !merge && d <= ahead; d += 8) {
+      const p = track.sample(car.along + d);
+      merge = p.right - p.left < 2.65;
+    }
     let lane = car.lane;
     let steerTo = lanePosition(upcoming, lane);
     let leader = null,
@@ -311,6 +272,7 @@ export function rivalField(course, district, parking = [], tier = tierFor(course
   }
   function update(pose, elapsedTicks, along, phase, weather) {
     if (complete || phase === "ready") return state;
+    const previous = time;
     const road = track.sample(along);
     player.offset = (pose.x - road.x) * Math.cos(road.h) + (pose.z - road.z) * Math.sin(road.h);
     player.along = along;
@@ -321,6 +283,21 @@ export function rivalField(course, district, parking = [], tier = tierFor(course
       time += step;
       for (const car of rivals) {
         if (car.finishTicks === null && time > car.delay * 60) advance(car, step / 60, grip);
+      }
+    }
+    // exchange the after-contact velocity with the same driver simulation
+    // as street traffic. a ranking redraw, a replay or the grid must never
+    // deliver an impulse twice. the next tick starts from the changed speed.
+    if (reportImpact && phase === "racing" && time > previous && !pose.replay) {
+      const dt = Math.min(0.1, (time - previous) / 60);
+      transfer(pose, rivals, dt, reportImpact, 48);
+      for (const car of rivals) {
+        const drift = car.recovery;
+        if (!drift || car.finishTicks != null) continue;
+        const across = drift.vz * car.dx - drift.vx * car.dz;
+        car.heading += drift.angle;
+        car.steering = clamp(car.steering - across * 0.25 - drift.spin * 0.4, -1, 1);
+        car.brakeLight ||= drift.cooldown > 0;
       }
     }
     complete = phase === "complete";

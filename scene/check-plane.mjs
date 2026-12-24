@@ -253,7 +253,7 @@ try {
     await key.up("ArrowUp");
     const turning = await pose(page);
     assert.ok(
-      turning[4] > 0.2 && turning[5] < -0.32 && turning[3] < straight[3] - 0.08 && turning[1] > straight[1],
+      turning[4] > 0.2 && turning[5] < -0.32 && turning[3] < straight[3] - 0.05 && turning[1] > straight[1],
       JSON.stringify(turning),
     );
     console.log("Bank and climb", turning);

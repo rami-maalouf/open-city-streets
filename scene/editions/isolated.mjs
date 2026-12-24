@@ -18,11 +18,11 @@ for (const [port, name] of builds) {
   const includes = (pattern) => assets.some((asset) => pattern.test(asset.name));
   assert.equal(includes(/\/(?:beirut-|lebanon-)/), name === "beirut-drive");
   assert.equal(includes(/\/(?:subway|streetcars|region|airports)\.json$/), name === "toronto-drive");
-  assert.equal(includes(/\/rockies\.(bin|js)$/), name === "calgary-drive");
+  assert.equal(includes(/\/land\/far\.bin$/), ["beirut-drive", "calgary-drive"].includes(name));
   const regional = name !== "toronto-drive";
   assert.equal(includes(/\/toronto-lamps\.bin$/), !regional);
   assert.ok(includes(/\/aerial-lights\.js$/));
-  assert.ok(includes(/\/night-windows\.js$/));
+  assert.ok(includes(/\/far-houses\.js$/));
   for (const file of [
     "street-lights.js",
     "lamp-layout.js",
@@ -36,7 +36,7 @@ for (const [port, name] of builds) {
       regional,
     );
   for (const file of [
-    "bremner.glb",
+    "city/index.json",
     "district.json",
     "footways.json",
     "location.js",

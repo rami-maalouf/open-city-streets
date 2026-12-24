@@ -1,37 +1,40 @@
 // x points south and z points west. distances and speeds are in metres and seconds.
+import { cellOf } from "./cells.js";
+import { reach } from "./life-file.js";
 import { place } from "./location.js";
 import { spatialGrid } from "./spatial.js";
 import { randomStream } from "./surfaces.js";
 
+// metres that a route is known ahead of a car. streets are here for 600 m around the player.
+const foresight = 240;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const square = (a, b) => a * a + b * b;
 const dot = (a, b) => a.dx * b.dx + a.dz * b.dz;
+// a car is two discs for everything that has to stay off it.
+const halfWidth = 1.13;
 const tramStreet =
   /^(Queen Street|King Street|Dundas Street|College Street|Carlton Street|Bathurst Street|Spadina Avenue|Church Street|Broadview Avenue|Queens Quay)/;
-const axis = (dx, dz) => (Math.abs(dx - 0.3 * dz) > Math.abs(dz + 0.3 * dx) ? 0 : 24);
 
-export function demand(sites) {
+// how much traffic a place has at an hour, one is ordinary.
+export function demand(life) {
   if (place.activityAt) return (_x, _z, hour) => place.activityAt(hour).traffic;
-  const grid = spatialGrid(130);
-  for (const site of sites) {
-    const [x, z] = site;
-    grid.add(x - 190, z - 190, x + 190, z + 190, site);
-  }
   return (x, z, hour) => {
     // blend hourly observations, receding to an ordinary street between surveys.
     // overnight volumes and transitions between survey windows are estimates.
     const am = Math.max(0, 1 - Math.abs(hour - 8.25) / 2);
     const pm = Math.max(0, 1 - Math.abs(hour - 17) / 2.7);
+    const sites = life.cell(cellOf(x), cellOf(z))?.counts;
     let total = 0,
       influence = 0;
-    for (const [a, b, year, rate, morning, evening] of grid.at(x, z)) {
-      const d = square(x - a, z - b) / (190 * 190);
+    for (let i = 0; i < (sites?.count ?? 0); i++) {
+      const d = square(x - sites.x[i], z - sites.z[i]) / reach.counts ** 2;
       if (d > 1) continue;
+      const rate = sites.rate[i];
       const weight = (1 - d) ** 3 / (1 + 14 * d);
-      const volume = rate + (morning - rate) * am + (evening - rate) * pm;
+      const volume = rate + (sites.morning[i] - rate) * am + (sites.evening[i] - rate) * pm;
       total +=
         weight *
-        clamp((year - 2007) / 12, 0.25, 1) *
+        clamp((sites.year[i] - 2007) / 12, 0.25, 1) *
         clamp(Math.log2((volume + 120) / 1000) * 0.43, -0.54, 0.66);
       influence += weight;
     }
@@ -60,83 +63,102 @@ function tramLanes(services) {
   }
   return grid;
 }
-export function roadNetwork(roads, services = []) {
+
+// the lanes of the streets that are here. each cell brings its own, and takes them away again.
+// streets of two cells meet in a point that both of them have.
+export function roadNetwork(life, services = []) {
   const tracks = tramLanes(services);
   const nodes = new Map(),
-    spawns = spatialGrid(64),
-    junctions = spatialGrid(30);
-  function junction(point) {
-    const key = point.join(",");
+    cells = new Map();
+  function junction(x, z) {
+    const key = x + "," + z;
     let node = nodes.get(key);
-    if (!node) {
-      node = { x: point[0], z: point[1], out: [], names: new Set() };
-      nodes.set(key, node);
-    }
+    if (!node) nodes.set(key, (node = { key, x, z, out: [], names: new Set(), streets: 0 }));
     return node;
   }
-  for (const road of roads) {
-    const { width, one, name } = road;
-    // stay in the curb lane of four-lane streets. divided streets already
-    // have separate one-way alignments, each with its own centre line.
-    const lanes = one ? Math.max(1, Math.round(width / 3.6)) : width > 13 ? 4 : 2;
-    let offset = width * (0.5 - 0.5 / lanes);
-    if (!one && tramStreet.test(name) && width >= 10.8) offset = Math.max(offset, 4.03);
-    const roadPoints = road.points.map(junction);
-    for (const node of roadPoints) node.names.add(name);
-    function link(from, to) {
-      const d = Math.hypot(from.x - to.x, from.z - to.z);
-      if (d < 0.04) return;
-      const dx = (to.x - from.x) / d,
-        dz = (to.z - from.z) / d;
+  function link(from, to, { width, one, name, offset }, here) {
+    const d = Math.hypot(from.x - to.x, from.z - to.z);
+    if (d < 0.04) return;
+    const dx = (to.x - from.x) / d,
+      dz = (to.z - from.z) / d;
 
-      const x = (from.x + to.x) / 2,
-        z = (from.z + to.z) / 2;
-      // use the far lane on one-way streets when rails occupy the right lane.
-      let preferred = offset;
-      for (const t of tracks.at(x, z)) {
-        const u = x - t.x,
-          v = z - t.z;
-        const along = u * t.dx + v * t.dz;
-        if (along < -4 || along > t.d + 4) continue;
-        const rail = u * t.dz - v * t.dx;
-        if (Math.abs(rail) > width / 2 + 4) continue;
-        from.track = to.track = true;
-        if (Math.abs(dx * t.dx + dz * t.dz) < 0.87) continue;
-        const lane = u * dz - v * dx;
-        if (one && Math.abs(lane - offset) < 3 && Math.abs(lane + offset) > 3) preferred = -offset;
-        else if (!one && lane > 0 && lane + 2.8 > offset) preferred = Math.min(width / 2 - 1.3, lane + 3);
-      }
-      const edge = { from, to, dx, dz, d, offset: preferred, name, width, one };
-      from.out.push(edge);
-      if (width < 5.5) return;
-      const count = Math.max(1, Math.round(d / 21));
-      for (let i = 0; i < count; i++) {
-        const along = (d * (i + 0.5)) / count,
-          x = from.x + dx * along - dz * preferred,
-          z = from.z + dz * along + dx * preferred;
-        spawns.add(x, z, x, z, { x, z, edge, along, weight: Math.min(1, d / 18) * (width > 10 ? 1 : 0.6) });
-      }
+    const x = (from.x + to.x) / 2,
+      z = (from.z + to.z) / 2;
+    // use the far lane on one-way streets when rails occupy the right lane.
+    let preferred = offset;
+    for (const t of tracks.at(x, z)) {
+      const u = x - t.x,
+        v = z - t.z;
+      const along = u * t.dx + v * t.dz;
+      if (along < -4 || along > t.d + 4) continue;
+      const rail = u * t.dz - v * t.dx;
+      if (Math.abs(rail) > width / 2 + 4) continue;
+      from.track = to.track = true;
+      if (Math.abs(dx * t.dx + dz * t.dz) < 0.87) continue;
+      const lane = u * dz - v * dx;
+      if (one && Math.abs(lane - offset) < 3 && Math.abs(lane + offset) > 3) preferred = -offset;
+      else if (!one && lane > 0 && lane + 2.8 > offset) preferred = Math.min(width / 2 - 1.3, lane + 3);
     }
-    for (let i = 1; i < roadPoints.length; i++) {
-      link(roadPoints[i - 1], roadPoints[i]);
-      if (!one) link(roadPoints[i], roadPoints[i - 1]);
-    }
-  }
-  const phases = new Map();
-  for (const p of nodes.values()) {
-    if (p.names.size > 1) {
-      // divided carriageways have separate nodes but share the same signal controller.
-      const key = [...p.names].sort().join("|");
-      const close = phases.get(key);
-      p.delay =
-        close && square(close.x - p.x, close.z - p.z) < 38 ** 2
-          ? close.delay
-          : (((Math.round(p.x / 38) * 7 + Math.round(p.z / 38) * 11) % 48) + 48) % 48;
-      phases.set(key, p);
-      junctions.add(p.x - 26, p.z - 26, p.x + 26, p.z + 26, p);
+    const edge = { from, to, dx, dz, d, offset: preferred, name, width, one };
+    from.out.push(edge);
+    here.edges.push(edge);
+    if (width < 5.5) return;
+    const count = Math.max(1, Math.round(d / 21));
+    for (let i = 0; i < count; i++) {
+      const along = (d * (i + 0.5)) / count;
+      here.starts.push({
+        x: from.x + dx * along - dz * preferred,
+        z: from.z + dz * along + dx * preferred,
+        edge,
+        along,
+        weight: Math.min(1, d / 18) * (width > 10 ? 1 : 0.6),
+      });
     }
   }
-  return { spawns, junctions };
+  life.use({
+    *add(cell) {
+      const here = { starts: [], edges: [], nodes: [] };
+      cells.set(cell, here);
+      const { streets, names } = cell;
+      for (let i = 0; i < (streets?.count ?? 0); i++) {
+        const width = streets.width[i],
+          one = Boolean(streets.one[i]),
+          name = names[streets.name[i]];
+        // stay in the curb lane of four-lane streets. divided streets already
+        // have separate one-way alignments, each with its own centre line.
+        const lanes = one ? Math.max(1, Math.round(width / 3.6)) : width > 13 ? 4 : 2;
+        let offset = width * (0.5 - 0.5 / lanes);
+        if (!one && tramStreet.test(name) && width >= 10.8) offset = Math.max(offset, 4.03);
+        const street = { width, one, name, offset };
+        let last;
+        for (let k = streets.start[i]; k < streets.start[i + 1]; k++) {
+          const node = junction(streets.x[k], streets.z[k]);
+          node.streets++;
+          node.names.add(name);
+          here.nodes.push(node);
+          if (last) {
+            link(last, node, street, here);
+            if (!one) link(node, last, street, here);
+          }
+          last = node;
+        }
+        if (i % 32 === 31) yield;
+      }
+    },
+    remove(cell) {
+      const here = cells.get(cell);
+      cells.delete(cell);
+      for (const edge of here.edges) edge.from.out.splice(edge.from.out.indexOf(edge), 1);
+      for (const node of here.nodes) if (!--node.streets) nodes.delete(node.key);
+    },
+  });
+  return {
+    // the places where a car can start.
+    *starts() {
+      for (const { starts } of cells.values()) yield* starts;
+    },
+    has: (x, z) => cells.has(life.cell(cellOf(x), cellOf(z))),
+  };
 }
 
 // the surveyed roads have irregular spacing. smooth each lane join, respecting
@@ -163,7 +185,7 @@ function exit(edge, random) {
 
 function route(seed, random) {
   let { edge, x, z, along } = seed;
-  let length = 0;
+  let length = 0, ended = false;
   const spans = [];
   function add(a, b) {
     const d = Math.hypot(a - x, b - z);
@@ -174,28 +196,29 @@ function route(seed, random) {
     z = b;
   }
   function extend() {
-    const limit = length + 460;
-    while (edge && length < limit) {
+    const limit = length + foresight;
+    while (length < limit) {
       const { to, dx, dz, offset } = edge;
       const next = exit(edge, random);
       const u = to.x - dz * offset,
         v = to.z + dx * offset;
       if (!next) {
-        add(u, v);
-        edge = null;
+        // the street ends here, or its next part is not here yet.
+        if (!ended) add(u, v);
+        ended = true;
         break;
       }
       const a = to.x - next.dz * next.offset,
         b = to.z + next.dx * next.offset;
       const corner = dot(edge, next) < 0.9;
       const back = Math.min(9, (edge.d - along) * 0.46);
-      const ahead = Math.min(9, next.d * 0.46);
+      const on = Math.min(9, next.d * 0.46);
       const p = u - dx * back,
         q = v - dz * back;
-      const r = a + next.dx * ahead,
-        s = b + next.dz * ahead;
-      add(p, q);
-      if (corner || Math.abs(offset - next.offset) > 0.1) {
+      const r = a + next.dx * on,
+        s = b + next.dz * on;
+      if (!ended) add(p, q);
+      if (!ended && (corner || Math.abs(offset - next.offset) > 0.1)) {
         for (let i = 1; i < 6; i++) {
           const t = i / 6,
             w = 1 - t;
@@ -203,8 +226,9 @@ function route(seed, random) {
         }
       }
       add(r, s);
+      ended = false;
       edge = next;
-      along = ahead;
+      along = on;
     }
   }
   extend();
@@ -214,7 +238,7 @@ function route(seed, random) {
       return length;
     },
     maintain(progress) {
-      if (edge && length - progress < 90) {
+      if (length - progress < 90) {
         // a driver can accompany one car indefinitely without keeping the previous city blocks.
         const old = spans.findIndex((s) => s.end > progress - 10);
         if (old > 0) spans.splice(0, old);
@@ -226,6 +250,8 @@ function route(seed, random) {
 }
 
 function point(path, s) {
+  // an errand brings a way of its own.
+  if (path.at) return path.at(s);
   const spans = path.spans;
   let i = 0,
     j = spans.length - 1;
@@ -237,6 +263,20 @@ function point(path, s) {
   const span = spans[i];
   const d = s - span.start;
   return { x: span.x + span.dx * d, z: span.z + span.dz * d, dx: span.dx, dz: span.dz, width: span.width };
+}
+
+// a towed car follows the hook of the truck, and its rear follows its front.
+function pull(truck, load, dt) {
+  const { car, hook, arm } = load;
+  const x = truck.x - truck.dx * hook,
+    z = truck.z - truck.dz * hook,
+    d = Math.hypot(x - load.x, z - load.z);
+  car.dx = (x - load.x) / d;
+  car.dz = (z - load.z) / d;
+  car.x = load.x = x - car.dx * arm;
+  car.z = load.z = z - car.dz * arm;
+  car.s += truck.speed * dt;
+  car.speed = truck.speed;
 }
 
 function moveTo(car, s) {
@@ -252,48 +292,30 @@ function moveTo(car, s) {
   car.width = p.width;
 }
 
-// match a signal to the crossing ahead so opposite approaches share a phase.
-// signals offset down a street coordinate their own simulated, staggered cycles.
-export function intersections(junctions, heads) {
-  const signals = spatialGrid(48);
-  for (const head of heads) {
-    const { x, z, dx, dz } = head;
-    let best = Infinity,
-      intersection;
-    for (const p of junctions.at(x, z)) {
-      const forward = (p.x - x) * dx + (p.z - z) * dz;
-      const cross = (p.x - x) * dz - (p.z - z) * dx;
-      if (forward < 4 || forward > 19 || Math.abs(cross) > 11) continue;
-      const d = square(forward - 10, cross);
-      if (d < best) {
-        best = d;
-        intersection = p;
-      }
-    }
-    head.delay = (intersection?.delay || 0) + axis(dx, dz);
-    // the signal is just past the white stop line.
-    signals.add(x - 72, z - 72, x + 72, z + 72, head);
+// every light runs through its own cycle, see scene/pack/phases.mjs. cars have the street for
+// the first part of each turn, and people have it for the rest.
+export const turn = 48, held = 22;
+export function trafficLights(life, broken = new Map()) {
+  let seconds = 0;
+  function color(delay) {
+    const phase = (delay + seconds) % turn;
+    return phase < 19 ? "green" : phase < held ? "amber" : "red";
   }
-  function step(seconds) {
-    for (const h of heads) {
-      const phase = (h.delay + seconds) % 48;
-      h.color = phase < 19 ? "green" : phase < 22 ? "amber" : "red";
-    }
-  }
-  step(0);
+  // metres to the white line of the next light that asks for a stop.
   function signal(x, z, dx, dz) {
     let distance = Infinity;
-    for (const h of signals.at(x, z)) {
-      if (h.disabled || h.color === "green" || h.dx * dx + h.dz * dz < 0.8) continue;
-      const u = h.x - x,
-        v = h.z - z;
-      if (Math.abs(u * dz - v * dx) > 8.9) continue;
+    life.near("signals", x, z, x, z, (heads, i) => {
+      if (heads.dx[i] * dx + heads.dz[i] * dz < 0.8 || broken.has(heads.prop[i]) || color(heads.delay[i]) === "green") return;
+      const u = heads.x[i] - x,
+        v = heads.z[i] - z;
+      if (Math.abs(u * dz - v * dx) > 8.9) return;
+      // the signal is just past the line.
       const along = u * dx + v * dz - 2.23;
       if (along >= -0.35 && along < distance && along < 65) distance = Math.max(0, along);
-    }
+    });
     return distance;
   }
-  return { signal, step };
+  return { signal, color, step: (now) => { seconds = now; } };
 }
 
 function overlap(a, b) {
@@ -324,6 +346,7 @@ function progress(car, dt, others, people, trams, driver, signal) {
   const { x, z, dx, dz } = car;
   const stop = signal(x + 2.3 * dx, z + 2.3 * dz, dx, dz);
   if (stop !== Infinity) brake(stop);
+  if (car.stop !== undefined) brake(car.stop - car.s);
   function obstacle(a, b, radius, speed = 0, space = 0) {
     const u = a - x,
       v = b - z;
@@ -374,8 +397,9 @@ function progress(car, dt, others, people, trams, driver, signal) {
     obstacle(t.x, t.z, t.radius || 1.45, (t.speed || 0) * facing, Math.abs(facing) < 0.82 ? 4.5 : 0);
 
     // clear the junction if already committed. otherwise leave room for bends.
+    // a truck that works on the rails is in front of the streetcar, which waits for it.
     if (t.predicted) {
-      for (const p of t.predicted) {
+      for (const p of car.works ? [] : t.predicted) {
         const a = p.x - x,
           b = p.z - z;
         const d = a * dx + b * dz;
@@ -441,21 +465,25 @@ function progress(car, dt, others, people, trams, driver, signal) {
     }
   }
   car.still = car.speed < 0.15 ? car.still + dt : 0;
+  if (car.load) pull(car, car.load, dt);
 }
 
-export function trafficFlow(roads, sites, heads = [], capacity = 32, services = []) {
-  const { spawns, junctions } = roadNetwork(roads, services);
-  const activity = demand(sites);
-  const lights = intersections(junctions, heads);
+export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
+  const network = roadNetwork(life, services);
+  const activity = demand(life);
+  const lights = trafficLights(life, broken);
   const random = randomStream(9181521);
+  // guests are in the street for a reason of their own, so nobody retires them.
   const fleet = [],
+    guests = [],
     obstacles = [];
   let seconds = 0,
     previous = -1,
     nextID = 0,
+    fresh = true,
     lastX = Infinity,
     lastZ = Infinity;
-  function populate(focus, driver, hour, fresh, trams) {
+  function populate(focus, driver, hour, trams) {
     const { x, z } = focus;
     const demandHere = activity(x, z, hour);
     const target = Math.round(capacity * Math.min(1, 0.77 * demandHere));
@@ -467,7 +495,7 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
     }
     if (fleet.length >= target) return;
     const candidates = [];
-    for (const p of spawns.overlap(x - 245, z - 245, x + 245, z + 245)) {
+    for (const p of network.starts()) {
       const ax = x - p.x,
         az = z - p.z,
         d2 = square(ax, az);
@@ -487,7 +515,8 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       const { x, z, edge, along } = seed;
       if ((edge.to.names.size > 1 && edge.d - along < 12) || (edge.from.names.size > 1 && along < 11))
         continue;
-      if (fleet.some((o) => square(o.x - x, o.z - z) < 13 ** 2)) continue;
+      const near = (o) => square(o.x - x, o.z - z) < 13 ** 2;
+      if (fleet.some(near) || guests.some(near)) continue;
       // leave space for full-length trams at the first junction after a station.
       if (
         trams.some((t) => {
@@ -516,15 +545,19 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
     obstacles.length = 0;
     const focus = flight || pose,
       driver = flight || pose.spectating || pose.roadY != null ? null : pose;
-    const fresh = square(focus.x - lastX, focus.z - lastZ) > 120 ** 2;
+    if (square(focus.x - lastX, focus.z - lastZ) > 120 ** 2) {
+      fresh = true;
+      fleet.length = 0;
+    }
     lastX = focus.x;
     lastZ = focus.z;
 
-    if (fresh) fleet.length = 0;
     // sample the upcoming track once per tram and frame for all approaching cars.
     for (const t of trams)
       if (t.front && t.sample) {
         t.predicted = [];
+        // a streetcar that cannot pass needs no room ahead of it.
+        if (t.stuck) continue;
         for (let k = 3; k <= Math.max(34, t.speed * 4.2); k += 3) t.predicted.push(t.sample(15.1 + k));
       }
     for (let i = fleet.length - 1; i >= 0; i--) {
@@ -533,22 +566,31 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       if (d > 267 ** 2 || c.path.length - c.s < 5 || (c.still > 50 && d > 105 ** 2)) fleet.splice(i, 1);
     }
     if (fresh || seconds - previous > 0.7) {
-      populate(focus, driver, hour, fresh, trams);
+      populate(focus, driver, hour, trams);
       previous = seconds;
+      // after a jump the streets may arrive a moment later than the player.
+      if (fleet.length || network.has(focus.x, focus.z)) fresh = false;
     }
-    for (const car of fleet) {
-      if (dt > 0) progress(car, dt, fleet, people, trams, driver, lights.signal);
+    const cars = guests.length ? fleet.concat(guests) : fleet;
+    for (const car of cars) {
+      if (dt > 0 && car.path) progress(car, dt, cars, people, trams, driver, lights.signal);
       for (const end of [-1, 1])
         obstacles.push({
           x: car.x + end * car.dx,
           z: car.z + end * car.dz,
-          radius: 1.13,
+          radius: halfWidth,
           speed: car.speed,
           dx: car.dx,
           dz: car.dz,
+          room: car.room,
         });
     }
-    return fleet;
+    return cars;
   }
-  return { update, signal: lights.signal, obstacles };
+  function enter(car) {
+    if (car.path) moveTo(car, car.s);
+    car.radius = halfWidth;
+    guests.push(car);
+  }
+  return { update, signal: lights.signal, color: lights.color, obstacles, fleet, guests, enter, get seconds() { return seconds; } };
 }

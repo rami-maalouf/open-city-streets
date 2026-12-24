@@ -156,7 +156,7 @@
   padding-top: 14px;
   color: #9eafc4;
 }
-@media (max-width: 740px) and (min-height: 550px) {
+@media (max-width: 740px) and (min-height: 551px), (max-width: 530px) {
   .road-view .garage {
     box-sizing: border-box;
     transform: translateX(50%);
@@ -164,6 +164,7 @@
     bottom: 26px;
     right: 50%;
     width: min(95%, 355px);
+    max-height: min(59vh, calc(100% - 180px));
     padding: 16px;
   }
   .garage .lineup-cars {
@@ -179,7 +180,7 @@
     margin: 0 0 10px;
   }
 }
-@media (max-height: 550px) {
+@media (max-height: 550px) and (min-width: 531px) {
   .road-view .garage {
     right: 12px;
     width: min(42%, 288px);
@@ -191,6 +192,8 @@
   }
   .road-view .garage .lineup-cars button {
     height: 32px;
+    gap: 7px;
+    padding: 0 9px !important;
   }
   .garage p {
     margin: 0 0 6px;
@@ -201,6 +204,14 @@
   .road-view .garage .swatches button {
     width: 24px;
     height: 24px;
+  }
+}
+@media (min-width: 531px) and (max-width: 629px) and (max-height: 550px) {
+  .garage .lineup-cars button:not([data-car="track"]) span {
+    display: none;
+  }
+  .garage .lineup-cars button[data-car="track"] :is(strong, span) {
+    font-size: 12px;
   }
 }
 @media (pointer: coarse), (max-width: 800px) {
@@ -294,8 +305,180 @@
     bottom: 91px;
   }
 }
-@media (max-width: 740px) and (min-height: 550px) {
+.road-view .garage [hidden] {
+  display: none !important;
+}
+.garage-pages {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin-top: 15px;
+  border-radius: 13px;
+  background: #020a165c;
+  box-shadow: inset 0 0 0 1px #9abddd1a;
+}
+.road-view .garage-pages button {
+  flex: 1;
+  height: 34px;
+  font-size: 14px !important;
+  border-radius: 10px;
+  color: #b7c7d9;
+  background: transparent !important;
+  box-shadow: none;
+}
+.road-view .garage-pages [aria-pressed="true"] {
+  background: #304559 !important;
+  color: #fff;
+  box-shadow: inset 0 1px 0 #ffffff21, 0 1px 4px #0003;
+}
+.character-list {
+  display: grid;
+  gap: 8px;
+  margin: 15px 0 12px;
+}
+.pack-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.road-view .pack-row [data-character] {
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  height: 78px;
+  padding: 0 12px 0 6px !important;
+  justify-content: start;
+  text-align: left;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #ffffff0d, #ffffff06) !important;
+  box-shadow: inset 0 0 0 1px #ffffff17;
+}
+.road-view .pack-row [aria-pressed="true"] {
+  background: linear-gradient(110deg, #53e6bc27, #74ffcf0d) !important;
+  color: #91ffe4;
+  box-shadow: inset 0 0 0 1px #71edcfab;
+}
+.pack-row img {
+  object-fit: contain;
+  filter: drop-shadow(0 4px 3px #0006);
+}
+.pack-row strong {
+  font-size: 17px;
+  letter-spacing: -0.2px;
+}
+.pack-row small {
+  display: block;
+  font: 12px/1.4 system-ui;
+  color: #b8c9d9;
+  white-space: nowrap;
+}
+.pack-row svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pack-row .pack-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-left: auto;
+  color: #9ff3df;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.road-view .pack-row [data-remove] {
+  width: 35px;
+  height: 44px;
+  background: transparent !important;
+  color: #b3c1d3;
+  padding: 0 !important;
+  box-shadow: none;
+}
+.road-view .pack-row [data-remove]:hover {
+  color: #ffb494;
+}
+.road-view .pack-row [data-character]:hover {
+  box-shadow: inset 0 0 0 1px #8bffe583;
+}
+.garage .pack-status {
+  line-height: 1.4;
+}
+@media (max-height: 760px), (max-width: 740px) {
+  .garage .garage-pages {
+    margin-top: 8px;
+  }
+  .road-view .garage-pages button {
+    height: 30px;
+  }
+  .garage .character-list {
+    gap: 6px;
+    margin: 10px 0;
+  }
+  .road-view .pack-row [data-character] {
+    height: 63px;
+    gap: 7px;
+  }
+  .pack-row img {
+    width: 68px;
+    height: 46px;
+  }
+}
+@media (max-width: 353px), (max-height: 550px) and (max-width: 700px) {
+  .road-view .pack-row [data-character] {
+    padding: 0 7px 0 3px !important;
+    gap: 3px;
+  }
+  .garage .pack-row img {
+    width: 52px;
+    height: 38px;
+  }
+  .pack-row small, .pack-row .pack-action {
+    font-size: 11px;
+  }
+  .road-view .pack-row [data-remove] {
+    width: 29px;
+  }
+}
+@media (max-height: 550px) and (min-width: 531px) {
+  .road-view .pack-row [data-character] {
+    height: 49px;
+  }
+  .garage .character-list {
+    margin: 7px 0;
+    gap: 4px;
+  }
+  .garage .pack-status {
+    font-size: 12px;
+  }
+}
+@media (max-height: 439px) and (min-width: 531px) {
   .road-view .garage {
-    max-height: 53vh;
+    padding: 10px 12px;
+  }
+  .garage:has(.garage-pages:not([hidden])) header {
+    position: absolute;
+    right: 12px;
+    top: 11px;
+  }
+  .garage:has(.garage-pages:not([hidden])) h2 {
+    display: none;
+  }
+  .garage .garage-pages {
+    margin: 0 42px 0 0;
+  }
+  .road-view .garage-pages button {
+    padding: 0 6px !important;
+    font-size: 13px !important;
+  }
+  .road-view .garage a {
+    padding-top: 6px;
+  }
+  .road-view .garage .use-car button {
+    height: 34px;
   }
 }

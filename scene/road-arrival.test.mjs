@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { carriageways } from "../deck/carriageways.js";
-import { districtArrivals } from "../deck/road-arrival.js";
+import { arrivalBox, roadArrival } from "../deck/road-arrival.js";
+import { openLife } from "./pack/life.mjs";
+import planted from "../deck/city/planted.json";
 import toronto from "../deck/district.json";
 
 const main = {
@@ -13,9 +15,14 @@ const main = {
   ],
 };
 const district = { bounds: [-200, -200, 200, 200], roads: [main] };
+// the clear lanes of a map, as the game finds them in its cells.
+function arrivals(district, { lanes, parking } = {}) {
+  const life = openLife({ district, planted: { parking } });
+  return (point) => roadArrival(point, life, district.bounds, lanes);
+}
 
 test("the click keeps its exact along-street coordinate and picks the right side of each direction", () => {
-  const pick = districtArrivals(district);
+  const pick = arrivals(district);
   for (const side of [-1, 1]) {
     const p = pick({ x: side * 3.14, z: 14.271 });
     expect(p.x).toBe(side * 2);
@@ -24,7 +31,7 @@ test("the click keeps its exact along-street coordinate and picks the right side
     expect(Math.cos(p.heading)).toBe(side);
     expect(p.highway).toBeUndefined();
   }
-  const one = districtArrivals({ ...district, roads: [{ ...main, one: true }] });
+  const one = arrivals({ ...district, roads: [{ ...main, one: true }] });
   expect(one({ x: -2, z: 30 }).heading).toBe(0);
 });
 
@@ -37,13 +44,13 @@ test("a direct hit on a crossroads moves just outside the junction", () => {
       [140, 0],
     ],
   };
-  const p = districtArrivals({ ...district, roads: [main, cross] })({ x: 0, z: 0 });
+  const p = arrivals({ ...district, roads: [main, cross] })({ x: 0, z: 0 });
   expect(p.distance).toBeLessThan(12);
   expect(Math.abs(p.x) > 6 || Math.abs(p.z) > 7).toBe(true);
 });
 
 test("blocked and off-map pins never silently send the car to spawn", () => {
-  const pick = districtArrivals({ ...district, roads: [{ ...main, width: 4, one: true }] });
+  const pick = arrivals({ ...district, roads: [{ ...main, width: 4, one: true }] });
   expect(pick({ x: 100, z: 1 }).distance).toBe(100);
   for (const x of [100.01, 1e100, NaN, Infinity]) expect(pick({ x, z: 1 })).toBeNull();
   const covered = [
@@ -53,7 +60,7 @@ test("blocked and off-map pins never silently send the car to spawn", () => {
     [-20, 150],
   ];
   for (const block of [{ buildings: [covered] }, { water: [covered] }, { roads: [] }])
-    expect(districtArrivals({ ...district, ...block })({ x: 0, z: 0 })).toBeNull();
+    expect(arrivals({ ...district, ...block })({ x: 0, z: 0 })).toBeNull();
 });
 
 test("the full body clears parked cars, poles and a wall across the front bumper", () => {
@@ -78,7 +85,7 @@ test("the full body clears parked cars, poles and a wall across the front bumper
       ],
     },
   ]) {
-    const p = districtArrivals({ ...district, roads: [road], ...block })({ x: 0, z: 0 });
+    const p = arrivals({ ...district, roads: [road], ...block })({ x: 0, z: 0 });
     expect(p.heading).toBe(0);
     expect(p.distance).toBeGreaterThan(2);
     expect(p.distance).toBeLessThanOrEqual(16);
@@ -86,7 +93,7 @@ test("the full body clears parked cars, poles and a wall across the front bumper
 });
 
 test("direct gardiner hits follow each deck, including at the entrance and exit", () => {
-  const pick = districtArrivals(toronto, carriageways);
+  const pick = arrivals(toronto, { lanes: carriageways });
   for (const [i, lane] of carriageways.entries()) {
     for (const k of [0, Math.floor(lane.length / 2), lane.length - 2]) {
       const [x, z] = lane[k],
@@ -121,7 +128,8 @@ function legalLane({ roads }, p) {
         dz = v - z,
         length = Math.hypot(dx, dz);
       const travel = dx * fx + dz * fz;
-      if (!length || Math.abs(travel) < length - 1e-6 || (one && travel < 0)) return false;
+      // the cells keep every corner of a street to the centimetre, so a short piece turns a little.
+      if (!length || Math.abs(travel) < length - 1e-3 || (one && travel < 0)) return false;
       const along = (p.x - x) * fx + (p.z - z) * fz;
       const side = (p.z - z) * fx - (p.x - x) * fz;
       return (
@@ -150,7 +158,7 @@ function blocked(poly, x, z) {
   return inside;
 }
 
-function audit(data) {
+function audit(data, { parking = [] }) {
   const [n, e, s, w] = data.bounds;
   const polygons = [...data.buildings, ...data.water].map((poly) => {
     const xs = poly.map(([x]) => x),
@@ -163,8 +171,10 @@ function audit(data) {
       maxZ: Math.max(...zs) + 1,
     };
   });
-  const marks = [...data.obstacles, ...data.props.map(({ x, z }) => [x, z, 0.2])];
-  const arrive = districtArrivals(data);
+  // the cars at the kerb have three discs each.
+  const cars = parking.flatMap(([x, z, angle]) => [-1.27, 0, 1.27].map((t) => [x - Math.sin(angle) * t, z - Math.cos(angle) * t, 0.99]));
+  const marks = [...data.obstacles, ...cars, ...data.props.map(({ x, z }) => [x, z, 0.2])];
+  const arrive = arrivals(data, { parking });
   for (let i = 0; i < 32; i++) {
     const road = data.roads[Math.floor((i * data.roads.length) / 32)];
     const [x, z] = road.points[Math.floor(road.points.length / 2)];
@@ -185,7 +195,7 @@ function audit(data) {
   }
 }
 
-test("toronto district arrivals match the exported lane and collision geometry", () => audit(toronto));
+test("toronto district arrivals match the exported lane and collision geometry", () => audit(toronto, planted));
 
 const builds =
   process.env.DRIVE_BUILDS ||
@@ -195,9 +205,9 @@ for (const [name, output] of [
   ["beirut", process.env.BEIRUT_OUTPUT],
   ["dubai", process.env.DUBAI_OUTPUT],
 ]) {
-  const file = Bun.file(join(output || join(builds, name + "-drive"), "deck/district.json"));
-  test.skipIf(!output && !(await file.exists()))(
+  const [file, cars] = ["district.json", "city/planted.json"].map((path) => Bun.file(join(output || join(builds, name + "-drive"), "deck", path)));
+  test.skipIf(!output && !(await file.exists() && await cars.exists()))(
     name + " district arrivals clear the staged geometry",
-    async () => audit(await file.json()),
+    async () => audit(await file.json(), await cars.json()),
   );
 }

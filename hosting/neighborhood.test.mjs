@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Neighborhood, distanceSquared } from "./neighborhood.js";
+import { Neighborhood, city, distanceSquared } from "./neighborhood.js";
 
 function at(id, x, z, carX = x, carZ = z) {
   const pose = Object.freeze({ x, z, carX, carZ, walking: x !== carX || z !== carZ });
@@ -7,6 +7,12 @@ function at(id, x, z, carX = x, carZ = z) {
 }
 
 const ids = players => players.map(p => p.id);
+
+test("the rooms reach as far as the map", async () => {
+  // a map that grows needs a new release of the rooms as well, or nobody meets in its new streets.
+  const { bounds } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+  expect(city).toEqual(bounds);
+});
 
 test("a new viewer sees stationary peers across cell boundaries and at the circular entry edge", () => {
   const grid = new Neighborhood();

@@ -1,65 +1,57 @@
-// the player's car on dry pavement, mirrored from logic/src/powertrain.rs and logic/src/physics.rs.
+// the player's car on dry pavement, read from the tables that the racing guide uses.
 // rivals drive this same envelope, so a race is settled by the line and the braking, not by a faster car.
-// a full-throttle probe of the Rust drivetrain measured top speeds of 51, 58 and 62 m/s for the
-// Avenue S, Vector GT and Vector R, braking of 13.7, 14.9 and 15.9 m/s², and cornering of about 15 to 16 m/s².
+import { chassis } from "./vehicle-data.js";
 
-// road speed at each gear's redline, then the drive force per unit mass in that gear.
-const RATIOS = [
-  [13, 8.1],
-  [21, 7.6],
-  [29, 7.1],
-  [37, 6.5],
-  [45, 6],
-  [54, 5.5],
-];
-const TUNES = {
-  gt: { torque: 1.24, gearing: 1.14, brakes: 1.09, grip: 1.07 },
-  track: { torque: 1.39, gearing: 1.24, brakes: 1.16, grip: 1.14 },
-  trail: { torque: 0.87, gearing: 0.92, brakes: 0.91, grip: 0.94 },
-};
-const STOCK = { torque: 1, gearing: 1, brakes: 1, grip: 1 };
-
-// the garage reports Vector R as `gt` with the track flag set.
+// the garage reports the track edition as `gt` with the track flag set.
 export function vehicleTune(vehicle, track = false) {
-  return track ? TUNES.track : (TUNES[vehicle] ?? STOCK);
+  return chassis[track ? "track" : vehicle] ?? chassis.gt;
 }
 
-// drive force per unit mass in the gear the car is in at this speed. tyres cap launch force at first gear.
-// the clutch is lost for a moment at every shift below top gear, which the probe measured as about 4%.
-function engineForce(tune, speed, traction) {
-  const along = speed / tune.gearing;
-  let torque = RATIOS[RATIOS.length - 1][1];
-  let topGear = true;
-  for (const [limit, value] of RATIOS) {
-    if (along <= limit * 0.95) {
-      torque = value;
-      topGear = limit === RATIOS[RATIOS.length - 1][0];
-      break;
-    }
-  }
-  return Math.min(torque, 8.1 * traction) * tune.torque * (topGear ? 1 : 0.96);
+// sample the full-pedal wheel force from the very same gearbox as the
+// simulation. the table includes rotating inertia and upshift torque cuts.
+export function pull(car, speed) {
+  const x = Math.max(0, Math.min(2 * speed, car.pull.length - 1));
+  const i = Math.min(car.pull.length - 2, Math.floor(x));
+  return (car.pull[i] + (car.pull[i + 1] - car.pull[i]) * (x - i)) / 1000;
 }
 
-// forward acceleration in metres per second squared at a speed (rolling loss and drag are subtracted).
-export function forwardAccel(tune, torque, speed, traction = 1) {
-  const engine = engineForce(tune, speed, traction) * torque;
-  return Math.max(0, engine - 1.05 - 0.0017 * speed * speed);
+// a small margin for corrections, and what the tyres lose when weight moves sideways.
+export function usableGrip(car, traction = 1) {
+  const roll = (car.height * car.grip * traction) / (2 * car.halfWidth * 9.81);
+  return 0.945 * (1 - 0.32 * roll ** 2);
 }
 
-// the speed at which drag and rolling loss balance the drive force, or the gearing's cap.
-export function topSpeed(tune, torque = 1, traction = 1) {
-  const cap = 54 * tune.gearing;
+export const rolling = (car, speed) => 0.19 + car.drag * speed ** 2;
+
+// weight moves rearward under power. bound each driven axle by its own share
+// of the remaining grip, including the g 63 front drive.
+export function driveGrip(car, available) {
+  const transfer = (available * car.height) / (9.81 * car.axle);
+  const rear = (available * (1 - car.front)) / Math.max(0.1, 1 - car.frontDrive - transfer);
+  const front = car.frontDrive ? (available * car.front) / (car.frontDrive + transfer) : Infinity;
+  return Math.min(rear, front, available);
+}
+
+// forward acceleration in metres per second squared at a speed, after rolling loss and drag.
+export function forwardAccel(car, torque, speed, traction = 1) {
+  const drive = Math.min(pull(car, speed) * torque, driveGrip(car, car.grip * traction));
+  return Math.max(0, drive - rolling(car, speed));
+}
+
+// the speed at which drag and rolling loss balance the drive force, or the car's own limit.
+export function topSpeed(car, torque = 1, traction = 1) {
+  const cap = car.top / 3.6;
   for (let v = 0; v < cap; v += 0.05) {
-    if (forwardAccel(tune, torque, v, traction) <= 0) return v;
+    if (forwardAccel(car, torque, v, traction) <= 0) return v;
   }
   return cap;
 }
 
-export function brakeDecel(tune, scale = 1, traction = 1) {
-  return 13.6 * tune.brakes * scale * traction;
+export function brakeDecel(car, scale = 1, traction = 1) {
+  return 0.925 * Math.min(car.brake, 0.98 * car.grip * traction) * scale;
 }
 
-// lateral grip in metres per second squared, scaled gently by the tune because the car saturates early.
-export function lateralLimit(tune, scale = 1, traction = 1) {
-  return 14.9 * (1 + 0.6 * (tune.grip - 1)) * scale * traction;
+// lateral grip in metres per second squared that a clean lap can use.
+export function lateralLimit(car, scale = 1, traction = 1) {
+  return usableGrip(car, traction) * car.grip * scale * traction;
 }

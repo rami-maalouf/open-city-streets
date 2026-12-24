@@ -1,6 +1,6 @@
 import * as T from "../../deck/three.js";
-import { vectorGT } from "../../deck/vector.js";
-import compressedCar from "../../deck/vector-gt.glb";
+import { carLoader, motor } from "../../deck/vector.js";
+import compressedCar from "./vector-gt.glb";
 
 function studio() {
   const c = document.createElement("canvas");
@@ -100,7 +100,7 @@ async function loadCar() {
   const data = Uint8Array.fromBase64 ? Uint8Array.fromBase64(compressedCar) : decode(compressedCar);
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
   const bytes = await new Response(stream).arrayBuffer();
-  return new T.GLTFLoader().parseAsync(bytes, "");
+  return carLoader().parseAsync(bytes, "");
 }
 
 function decode(value) {
@@ -111,12 +111,11 @@ function decode(value) {
 }
 
 function buildScene(scene, model) {
-  const { body, wheels, paint, lights, wing } = vectorGT(model.scene, new T.Object3D());
+  const { body, wheels, paint, lights, wing } = motor(model.scene, new T.Object3D());
 
   paint.metalness = 0.72;
   paint.roughness = 0.225;
-  paint.normalScale.setScalar(0.035);
-  paint.aoMapIntensity = 0.65;
+  body.getObjectByName("Driver").visible = false;
   paint.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <opaque_fragment>",
@@ -125,22 +124,18 @@ function buildScene(scene, model) {
   };
   for (let wheel of wheels)
     wheel.traverse((obj) => {
-      if (obj.material?.name === "Rim1") {
+      if (obj.material?.name === "Rim") {
         obj.material.metalness = 0.56;
         obj.material.roughness = 0.29;
-        obj.material.color.set(0x353940);
+        obj.material.color.set(0xd9dce0);
         obj.material.envMapIntensity = 1.2;
       }
-      if (obj.material?.name === "Brake") {
+      if (obj.material?.name === "Calliper") {
         obj.material.emissive.set(0x640402);
-      }
-      if (obj.material?.name === "Disc") {
-        obj.material.color.set(0xbebebc);
       }
     });
   body.traverse((obj) => {
     if (obj.material?.name === "Glass") {
-      obj.material.color.set(0x13202d);
       obj.material.opacity = 0.84;
       obj.material.envMapIntensity = 1.4;
     }

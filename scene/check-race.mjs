@@ -2,12 +2,12 @@
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { makeCourses } from "../deck/routes.js";
-const district = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
-const { courses } = makeCourses(district.roads);
+import { packedCourses } from "./packed.mjs";
+const { courses } = await packedCourses();
 const course = courses.find((c) => c.id === (process.argv[2] ?? "eaton"));
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: [
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
@@ -148,6 +148,8 @@ try {
     const record = await page.evaluate((key) => localStorage.getItem(key), replay);
     await Bun.write(join(process.env.RECORDS, course.id + ".json"), record);
   }
+  assert.equal(await page.locator(".solo-finish tbody tr").count(),route.gates.length);
+  await page.locator(".solo-finish .trial-actions button").first().click();
   await page.keyboard.press("e");
   await page.waitForFunction(() => document.querySelector("[data-testid=world]").dataset.walking === "true");
   await page.waitForTimeout(420);

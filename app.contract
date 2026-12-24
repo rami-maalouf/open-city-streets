@@ -1,6 +1,7 @@
 shape Hud
   speed: number
   pose: string
+  chassis: string
   flight: string
   broken: string
   parked: string
@@ -8,6 +9,8 @@ shape Hud
   ticks: number
   room: string
   damage: number
+  ground: string
+  roofs: string
 
 shape Viewport
   pointer: string
@@ -22,10 +25,11 @@ component TorontoDrive
   state paused = false
   state weather = "clear"
   state controller = ""
-  state vehicle = ""
+  state vehicle = "gt,0"
   state traffic = ""
   state journey = ""
   state visit = ""
+  state handling = ""
   resource hud = exactSurface("world") as shape Hud
   resource viewport = exactViewport() as shape Viewport
   resource page = exactPage() as shape Page
@@ -61,6 +65,10 @@ component TorontoDrive
     visit = zone
   action setController(frame: string)
     controller = frame
+  action setHandling(value: string)
+    handling = value
+  action giveMap(piece: string)
+    postMessage(piece, "world")
   view
     main width="100%" height="100%" color="#ffffff"
       if page.platform == "web"
@@ -70,18 +78,23 @@ component TorontoDrive
         input testId="journey-input" value=journey input=travel display="none"
         input testId="place-input" value=visit input=setVisit display="none"
         input testId="controller-input" value=controller input=setController display="none"
+        input testId="flight-handling" value=handling input=setHandling display="none"
         input testId="race-grid" value=grid input=startGrid(false) display="none"
         input testId="race-grid-held" value=grid input=startGrid(true) display="none"
         input testId="grid-hold" type="checkbox" checked=holding change=holdGrid display="none"
         input testId="game-pause" type="checkbox" checked=paused change=setPaused display="none"
-      canvas surface=world(restart=again, grid=grid, holding=holding, paused=paused, weather=weather, controller=controller, visit=visit, journey=journey, vehicle=vehicle, traffic=traffic) testId="world" width="100%" height="100%" position="relative"
+        input testId="map-piece" input=giveMap display="none"
+      canvas surface=world(restart=again, grid=grid, holding=holding, paused=paused, weather=weather, controller=controller, handling=handling, visit=visit, journey=journey, vehicle=vehicle, traffic=traffic) testId="world" width="100%" height="100%" position="relative"
         text hud.pose testId="city-pose" aria-hidden=true font-size=0
+        text hud.chassis testId="chassis" aria-hidden=true font-size=0
         text `${hud.damage}` testId="damage" aria-hidden=true font-size=0
         text hud.room testId="room" aria-hidden=true font-size=0
         text hud.flight testId="flight" aria-hidden=true font-size=0
         text hud.broken testId="broken" aria-hidden=true font-size=0
         text hud.highway testId="highway" aria-hidden=true font-size=0
         text hud.parked testId="parked" aria-hidden=true font-size=0
+        text hud.ground testId="ground" aria-hidden=true font-size=0
+        text hud.roofs testId="roofs" aria-hidden=true font-size=0
         text `${hud.ticks}` testId="ticks" aria-hidden=true font-size=0
         row testId="dashboard" position="absolute" bottom=36 right=24 align-items="center" gap=8
           text `${hud.speed}` testId="speed" font-size=36 font-variant-numeric="tabular-nums"
@@ -111,9 +124,13 @@ component TorontoDrive
           else
             button action="drive" role="slider" testId="drive" aria-label="Drive and steer" position="absolute" bottom=28 right=20 width="6.5rem" height="6.5rem" border-radius="3.25rem" background-color="#162431cc"
               text "Drive"
-          button action="brake" testId="brake" aria-label="Brake" position="absolute" bottom=32 left=20 width="5rem" height="3.125rem" border-radius=25 background-color="#162431cc"
-            text "Brake"
+            button action="brake" testId="handbrake" aria-label="Handbrake" position="absolute" bottom=89 left=20 width="5rem" height="2.75rem" font-size=14 border-radius=22 background-color="#162431cc"
+              text "Slide"
+            button action="footbrake" testId="brake" aria-label="Brake" position="absolute" bottom=32 left=20 width="5rem" height="3.125rem" border-radius=25 background-color="#162431cc"
+              text "Brake"
           if hud.flight != ""
+            button action="brake" testId="brake" aria-label="Brake" position="absolute" bottom=32 left=20 width="5rem" height="3.125rem" border-radius=25 background-color="#162431cc"
+              text "Brake"
             button action="climb" testId="climb" position="absolute" bottom=85 left=14 font-size=14 padding=12 border-radius=22 background-color="#162431cc"
               text "Climb"
             button action="descend" testId="descend" position="absolute" bottom=32 left=14 font-size=14 padding=12 border-radius=22 background-color="#162431cc"

@@ -1,11 +1,13 @@
 // verify the browser controls, real contract inputs, local ownership and repair flow.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { vehicleFiles } from "../deck/vehicle-options.js";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const browser = await chromium.launch({
-  headless: false,
+  headless: process.env.HEADED !== "1",
+  channel: "chromium",
   args: ["--disable-backgrounding-occluded-windows", "--mute-audio"],
 });
 try {
@@ -28,10 +30,25 @@ try {
     await button(".loading").waitFor({ state: "detached" });
     await page.getByTestId("world").focus();
   };
+  // hold back the first glb until we can read which car the world started in.
+  const selection = page.getByTestId("vehicle-input");
+  let beforeLoad;
+  await page.route("**/deck/" + vehicleFiles.gt, async (route) => {
+    try {
+      beforeLoad = await selection.inputValue();
+    } finally {
+      await route.continue();
+    }
+  }, { times: 1 });
   await load();
+  assert.equal(beforeLoad, "gt,0");
+  assert.equal(await selection.inputValue(), beforeLoad);
   await key("v");
   const track = button('[data-car="track"]');
   assert.ok(await track.isDisabled());
+  assert.deepEqual(await button(".lineup-cars strong").allTextContents(), [
+    "Porsche 911 GT3 Touring", "BMW M3 Competition", "Mercedes-AMG G 63", "Porsche 911 GT3",
+  ]);
   await shot("garage");
   for (const id of ["trail", "sedan", "gt"]) {
     await button('[data-car="' + id + '"]').click();
@@ -82,11 +99,19 @@ try {
   await key("v");
   assert.equal(await button('[data-paint="#2852db"]').getAttribute("aria-pressed"), "true");
   assert.ok(await track.isEnabled());
+  await page.setViewportSize({ width: 568, height: 320 });
+  const fits = await button(".lineup-cars button").evaluateAll((buttons) =>
+    buttons.every((b) => b.scrollWidth <= b.clientWidth && b.querySelector("strong").offsetHeight <= b.clientHeight),
+  );
+  assert.ok(fits, "production model names and the available purchase fit short landscape screens");
+  await shot("landscape-offer");
+  await page.setViewportSize({ width: 1440, height: 880 });
   await track.click();
   assert.ok((await page.getByTestId("vehicle-input").inputValue()).startsWith("track,"));
   assert.match(await button(".cr-label").textContent(), /^0 CR/);
   await shot("track");
   await load();
+  assert.equal(await selection.inputValue(), "track,0");
   await key("v");
   assert.equal(await track.getAttribute("aria-pressed"), "true");
   await page.setViewportSize({ width: 390, height: 844 });

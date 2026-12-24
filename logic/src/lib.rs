@@ -1,13 +1,16 @@
 use exact_game::*;
 mod airports;
-mod airspace;
 mod controller;
 mod district;
+mod dynamics;
 mod flight;
+mod ground;
 mod location;
 mod physics;
+mod road;
+mod road_data;
 mod route;
-use physics::Driver;
+use physics::{Brake, Driver};
 use route::ROAD;
 
 #[derive(Default, Args)]
@@ -23,6 +26,8 @@ pub struct Options {
     pub weather: String,
     #[live]
     pub controller: String,
+    #[live]
+    pub handling: String,
     #[live]
     pub visit: String,
     #[live]
@@ -58,6 +63,7 @@ fn publish_position(w: &mut World, ticks: u64) {
         d.throttle,
         d.brake,
     );
+    w.publish("chassis", d.chassis_pose());
     w.publish("damage", d.damage() as f64);
     w.publish("highway", d.highway_pose());
     w.publish("room", d.visit.room.as_str());
@@ -151,11 +157,16 @@ impl Game for TorontoDrive {
     fn actions() -> Actions {
         Actions::new()
             .stick("drive", controller::stick(Stick::wasd().or_arrows()))
+            .button("drive_left", &["KeyA", "ArrowLeft"])
+            .button("drive_right", &["KeyD", "ArrowRight"])
+            .button("accelerate", &["KeyW", "ArrowUp"])
+            .button("slow", &["KeyS", "ArrowDown"])
             .stick(
                 "yoke",
                 controller::stick(Stick::wasd().or_keys("KeyW", "KeyS", "ArrowLeft", "ArrowRight")),
             )
             .button("brake", &["Space"])
+            .button("footbrake", &[])
             .button("run", &["ShiftLeft", "ShiftRight"])
             .button("interact", &["KeyE"])
             .button("plane", &["KeyF"])
@@ -174,16 +185,29 @@ impl Game for TorontoDrive {
             .button("rate20", &["Digit6", "Numpad6"])
             .button("climb", &["ArrowUp"])
             .button("descend", &["ArrowDown"])
+            .button("throttle_up", &["Equal"])
+            .button("throttle_down", &["Minus"])
+            .button("rudder_left", &["Comma"])
+            .button("rudder_right", &["Period"])
+            .button("level", &["KeyV"])
+    }
+
+    // both hosts must save the same world. web draws the city in the
+    // street camera over a hidden exact surface, so keep its raster small.
+    fn render_scale(_: &Options) -> f32 {
+        if cfg!(target_arch = "wasm32") {
+            0.0625
+        } else {
+            AUTO_RENDER_SCALE
+        }
     }
 
     fn setup(w: &mut World, options: &Options) {
-        w.insert_resource(Driver::at_grid(&options.grid));
+        w.insert_resource(Driver::start(&options.grid, &options.vehicle));
         w.insert_resource(flight::Flight::default());
         w.insert_resource(flight::Journey::default());
         w.publish("flight", "");
-        if !cfg!(target_arch = "wasm32") {
-            spawn_scenery(w);
-        }
+        spawn_scenery(w);
         w.spawn_named(
             "camera",
             (
@@ -202,7 +226,23 @@ impl Game for TorontoDrive {
     }
 
     fn tick(w: &mut World, input: &Input, options: &Options) {
-        if flight::travel(w, options) {
+        let grounded = {
+            let mut driver = w.resource_mut::<Driver>();
+            let start = driver.position;
+            let grounded = driver.grounded(input.messages());
+            // the ground can show that nobody can start there.
+            let moved = driver.position != start;
+            drop(driver);
+            if moved {
+                publish_position(w, w.tick_end().tick);
+            }
+            grounded
+        };
+        let travelled = flight::travel(w, options);
+        let [ground, roofs] = flight::wanted(w);
+        w.publish("ground", ground);
+        w.publish("roofs", roofs);
+        if travelled {
             publish_position(w, w.tick_end().tick);
             return;
         }
@@ -214,7 +254,13 @@ impl Game for TorontoDrive {
             return;
         }
         let controls = controller::Controls::read(&options.controller);
-        if location::FLIGHT && flight::tick(w, input, &controls) {
+        if location::FLIGHT
+            && flight::tick(w, input, &controls, &options.weather, &options.handling)
+        {
+            return;
+        }
+        // the world waits for the map around the player.
+        if !grounded {
             return;
         }
         let dt = w.dt();
@@ -230,16 +276,17 @@ impl Game for TorontoDrive {
                 "clear"
             };
             driver.set_weather(weather);
-            // the handbrake doubles as run on foot. shift is never a car control.
-            let brake_or_run =
-                controls.brake || input.held("brake") || (driver.walking && input.held("run"));
-            let advanced = moved
-                || driver.step(
-                    controls.axes(input.stick("drive")),
-                    brake_or_run,
-                    input.pressed("interact"),
-                    dt,
-                );
+            let axis = controls.pedals(input, driver.walking);
+            // either brake doubles as run on foot. shift is never a car control.
+            let brake = if input.held("footbrake") {
+                Brake::Service
+            } else if controls.brake || input.held("brake") || (driver.walking && input.held("run"))
+            {
+                Brake::Hand
+            } else {
+                Brake::Released
+            };
+            let advanced = moved || driver.step(axis, brake, input.pressed("interact"), dt);
             driver.register_damage(before);
             advanced || contact || configured
         };

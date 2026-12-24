@@ -229,6 +229,8 @@ async function desktop(browser) {
     await fresh.keyboard.press(key);
     await dial.waitFor({ state: "hidden" });
     await fresh.waitForFunction(() => document.querySelector(".car-radio audio").paused);
+    // the first flight opens a loading dialog, which takes the keyboard until it closes.
+    if (key === "f") await fresh.locator('[data-flight="true"]:not([data-preparing])').waitFor();
     await fresh.keyboard.press(key);
     await dial.waitFor();
     await playing(fresh, "afterhours-1");

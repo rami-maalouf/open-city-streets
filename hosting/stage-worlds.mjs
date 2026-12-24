@@ -2,12 +2,13 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { checkRuntime } from "../scene/editions/runtime.mjs";
+import { namePreloads } from "./preload.mjs";
 import { regions } from "./worlds.js";
 
 const root = dirname(import.meta.dir);
 const defaultRoot = existsSync("/Volumes/Exact/env.sh") ? "/Volumes/Exact" : join(root, "target");
 const runtime = new Set(["app.plan", "app.version.json", "exact.json", "assets.json"]);
-const required = ["app.wasm", "glue.js", "app.plan", "deck/bremner.glb", "deck/world.json.gz",
+const required = ["app.wasm", "glue.js", "app.plan", "deck/city/index.json", "deck/world.json.gz",
   "deck/world.bin", "deck/world.webp", "deck/map-sources.txt"];
 
 // the same app ids and city keys used by the local launchers keep each game's saves separate.
@@ -34,7 +35,8 @@ async function stageRegion(source, target, slug, { id, build }) {
   const marker = '<base href="/">';
   if (html.split(marker).length !== 2) throw Error("unexpected launch base for " + build);
   await mkdir(target);
-  await writeFile(join(target, "index.html"), html.replace(marker, '<base href="' + base + '">'));
+  const page = html.replace(marker, '<base href="' + base + '">');
+  await writeFile(join(target, "index.html"), await namePreloads(page, (name) => file(name).text()));
   await writeFile(join(target, "manifest.json"), JSON.stringify({ ...manifest, start_url: base, scope: base }));
 
   // publish the runtime and the app's declared deck only. leave build receipts,

@@ -1,10 +1,9 @@
 import { copyFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { packMedia } from "./pack-media.mjs";
+import { namePreloads } from "./preload.mjs";
 import { checkRuntime } from "../scene/editions/runtime.mjs";
 import { packShared } from "./shared-pack.mjs";
-import { stageScenery } from "./stage-scenery.mjs";
-import { regions } from "./worlds.js";
 import { stageTrailer } from "./trailer.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 
@@ -38,7 +37,7 @@ async function tree(source, prefix = "") {
 // refuse stale local-only builds before replacing the disposable staging directory.
 await checkRuntime(game);
 for (const name of [
-  "ambience/day.mp3", "ambience/night.mp3", "ambience/sidewalk.mp3",
+  "city/index.json", "ambience/day.mp3", "ambience/night.mp3", "ambience/sidewalk.mp3",
   ...(await readdir(join(root, "deck/radio"))).filter(name => name.endsWith(".mp3")).map(name => "radio/" + name),
 ]) {
   const source = Bun.file(join(root, "deck", name));
@@ -54,19 +53,18 @@ await stage(join(import.meta.dir, "ocs/public/media/calgary.webp"), "media/calga
 // only the files copied from the launch site may bypass registration.
 const landing = [...files].map(name => "/" + name);
 await tree(game);
+const page = Bun.file(join(assets, "play/index.html"));
+await Bun.write(page, await namePreloads(await page.text(), (name) => Bun.file(join(game, name)).text()));
 for (const file of ["online.js", "online.css", "world-ready.js"]) {
   await stage(join(import.meta.dir, file), file);
 }
 for (const file of ["index.html", "controller.css", "controller.js", "link.js"]) {
   await stage(join(root, "controller", file), "controller/" + file);
 }
-for (const name of ["index.html", "play/index.html", "deck/bremner.glb", "app.wasm"]) {
+for (const name of ["index.html", "play/index.html", "deck/city/index.json", "app.wasm"]) {
   if (!files.has(name)) throw Error("incomplete build, missing " + name);
 }
 await stageWorlds(assets);
-for (const prefix of ["", ...Object.keys(regions).map(slug => "worlds/" + slug)]) {
-  await stageScenery(join(assets, prefix, "deck"));
-}
 const shared = await packShared(assets);
 const media = await packMedia(assets);
 // a bucket release is valid only after uploading this build's exact manifest.

@@ -3,8 +3,8 @@
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { characterAssets, fleet } from "./runtime.mjs";
 import { geography } from "./region.mjs";
-import { $ } from "bun";
 
 export async function stageGame(repo, root, city) {
   const source = (file) => join(repo, "scene", city, file);
@@ -38,7 +38,8 @@ export async function stageGame(repo, root, city) {
   expect tree has "plane"
 `,
   );
-  for (const file of ["exact.mjs", "scene/collisions.mjs", "scene/airspace.mjs"])
+  await mkdir(join(root, "scene/pack"), { recursive: true });
+  for (const file of ["exact.mjs", "scene/collisions.mjs", "scene/pack/ground.mjs", "scene/pack/roofs.mjs"])
     await copy(join(repo, file), file);
   const contract = (await readFile(join(repo, "app.contract"), "utf8"))
     .replace("Fly Porter from Billy Bishop", "Select turboprop")
@@ -47,7 +48,7 @@ export async function stageGame(repo, root, city) {
     .replace('text "YYZ"', 'text "Jet"');
   await put("app.contract", contract);
   for (const name of await readdir(join(repo, "logic/src"))) {
-    if (!name.endsWith(".rs") || ["location.rs", "airspace.rs", "airports.rs", "district.rs"].includes(name))
+    if (!name.endsWith(".rs") || ["location.rs", "airports.rs", "district.rs"].includes(name))
       continue;
     await copy(join(repo, "logic/src", name), "logic/src/" + name);
   }
@@ -59,10 +60,26 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  for (const name of ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"])
-    await copy(join(repo, "deck", name), "deck/" + name);
+  await cp(join(repo, "deck/people"), join(root, "deck/people"), { recursive: true });
+  // incremental city builds must drop assets that have left the roster.
+  const packs = join(root, "deck/characters");
+  await mkdir(packs, { recursive: true });
+  for (const name of await readdir(packs)) {
+    if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name)) await rm(join(packs, name));
+  }
+  for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
+  // incremental builds keep their deck. retire both copies before exact inventories it.
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp"]) {
+    for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
+  }
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);
+  // the tiles of the land and the scans that lie on them. start clean, so nothing of an older cut stays.
+  for (const [from, name] of [[source("land"), "land"], [join(import.meta.dir, "world/earth"), "earth"]]) {
+    await rm(join(root, "deck", name), { recursive: true, force: true });
+    if (await Bun.file(join(from, name === "land" ? "far.bin" : "rock.webp")).exists())
+      await cp(from, join(root, "deck", name), { recursive: true });
+  }
   for (const name of ["location.js", "courses.js", "signs.js"]) await copy(source(name), "deck/" + name);
   // a city may supply a raised road simulation. the renderer and rust read
   // the same sampled cross sections so the tyres stay on the visible deck.
@@ -75,23 +92,22 @@ export async function stageGame(repo, root, city) {
     throw error;
   });
   for (const name of extras) {
-    if (/\.(js|bin)$/.test(name)) await copy(source("deck/" + name), "deck/" + name);
+    if (/\.(js|bin|json|webp)$/.test(name)) await copy(source("deck/" + name), "deck/" + name);
     if (name.endsWith(".bin")) await copy(source("deck/" + name), "logic/src/" + name);
   }
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
     join(import.meta.dir, "activity/README.md"),
+    join(import.meta.dir, "land-sources.md"),
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];
-  if (city === "calgary") {
-    credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
-    await copy(source("region/foothills.webp"), "deck/foothills.webp");
-  }
+  if (city === "calgary") credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
   if (city === "beirut") {
     credits.push(join(import.meta.dir, "../lebanon/README-sources.md"));
     // remove obsolete flight artwork and the old two-scene mode from the build cache.
     for (const name of [
+      "beirut-color.webp",
       "beirut-houses.bin",
       "cedar.js",
       "chart.js",
@@ -111,5 +127,4 @@ export async function stageGame(repo, root, city) {
     (await Promise.all(credits.map((file) => readFile(file, "utf8")))).join("\n\n"),
   );
   await geography(city, root, source, place);
-  await $`bun scene/airspace.mjs --regional`.cwd(root);
 }

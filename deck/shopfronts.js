@@ -61,7 +61,6 @@ function drawFront(c, [name, trade, font, paint, ink, left, right = left], index
   const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const pick = (items) => items[Math.floor(rand() * items.length)];
   const goods = ["#cda16a", "#65443c", "#eee0be", "#31494f", paint, "#952f22", "#b88748", "#494631"];
-  const metal = index % 3 ? "#1e2021" : "#35322e";
   function rect(color, x, y, w, h) {
     c.fillStyle = color;
     c.fillRect(x, y, w, h);
@@ -213,6 +212,7 @@ function drawFront(c, [name, trade, font, paint, ink, left, right = left], index
       }
       oval("#fff9d2", u, y + 5, 15, 3);
       light(u, y + 5, 32, "#ffe9b584");
+      light(u, 241, 68, "#eea34e40");
     }
     if ((index + Number(x === 29)) % 3 === 0) continue;
     const p = x + (rand() > 0.5 ? 30 : 235);
@@ -229,43 +229,9 @@ function drawFront(c, [name, trade, font, paint, ink, left, right = left], index
     rect(shade(p - 17, 0, 34, 0, "#25211c", "#817062", "#382c23"), p - 17, 249, 34, 35);
   }
 
-  // reflected sky, broken silhouettes across the street and shade under the canopy
-  rect(shade(0, 70, 0, 228, "#09111ad9", "#213a5147", "#13243460", "#0a181eb0"), 0, 68, 768, 248);
-  for (let x = 0; x < 768; x += 77) {
-    const y = 122 + 75 * rand();
-    rect("#11263744", x, y, 77, 247 - y);
-    for (let j = 0; j < 5; j++) rect("#aecadb19", x + 15 * j, y, 2, 240 - y);
-  }
-  rect(
-    shade(0, 0, 688, 200, "#ffffff00", "#add1e641", "#9fc6ed00", "#dae8eb29", "#ffffff00"),
-    0,
-    70,
-    768,
-    225,
-  );
-
-  function mullion(x, y, w, h) {
-    rect("#11151380", x + 3, y + 2, w, h);
-    rect(metal, x, y, w, h);
-    rect("#bfc9c766", x, y, 1, h);
-    rect("#bfc9c74a", x, y, w, 1);
-  }
-  for (const x of [0, 464]) {
-    rect(paint, x, 289, 304, 31);
-    mullion(x, 285, 304, 7);
-    const panes = 2 + ((index + (x ? 1 : 0)) % 3);
-    for (let j = 1; j < panes; j++) mullion(x + (304 * j) / panes, 68, 6, 219);
-    mullion(x, 0, 12, 320);
-    mullion(x + 292, 0, 12, 320);
-  }
-  mullion(0, 129, 768, 6);
-  mullion(380, 134, 8, 178);
-  mullion(304, 301, 160, 15);
-  rect("#a0a19b", 304, 315, 160, 3);
-  for (const x of [366, 398]) {
-    rect("#0008", x - 1, 216, 6, 48);
-    rect(shade(x - 3, 0, 5, 0, "#6b6353", "#f3eddb", "#a39582"), x - 3, 214, 5, 48);
-  }
+  // recesses stay cool under the canopy. the street reflection comes from the glass material.
+  rect(shade(0, 70, 0, 228, "#09111aa6", "#213a5138", "#13243457", "#0a181e9c"), 0, 68, 768, 248);
+  for (const x of [0, 464]) rect(paint, x, 289, 304, 31);
   rect("#090e12", 0, 0, 768, 68);
   rect(paint, 4, 4, 760, 60);
   rect(shade(0, 0, 0, 65, "#0005", "#ffffff0e", "#0003"), 4, 4, 760, 60);

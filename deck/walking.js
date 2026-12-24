@@ -1,5 +1,5 @@
 import * as T from "./three.js";
-import { createPlayerModel } from "./player-model.js";
+import { createPlayer } from "./player-model.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import { place } from "./location.js";
 
@@ -43,10 +43,10 @@ function acrossCar(pose, dx, dz, range) {
   return false;
 }
 
-export function createWalking({ scene, camera, world, view, district, parking, walkers, focus }) {
-  const player = createPlayerModel();
+export function createWalking({ scene, renderer, camera, world, view, life, parking, walkers, focus }) {
+  const player = createPlayer(renderer);
   const ground = surfaceHeight(scene);
-  const clear = streetClearance(district, { parking, radius: 0.06 });
+  const clear = streetClearance(life, { parking, radius: 0.06 });
   const anchor = new T.Vector3();
   const bubble = document.createElement("div");
   bubble.className = "greeting";
@@ -66,7 +66,8 @@ export function createWalking({ scene, camera, world, view, district, parking, w
     world.removeAttribute("data-greet");
     const [name, line] = reply(lastPose, target, lastHour);
     message.firstElementChild.textContent = name;
-    message.lastElementChild.textContent = line;
+    // someone with a story tells it, step by step. conversation groups store metadata in talk.
+    message.lastElementChild.textContent = (typeof target.talk === "function" ? target.talk() : undefined) ?? line;
     prompt.hidden = true;
     focus();
   }
@@ -81,7 +82,7 @@ export function createWalking({ scene, camera, world, view, district, parking, w
   function dismiss() {
     if (speaking) {
       recent = speaking;
-      wait = 3;
+      wait = typeof speaking.talk === "function" ? 0 : 3;
       walkers.greet(null);
     }
     target = speaking = null;
@@ -123,6 +124,8 @@ export function createWalking({ scene, camera, world, view, district, parking, w
     }
     target = nearest;
     world.toggleAttribute("data-greet", !speaking);
+    const ask = target.ask ?? "Say hello";
+    if (prompt.lastChild.data !== ask) prompt.lastChild.data = ask;
     if (bubble.hidden) bubble.hidden = false;
     if (prompt.hidden !== !!speaking) prompt.hidden = !!speaking;
     const hideReply = !speaking || age < 0.36;
@@ -142,26 +145,24 @@ export function createWalking({ scene, camera, world, view, district, parking, w
     update(pose, dt, hour, visible, talk, parent = scene, origin = 0) {
       if (talk) conversation(pose, dt, hour);
       else if (target) dismiss();
-      if (player.parent !== parent) parent.add(player);
-      player.visible = visible;
       const turn = previous == null || !dt ? 0 : wrap(pose.heading - previous) / dt;
       previous = pose.heading;
-      if (!visible) return;
+      if (!visible) return player.hide();
       const facing = speaking && Math.abs(pose.speed) < 0.25
         ? Math.atan2(speaking.x - pose.x, pose.z - speaking.z)
         : pose.heading;
       bearing = facing - wrap(facing - (bearing ?? facing)) * Math.exp(-dt * 14);
       let floor = pose.room ? 0.01 : pose.roadY ?? ground(pose.x, pose.z);
       if (pose.room === "island" && pose.z > -27) floor = Math.abs(pose.x - origin) <= 3.5 ? -0.03 : -0.12;
-      player.position.set(pose.x - origin, floor, pose.z);
-      player.rotation.y = -bearing;
-      player.userData.animate(pose.speed, turn, !!speaking && age < 1.02, dt);
+      player.update(parent, pose, {
+        x: pose.x - origin, y: floor, z: pose.z, yaw: Math.PI - bearing,
+        speed: pose.speed, turn, hello: !!speaking && age < 1.02,
+      }, dt);
     },
     dispose() {
       dismiss();
       bubble.remove();
-      player.removeFromParent();
-      player.userData.dispose();
+      player.leave();
     },
   };
 }
