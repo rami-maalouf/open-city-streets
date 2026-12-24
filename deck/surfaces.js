@@ -1,4 +1,5 @@
 import { mobile } from "./mobile.js";
+import { photograph } from "./photographs.js";
 import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
 import { randomStream } from "./random.js";
@@ -417,27 +418,8 @@ function windows(name) {
 // the pictures of the materials. they are there at once, so the shaders that read them do not have
 // to wait, and show something when loaded comes true. the shaders of the walls have the list of a
 // city in them, so they wait for known.
-// send(bytes, run) says when the card takes the next one, see deck/warmup.js.
-export function textures(renderer, signal, send) {
+export function textures(photographs, signal) {
   const entries = {};
-  const pending = [];
-  const material = (file) => `materials/${mobile ? "mobile/" : ""}${file}`;
-  // the browser takes a picture apart beside the page.
-  async function read(file) {
-    const response = await fetch(new URL(file, import.meta.url), { signal });
-    if (!response.ok) throw Error(`${file}: ${response.status}`);
-    return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  }
-  async function load(map, file) {
-    const image = await read(file);
-    await send(image.width * image.height * 4, () => {
-      map.image = image;
-      map.needsUpdate = true;
-      renderer.initTexture(map);
-      // its pixels are not needed twice.
-      image.close();
-    });
-  }
   // webp needs half the bytes for the same look, see scene/photographs.py. a jpeg stays where
   // webp would blur: the edges of the bricks, and the streets, whose channels are no colours.
   for (const [name, file] of Object.entries({
@@ -455,12 +437,11 @@ export function textures(renderer, signal, send) {
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
     if (!name.endsWith("Normal")) map.colorSpace = T.SRGBColorSpace;
-    pending.push(load(map, material(file)));
+    photographs.load(map, photograph(file));
   }
-  pending.push(streetPictures(renderer, (name) => read(material(name + ".jpg")), send));
-  const known = loadFacades(renderer, signal, send).then((facades) => void (entries.facades = facades));
-  pending.push(known.then(() => entries.facades.loaded));
-  return { maps: entries, known, loaded: Promise.all(pending) };
+  const street = streetPictures(photographs);
+  const known = loadFacades(photographs, signal).then((facades) => void (entries.facades = facades));
+  return { maps: entries, known, loaded: Promise.all([known, street]).then(photographs.loaded) };
 }
 
 // flat on the ground, so nothing falls into their shade.

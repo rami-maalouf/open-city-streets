@@ -35,6 +35,9 @@ fonts = {
     "chinese": ["notosanstc/NotoSansTC[wght]", "notoseriftc/NotoSerifTC[wght]", "lxgwwenkaitc/LXGWWenKaiTC-Bold"],
 }
 
+# the hours on a door are small, so all of them have simple letters.
+plain = {"latin": "oswald/Oswald[wght]", "arabic": "tajawal/Tajawal-ExtraBold", "chinese": "notosanstc/NotoSansTC[wght]", "korean": "notosanskr/NotoSansKR[wght]"}
+
 
 def font(name, keep):
     path = keep / (name.split("/")[1] + ".ttf")
@@ -83,13 +86,13 @@ def script(text):
     return "chinese" if any("\u4e00" <= c <= "\u9fff" for c in text) else "latin"
 
 
-def written(name, keep):
-    """one name. a bar parts two languages, which stand side by side."""
+def written(name, keep, small=False):
+    """one name. a bar parts two languages, which stand side by side. small letters are plain ones."""
     pick = random.Random(name)
     wide, high = (n * fine for n in cell)
     edge = spread * fine
     size, parts = high, [p.strip() for p in name.split("|")]
-    paths = [font(pick.choice(fonts[script(p)]), keep) for p in parts]
+    paths = [font(plain.get(script(p)) if small else pick.choice(fonts[script(p)]), keep) for p in parts]
     while True:
         lines = [line(p, path, size) for p, path in zip(parts, paths)]
         gap = int(size * 0.55)
@@ -112,7 +115,7 @@ def written(name, keep):
 def main(city, keep):
     folder = SCENE if city == "toronto" else SCENE / city
     groups = tomllib.loads((folder / "styles.toml").read_text())["names"]
-    names = [written(n, keep) for group in groups.values() for trade in group.values() for n in trade]
+    names = [written(n, keep, trade == "hours") for group in groups.values() for trade, list_ in group.items() for n in list_]
     names += [np.zeros_like(names[0])] * (len(names) % 2)
     sheet = np.vstack([np.hstack(names[i : i + 2]) for i in range(0, len(names), 2)])
     out = (SCENE.parent if city == "toronto" else folder) / "deck/facade-names.webp"

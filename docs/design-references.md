@@ -13,7 +13,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | [In game, `62c8b6f`](#the-wind-on-final) |
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | [In game, `a867086`](#the-seat-behind-the-wing) |
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | [In game, `8e697e4`](#the-service-from-montréal) |
-| 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
+| 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | [In game, `1fbc399`](#the-storefront-in-the-game) |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | [In game, `06087aa`](#the-call-in-the-game) |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
@@ -105,6 +105,23 @@ Pause around 11 seconds. The first vending machine reads from across the street.
 Toronto already has wet streets, lit windows and reconstructed storefronts. Pick one Queen Street storefront. Match a reference photo at eye level, then capture the same facade from across the road, the curb and the doorway. Review proportions, signage, material response and light spilling onto wet pavement separately. Reuse only details that survive in the browser.
 
 **Pass when** the shop is recognizable from across the street, the entrance and handle are clear up close, and reflections meet the facade at ground level. Save matching day and rain captures plus before and after frame times on the same device before repeating the treatment elsewhere.
+
+### The storefront in the game
+
+Sweet Prairie Pies and its neighbours stand on the north side of Queen Street West, near Augusta Avenue. Their walls are flat. The [shader](../deck/facades.js) builds the shelves, the room and the door for each window, so the same treatment reaches every shop of the six cities without a new draw call.
+
+![The same shops by day, in the rain and on a wet night, from across the street, the curb and the door](screenshots/queen-street.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| From across the street, 16 m away | The name, the colour of the front and the goods tell each shop from the next one |
+| At the door | A pull on two arms, a frame that stands out from the glass, a plate against kicks, the street number and the opening hours |
+| At ground level | Puddles and the wet road mirror the front from the foot of the wall |
+| Light on the pavement | Each lit window adds its own patch to the [map of the street lamps](../deck/lamps.js), in the colour of its room |
+| Neighbours | 696 pairs of shops within 30 m had the same name. Now 56 have, and 43 of those are two windows of one house |
+| Frame time on one Mac, before and after | On a desktop screen 2.73 and 2.73 ms by day, 2.94 and 2.87 ms at night. On a phone screen 0.95 and 0.95 ms by day, 0.84 and 0.88 ms at night. The noise is ±3 to ±5% |
+
+The [seeds of the shops](../scene/shops.py) keep one name 110 m apart where the streets allow it. The [tests](../scene/facades.test.mjs) hold that rule and the place of every lamp.
 
 ## Police Simulator
 
