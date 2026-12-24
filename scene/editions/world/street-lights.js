@@ -236,6 +236,8 @@ export function createStreetLights({ scene, data, roads, height, asphalt }) {
   }
   return {
     update,
+    // new roads have arrived, so the lamps are chosen again.
+    renew: () => (cx = Infinity),
     dispose() {
       field.dispose();
       cache.clear();
