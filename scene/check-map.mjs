@@ -118,7 +118,8 @@ export async function dropPin(page, road, regional) {
   await painted(page);
   await page.mouse.click(cx + u, cy + v);
   const title = page.locator(regional ? ".journey-info strong" : ".map-selection strong");
-  await title.waitFor();
+  // the name of the road may come a moment after the panel.
+  await title.filter({ hasText: road.name }).waitFor({ timeout: 5000 }).catch(() => {});
   assert.equal(await page.locator(".metro-near").isVisible(), false, "station prompt overlays map");
   assert.equal(await title.innerText(), road.name, "selected the wrong road");
   const teleport = control(regional ? "drive" : "teleport");
