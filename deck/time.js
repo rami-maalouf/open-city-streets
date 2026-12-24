@@ -221,7 +221,7 @@ function streetShader(material, uniforms) {
 export const noLamps = {
   dark: { value: 0 },
   lampPools: { value: null },
-  lampWindows: { value: new Float32Array(12) },
+  lampWindows: { value: new T.Matrix4() },
   carPosition: { value: [0, 0] },
   carForward: { value: [1, 0] },
   roadHeight: { value: 0 },
@@ -457,6 +457,7 @@ export function createTime(scene, renderer, city, changed) {
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
+  light.sunLens.value = sun.shadow.matrix;
   scene.add(sun, sun.target);
   // the fog of three.js only switches the air on. air.js knows how thick it is.
   scene.fog = new T.FogExp2();

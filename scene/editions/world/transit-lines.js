@@ -1,5 +1,6 @@
 import * as THREE from "./three.js";
 import { sunlight } from "./time.js";
+import { sendCrowd } from "./crowds.js";
 import { aroundEye } from "./motion.js";
 
 const modulo = (n, period) => ((n % period) + period) % period;
@@ -351,13 +352,14 @@ function visuals(scene, data, network, height, nearest, signal) {
         box(signs, x, y + 2.5, z, 0.58, 0.05, 0.15, yaw, 0x194052);
       }
       last = { x: pose.x, z: pose.z };
-      signs.instanceMatrix.needsUpdate = true;
-      if (signs.instanceColor) signs.instanceColor.needsUpdate = true;
+      sendCrowd(signs);
     }
-    signs.visible = !flight;
+    signs.visible = !flight && signs.count > 0;
     moving.count = 0;
+    moving.visible = false;
     if (busLights) {
       busLights.count = 0;
+      busLights.visible = false;
       busLights.material.color.setScalar(0.13 + 0.87 * sunlight(hour).lights);
     }
     if (flight?.y > 1800) return;
@@ -377,11 +379,8 @@ function visuals(scene, data, network, height, nearest, signal) {
           }
         }
       }
-    if (busLights?.count) {
-      busLights.instanceMatrix.needsUpdate = busLights.instanceColor.needsUpdate = true;
-    }
-    moving.instanceMatrix.needsUpdate = true;
-    if (moving.instanceColor) moving.instanceColor.needsUpdate = true;
+    if (busLights) sendCrowd(busLights);
+    sendCrowd(moving);
   }
   signal.addEventListener(
     "abort",

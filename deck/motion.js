@@ -40,6 +40,8 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
   }
   if (seen.frame < moving.frame - 1) seen.before.set(seen.now);
   seen.frame = moving.frame;
+  // what stands still moves like the street, and the picture knows that way already.
+  if (seen.now.every((v, i) => v === seen.before[i])) return;
   const at = 24 * moving.count++;
   moving.boxes.set(seen.now, at);
   moving.boxes.set(seen.before, at + 12);

@@ -15,6 +15,8 @@ export const light = {
   sun: { value: new Vector3(0, 1, 0) },
   sunFlat: { value: new Vector2(1, 0) },
   sunlight: { value: new Color() },
+  // brings a place in the world onto the shadow map of the street.
+  sunLens: { value: new Matrix4() },
   // the same for a surface that looks up at the open sky and for one that looks down. an
   // upright one gets `skySide` more than their mean, and `skyTilt` more towards the sun.
   skyAbove: { value: new Color() },
@@ -92,7 +94,7 @@ ShaderChunk.light = `
   uniform highp sampler2D skyTable, reachMap;
   uniform sampler2D skyPicture, lastPicture, cloudPicture;
   uniform highp sampler2D cloudShape;
-  uniform highp mat4 lastLens, cloudLens;
+  uniform highp mat4 lastLens, cloudLens, sunLens;
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }

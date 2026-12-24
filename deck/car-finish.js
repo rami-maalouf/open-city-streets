@@ -60,7 +60,7 @@ const mirrors = `
     float lit = max(smoothstep(hull.x - .1, hull.x + .3, abs(shade.x)), smoothstep(hull.z - .3, hull.z + .3, abs(shade.y)));
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
       if (lit * solar > 0.) {
-        highp vec4 p = directionalShadowMatrix[0] * vec4(spot, 1.);
+        highp vec4 p = sunLens * vec4(spot, 1.);
         p.xyz /= p.w;
         if (all(lessThan(abs(p.xy - .5), vec2(.5)))) lit *= texture(directionalShadowMap[0], vec3(p.xy, p.z - .0004));
       }

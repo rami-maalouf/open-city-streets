@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { sendCrowd } from "./crowds.js";
 import { lampLayout } from "./lamp-layout.js";
 
 const span = 1536,
@@ -212,18 +213,16 @@ export function createStreetLights({ scene, data, roads, height, asphalt }) {
       field.stamp(x, p.y, z, p.amber, p.size);
     }
     field.commit();
-    poles.instanceMatrix.needsUpdate =
-      halo.instanceMatrix.needsUpdate =
-      halo.instanceColor.needsUpdate =
-        true;
+    sendCrowd(poles);
+    sendCrowd(halo);
   }
   function update(camera, dark) {
     const { x, y, z } = camera.position;
     const close = roads.gap(x, z) > -740 && y - height(x, z) < 670;
     darkness.value = close ? dark : 0;
-    poles.visible = close;
-    halo.visible = close && dark > 0;
-    if (!poles.visible) return;
+    poles.visible = close && poles.count > 0;
+    halo.visible = close && dark > 0 && halo.count > 0;
+    if (!close) return;
     const moved = (x - cx) ** 2 + (z - cz) ** 2 > 60 ** 2;
     if (moved) move(x, z);
     if (!moved && !pending.length) return;

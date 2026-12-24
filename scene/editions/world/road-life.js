@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { aroundEye } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
@@ -302,10 +303,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     if (tint != null) mesh.setColorAt(mesh.count, color.setHex(tint));
     mesh.count++;
   }
-  function upload(mesh) {
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }
 
   function decorate({ near, blocks, available }) {
     const fixed = [posts, bars, bulbs, crowns, pools];
@@ -434,7 +431,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     geometry.computeVertexNormals();
     boards.geometry.dispose();
     boards.geometry = geometry;
-    fixed.forEach(upload);
+    fixed.forEach(sendCrowd);
   }
 
   let local,
@@ -622,7 +619,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
     const dark = sunlight(hour).lights;
     lamps.color.setScalar(0.4 + dark * 3.2);
-    pools.visible = dark > 0.04;
+    pools.visible = dark > 0.04 && pools.count > 0;
     pools.material.opacity = dark * 0.22;
     atlas.material.emissiveIntensity = 0.1 + dark * (0.42 + 0.2 * (activity?.walking ?? 1));
     tick -= dt;
@@ -641,6 +638,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       }
       draw(v, dark);
     }
-    moving.forEach(upload);
+    moving.forEach(sendCrowd);
   };
 }

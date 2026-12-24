@@ -48,7 +48,7 @@ function crowd(geometry, material, room, corners = Infinity) {
   mesh.frustumCulled = false;
   let count = 0;
   return {
-    mesh, data: data.array,
+    mesh, data: data.array, get count() { return count; },
     clear: () => (count = 0),
     put(list, at) {
       if (count < room) data.array.set(list.subarray(at, at + width), count++ * width);
@@ -148,6 +148,12 @@ export function plantTrees(parent, life, { grown, materials }) {
     mesh.onAfterShadow = () => level.show(false);
     return level;
   });
+  // only the sun sees those, and it does not look at the street in every frame.
+  const { onBeforeRender } = parent;
+  parent.onBeforeRender = (renderer, ...view) => {
+    onBeforeRender.call(parent, renderer, ...view);
+    for (const level of shades) level.mesh.visible = renderer.shadowMap.needsUpdate && level.count > 0;
+  };
   const cards = add(new T.PlaneGeometry(2, 2), materials.far, most.far);
   cards.mesh.onBeforeRender = (renderer, scene, camera) => {
     uniforms.from.value = camera === main ? uniforms.near.value : 0;

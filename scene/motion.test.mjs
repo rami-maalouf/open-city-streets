@@ -41,3 +41,15 @@ test("every moving thing tells where each of its points was in the last picture"
   }
   moving.count = 0;
 });
+
+test("a thing that stands still takes no place in the list, and comes back as soon as it moves", () => {
+  const thing = {}, at = (x) => new T.Matrix4().makeTranslation(x, 0, 0), seen = [];
+  for (const x of [1, 1, 1.5, 1.5]) {
+    moving.frame++;
+    moving.count = 0;
+    follow(thing, at(x), [0, 0, 0], [1, 1, 1]);
+    seen.push(moving.count);
+  }
+  expect(seen).toEqual([0, 0, 1, 0]);
+  moving.count = 0;
+});

@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { darkens, softLight } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
 const capacity = 64;
@@ -101,7 +102,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
     512,
   );
   marks.name = "tyre-marks";
-  marks.frustumCulled = false;
+  marks.frustumCulled = marks.visible = false;
   marks.count = 0;
   marks.setColorAt(0, new T.Color());
   const group = new T.Group();
@@ -115,7 +116,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
   function reset() {
     for (const cloud of clouds) cloud.life = 0;
     marks.count = cursor = plume = wait = vent = next = 0;
-    mist.visible = marking = false;
+    marks.visible = mist.visible = marking = false;
   }
 
   function mark(from, pressure) {
@@ -132,7 +133,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
     marks.setColorAt(cursor, shade.setScalar(0.004 + 0.07 * (1 - pressure) ** 2));
     cursor = (cursor + 1) % marks.instanceMatrix.count;
     marks.count = Math.min(marks.count + 1, marks.instanceMatrix.count);
-    marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true;
+    sendCrowd(marks);
     from.copy(point);
   }
 
