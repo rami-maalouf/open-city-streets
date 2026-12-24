@@ -1,7 +1,7 @@
 import { canvasMap } from "./surfaces.js";
 import { shopfronts } from "./shopfronts.js";
 
-export function citySigns(settings) {
+export function citySigns(settings, rock) {
   const shops = shopfronts(canvasMap);
   settings.shopfront = {
     map: shops,
@@ -19,7 +19,7 @@ export function citySigns(settings) {
     envMapIntensity: 1.7,
     emissive: 0x111619,
   };
-  settings.foothillstone = { ...settings.concrete, color: 0xd88672, emissive: 0x4a221b };
+  settings.foothillstone = rock(0.42, 0.29, 0.21);
   settings.sky360 = {
     color: 0xde1f17,
     metalness: 0.2,

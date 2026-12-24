@@ -112,7 +112,7 @@ def written(name, keep):
 def main(city, keep):
     folder = SCENE if city == "toronto" else SCENE / city
     groups = tomllib.loads((folder / "styles.toml").read_text())["names"]
-    names = [written(n, keep) for group in groups.values() for n in group]
+    names = [written(n, keep) for group in groups.values() for trade in group.values() for n in trade]
     names += [np.zeros_like(names[0])] * (len(names) % 2)
     sheet = np.vstack([np.hstack(names[i : i + 2]) for i in range(0, len(names), 2)])
     out = (SCENE.parent if city == "toronto" else folder) / "deck/facade-names.webp"
