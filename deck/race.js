@@ -1,3 +1,5 @@
+import { hanging, keep } from "./mall-poster.js";
+import { posterOf, posterPanel } from "./poster-panel.js";
 import { trialResults } from "./sector-results.js";
 import { place } from "./location.js";
 import { racingGuide } from "./racing-guide.js";
@@ -186,6 +188,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
           <button type="button" data-line="off">Off</button>
         </div>
         <div class="event-actions"><button type="button" class="cruise">Free drive</button><button type="button" class="directions"></button></div>
+        <button type="button" class="unhang">Take down my poster at Yonge and Dundas</button>
         <p>Select a city event to race other drivers, or chase your best ghost in a solo time trial.</p>
       </div>
     </div>`;
@@ -233,7 +236,13 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     userPose,
     oldPassed = 0;
 
-  const results = trialResults(ui, () => begin(race.course), () => navigate(null, ""));
+  const results = trialResults(ui, () => begin(race.course), () => navigate(null, ""), () => {
+    results.panel.hidden = true;
+    poster.open(posterOf(race, userPose.paint || "#8eacc5"), userPose);
+  });
+  const poster = posterPanel(view, controls, () => {
+    if (race?.phase === "complete") results.panel.hidden = false;
+  });
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
   const rivals = createRivals(scene, car);
@@ -241,6 +250,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
+    poster.cancel();
     if (!results.panel.hidden) {
       results.panel.hidden = true;
       setGridHold(false);
@@ -285,6 +295,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
         text(el("." + c.id + " .best"), record ? clock(record.ticks) : "Race");
       }
       text(el(".directions"), target && !race ? "Hide route" : "Route to " + place.routeLabel);
+      el(".unhang").hidden = !hanging();
       el(".event-header button").focus({ preventScroll: true });
     } else controls.focus();
     controls.schedule();
@@ -350,6 +361,10 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   };
   el(".event-header button").onclick = () => toggle(false);
   el(".cruise").onclick = () => navigate(null, "");
+  el(".unhang").onclick = () => {
+    keep(null);
+    toggle(false);
+  };
   el(".directions").onclick = () => navigate(target && !race ? null : eaton, place.destinationName);
 
   function updateChallenge(pose, now, broken, parked) {
@@ -546,7 +561,13 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     toggle,
     navigate,
     board,
-    replay,
+    // the choice of a poster takes the place of a replay: both show the car somewhere else.
+    replay: {
+      get active() { return poster.active || replay.active; },
+      get playing() { return !poster.active && replay.playing; },
+      frame: (now) => poster.frame() ?? replay.frame(now),
+      key: (e) => (poster.active ? poster : replay).key(e),
+    },
     get closedRoad() {
       return !!race && (race.phase !== "complete" || !!race.course.type);
     },

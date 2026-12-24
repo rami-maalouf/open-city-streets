@@ -19,7 +19,7 @@ export function sectors(splits, prior) {
   return { rows, total: rows.reduce((sum, r) => sum + r.best, 0), loss, index };
 }
 
-export function trialResults(ui, retry, leave) {
+export function trialResults(ui, retry, leave, poster) {
   const panel = document.createElement("section");
   panel.className = "solo-finish";
   panel.tabIndex = -1;
@@ -33,11 +33,13 @@ export function trialResults(ui, retry, leave) {
     </div>
     <div class="trial-total">Theoretical best <strong></strong></div>
     <p></p>
+    <button type="button" class="trial-poster" hidden>Show this run at Yonge and Dundas</button>
     <div class="trial-actions"><button type="button">Free drive</button><button type="button" class="trial-retry">Retry</button></div>`;
   ui.append(panel);
   const el = s => panel.querySelector(s);
   el(".trial-actions button").onclick = leave;
   el(".trial-retry").onclick = retry;
+  el(".trial-poster").onclick = poster;
   const memory = new Map();
   function show(race, car, weather) {
     const { route, id, name } = race.course;
@@ -58,6 +60,8 @@ export function trialResults(ui, retry, leave) {
     el(".trial-total strong").textContent = clock(total);
     el("p").textContent = index >= 0 ? label(index) + " has the most time to gain · " + (loss / 60).toFixed(2) + " s" :
       rows[0].delta === null ? "First run in this car and weather. Retry to compare sectors." : "You matched or beat every sector best.";
+    // the course ends below the big screen of the mall.
+    el(".trial-poster").hidden = !(place.key === "toronto-drive" && id === "eaton");
     panel.hidden = false;
     el(".trial-breakdown").scrollTop = 0;
     panel.focus({preventScroll:true});
