@@ -25,6 +25,8 @@ rooms = {
     "shop": [("decor_shop", 0.4), ("witsand_woolshop", 0.84), ("phone_shop", 0.88), ("cowboy_town_saloon", 0.78), ("comfy_cafe", 0.16), ("gear_store", 0.74)],
     "lobby": [("entrance_hall", 0.22), ("vestibule", 0.5)],
 }
+# the name of a real company on a sign: where it stands in the picture of the room, in pixels.
+brands = {"phone_shop": [(156, 170, 215, 203), (224, 78, 247, 92), (250, 92, 272, 106), (24, 212, 64, 246)]}
 # width, height and depth in metres. a camera stood in the middle, a and b say how high and how deep.
 boxes = {"home": (3.6, 2.9, 4.6), "office": (9.6, 3.0, 9.0), "shop": (6.4, 3.1, 6.6), "lobby": (5.0, 3.2, 7.0)}
 size, shrink = (512, 256), 0.6
@@ -59,9 +61,17 @@ def unfold(photo, turn, box):
     return np.rint(np.sqrt(np.clip(out, 0, 1)) * 255).astype(np.uint8)
 
 
+def nameless(picture, marks):
+    """the picture without the names of real companies: their ground closes over them."""
+    cover = np.zeros(picture.shape[:2], np.uint8)
+    for left, top, right, bottom in marks:
+        cover[top:bottom, left:right] = 255
+    return cv2.inpaint(picture, cover, 4, cv2.INPAINT_TELEA) if marks else picture
+
+
 def main(keep):
     keep.mkdir(parents=True, exist_ok=True)
-    pictures = [unfold(panorama(name, keep), turn, boxes[kind]) for kind, list_ in rooms.items() for name, turn in list_]
+    pictures = [nameless(unfold(panorama(name, keep), turn, boxes[kind]), brands.get(name, ())) for kind, list_ in rooms.items() for name, turn in list_]
     rows = [np.hstack(pictures[i : i + 4]) for i in range(0, len(pictures), 4)]
     out = Path(__file__).resolve().parents[2] / "deck/materials/rooms.webp"
     Image.fromarray(np.vstack(rows)).save(out, quality=84, method=6)

@@ -44,6 +44,25 @@ export function bays(list, wall, storey, see) {
   }
 }
 
+// the shops in a wall: where each one begins, its way along the street and the number of its
+// name. power and cool say what its lamps do at night, as in wallLooks of deck/facades.js.
+export function shopsOf([x, z, u, v, bottom], number, rows, list) {
+  const packed = number >>> 16, count = (packed >> 6) & 63, street = (packed >> 2) & 15, shops = [];
+  if ((packed & 3) !== kinds.front || !count || bottom > 1) return shops;
+  const building = readBuilding(rows, number & 65535), seed = building.seed ^ (packed >> 6);
+  const [first, many] = list.streets[street].names;
+  bays(list, { ...building, count, kind: kinds.front, street, seed }, -1, (module, bay, wide, h) => {
+    if (list.modules[module].room !== "shop") return;
+    const lamp = dice(bay + 31, -1, seed);
+    shops.push({
+      x: x + (u * bay) / count, z: z + (v * bay) / count, u: (u * wide) / count, v: (v * wide) / count,
+      name: first + ((h >>> 8) & 255) % many,
+      power: share(lamp, 3) < 0.12 ? 0 : 0.5 + 0.6 * share(lamp, 1), cool: share(lamp, 2) >= 0.3 ? 1 : 0,
+    });
+  });
+  return shops;
+}
+
 // what a row of the table of the buildings says. scene/architecture.py packs it.
 export function readBuilding(rows, row) {
   const [a, b, c, d] = rows.subarray(row * 4, row * 4 + 4);
