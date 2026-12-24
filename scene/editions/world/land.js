@@ -12,11 +12,13 @@ import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth, grassReach, straw } from "./land-growth.js";
 
 const full = side + 2 * rim;
-const shelves = mobile ? 44 : 116;
+const shelves = mobile ? 60 : 116;
 // a pixel of the land covers about this many pixels of the screen before a finer tile takes over.
 // the picture is put together from frames of two thirds of its size.
 const sharp = mobile ? 2.2 : 1.8;
 const jobs = 3;
+// a mirror gets a tile when it is closer than this many lengths of the tile.
+const glance = mobile ? 0.25 : 0.6;
 
 const vertexShader = `
   #include <common>
@@ -353,10 +355,12 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     scanned = 0,
     growth,
     shading = false,
+    mirror = null,
     shadeOf = {},
     wishes = [];
-  const frustum = new T.Frustum(),
-    end = new T.Plane(),
+  // what the camera sees, and what the mirrors of a cabin see behind it. each view has an end, and the land goes on there.
+  const ahead = { frustum: new T.Frustum(), end: new T.Plane() },
+    back = { frustum: new T.Frustum(), end: new T.Plane() },
     view = new T.Matrix4(),
     box = new T.Box3(),
     eye = new T.Vector3(),
@@ -375,18 +379,24 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     return tile;
   }
 
+  function aim({ frustum, end }, camera) {
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // the fifth plane is the end of the view.
+    end.copy(frustum.planes[4]);
+    frustum.planes[4].constant = Infinity;
+  }
   function seen(x, z, size, low, high) {
     const [down, up] = horizon.shift(x, z, size, high);
     box.min.set(x, low - down - 30, z - size[1]);
     box.max.set(x + size[0], high + up + 30, z);
-    return frustum.intersectsBox(box);
+    return ahead.frustum.intersectsBox(box) ? ahead : mirror && back.frustum.intersectsBox(box) ? back : null;
   }
   const gap = (v, a, b) => Math.max(a - v, 0, v - b);
   const away = ({ x, z, size: [south, east], low, high }) =>
     Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
 
   const quarterRows = new Float64Array(12);
-  function draw(tile, parent, r, c) {
+  function draw(tile, parent, r, c, end) {
     const [south, east] = tile.half, rows = quarterRows;
     rows[0] = tile.x + r * south;
     rows[1] = tile.z - c * east;
@@ -430,17 +440,20 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     for (let n = 0; n < 4; n++) {
       const a = n & 1 ? 1 - r : r, b = n & 2 ? 1 - c : c;
       const low = ranges[4 * a + 2 * b], high = ranges[4 * a + 2 * b + 1];
-      if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
+      const north = x + a * half[0], west = z - b * half[1], sight = seen(north, west, half, low, high);
+      if (!sight) continue;
+      // a mirror is small. the tiles around the car reach behind it, and only what is close there needs its own.
+      const wanted = finer && (sight === ahead || Math.hypot(gap(eye.x, north, north + half[0]), gap(eye.z, west - half[1], west)) < half[0] * glance);
       const i = tile.i * 2 + a, j = tile.j * 2 + b,
-        child = finer ? tileAt(level - 1, i, j) : tiles.get(key(level - 1, i, j));
-      if (child?.layer >= 0 && fade(child, finer, now)) {
+        child = wanted ? tileAt(level - 1, i, j) : tiles.get(key(level - 1, i, j));
+      if (child?.layer >= 0 && fade(child, wanted, now)) {
         tile.open = true;
-        if (!finer) leaving++;
+        if (!wanted) leaving++;
         visit(child, tile, now);
       } else {
-        if (finer && child && !child.asked) wishes.push(child);
+        if (wanted && child && !child.asked) wishes.push(child);
         // the ground hides more of the country than it shows. its pictures still come, for the next hill.
-        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b);
+        if (!horizon.hides(north, west, half, high)) draw(tile, parent, a, b, sight.end);
       }
     }
   }
@@ -569,10 +582,9 @@ export async function createLand({ scene, renderer, profile, known, streets, run
         worker.postMessage({ earth: scans });
         grounded = true;
       }
-      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      // the fifth plane is the end of the view. the land goes on behind it.
-      end.copy(frustum.planes[4]);
-      frustum.planes[4].constant = Infinity;
+      aim(ahead, camera);
+      mirror = camera.userData.mirror;
+      if (mirror) aim(back, mirror);
       // how many lengths of a tile away its pixels are as large as the screen needs them.
       const pixels = renderer.domElement.height;
       reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
