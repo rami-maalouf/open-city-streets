@@ -54,8 +54,10 @@ export function lampField() {
 // read the pools at a place on the ground: red from the street lamps, green from those of a deck
 // above the street, and in blue how much of the red comes from cooler lamps.
 export const poolsAt = `
+#ifndef POOLS
+#define POOLS
   uniform sampler2D lampPools;
-  uniform vec3 lampWindows[4];
+  uniform highp mat4 lampWindows;
   vec3 poolsAt(vec2 place) {
     for (int i = 0; i < 4; i++) {
       vec2 spot = (place - lampWindows[i].xy) / lampWindows[i].z + .5;
@@ -64,6 +66,9 @@ export const poolsAt = `
     }
     return vec3(0.);
   }
+  // the light that a lamp lays on the ground at its foot.
+  const vec3 warmPool = vec3(1.84,1.09,.42), ledPool = vec3(1.57,1.49,1.22);
+#endif
 `;
 
 function bulbs(geometry, brightness) {
@@ -117,7 +122,7 @@ function bulbs(geometry, brightness) {
     `,
     }),
   );
-  halo.frustumCulled = false;
+  halo.frustumCulled = halo.visible = false;
   halo.name = "lamp-glows";
   return halo;
 }
@@ -216,6 +221,8 @@ export function streetLamps(scene, renderer, field) {
   const target = new T.WebGLRenderTarget(side * 2, side * 2, { depthBuffer: false, generateMipmaps: false });
   target.scissorTest = true;
   const windows = spans.map((span) => new T.Vector3(Infinity, Infinity, span));
+  // a column for each window. three.js sends a list again for every object, and a matrix only when it changes.
+  const lampWindows = { value: new T.Matrix4() };
   const floor = pools(geometry), camera = new T.OrthographicCamera();
   const spill = spills(panes, { pane: floor.pane });
   floor.scene.add(spill);
@@ -255,6 +262,7 @@ export function streetLamps(scene, renderer, field) {
 
   function draw(i) {
     const before = renderer.getRenderTarget(), [left, top] = [(i & 1) * side, (i >> 1) * side];
+    windows[i].toArray(lampWindows.value.elements, i * 4);
     target.viewport.set(left, top, side, side);
     target.scissor.set(left, top, side, side);
     floor.pane.value = windows[i];
@@ -273,7 +281,7 @@ export function streetLamps(scene, renderer, field) {
       geometry.instanceCount = 0;
       panes.instanceCount = many;
     }),
-    uniforms: { lampPools: { value: target.texture }, lampWindows: { value: windows } },
+    uniforms: { lampPools: { value: target.texture }, lampWindows },
     // grows whenever another set of lamps shines.
     get version() { return seen; },
     // the lamps that shine within a range, the nearest first, as [x, y, z, kind].
@@ -290,6 +298,7 @@ export function streetLamps(scene, renderer, field) {
     update(power, raw = "", place) {
       brightness.value = power;
       geometry.instanceCount = 0;
+      halo.visible = false;
       if (!(power > 0)) return;
       const news = version !== field.version || broken !== raw;
       if (news) {
@@ -298,6 +307,7 @@ export function streetLamps(scene, renderer, field) {
         gather(place);
       }
       geometry.instanceCount = count;
+      halo.visible = count > 0;
       windows.forEach((pane, i) => {
         if (!news && Math.max(Math.abs(place.x - pane.x), Math.abs(place.z - pane.y)) < pane.z / 8) return;
         // a window moves in whole steps of its pixels, so no pool changes when it does.

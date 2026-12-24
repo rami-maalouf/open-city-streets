@@ -12,11 +12,11 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | --- | --- | --- | --- |
 | 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | [In game, `62c8b6f`](#the-wind-on-final) |
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | [In game, `a867086`](#the-seat-behind-the-wing) |
-| 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
+| 3 | Discover another aircraft's journey | [Atlas](#atlas) | [In game, `8e697e4`](#the-service-from-montréal) |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | [In game, `1fbc399`](#the-storefront-in-the-game) |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | [In game, `06087aa`](#the-call-in-the-game) |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
-| 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
+| 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | [In game, `a24cd25`](#the-poster-in-the-game) |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
 | 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | [In game, `63031de`](#the-seam-in-the-game) |
@@ -81,6 +81,20 @@ The creator describes selecting a simulated plane to discover its destination. T
 Toronto already simulates flights and optionally shows nearby live aircraft. Start with one scheduled simulated service. Let the player select its marker, see its destination and follow its local arrival from the ground. Label the simulation and show only the playable Toronto leg. Montréal is outside the map.
 
 **Pass when** a player can find out where the aircraft is going, watch it arrive and return to their own view without losing their position. A live aircraft with no known destination must never inherit a fictional route.
+
+### The service from Montréal
+
+**In game at `8e697e4`.** PD2458 comes in over the lake half a minute after the start and then every five minutes. A mark hangs on the aircraft in the sky, and a second one lies on the map. Select either one or press **L** to read where it goes, where it comes from and when it lands. **Watch** leads to the grass beside runway 08, and the simulation waits there.
+
+![The note in HTO Park, and the touchdown in front of the CN Tower](screenshots/arrival.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| Where does it go? | The note says "PD2458 to Billy Bishop (YTZ)" and "Simulated · from Montréal", with the time to the landing. Between the houses of Queens Quay the aircraft is out of sight. There the mark hides too, and the map still shows the way |
+| Watch it arrive | Three views from the first light over the lake to the stop. At the first place, 240 m from the touchdown, the tires are heard 0.7 s after their smoke is seen |
+| The way back | Place, heading, car and camera are the same in every run, on foot and in the car, although keys for driving, flying and the map were pressed at the runway. `scene/check-arrival.mjs` repeats this on a desktop and on an upright phone |
+| Live aircraft | They have a position and a speed, no mark and no route. A test gives the relay a feed with a destination in it, and none of it reaches the game |
+| Between two arrivals | Nothing is in the scene or on the page. One comparison of two times remains in a frame |
 
 ## Blender workflow
 
@@ -156,6 +170,22 @@ The original post was unavailable at review. A screenshot in a direct reply show
 **Proposed experiment.** Finish the [Eaton Centre solo trial](../README.md#solo-events) and choose a poster design featuring your car colour, the course and your finish time. Preview it on the [curved screen at Yonge and Dundas](../scene/yonge_dundas.py#L71), then drive past it in solo free drive. Start with local templates and swap only the [mall screen artwork](../deck/surfaces.js#L220). Keep the surrounding ads intact. As with [ChronoRush](#chronorush), distinguish a completed run from a theoretical best. Only a time the player actually drove belongs on the poster.
 
 **Pass when** the player can frame the car and the legible poster in one HUD-free shot from the street. Check that the design stays aligned around the curve, cancelling the preview leaves the current artwork alone, and restoring the original works without reloading the city.
+
+### The poster in the game
+
+The results of the Eaton Centre trial offer "Show this run at Yonge and Dundas". The [choice](../deck/poster-panel.js) puts the car in the curb lane of Dundas Street and draws each of three designs on the [real screen](../deck/mall-poster.js), so the preview is the place itself. Every design is a local template with the colour of the car, the course and the time.
+
+![The choice of a design, and the poster with the car from the street](screenshots/eaton-poster.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| A driven run | The [race check](../scene/check-race.mjs) drives the 2.4 km with the keyboard. The poster shows the time of that run, 1:36.91. The theoretical best stays in the results |
+| One picture | H hides the display. The car and the whole poster fit in one picture from the street, on a desktop and on a phone held upright |
+| Around the curve | The screen bends in six parts of 4.9 to 5.8 m. Each part gets its true share of the design, so the letters keep their width |
+| Cancel | The picture that hung there comes back, also when it was another poster |
+| Take it down | One button in the list of races. The picture of the mall returns in the same city, without a reload |
+
+The poster stays in this browser. The other screens of the square are unchanged.
 
 ## Formula Racer update
 

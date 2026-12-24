@@ -5,6 +5,7 @@ import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { carLoader } from "./vector.js";
 import { canvasMap } from "./surfaces.js";
 
@@ -43,36 +44,16 @@ function parkedShadow() {
     }
   });
   map.flipY = true;
-  return new T.Mesh(
-    new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2),
-    darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })),
-  );
-}
-
-function parkedModel(source, licence, shade) {
-  const group = new T.Object3D();
-  const car = source.clone();
-  // never bake a movable body into the district's static shadow map.
-  car.castShadow = false;
-  car.position.y = 0.018;
-  const shadow = shade.clone();
-  shadow.position.y = 0.034;
-  const plate = licence.clone();
-  plate.position.fromArray(source.parent.getObjectByName("Chassis").userData.plate);
-  plate.position.y += car.position.y;
-  plate.rotation.y = Math.PI;
-  group.add(car, shadow, plate);
-  return group;
+  return darkens(new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
 }
 
 // a picture with some licence plates. every parked car wears one of them.
-const plates = 24;
+const plates = 24, columns = 4;
 function licencePlates() {
-  const rows = plates / 4;
-  const map = canvasMap(1024, 128 * rows, (ctx) => {
+  const map = canvasMap(256 * columns, (128 * plates) / columns, (ctx) => {
     for (let i = 0; i < plates; i++) {
       ctx.save();
-      ctx.translate((i % 4) * 256, Math.floor(i / 4) * 128);
+      ctx.translate((i % columns) * 256, Math.floor(i / columns) * 128);
       const w = 256,
         h = 128;
       ctx.fillStyle = "#172735";
@@ -90,59 +71,122 @@ function licencePlates() {
     }
   });
   map.flipY = true;
-  const material = new T.MeshStandardMaterial({ map });
-  return Array.from({ length: plates }, (_, i) => {
-    const shape = new T.PlaneGeometry(0.32, 0.16), { uv } = shape.attributes;
-    for (let k = 0; k < uv.count; k++) {
-      uv.setXY(k, ((i % 4) + uv.getX(k)) / 4, 1 - (Math.floor(i / 4) + 1 - uv.getY(k)) / rows);
-    }
-    return new T.Mesh(shape, material);
+  return new T.MeshStandardMaterial({ map });
+}
+
+// cars that one view can show, and metres from which a body, the shade below it and its plate show.
+const room = 128, range = mobile ? [240, 120, 55] : [Infinity, Infinity, 140];
+const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc, 0x9f2924, 0x163c39, 0x30323b]
+  .map((colour) => new T.Color(colour));
+
+// all parked cars in a few draws: the two bodies, the shade below them and their plates. the card
+// gets only the cars in view, and nothing as long as those stay the same.
+function carPark(scene, sources) {
+  const root = new T.Group();
+  // deck/time.js gives the light of the lamps to what has this name.
+  root.name = "parked-cars";
+  scene.add(root);
+  function crowd(geometry, material) {
+    // it takes no part in the district's static shadow map, because every car can move.
+    const mesh = new T.InstancedMesh(geometry, material, room);
+    // a first colour makes room for all of them, and the shader reads them from the start.
+    mesh.setColorAt(0, new T.Color());
+    mesh.frustumCulled = mesh.visible = false;
+    mesh.count = 0;
+    root.add(mesh);
+    return mesh;
+  }
+  const models = sources.slice(0, 2).map((source) => {
+    const mesh = crowd(source.geometry, trafficPaint(source));
+    mesh.receiveShadow = true;
+    // the plate of this body, from where the car stands.
+    const plate = new T.PlaneGeometry(0.32, 0.16).rotateY(Math.PI);
+    plate.translate(...source.parent.getObjectByName("Chassis").userData.plate);
+    return { mesh, plate: plate.attributes };
   });
+  const shade = crowd(new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2).translate(0, 0.016, 0), parkedShadow());
+  // a plate has only four corners, so all of them are one shape.
+  const signs = new T.BufferGeometry(), corners = [["position", 3], ["normal", 3], ["uv", 2]].map(([name, size]) => {
+    const list = new T.BufferAttribute(new Float32Array(room * 4 * size), size);
+    signs.setAttribute(name, list);
+    return list;
+  });
+  signs.setIndex(Array.from({ length: room }, (_, i) => [0, 2, 1, 2, 3, 1].map((k) => i * 4 + k)).flat());
+  const licences = new T.Mesh(signs, licencePlates());
+  licences.frustumCulled = licences.visible = false;
+  root.add(licences);
+  const [places, normals, pictures] = corners, point = new T.Vector3();
+  function hang({ matrix, licence }, { position, normal, uv }, at) {
+    for (let k = 0; k < 4; k++) {
+      point.fromBufferAttribute(position, k).applyMatrix4(matrix).toArray(places.array, (at * 4 + k) * 3);
+      point.fromBufferAttribute(normal, k).transformDirection(matrix).toArray(normals.array, (at * 4 + k) * 3);
+      const row = Math.floor(licence / columns) + 1 - uv.getY(k);
+      pictures.setXY(at * 4 + k, ((licence % columns) + uv.getX(k)) / columns, 1 - (row * columns) / plates);
+    }
+  }
+
+  const lens = new T.Matrix4(), view = new T.Frustum(), ball = new T.Sphere(new T.Vector3(), 3.6);
+  // moved says that a car came, left or stands somewhere else.
+  return function follow(cars, camera, moved) {
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let stale = moved;
+    for (const car of cars.values()) {
+      ball.center.setFromMatrixPosition(car.matrix);
+      const away = ball.center.distanceTo(camera.position);
+      const seen = view.intersectsSphere(ball) ? range.filter((most) => away < most).length : 0;
+      stale ||= seen !== car.seen;
+      car.seen = seen;
+    }
+    if (!stale) return;
+    for (const { mesh } of models) mesh.count = 0;
+    let hung = shade.count = 0;
+    for (const car of cars.values()) {
+      const { seen, matrix, model, colour } = car, { mesh, plate } = models[model];
+      if (!seen || mesh.count === room || shade.count === room) continue;
+      mesh.setColorAt(mesh.count, colour);
+      mesh.setMatrixAt(mesh.count++, matrix);
+      if (seen > 1) shade.setMatrixAt(shade.count++, matrix);
+      if (seen > 2) hang(car, plate, hung++);
+    }
+    for (const mesh of [shade, ...models.map(({ mesh }) => mesh)]) sendCrowd(mesh);
+    licences.visible = hung > 0;
+    signs.setDrawRange(0, hung * 6);
+    for (const list of corners) {
+      list.clearUpdateRanges();
+      list.addUpdateRange(0, hung * 4 * list.itemSize);
+      list.needsUpdate = hung > 0;
+    }
+  };
 }
 
 export function parkCars(scene, life, cars) {
-  const shade = parkedShadow(), licences = licencePlates();
-  const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc, 0x9f2924, 0x163c39, 0x30323b];
-  // two bodies in every colour. all cars of a kind share their paint.
-  const models = cars.slice(0, 2).map((car) => {
-    const body = parkedModel(car, licences[0], shade);
-    return colours.map((colour) => {
-      const model = body.clone(), [painted] = model.children;
-      model.name = "parked-sample";
-      painted.material = trafficPaint(painted);
-      painted.material.color.setHex(colour);
-      return model;
-    });
-  });
-  const groundAt = surfaceHeight(scene);
+  const show = carPark(scene, cars), groundAt = surfaceHeight(scene);
   // the discs that a camera, a walker or a lamp meets, three for each car.
   const circles = [], fleet = new Map();
   // the snapshot of the simulation has all cars that a crash moved, also those at rest.
-  let snapshot = "", moved = new Map(), version;
+  let snapshot = "", moved = new Map(), version, news = false;
 
   function park(id, x, z, angle) {
-    const group = models[id % 4 ? 0 : 1][id % colours.length].clone();
-    group.name = "parked-" + id;
-    group.children[2].geometry = licences[id % plates].geometry;
     const spine = [-1.27, 0, 1.27].map(() => [0, 0, 0.99]);
     const car = {
-      id, group, spine, bay: [x, z],
+      id, spine, bay: [x, z], matrix: new T.Matrix4(), seen: 0,
+      model: id % 4 ? 0 : 1, colour: colours[id % colours.length], licence: id % plates,
       stand() {
         const [u, v, heading] = moved.get(id) ?? [x, z, -angle];
         // a car in its own bay stands on the road.
         const y = Math.hypot(u - x, v - z) > 0.25 ? groundAt(u, v, 0.25) : 0;
-        group.position.set(u, y, v);
-        group.rotation.y = Math.PI - heading;
+        car.matrix.makeRotationY(Math.PI - heading).setPosition(u, y + 0.018, v);
         for (let i = 0; i < 3; i++) {
           const d = (i - 1) * 1.27;
           spine[i][0] = u + Math.sin(heading) * d;
           spine[i][1] = v - Math.cos(heading) * d;
         }
+        news = true;
       },
     };
     car.stand();
     circles.push(...spine);
-    scene.add(group);
     fleet.set(id, car);
     return car;
   }
@@ -158,25 +202,17 @@ export function parkCars(scene, life, cars) {
     },
     remove({ parking }) {
       for (const id of parking?.id ?? []) {
-        const { group, spine } = fleet.get(id);
-        circles.splice(circles.indexOf(spine[0]), 3);
-        group.removeFromParent();
+        circles.splice(circles.indexOf(fleet.get(id).spine[0]), 3);
         fleet.delete(id);
+        news = true;
       }
     },
   });
 
-  // render from the current position, including after a collision or during replay.
-  // the camera and simulation keep all obstacle discs even for distant cars.
-  function detail(eye) {
-    for (const { group } of fleet.values()) {
-      const d2 = group.position.distanceToSquared(eye);
-      group.visible = d2 < 240 ** 2;
-      if (!group.visible) continue;
-      const [, shadow, plate] = group.children;
-      shadow.visible = d2 < 120 ** 2;
-      plate.visible = d2 < 55 ** 2;
-    }
+  // the camera and simulation keep all obstacle discs, also those of cars out of view.
+  function follow(camera) {
+    show(fleet, camera, news);
+    news = false;
   }
 
   function sync(parked = "") {
@@ -192,7 +228,7 @@ export function parkCars(scene, life, cars) {
   }
   // where a car stood at first.
   const bay = (id) => fleet.get(id)?.bay;
-  return { sync, detail, circles, bay, samples: () => new T.Object3D().add(...models.flat()) };
+  return { sync, follow, circles, bay };
 }
 
 // curved front panel in vehicle space so the reflections turn with the car

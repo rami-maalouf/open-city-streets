@@ -81,7 +81,7 @@ const darken = `
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     DirectionalLightShadow map = directionalLightShadows[0];
     open *= getShadow(directionalShadowMap[0], map.shadowMapSize, map.shadowIntensity, map.shadowBias, map.shadowRadius,
-      directionalShadowMatrix[0] * vec4(lies, 1.));
+      sunLens * vec4(lies, 1.));
   #endif
   if (open < .02) discard;
   vec3 left = .15 * ambient(vec3(0., 1., 0.), lies), gone = .15 * sunlight * sun.y * open;

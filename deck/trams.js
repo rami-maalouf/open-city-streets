@@ -131,6 +131,7 @@ export function createTrams(scene, renderer, data, sound) {
           stuck: car.jam > 2,
         });
       }
+      if (model.group.visible) model.ride();
       if (car.ring && distance < 55) sound.bell(distance);
       if (distance < best) {
         nearest = car;

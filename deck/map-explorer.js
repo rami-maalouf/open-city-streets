@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, localArrival, position, location, select, route, teleport },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -130,6 +130,11 @@ export function mapExplorer(
       if (goal?.event) {
         clear();
         select(goal.event);
+        return;
+      }
+      if (goal?.craft) {
+        clear();
+        craft();
         return;
       }
       if (goal && goal.name !== "Waypoint") return choose({ x: goal.point[0], z: goal.point[1] }, goal.name, goal.site);

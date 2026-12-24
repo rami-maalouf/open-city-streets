@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { createArena, pageBytes, pageLedger, pagesFor } from "../deck/arena.js";
-import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../deck/blocks.js";
-import { bounds, cityFiles, drawable, positions, readCell, repage } from "../deck/cell-file.js";
+import { chooseBlocks, cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "../deck/blocks.js";
+import { bounds, cityFiles, drawable, joinPlates, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
 import { limit, pictureFirst, reach, roomFor } from "../deck/scenery.js";
 import { createStream } from "../deck/stream.js";
-import { OrthographicCamera, PerspectiveCamera, Vector3 } from "../deck/three.js";
+import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Vector4 } from "../deck/three.js";
 import { encodeCell } from "./pack/encode.mjs";
 import { addLevels } from "./pack/levels.mjs";
 import { gather } from "./pack/cells.mjs";
@@ -274,6 +274,23 @@ test("from the air the boxes for the houses far away come before everything else
   expect(reach({ x: 10, z: 10 }, "desktop")({ ...boxes, x: 0 })).toBeGreaterThan(0);
 });
 
+test("every street keeps its own name on the shared picture, and all plates become one surface", () => {
+  const streets = ["1 Avenue", "2 Avenue", "3 Avenue", "4 Avenue", "5 Avenue", "Broadway"].map((name) => "nyroad_" + name);
+  const quad = (v) => [v, v + 1, v + 2, v + 2, v + 3, v], corners = [0, 0, 1, 0, 1, 1, 0, 1];
+  const cell = {
+    // the second one has a coarse copy, which shares its corners.
+    parts: [{ name: "steel", counts: [[6]] }, { name: streets[5], counts: [[6], [3]] }, { name: streets[0], counts: [[6], [-1]] }],
+    corners: Uint32Array.from([...quad(0), ...quad(4), 4, 5, 6, ...quad(8)]),
+    uv: Float32Array.from([...corners, ...corners, ...corners]),
+  };
+  joinPlates(cell, streets);
+  expect(cell.parts.map(({ name }) => name)).toEqual(["steel", "plates", "plates"]);
+  // four names in a row, so the sixth is the second of the second row.
+  expect([...cell.uv.slice(0, 8)]).toEqual(corners);
+  expect([...cell.uv.slice(8, 16)]).toEqual([0.25, 0.5, 0.5, 0.5, 0.5, 1, 0.25, 1]);
+  expect([...cell.uv.slice(16)]).toEqual([0, 0, 0.25, 0, 0.25, 0.5, 0, 0.5]);
+});
+
 // pack loose faces like the city, then load the cells into scattered pages.
 async function build(positions, material = "steel", outward) {
   await MeshoptDecoder.ready;
@@ -412,4 +429,22 @@ test("only walls that face outward go to the far list, and only once a parapet i
   const scale = 500 / 2 / Math.tan(25 * Math.PI / 180);
   expect(ranges(part, looking([0, 5, 500], [0, 5, 0]), scale)).toEqual([["0+3", "6+3", "12+3"], []]);
   expect(ranges(part, looking([0, 5, 560], [0, 5, 0]), scale)).toEqual([["12+3"], ["0+3", "6+3"]]);
+});
+
+test("a view knows which boxes it sees whole, in part and not at all", () => {
+  const camera = new PerspectiveCamera(60, 1.6, 1, 500);
+  camera.position.set(3, 4, 5);
+  camera.lookAt(80, 10, -40);
+  camera.updateMatrixWorld();
+  const { elements } = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), sides = sidesOf(elements), found = [0, 0, 0];
+  for (let i = 0; i < 4000; i++) {
+    const middle = new Vector3(((i * 37) % 700) - 350, ((i * 13) % 90) - 30, ((i * 61) % 700) - 350), half = 1 + (i % 40);
+    const corners = Array.from({ length: 8 }, (_, k) => new Vector4(middle.x + (k & 1 ? half : -half), middle.y + (k & 2 ? half : -half), middle.z + (k & 4 ? half : -half), 1).applyMatrix4({ elements }));
+    const behind = [(c) => c.w + c.x, (c) => c.w - c.x, (c) => c.w + c.y, (c) => c.w - c.y, (c) => c.w + c.z, (c) => c.w - c.z];
+    const out = behind.some((side) => corners.every((c) => side(c) < 0)), whole = behind.every((side) => corners.every((c) => side(c) >= 0));
+    const seen = sight(sides, [middle.x - half, middle.y - half, middle.z - half, middle.x + half, middle.y + half, middle.z + half], 0);
+    expect(seen).toBe(out ? 0 : whole ? 2 : 1);
+    found[seen]++;
+  }
+  expect(Math.min(...found)).toBeGreaterThan(20);
 });

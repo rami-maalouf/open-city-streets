@@ -297,6 +297,12 @@ try {
       { timeout: 26000 },
     );
     await key.up("Space");
+    // the game sees the key a frame later. a free brake allows a faster clock, and that is part of the state.
+    await page.waitForFunction(
+      () => Number(document.querySelector("[data-testid=flight]").textContent.split(",")[15]) === 4,
+      null,
+      { timeout: 2500 },
+    );
     await shot(page, "landed");
     console.log("Landed", await pose(page));
     // the replay from the window seat changes nothing about the parked aircraft, whatever the keys ask for.

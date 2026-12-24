@@ -200,7 +200,7 @@ export const dome = `
     // measure across the sky and not across the cube, so that every star is round.
     vec3 p = vec3((cell + .2 + .6 * dice.yz) / 40., sign(ray[side])), star = side == 0 ? p.zxy : side == 1 ? p.xzy : p;
     float size = max(.0009, 1.1 * length(fwidth(ray)));
-    return (.02 + .9 * pow(dice.x * 9., 9.)) * smoothstep(size, 0., distance(ray, normalize(star))) * mix(vec3(1., .82, .66), vec3(.75, .87, 1.), dice.y);
+    return (.02 + .9 * pow(dice.x * 9., 9.)) * (1. - smoothstep(0., size, distance(ray, normalize(star)))) * mix(vec3(1., .82, .66), vec3(.75, .87, 1.), dice.y);
   }
 
   // everything in the sky but the heaped clouds. height is how far the eye stands above the

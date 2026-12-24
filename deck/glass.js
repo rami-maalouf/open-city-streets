@@ -34,7 +34,7 @@ export const mirror = `
     // looking down into the glass from the air shows the city's far side,
     // paler with every kilometre. a low floor only sees its own street.
     float drop = max(.004,-ray.y);
-    float blocked = smoothstep(.01,-.01,ray.y);
+    float blocked = 1. - smoothstep(-.01, .01, ray.y);
     // look up the roofs one street away in the direction of the reflection.
     vec2 across = from.xz + ray.xz/level*44.;
     float roofs = roofsAt(across) * (.45+1.15*blockSeed(floor(across/21.)));

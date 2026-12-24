@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
 const capacity = 32;
@@ -246,13 +247,7 @@ export function createRaccoons(scene) {
   function draw(animals) {
     for (const mesh of group.children) mesh.count = 0;
     for (let i = 0; i < Math.min(capacity, animals.length); i++) pose(animals[i]);
-    for (const mesh of group.children) {
-      mesh.visible = mesh.count > 0;
-      if (mesh.visible) {
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      }
-    }
+    group.children.forEach(sendCrowd);
   }
   function dispose() {
     scene.remove(group);

@@ -219,7 +219,7 @@ export function skinMaterial(uniforms) {
           }
           // dirt runs back along the air, most of it under the belly.
           float streak = cloudy(vec2(at.x * .55, at.y * 7.)) * cloudy(vec2(at.x * 2.1, at.y * 23.) + 5.);
-          float under = smoothstep(.35, -.9, face.y);
+          float under = 1. - smoothstep(-.9, .35, face.y);
           float dirt = streak * (.1 + .5 * under);
           skin *= (1. - .5 * seam - .12 * rivet - age) * mix(vec3(1.), vec3(.68, .63, .56), dirt);
           rough = clamp(rough + (speck(id + 3.1) - .5) * .09 * near + dirt * .3 + seam * .3, .08, 1.);

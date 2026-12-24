@@ -76,6 +76,28 @@ export function repage(corners, pages) {
   }
 }
 
+// the names of all streets share one picture, see streetPlates in deck/surfaces.js. point the
+// corners of every plate at its name there, so a hundred names are one surface and one draw.
+export const isPlate = (name) => name.startsWith("nyroad_");
+const abreast = 4;
+export const plateSheet = (count) => ({ columns: abreast, rows: Math.ceil(count / abreast) });
+export function joinPlates({ parts, corners, uv }, streets) {
+  const { columns, rows } = plateSheet(streets.length), done = new Set();
+  let start = 0;
+  for (const part of parts) {
+    const end = start + part.counts.flat().reduce((sum, n) => sum + Math.max(0, n), 0), k = streets.indexOf(part.name);
+    for (let i = start; k >= 0 && i < end; i++) {
+      const v = corners[i] * 2;
+      if (done.has(v)) continue;
+      done.add(v);
+      uv[v] = (k % columns + uv[v]) / columns;
+      uv[v + 1] = (Math.floor(k / columns) + uv[v + 1]) / rows;
+    }
+    if (k >= 0) part.name = "plates";
+    start = end;
+  }
+}
+
 // tell every corner of a building where its row will be.
 export function rehouse({ parts, codes }, pages) {
   const last = rowPage - 1, shift = Math.log2(rowPage);
