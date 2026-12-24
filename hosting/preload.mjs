@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 const scan = new Bun.Transpiler({ loader: "js" }), city = "deck/city.js";
 const script = `<script type="module" src="./${city}"></script>`;
 
-const engine = ["gpu-glue.js", "gpu.js", "timer-glue.js", "documents-glue.js", "input-glue.js", "frames.js"];
+export const engine = ["gpu-glue.js", "gpu.js", "timer-glue.js", "documents-glue.js", "input-glue.js", "frames.js"];
 
 // the modules that must be there before the first line of these runs. read(name) gives the text.
 async function modulesOf(entries, read) {

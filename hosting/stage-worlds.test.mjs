@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
+import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
@@ -28,6 +29,7 @@ beforeEach(async () => {
     for (const name of ["glue.js", "app.wasm", "app.plan", "app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       await fixture(build, name, build);
     }
+    for (const name of engine) await fixture(build, name, "");
     const assets = [];
     for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
       const path = own.includes(name) ? "../scene/" + id : "../deck";
