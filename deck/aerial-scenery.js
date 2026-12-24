@@ -35,13 +35,13 @@ async function toronto(signal) {
   return { region: { ...data, airports }, ...models, createAirfield, createAirTraffic };
 }
 
-function loadingDialog(island) {
+function loadingDialog(island, watching) {
   const dialog = document.createElement("dialog");
   dialog.className = "aerial-loading";
   dialog.setAttribute("aria-labelledby", "aerial-heading");
   dialog.innerHTML = `
-    <h2 id="aerial-heading">${island ? "Crossing to Centre Island" : "Preparing your flight"}</h2>
-    <p role="status">Loading ${island ? "the harbour and islands" : "Toronto and both airports"}…</p>
+    <h2 id="aerial-heading">${island ? "Crossing to Centre Island" : watching ? "Walking to the runway" : "Preparing your flight"}</h2>
+    <p role="status">Loading ${island ? "the harbour and islands" : watching ? "the island airport" : "Toronto and both airports"}…</p>
     <progress aria-label="Loading scenery"></progress>
     <footer><button type="button" class="aerial-back">Back to street</button>
     <button type="button" class="aerial-retry" hidden>Try again</button></footer>`;
@@ -139,7 +139,7 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     dialog?.remove();
   }, { once: true });
 
-  return (flying, island) => {
+  return (flying, island, watching) => {
     if (!flying && !island) {
       returning = false;
       if (dialog) close();
@@ -154,7 +154,7 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     }
     if (region?.tiles[0].image) return true;
     pause(true);
-    dialog = loadingDialog(island);
+    dialog = loadingDialog(island, watching);
     dialog.querySelector(".aerial-back").onclick = cancel;
     dialog.oncancel = event => {
       event.preventDefault();

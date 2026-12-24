@@ -186,7 +186,7 @@ export const displayShader = `
   const vec3 heaven = vec3(.018, .2, .62), earth = vec3(.17, .065, .012), lime = vec3(.06, .86, .26);
 
   float inside(vec2 p, vec2 half_, float w) {
-    vec2 d = smoothstep(half_ + w, half_ - w, abs(p));
+    vec2 d = 1. - smoothstep(half_ - w, half_ + w, abs(p));
     return d.x * d.y;
   }
   float stroke(vec2 p, vec2 a, vec2 b, float wide, float w) {

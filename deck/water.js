@@ -108,7 +108,7 @@ T.ShaderChunk.water = `
       float lace = texture2D(waveMap, world.xz / 17. + seaTime * .004).x + texture2D(waveMap, world.zx / 6.3 - seaTime * .006).y - 1.;
       float roll = fract(shore / 26. + seaTime * .055 + large.x * 3. + .4 * lace);
       float foam = smoothstep(.35, 1., near * near * (.35 + swell) * pow(roll, 5.) * 1.9 + .9 * lace * near)
-        + smoothstep(3. + 5. * swell * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), 0., shore + 5. * lace);
+        + 1. - smoothstep(0., 3. + 5. * swell * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), shore + 5. * lace);
       lit = mix(lit, vec3(.62) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach), min(.85, foam) * min(1., 1.6 * swell));
     }
     return lit;

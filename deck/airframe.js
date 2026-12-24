@@ -267,11 +267,13 @@ export function makeAirframe(scene, parent = scene, renderer) {
     moveJoints(active, extension, drop);
 
     // which lamps burn, and their light on the skin.
-    const flash = time % 1.15, landing = Number(extension > 0.9 && state !== 5 && (airborne || speed > 1 || throttle > 0));
+    const flash = time % 1.15, out = extension > 0.9, burning = state !== 5 && (airborne || speed > 1 || throttle > 0);
     lamps[switches.position] = 1;
     lamps[switches.beacon] = flash > 0.5 && flash < 0.62 ? 1 : 0;
     lamps[switches.strobe] = airborne || speed > 20 ? Number(flash < 0.05 || (flash > 0.12 && flash < 0.16)) : 0;
-    lamps[switches.landing] = lamps[switches.taxi] = landing;
+    // a scheduled arrival has the lights of the wing on from far away. the one on the nose leg needs the leg.
+    lamps[switches.landing] = Number((out || Boolean(pose.expected)) && burning);
+    lamps[switches.taxi] = Number(out && burning);
 
     // the red flash runs over the roof, and two lamps under the tailplane light the fin. by day
     // the sun is far stronger than the flash.

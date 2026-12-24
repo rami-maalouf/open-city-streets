@@ -99,6 +99,7 @@ pub(super) struct Driver {
     knocked_down: Vec<u32>,
     pushed: Vec<(u32, Parked)>,
     velocity: Vec2,
+    slide_steer: f32,
     yaw_rate: f32,
     traction: f32,
     transfer: f32,
@@ -106,6 +107,7 @@ pub(super) struct Driver {
     rear_slip: f32,
     drive_request: f32,
     rack: f32,
+    steering_velocity: f32,
     handbrake: f32,
     shift: f32,
     reverse_delay: f32,
@@ -136,6 +138,7 @@ impl Default for Driver {
             knocked_down: Vec::new(),
             pushed: Vec::new(),
             velocity: Vec2::ZERO,
+            slide_steer: 0.,
             yaw_rate: 0.,
             traction: 1.,
             transfer: 0.,
@@ -143,6 +146,7 @@ impl Default for Driver {
             rear_slip: 0.,
             drive_request: 0.,
             rack: 0.,
+            steering_velocity: 0.,
             handbrake: 0.,
             shift: 0.,
             reverse_delay: 0.,
@@ -335,7 +339,9 @@ impl Driver {
             let lateral = self.velocity.dot(right(self.forward())).abs();
             let speed = self.velocity.length();
             let moving = ((speed - 6.) / 8.).clamp(0., 1.);
-            let scrub = (self.rear_slip - 0.28) * 0.96 / self.traction;
+            // rear slip is measured in multiples of the peak tyre angle.
+            // leave headroom for smoke and squeal to build with actual travel.
+            let scrub = (self.rear_slip - 0.28) * 0.33 / self.traction;
             let corner = ((lateral - 0.67) / 4.5).max(scrub).clamp(0., 1.) * moving;
             // a locked tyre also slides along the road, even with no sideslip.
             let locked = self.handbrake * ((speed - 2.) / 9.).clamp(0., 1.);
@@ -414,6 +420,7 @@ impl Driver {
         self.gear = 1;
         self.throttle = 0.;
         self.brake = 0.;
+        self.slide_steer = 0.;
         self.handbrake = 0.;
         self.shift = 0.;
         self.reverse_delay = 0.;
@@ -423,6 +430,7 @@ impl Driver {
         self.rear_slip = 0.;
         self.drive_request = 0.;
         self.rack = 0.;
+        self.steering_velocity = 0.;
         self.yaw_rate = 0.;
     }
 
@@ -1114,11 +1122,11 @@ mod tests {
                 }
                 sign * car.steering
             };
-            assert!((0.54..0.57).contains(&steer(1., 6)));
-            assert_eq!(steer(0., 4), 0.);
+            assert!((0.18..0.21).contains(&steer(1., 6)));
+            assert_eq!(steer(0., 9), 0.);
             assert!((0.21..0.23).contains(&steer(0.25, 6)));
-            assert_eq!(steer(1., 15), 1.);
-            assert_eq!(steer(0., 10), 0.);
+            assert_eq!(steer(1., 25), 1.);
+            assert_eq!(steer(0., 16), 0.);
         }
     }
 
@@ -1245,33 +1253,80 @@ mod tests {
     }
 
     #[test]
-    fn full_power_turns_load_the_rear_tyres_without_forcing_a_slide() {
-        let slide = |d: &Driver| d.velocity.dot(right(d.forward())).abs();
+    fn power_slides_build_and_catch_without_rear_lock() {
         for sign in [-1., 1.] {
             let mut car = Driver::default();
             car.velocity = car.forward() * 12.5;
+            let power = Vec2::new(sign, 1.);
+            let side = |d: &Driver| d.velocity.dot(right(d.forward())).abs();
             for _ in 0..30 {
-                car.drive(Vec2::new(sign, 1.), Brake::Released, true, 1. / 60.);
+                car.drive(power, Brake::Released, true, 1. / 60.);
             }
-            let angle = math::atan2(slide(&car), car.velocity.dot(car.forward()));
-            // test the contact patch as well as the direction of travel.
-            // lateral scrub at the rear need not rotate the car into a drift.
-            assert!(
-                (0.5..0.85).contains(&car.rear_slip),
-                "slip {}",
-                car.rear_slip
-            );
-            assert!(car.yaw_rate * sign > 0.6 && angle < 0.04, "angle {angle}");
-            let mut peak: f32 = 0.;
+            let angle = math::atan2(side(&car), car.velocity.dot(car.forward()));
+            assert!((0.095..0.19).contains(&angle), "angle {angle}");
+            assert!(car.rear_slip > 1. && car.yaw_rate * sign > 0.6);
             for _ in 0..180 {
-                car.drive(Vec2::new(sign, 1.), Brake::Released, true, 1. / 60.);
-                peak = peak.max(slide(&car));
+                car.drive(power, Brake::Released, true, 1. / 60.);
+                assert!(side(&car) < 3.5, "sideways speed {}", side(&car));
             }
-            assert!(peak < 3.5, "peak sideways speed {peak}");
             for _ in 0..30 {
                 car.drive(Vec2::ZERO, Brake::Released, true, 1. / 60.);
             }
-            assert!(slide(&car) < 0.2);
+            assert!(side(&car) < 0.2);
+        }
+    }
+
+    #[test]
+    fn street_slide_timing() {
+        // reference from 85cc0ab. turn under power for half a second, then
+        // countersteer for 12 ticks. measure 4 degrees out and 2 degrees back.
+        for (kmh, weather, brake, degrees, onset, recovery) in [
+            (40., "clear", Brake::Hand, 26.2, 12, 20),
+            (60., "clear", Brake::Hand, 21.2, 13, 24),
+            (90., "clear", Brake::Hand, 14.4, 16, 26),
+            (60., "rain", Brake::Hand, 19.5, 14, 27),
+            (60., "snow", Brake::Hand, 16.9, 14, 38),
+            (60., "clear", Brake::Released, 5.7, 21, 8),
+            (60., "rain", Brake::Released, 6., 21, 10),
+            (60., "snow", Brake::Released, 6.7, 20, 15),
+        ] {
+            let mut d = Driver::default();
+            d.set_weather(weather);
+            d.velocity = d.forward() * (kmh / 3.6);
+            let mut start = None;
+            let mut caught = None;
+            for tick in 1_i32..=90 {
+                let (input, lever) = match tick {
+                    1..=30 => (Vec2::ONE, brake),
+                    31..=42 => (Vec2::new(-1., 1.), Brake::Released),
+                    _ => (Vec2::ZERO, Brake::Released),
+                };
+                d.drive(input, lever, true, 1. / 60.);
+                let slide = math::atan2(
+                    -d.velocity.dot(right(d.forward())),
+                    d.velocity.dot(d.forward()),
+                )
+                .to_degrees();
+                if slide >= 4. {
+                    start.get_or_insert(tick);
+                }
+                if tick == 30 {
+                    assert!(
+                        (slide - degrees).abs() < degrees * 0.1,
+                        "{weather} {kmh} km/h, slide {slide}"
+                    );
+                } else if tick > 30 && slide.abs() < 2. {
+                    caught.get_or_insert(tick - 30);
+                }
+            }
+            assert!(
+                (start.unwrap() - onset).abs() <= 2,
+                "{weather} {kmh} km/h, onset {start:?}"
+            );
+            assert!(
+                (caught.unwrap() - recovery).abs() <= 3,
+                "{weather} {kmh} km/h, recovery {caught:?}"
+            );
         }
     }
 
@@ -1328,10 +1383,15 @@ mod tests {
     fn walking_and_low_speed_taps_cannot_knock_down_a_lamp() {
         // a driver knows the streets around the start. take a lamp there with room for a car.
         let free = Driver::default();
-        let Prop { at: lamp, radius: r, .. } = furniture(1.)
+        let Prop {
+            at: lamp,
+            radius: r,
+            ..
+        } = furniture(1.)
             .find(|Prop { at, .. }| {
                 [2., 3., 4.].iter().all(|away| {
-                    free.body_contact(*at + Vec2::Y * (AXLE + away), 0., None).is_none()
+                    free.body_contact(*at + Vec2::Y * (AXLE + away), 0., None)
+                        .is_none()
                 })
             })
             .unwrap();

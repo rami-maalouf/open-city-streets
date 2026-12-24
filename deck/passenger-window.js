@@ -227,7 +227,7 @@ const wallShader = (uniforms) => new T.ShaderMaterial({
       }
       if (way < 0.) return 1.;
       soft += grows * way;
-      return smoothstep(soft, -soft, rim(spot.zy + ray.zy * way));
+      return (1. - smoothstep(-soft, soft, rim(spot.zy + ray.zy * way)));
     }
     void main() {
       vec3 up = normalize(face), eye = normalize(seatEye - spot);
@@ -239,7 +239,7 @@ const wallShader = (uniforms) => new T.ShaderMaterial({
         coat *= .97 + .03 * sin(q.x + 2. * sin(q.y)) * sin(q.y + 2. * sin(q.z)) * sin(q.z + 2. * sin(q.x));
         float joint = abs(fract(spot.z / ${bay}) - .5) * ${bay};
         // far along the wall such a line would look like a crack.
-        dark = spot.y < .36 && spot.x > .05 ? 1. - .75 * smoothstep(.003, .001, joint) * smoothstep(.06, .3, dot(up, eye)) * smoothstep(1.3, .7, -spot.z) : 1.;
+        dark = spot.y < .36 && spot.x > .05 ? 1. - .75 * (1. - smoothstep(.001, .003, joint)) * smoothstep(.06, .3, dot(up, eye)) * (1. - smoothstep(.7, 1.3, -spot.z)) : 1.;
       } else if (kind == ${kinds.seal}) coat = vec3(.02);
       else if (kind == ${kinds.reveal}) coat = vec3(.34, .335, .32);
       else if (kind == ${kinds.seat}) {
@@ -247,8 +247,8 @@ const wallShader = (uniforms) => new T.ShaderMaterial({
         // the table is folded up, with its latch above it.
         vec2 q = abs(spot.xy - vec2(.36, -.29)) - vec2(.155, .105);
         float board = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
-        coat = mix(coat, vec3(.23, .23, .235), smoothstep(.021, .019, board));
-        dark = 1. - .8 * smoothstep(.004, .001, abs(board - .02)) - .5 * smoothstep(.004, .001, abs(spot.y + .06));
+        coat = mix(coat, vec3(.23, .23, .235), (1. - smoothstep(.019, .021, board)));
+        dark = 1. - .8 * (1. - smoothstep(.001, .004, abs(board - .02))) - .5 * (1. - smoothstep(.001, .004, abs(spot.y + .06)));
         if (abs(spot.x - .36) < .018 && abs(spot.y + .15) < .02) coat = vec3(.3);
       } else coat = mix(vec3(.12, .13, .16), vec3(.45, .44, .41), smoothstep(-.2, .15, spot.y));
       float facing = max(0., dot(up, sunAt));
@@ -301,11 +301,11 @@ const paneShader = (uniforms) => new T.ShaderMaterial({
       float dust = .0022 / (.012 + far) * (.7 + 1.3 * mark.b);
       vec3 colour = sun_ * (.42 * glint + dust) + (skyAbove + skyBelow) * (.005 + .016 * mark.b + .024 * strong);
       // the small hole in the middle pane that lets the air through, with some frost around it.
-      float hole = length(p - vec2(0., -.098)), frost = smoothstep(.011, .002, hole + .004 * mark.b);
+      float hole = length(p - vec2(0., -.098)), frost = (1. - smoothstep(.002, .011, hole + .004 * mark.b));
       colour += (.035 * (skyAbove + skyBelow) + .02 * sun_) * frost;
       // at night the lit bins stand in the glass over the city.
       float rise = ray.y / max(-ray.x, .05);
-      colour += lamplight * vec3(1., .72, .44) * .012 * smoothstep(.2, .34, rise) * smoothstep(1.1, .5, rise) * (.8 + .2 * smoothstep(.02, .0, abs(fract(ray.z / max(-ray.x, .05)) - .5)));
+      colour += lamplight * vec3(1., .72, .44) * .012 * smoothstep(.2, .34, rise) * (1. - smoothstep(.5, 1.1, rise)) * (.8 + .2 * (1. - smoothstep(.0, .02, abs(fract(ray.z / max(-ray.x, .05)) - .5))));
       float solid = .12 * frost;
       if (wetness > .02) {
         vec2 way = normalize(mix(vec2(0., -1.), vec2(1., -.16), smoothstep(4., 30., airspeed)));
@@ -319,7 +319,7 @@ const paneShader = (uniforms) => new T.ShaderMaterial({
         }
       }
       // an eye that looks into the distance sees the rubber around the glass as a soft edge.
-      float edge = max(smoothstep(-.016, -.002, rim(p)), .8 * smoothstep(.0021, .001, hole));
+      float edge = max(smoothstep(-.016, -.002, rim(p)), .8 * (1. - smoothstep(.001, .0021, hole)));
       gl_FragColor = vec4(mix(colour, .012 * (skyAbove + skySide), edge), mix(solid, 1., edge));
     }`,
 });

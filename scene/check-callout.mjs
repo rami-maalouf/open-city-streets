@@ -17,7 +17,8 @@ async function city() {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
   const view = page.locator(".road-view"),
-    chip = page.locator(".call-out");
+    // the scheduled arrival has a note of the same kind.
+    chip = page.locator(".call-out:not(.inbound-card)");
   await view.locator(".events").waitFor();
   await view.locator(".loading").waitFor({ state: "detached" });
   await page.getByTestId("world").focus();
@@ -54,7 +55,7 @@ async function city() {
 }
 
 async function help() {
-  const { page, view, errors, state, go, photo, x, z } = await city();
+  const { page, view, chip, errors, state, go, photo, x, z } = await city();
   await photo("a car broke down");
   // which way the rails go there.
   const [dx, dz] = await page.evaluate(async ([x, z]) => {
@@ -94,14 +95,14 @@ async function help() {
   await state("coming", 20000);
   await page.waitForTimeout(6000);
   await photo("their own car is in the way");
-  assert.match(await page.locator(".call-out").innerText(), /Your car is on the tracks/);
+  assert.match(await chip.innerText(), /Your car is on the tracks/);
   assert.ok(off(await streetcar(), stop) < 0.05, "the streetcar did not wait");
   await go("visit", ...at(-9, 4.1), heading, ...at(8, 7), Math.atan2(-dx, dz));
   for (const name of ["passing", "backing", "hooking", "leaving", "clear"]) {
     await state(name, 60000);
     await photo(name);
   }
-  assert.match(await page.locator(".call-out").innerText(), /The 501 is moving again/);
+  assert.match(await chip.innerText(), /The 501 is moving again/);
   await page.waitForTimeout(9000);
   const { scenes, states } = await page.evaluate(() => ({ scenes: window.call.scenes.size, states: window.call.states }));
   assert.ok(!(await streetcar()) || off(await streetcar(), stop) > 10, "the streetcar did not go on");

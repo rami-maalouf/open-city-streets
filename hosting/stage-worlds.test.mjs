@@ -7,7 +7,7 @@ import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
-const runtime = await code();
+const runtime = await code(), worldRuntime = await code("scene/editions/world");
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
@@ -31,9 +31,15 @@ beforeEach(async () => {
     }
     for (const name of engine) await fixture(build, name, "");
     const assets = [];
-    for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
-      const path = own.includes(name) ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    // the folder of each real file. a later line replaces the file of an earlier one, as in the build.
+    const from = new Map([
+      ...runtime.map(name => [name, "deck"]),
+      ...worldRuntime.map(name => [name, "scene/editions/world"]),
+      ...own.map(name => [name, "scene/" + id]),
+      ...(await code(`scene/${id}/deck`)).map(name => [name, `scene/${id}/deck`]),
+    ]);
+    for (const name of new Set([...from.keys(), "city/index.json", "facades.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+      const value = from.has(name) ? Bun.file(join(import.meta.dir, "..", from.get(name), name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }
