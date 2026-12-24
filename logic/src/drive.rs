@@ -1,6 +1,14 @@
 use super::*;
 use crate::dynamics::{Motion, Spec, Surface};
-use crate::road::steer_toward;
+
+// the wheel turns in quickly and comes back quicker, for keys and sticks.
+fn wheel_rate(current: f32, target: f32, fast: f32) -> f32 {
+    if target == 0. || current * target < 0. {
+        6.5
+    } else {
+        4.2 - 1.9 * fast
+    }
+}
 
 impl Driver {
     pub fn chassis_pose(&self) -> String {
@@ -63,8 +71,8 @@ impl Driver {
         let rise = 0.04 + 0.11 * low;
         // reserve slip for the turn. cutting all torque at first breakaway
         // takes away the driver's ability to hold the slide with the pedal.
-        let excess = self.rear_slip - 0.85 - 3. * self.slide_steer.abs();
-        let traction = (1. - 2. * excess.max(0.)).max(0.);
+        let excess = (self.rear_slip - 0.85).max(0.) * (1. - 3. * self.slide_steer.abs()).max(0.);
+        let traction = (1. - 2. * excess).max(0.);
         let pull = spec.engine(speed, self.limit(spec), self.throttle).1;
         self.drive_request = (traction * pull).min(self.drive_request + spec.launch * dt / rise);
         let phase = self.shift / spec.shift_time;
@@ -78,8 +86,10 @@ impl Driver {
         self.drive_request * engagement * sign * governor * (1. - 0.28 * self.motor.damage)
     }
 
-    // street slides are a controlled breakaway. the rack can move to its
-    // stops before the rear of the car has caught up with a change of line.
+    // a committed turn and a slide follow the street rules from before the
+    // circuit tyres. the path swings round to where the nose points, so a
+    // drift carries the car into the corner. tyres alone would let the nose
+    // fall back onto the old line instead.
     fn slide(
         &mut self,
         spec: Spec,
@@ -93,20 +103,15 @@ impl Driver {
         let lock = self.handbrake;
         let fast = (v / 38.).clamp(0., 1.);
         let pedal = axis.y.max(0.);
-        // match the old diagonal stick at full commitment without losing
-        // independent throttle, brake or the rack's travel at parking speed.
+        // gas and steering together share one stick, as a diagonal does.
         let limit = 1. / (1. + pedal * pedal).sqrt();
         let demand = axis.x.clamp(-limit, limit);
-        // the rear cannot break away ahead of the front wheels. rear lock
-        // lets less front deflection initiate the same slide.
-        let travel = self.steering.abs() * (3. + 1.2 * lock);
-        let target = (demand * (0.84 + 0.16 * demand.abs())).clamp(-travel, travel);
-        let rate = if self.slide_steer * target <= 0. {
-            6.5
-        } else {
-            4.65 - 1.9 * fast
-        };
-        self.slide_steer = approach(self.slide_steer, target, rate * dt);
+        let target = demand * (0.84 + 0.16 * demand.abs());
+        self.slide_steer = approach(
+            self.slide_steer,
+            target,
+            wheel_rate(self.slide_steer, target, fast) * dt,
+        );
         let steer = self.slide_steer;
         let side = motion.lateral;
         let moving = ((v - 7.) / 6.).clamp(0., 1.);
@@ -116,52 +121,43 @@ impl Driver {
             * turn
             * (3. - 2. * turn)
             * moving
-            * (0.62 + 0.34 * self.throttle)
+            * (0.62 + 0.48 * self.throttle * limit)
             * (1. - lock)
             * (1. - 0.72 * catch);
-        // a lift removes power, but lateral momentum keeps the slide alive
-        // until the tyres are rolling with the car again.
-        let slide = (side.abs() - 0.5) * 2.;
         let blend = (lock * 4.)
-            .max(loose * self.throttle * 5.)
-            .max(slide)
+            .max(loose * 5.)
+            .max((side.abs() - 0.15) * 4.)
             .clamp(0., 1.)
             * ((v - 2.) / 3.).clamp(0., 1.);
         if blend == 0. {
             return;
         }
 
-        // the rear steps out progressively. unwind yaw on a sustained
-        // outward slide, leaving the driver free to rotate under rear lock.
+        // when sliding outwards, stop adding yaw before a sustained turn
+        // becomes a spin. leave countersteer and rear lock alone.
+        let car = self.motor.street();
         let stability = 0.32 * (-side * steer - 2.6).clamp(0., 1.) * moving * (1. - lock);
-        let response = 1.25
-            * (spec.mass / spec.inertia).sqrt()
-            * (self.motor.car().grip / 12.4).sqrt().max(0.9);
         let load = (-self.transfer / 12.).clamp(-1., 1.);
         let yaw = steer
             * v
-            * (0.238 * response / (1. + 0.014 * v * v))
+            * (0.235 * car.response / (1. + 0.014 * v * v))
             * (1. - 0.38 * (1. - self.traction) * moving)
             * (1. + 0.12 * load + 1.1 * lock + 0.10 * loose - stability);
-
-        // resolve the sliding car as a whole. share the loaded tyres' grip
-        // between drive and cornering. when the surface cannot support the
-        // turn, widen its radius rather than accumulating unbounded yaw.
-        let damping = 15. * self.traction * (1. - 0.91 * lock) / (1. + 3.15 * loose);
-        let loads = spec.loads(v, self.transfer, self.side_load);
-        let grip = loads.front + loads.rear;
-        // estimate side speed one simulation tick into the turn.
-        let lateral = ((self.yaw_rate * v * (4. * dt) - side) * damping)
-            .clamp(-18.5 * self.traction, 18.5 * self.traction);
-        let drive = if self.brake > 0. {
-            -0.71 * spec.braking(v)
-        } else {
-            engine.min(0.40 * grip)
-        };
-        let available = (grip * grip - drive * drive).max(0.).sqrt();
-        let corner = lateral.clamp(-available, available);
-        let yaw = yaw + (corner - lateral) / v;
         let accel = (yaw - self.yaw_rate) * (18. - 7. * lock - 4. * fast + 4. * catch);
+
+        // side grip is far above a real tyre here, on purpose. it is what
+        // turns the path. the hand brake takes most of it away.
+        let hold = 18.5 * car.grip * self.traction * (1. - 0.23 * load.abs()) * (1. - 0.72 * lock);
+        let damping = 15. * self.traction * (1. - 0.91 * lock) / (1. + 3.15 * loose);
+        // the car turned before its tyres pushed back, once in every tick.
+        let corner = ((self.yaw_rate * v * (4. * dt) - side) * damping).clamp(-hold, hold);
+        // a slide costs speed. with the whole engine the car would outrun
+        // its own corner, so the gas shares the stick with the steering.
+        let drive = if self.brake > 0. {
+            -8.8 * car.brakes * self.traction
+        } else {
+            engine.min(7.6 * car.torque * self.traction) * limit - 0.86
+        };
         forces.moment += (accel * spec.inertia / spec.mass - forces.moment) * blend;
         forces.side += (corner - forces.side) * blend;
         forces.forward += (drive - forces.forward) * blend;
@@ -238,14 +234,8 @@ impl Driver {
             let lock = if handbrake { (pace / 2.5).min(1.) } else { 0. };
             self.handbrake = approach(self.handbrake, lock, if handbrake { 10. } else { 3.6 } * dt);
 
-            steer_toward(
-                &mut self.steering,
-                &mut self.steering_velocity,
-                steer,
-                pace,
-                spec.lock,
-                dt,
-            );
+            let rate = wheel_rate(self.steering, steer, (pace / 38.).min(1.));
+            self.steering = approach(self.steering, steer, rate * dt);
             let mut motion = Motion {
                 speed,
                 lateral: across,
