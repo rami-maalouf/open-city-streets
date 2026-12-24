@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,10 @@ import { regions } from "./worlds.js";
 
 const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+// each city brings these modules itself, see scene/editions/game.mjs.
+const own = ["location.js", "courses.js", "signs.js"];
+// each test writes five whole games. a busy disk needs more than the usual five seconds for that.
+setDefaultTimeout(60000);
 let folder;
 const source = build => join(folder, build, "target/web-dist");
 const fixture = (build, name, value) => Bun.write(join(source(build), name), value);
@@ -20,14 +24,14 @@ beforeEach(async () => {
     await mkdir(join(source(build), "deck"), { recursive: true });
     await fixture(build, "exact.json", JSON.stringify({ app }));
     await fixture(build, "manifest.json", JSON.stringify({ ...app, start_url: "/" }));
-    await fixture(build, "index.html", '<base href="/"><script src="./glue.js"></script>');
+    await fixture(build, "index.html", '<base href="/"><script type="module" src="./deck/city.js"></script><script src="./glue.js"></script>');
     for (const name of ["glue.js", "app.wasm", "app.plan", "app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       await fixture(build, name, build);
     }
     const assets = [];
-    for (const name of [...runtime, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"]) {
-      const path = name === "location.js" ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+      const path = own.includes(name) ? "../scene/" + id : "../deck";
+      const value = runtime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }
@@ -42,7 +46,9 @@ test("each installed app and runtime is scoped to its signed-in world", async ()
   for (const [slug, { build }] of Object.entries(regions)) {
     const file = name => Bun.file(join(folder, "worlds", slug, name));
     const base = "/worlds/" + slug + "/";
-    expect(await file("index.html").text()).toContain('<base href="' + base + '">');
+    const page = await file("index.html").text();
+    expect(page).toContain('<base href="' + base + '">');
+    expect(page).toContain('<link rel="modulepreload" href="./deck/three.js">');
     expect(await file("manifest.json").json()).toEqual({ id: "com.exact." + build, scope: base, start_url: base });
     expect(await file("deck/world.bin").text()).toBe(build);
     expect(await file("app.wasm").text()).toBe(build);

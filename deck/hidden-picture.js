@@ -7,6 +7,9 @@ const nothing = `
 
 export function hidePicture(device = globalThis.GPUDevice?.prototype) {
   if (!device) return;
+  // the first question about this device waits until the card has time. so ask it now, before the
+  // card gets the shaders of the city.
+  globalThis.navigator?.gpu?.requestAdapter().catch(() => {});
   const { createShaderModule } = device, modules = new WeakMap();
   const empty = (gpu, { vertex, fragment, multisample, ...rest }) => {
     if (!modules.has(gpu)) modules.set(gpu, createShaderModule.call(gpu, { code: nothing }));

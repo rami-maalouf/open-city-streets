@@ -5,7 +5,6 @@
 // a largest number of each, so nothing here grows with the city.
 import * as T from "./three.js";
 import { kept, kindsAtMost, range, shadowShare, treeMaterials } from "./foliage.js";
-import { grow } from "./growth.js";
 import { createPictures, paintPictures, tiles } from "./leaves.js";
 import { place } from "./location.js";
 import { species, streets } from "./species.js";
@@ -17,22 +16,19 @@ const shares = Object.values(streets[place.key]), names = Object.keys(streets[pl
 const shaded = 300;
 const most = { full: 96, part: range.models, shade: 512, far: 8192 };
 
-// a corner of a tree takes 40 bytes. each part of it is written as whole numbers.
-function pack({ vertices, index }) {
-  const geometry = new T.BufferGeometry();
-  const write = (name, List, size, scale, read) => {
-    const list = new List(vertices.length * size);
-    vertices.forEach((vertex, i) => list.set(read(vertex).map((x) => Math.round(x * scale)), i * size));
-    geometry.setAttribute(name, new T.BufferAttribute(list, size, true));
-  };
-  geometry.setAttribute("position", new T.Float32BufferAttribute(vertices.flatMap(({ at }) => at), 3));
-  write("uv", Uint16Array, 2, 65535, ({ u, v }) => [u, v]);
-  write("reach", Int16Array, 4, 32767, ({ reach: [x, y, z], fixed }) => [x / 8, y / 8, z / 8, +fixed]);
-  write("face", Int8Array, 4, 127, ({ face, leaf }) => [...face, leaf]);
-  write("across", Int8Array, 4, 127, ({ across, turn }) => [...across, turn]);
-  write("soft", Int8Array, 4, 127, ({ light: { from, open } }) => [...from, open]);
-  write("extra", Uint8Array, 4, 255, ({ rank, flex, phase }) => [rank, flex / 2.55, phase, 0]);
-  geometry.setIndex(index);
+// grow one tree of each kind in a worker.
+function grow(kinds, signal) {
+  const worker = new Worker(new URL("./tree-worker.js", import.meta.url), { type: "module" }), close = () => worker.terminate();
+  signal.addEventListener("abort", close, { once: true });
+  return new Promise((done, fail) => {
+    worker.onmessage = ({ data }) => done(data);
+    worker.onerror = ({ message }) => fail(Error("the trees did not grow: " + message));
+    worker.postMessage({ kinds, tiles });
+  }).finally(close);
+}
+function geometryOf({ parts, index, corners }) {
+  const geometry = new T.BufferGeometry().setIndex(new T.BufferAttribute(index, 1));
+  for (const [name, list] of Object.entries(parts)) geometry.setAttribute(name, new T.BufferAttribute(list, list.length / corners, name !== "position"));
   return geometry;
 }
 
@@ -66,17 +62,16 @@ function crowd(geometry, material, room, corners = Infinity) {
   };
 }
 
-// grow and paint every kind of the city once. pause() lets the page breathe between two.
-export async function growTrees(renderer, signal) {
-  const pause = () => new Promise((done) => setTimeout(done)).then(() => signal.throwIfAborted());
-  const kinds = names.map((name) => species[name]), grown = [];
-  for (const kind of kinds) {
-    const tree = grow(kind, tiles, randomStream(327)), { ends, index, wide, high } = tree;
+// grow and paint every kind of the city once. the pictures are painted later, when the card has
+// their shaders: prepare tells when.
+export async function growTrees(renderer, signal, prepare) {
+  const kinds = names.map((name) => species[name]);
+  const grown = (await grow(kinds, signal)).map((tree) => {
+    const { ends, index, wide, high } = tree;
     // how many corners of the list a tree needs when only this share of its leaves shows.
     const part = (share) => ends[Math.ceil(share * 1.06 * ends.length)] ?? index.length;
-    grown.push({ geometry: pack(tree), wide, high, part: part(kept(range.split)), shade: part(shadowShare) });
-    await pause();
-  }
+    return { geometry: geometryOf(tree), wide, high, part: part(kept(range.split)), shade: part(shadowShare) };
+  });
   const pictures = createPictures(kinds.length), materials = treeMaterials(pictures.texture, kinds, grown);
   const models = grown.map(({ geometry, wide, high }, i) => {
     const { mesh, data } = crowd(geometry, materials.portrait, 1);
@@ -84,8 +79,8 @@ export async function growTrees(renderer, signal) {
     mesh.geometry.instanceCount = 1;
     return { kind: kinds[i], mesh, wide, high };
   });
-  const paint = () => paintPictures(renderer, pictures, models, pause);
-  await paint();
+  const paint = () => paintPictures(renderer, pictures, models, prepare);
+  paint();
   renderer.domElement.addEventListener("webglcontextrestored", paint, { signal });
   return {
     grown, materials,

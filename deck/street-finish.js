@@ -78,8 +78,9 @@ const street = {
   streetScans: { value: null },
 };
 
-// a material may read sixteen pictures, so four of them become one. read(name) brings one.
-export async function streetPictures(renderer, read) {
+// a material may read sixteen pictures, so four of them become one. read(name) brings one, and
+// send says when the card takes it.
+export async function streetPictures(renderer, read, send) {
   const images = await Promise.all(scans.map((name) => read("street-" + name.toLowerCase())));
   const [{ width, height }] = images, stack = new T.DataArrayTexture(null, width, height, images.length);
   Object.assign(stack, {
@@ -88,13 +89,13 @@ export async function streetPictures(renderer, read) {
   });
   stack.source.dataReady = false;
   renderer.initTexture(stack);
-  images.forEach((image, layer) => {
+  await Promise.all(images.map((image, layer) => send(width * height * 4, () => {
     // the smaller copies of all four are made once, with the last one.
     stack.generateMipmaps = layer === images.length - 1;
     renderer.copyTextureToTexture(Object.assign(new T.Texture(), { image }), stack, null, new T.Vector3(0, 0, layer));
     if (scans[layer] === "Wear") keep(image);
     image.close();
-  });
+  })));
   street.streetScans.value = stack;
 }
 

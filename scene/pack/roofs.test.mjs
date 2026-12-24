@@ -23,17 +23,21 @@ test("a mast fills one square, a slab every square below it, and a tree has a cr
 
 test("a plane over toronto meets the towers of the city at their real height", async () => {
   const { pieces } = await Bun.file(new URL("index.json", folder)).json(), cells = new Map();
-  for (const [x, z, hash] of pieces.roofs) {
-    const text = Bun.gunzipSync(await Bun.file(new URL(pieceFile("roofs", x, z, hash), folder)).bytes());
-    cells.set(x + "_" + z, readRoofs(Buffer.from(new TextDecoder().decode(text), "base64")));
+  const files = new Map(pieces.roofs.map(([x, z, hash]) => [x + "_" + z, pieceFile("roofs", x, z, hash)]));
+  async function open(key) {
+    const text = Bun.gunzipSync(await Bun.file(new URL(files.get(key), folder)).bytes());
+    return readRoofs(Buffer.from(new TextDecoder().decode(text), "base64"));
   }
-  const highest = (x, z) => {
+  const highest = async (x, z) => {
     // the square of the place, and its neighbours: a needle may stand on the line between two.
-    const heights = [-square, 0, square].flatMap((u) => [-square, 0, square].map((v) => {
-      const cell = cells.get(cellOf(x + u) + "_" + cellOf(z + v));
-      return cell ? roofAt(cell, x + u, z + v) : 0;
-    }));
-    return Math.max(...heights);
+    const heights = [];
+    for (const u of [-square, 0, square]) for (const v of [-square, 0, square]) {
+      const key = cellOf(x + u) + "_" + cellOf(z + v);
+      if (!files.has(key)) continue;
+      if (!cells.has(key)) cells.set(key, await open(key));
+      heights.push(roofAt(cells.get(key), x + u, z + v));
+    }
+    return Math.max(0, ...heights);
   };
   const towers = {
     "cn tower": [-209, -357, 553], "rogers centre": [-92, -192, 83], "royal york": [-569, -790, 114],
@@ -41,8 +45,8 @@ test("a plane over toronto meets the towers of the city at their real height", a
     "first canadian place": [-892, -781, 355], "scotia plaza": [-975, -963, 275], "td canada trust": [-646, -1027, 263],
   };
   for (const [name, [x, z, height]] of Object.entries(towers)) {
-    expect(Math.abs(highest(x, z) - height) / height, name).toBeLessThan(0.05);
+    expect(Math.abs(await highest(x, z) - height) / height, name).toBeLessThan(0.05);
   }
   // the lake is open.
-  expect(highest(1500, 0)).toBe(0);
+  expect(await highest(1500, 0)).toBe(0);
 });
