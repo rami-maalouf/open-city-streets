@@ -1221,7 +1221,7 @@ mod tests {
         let sideways = |d: &Driver| d.velocity.dot(right(d.forward())).abs();
         assert!(sideways(&drifting) > 1.7 && drifting.rear_slip > 3.);
         assert!(drifting.yaw_rate > 1.5);
-        for _ in 0..45 {
+        for _ in 0..54 {
             drifting.drive(Vec2::ZERO, Brake::Released, true, 1. / 60.);
         }
         assert!(sideways(&drifting) < 0.2);
@@ -1238,7 +1238,7 @@ mod tests {
                     car.drive(Vec2::new(sign, 0.), Brake::Hand, true, 1. / 60.);
                 }
                 let steer = if counter { -sign * 0.55 } else { sign * 0.7 };
-                for _ in 0..23 {
+                for _ in 0..34 {
                     car.drive(Vec2::new(steer, 0.7), Brake::Released, true, 1. / 60.);
                 }
                 car.velocity.dot(right(car.forward())).abs()
@@ -1267,9 +1267,9 @@ mod tests {
             assert!(car.rear_slip > 1. && car.yaw_rate * sign > 0.6);
             for _ in 0..180 {
                 car.drive(power, Brake::Released, true, 1. / 60.);
-                assert!(side(&car) < 3.5, "sideways speed {}", side(&car));
+                assert!(side(&car) < 6., "sideways speed {}", side(&car));
             }
-            for _ in 0..30 {
+            for _ in 0..48 {
                 car.drive(Vec2::ZERO, Brake::Released, true, 1. / 60.);
             }
             assert!(side(&car) < 0.2);
@@ -1277,25 +1277,53 @@ mod tests {
     }
 
     #[test]
+    fn a_slide_can_be_held_on_the_throttle_without_spinning() {
+        for weather in ["clear", "rain", "snow"] {
+            let mut d = Driver::default();
+            d.set_weather(weather);
+            d.velocity = d.forward() * (50. / 3.6);
+            let mut held = 0;
+            for tick in 0..270 {
+                let lever = if tick < 30 {
+                    Brake::Hand
+                } else {
+                    Brake::Released
+                };
+                d.drive(Vec2::ONE, lever, true, 1. / 60.);
+                let slide = math::atan2(
+                    d.velocity.dot(right(d.forward())).abs(),
+                    d.velocity.dot(d.forward()),
+                )
+                .to_degrees();
+                assert!(slide < 35., "{weather} at {tick}, slide {slide}");
+                held += i32::from(tick >= 30 && held == tick - 30 && slide > 12.);
+            }
+            assert!(held > 30, "{weather} held for {held} ticks");
+        }
+    }
+
+    #[test]
     fn street_slide_timing() {
-        // reference from 85cc0ab. turn under power for half a second, then
-        // countersteer for 12 ticks. measure 4 degrees out and 2 degrees back.
+        // turn under power for half a second, then countersteer for 12 ticks.
+        // measure 4 degrees out and 2 degrees back. angle and onset come from
+        // 85cc0ab. the way back takes 25% to 110% longer than there,
+        // because sliding tyres cannot corner and stop the rotation at once.
         for (kmh, weather, brake, degrees, onset, recovery) in [
-            (40., "clear", Brake::Hand, 26.2, 12, 20),
-            (60., "clear", Brake::Hand, 21.2, 13, 24),
-            (90., "clear", Brake::Hand, 14.4, 16, 26),
-            (60., "rain", Brake::Hand, 19.5, 14, 27),
-            (60., "snow", Brake::Hand, 16.9, 14, 38),
-            (60., "clear", Brake::Released, 5.7, 21, 8),
-            (60., "rain", Brake::Released, 6., 21, 10),
-            (60., "snow", Brake::Released, 6.7, 20, 15),
+            (40., "clear", Brake::Hand, 26.2, 12, 25),
+            (60., "clear", Brake::Hand, 21.2, 13, 39),
+            (90., "clear", Brake::Hand, 14.4, 16, 42),
+            (60., "rain", Brake::Hand, 19.5, 14, 48),
+            (60., "snow", Brake::Hand, 16.9, 14, 79),
+            (60., "clear", Brake::Released, 5.7, 21, 13),
+            (60., "rain", Brake::Released, 6., 21, 15),
+            (60., "snow", Brake::Released, 6.7, 20, 25),
         ] {
             let mut d = Driver::default();
             d.set_weather(weather);
             d.velocity = d.forward() * (kmh / 3.6);
             let mut start = None;
             let mut caught = None;
-            for tick in 1_i32..=90 {
+            for tick in 1_i32..=130 {
                 let (input, lever) = match tick {
                     1..=30 => (Vec2::ONE, brake),
                     31..=42 => (Vec2::new(-1., 1.), Brake::Released),

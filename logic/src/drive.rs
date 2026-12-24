@@ -158,10 +158,26 @@ impl Driver {
         } else {
             engine.min(0.40 * grip)
         };
-        let available = (grip * grip - drive * drive).max(0.).sqrt();
+        // sliding rubber holds less than rolling rubber. it takes hold again
+        // little by little as the car straightens, so a slide has a tail.
+        let sliding = ((side.abs() - 0.4) * 0.5).clamp(0., 1.) * (1. - lock);
+        let available = (grip * grip - drive * drive).max(0.).sqrt() * (1. - 0.35 * sliding);
         let corner = lateral.clamp(-available, available);
-        let yaw = yaw + (corner - lateral) / v;
+        // let the driver hold the angle. past 20 degrees help unwind it,
+        // or full throttle on snow turns the car around.
+        let wide = ((side.abs() / v - 0.35) * 5.).clamp(0., 1.);
+        let yaw = yaw + (corner - lateral) / v * (1. - sliding * (1. - wide));
         let accel = (yaw - self.yaw_rate) * (18. - 7. * lock - 4. * fast + 4. * catch);
+        // the tyres that push the car sideways also have to stop its rotation,
+        // so only a part of their leverage is left. front wheels turned into
+        // the slide add to it.
+        let lever = 2. * spec.front * (1. - spec.front) * spec.wheelbase;
+        let most = 0.5 * (1. + catch) * grip * lever * spec.mass / spec.inertia;
+        let accel = if accel * self.yaw_rate < 0. {
+            accel.clamp(-most, most)
+        } else {
+            accel
+        };
         forces.moment += (accel * spec.inertia / spec.mass - forces.moment) * blend;
         forces.side += (corner - forces.side) * blend;
         forces.forward += (drive - forces.forward) * blend;
