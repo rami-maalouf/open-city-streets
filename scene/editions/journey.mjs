@@ -43,7 +43,11 @@ async function shot(name) {
 }
 const button = (selector) => (mobile ? page.locator(selector).tap() : page.locator(selector).click());
 async function choose(name) {
-  await button(".journey-open");
+  // on the street a phone keeps the button of the atlas in its menu.
+  if (!(await page.locator(".journey-open").isVisible())) {
+    await button(".quick-menu");
+    await button('.city-menu [data-item="atlas"]');
+  } else await button(".journey-open");
   const select = page.locator(".journey-pick select");
   // the map comes after the first picture. whoever asks for it before that sees a dialog.
   await select.waitFor({ timeout: 60000 });
