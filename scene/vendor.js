@@ -56,6 +56,7 @@ export {
   Vector3,
   Vector4,
   WebGLArrayRenderTarget,
+  WebGL3DRenderTarget,
   WebGLRenderer,
   WebGLRenderTarget,
   MeshPhysicalMaterial,

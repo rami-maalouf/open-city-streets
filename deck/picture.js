@@ -218,14 +218,15 @@ const gather = `
 
 // a soft curve like the one of a camera: the middle stays, the shade keeps its drawing and
 // bright light bends into white. a bright colour loses a part of its colour on the way, but
-// the evening sun on a wall stays golden. it is painted once into a table: 32 squares of red
-// and green side by side, one for each blue, all counted by the root of tamed light.
+// the evening sun on a wall stays golden. it is painted once into a table with a side for each
+// of red, green and blue, counted by the root of tamed light. so a pixel needs one read.
+const steps = 32;
 const curve = `
+  uniform float layer;
   ${squeeze}
   void main() {
     const vec3 seen = vec3(.2126, .7152, .0722);
-    vec2 p = floor(gl_FragCoord.xy);
-    vec3 c = vec3(mod(p.x, 32.), p.y, floor(p.x / 32.)) / 31.;
+    vec3 c = vec3(floor(gl_FragCoord.xy), layer) / ${steps - 1}.;
     c *= c;
     c /= max(1. - peak(c), .0025);
     float bright = max(dot(c, seen), 1e-5), curved = pow(bright, 1.4);
@@ -239,42 +240,46 @@ const curve = `
 const eye = `
   uniform sampler2D glare;
   uniform highp mat4 copied;
+  uniform highp vec2 size;
   uniform float lamplight;
-  varying vec2 at;
-  varying highp vec3 turned;
+  varying highp vec2 at, glow;
+  varying highp vec4 sides;
   varying float gain;
   void main() {
     at = position.xy * .5 + .5;
+    sides = at.xyxy + vec4(.5, .5, -.5, -.5) / size.xyxy;
     gl_Position = vec4(position.xy, 0., 1.);
-    turned = (copied * vec4(at, 1., 1.)).xyw;
+    // where the soft glow of the last picture lies now. the view turns so little in the time
+    // of a picture that a flat move is right, and it needs no division in a pixel.
+    highp vec3 mid = (copied * vec4(.5, .5, 1., 1.)).xyw, off = (copied * vec4(at, 1., 1.)).xyw - mid;
+    glow = (mid.xy + off.xy - mid.xy / mid.z * off.z) / mid.z;
     // open up in a deep street or a tunnel and close a little before a bright wall, but not
     // all the way: a dark place has to stay darker than a bright one.
     gain = exp2(clamp(.55 * (mix(-2.6, -4.6, lamplight) - texelFetch(glare, ivec2(0), 0).a), -.5, 1.3));
   }`;
 const develop = `
-  uniform sampler2D picture, glare, table;
+  uniform sampler2D picture, glare;
+  uniform mediump sampler3D table;
   uniform float turn;
-  varying vec2 at;
-  varying highp vec3 turned;
+  varying highp vec2 at, glow;
+  varying highp vec4 sides;
   varying float gain;
   ${squeeze}
-  #define beside(x, y) textureLodOffset(picture, at, 0., ivec2(x, y))
   void main() {
     // the picture was put together from fewer samples than pixels. raise what stands out
-    // from its neighbours, but never above the brightest or below the darkest of them.
-    vec3 c = beside(0, 0).rgb;
-    vec4 round = vec4(beside(1, 0).g, beside(-1, 0).g, beside(0, 1).g, beside(0, -1).g);
-    float low = min(min(round.x, round.y), min(round.z, round.w)), high = max(max(round.x, round.y), max(round.z, round.w));
-    float more = .68 * low / (high + .002), crisp = c.g + more / (1. - more) * (c.g - dot(round, vec4(.25)));
+    // from its neighbours, but never above the brighter or below the darker side of them. a
+    // read between four pixels is the middle of them, and one of the four is this pixel.
+    vec3 c = textureLod(picture, at, 0.).rgb;
+    vec2 round = (vec2(textureLod(picture, sides.xy, 0.).g, textureLod(picture, sides.zw, 0.).g) * 4. - c.g) / 3.;
+    float low = min(round.x, round.y), high = max(round.x, round.y);
+    float more = .68 * low / (high + .002), crisp = c.g + more / (1. - more) * (c.g - .5 * (low + high));
     c *= (clamp(crisp, min(low, c.g), max(high, c.g)) + .002) / (c.g + .002);
     c *= c;
     // add the glow, set the exposure and look up the colour.
     float dim = max(1. - peak(c), .0025);
-    c = c * .965 + textureLod(glare, turned.xy / turned.z, 0.).rgb * (.035 * dim);
-    c = sqrt(c * (gain / (dim + gain * peak(c)))) * 31.;
-    float slice = floor(c.b);
-    vec2 p = (c.rg + vec2(slice * 32., 0.) + .5) / vec2(1024., 32.);
-    c = mix(textureLod(table, p, 0.).rgb, textureLod(table, p + vec2(1. / 32., 0.), 0.).rgb, c.b - slice);
+    c = c * .965 + textureLod(glare, glow, 0.).rgb * (.035 * dim);
+    c = sqrt(c * (gain / (dim + gain * peak(c))));
+    c = textureLod(table, c * ${(1 - 1 / 32).toFixed(5)} + ${(0.5 / 32).toFixed(6)}, 0.).rgb;
     // half a step of grain hides the steps of a slow gradient.
     gl_FragColor = vec4(c + (noise(gl_FragCoord.xy + 5.588238 * turn) - .5) / 255., 1.);
   }`;
@@ -404,17 +409,18 @@ export function createPicture(renderer) {
     const mesh = new T.Mesh(geometry, material);
     mesh.frustumCulled = false;
     passes.push(mesh);
-    return (target, camera = flat) => {
-      renderer.setRenderTarget(target);
+    return (target, camera = flat, layer = 0) => {
+      renderer.setRenderTarget(target, layer);
       renderer.render(mesh, camera);
     };
   }
   const targets = [];
-  const buffer = (filter, more) => {
-    const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, magFilter: filter, minFilter: filter, depthBuffer: false, ...more });
+  const kept = (target) => {
     targets.push(target);
     return target;
   };
+  const buffer = (filter, more) =>
+    kept(new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, magFilter: filter, minFilter: filter, depthBuffer: false, ...more }));
   const tenBits = { internalFormat: "RGB10_A2", type: "UNSIGNED_INT_2_10_10_10_REV" };
   const drawn = buffer(T.NearestFilter, { depthBuffer: true, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
   const arranged = buffer(T.LinearFilter, { count: 2, type: undefined }), [sampled, way] = arranged.textures;
@@ -428,7 +434,13 @@ export function createPicture(renderer) {
     corners.format = T.RedFormat;
     return target;
   });
-  const heaps = [0, 1].map(() => buffer(T.LinearFilter)), table = buffer(T.LinearFilter, tenBits);
+  const heaps = [0, 1].map(() => {
+    const target = buffer(T.LinearFilter, { count: 2 });
+    Object.assign(target.textures[1], { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+    return target;
+  });
+  const table = kept(new T.WebGL3DRenderTarget(steps, steps, steps, { magFilter: T.LinearFilter, minFilter: T.LinearFilter, depthBuffer: false }));
+  Object.assign(table.texture, tenBits);
 
   // where each picture was taken from. a lens brings a place in the world onto the screen,
   // from nought to one.
@@ -486,11 +498,11 @@ export function createPicture(renderer) {
   };
   const shrink = pass(source, small, measure, { glslVersion: "300 es" });
   const glare = { value: null };
-  const finish = pass({ picture, glare, table: { value: table.texture }, copied: between, turn: turned, lamplight: light.lamplight }, develop, eye);
-  const before = { value: null }, beforeLens = { value: new T.Matrix4() }, squares = { value: 0 };
-  const march = pass({ ...light, before, beforeLens, fresh: squares }, cloudRays.fragmentShader, cloudRays.vertexShader);
-  table.setSize(1024, 32);
-  let paint = pass({}, curve);
+  const finish = pass({ picture, glare, table: { value: table.texture }, copied: between, size, turn: turned, lamplight: light.lamplight }, develop, eye);
+  const before = { value: null }, beforeFar = { value: null }, beforeLens = { value: new T.Matrix4() }, squares = { value: 0 };
+  const march = pass({ ...light, before, beforeFar, beforeLens, fresh: squares }, cloudRays.fragmentShader, cloudRays.vertexShader, { glslVersion: "300 es" });
+  const layer = { value: 0 };
+  let paint = pass({ layer }, curve);
 
   let turn = 0, width = 0, height = 0, scale = 1, part = 0, from, still = 0, clock = 0, copy = 0, heap = 0;
   function resize() {
@@ -550,7 +562,7 @@ export function createPicture(renderer) {
       const fresh = from !== scene;
       still = busy || fresh ? 0 : still + 1;
       from = scene;
-      paint?.(table);
+      if (paint) for (layer.value = 0; layer.value < steps; layer.value++) paint(table, flat, layer.value);
       paint = null;
       const { width: w, height: h } = drawn;
       const k = ++turn & 1, x = shift((turn % rounds) + 1, 2), y = shift((turn % rounds) + 1, 3);
@@ -570,7 +582,7 @@ export function createPicture(renderer) {
       // the scene shows the clouds where nothing stands before them.
       if ((fresh || !k) && light.cloudAmount.value > 0 && light.overcast.value < 0.9 && !light.indoors.value) {
         const { cloudLens, cloudPicture } = light;
-        before.value = heaps[heap].texture;
+        [before.value, beforeFar.value] = heaps[heap].textures;
         beforeLens.value.copy(cloudLens.value);
         if (fresh) beforeLens.value.multiplyScalar(0);
         cloudLens.value.copy(now.lens);

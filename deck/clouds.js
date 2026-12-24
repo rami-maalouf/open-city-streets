@@ -102,9 +102,11 @@ export const cloudForm = `
     return cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h);
   }`;
 
-// what a ray meets on its way through the layer. rgb is light, alpha what it hides.
+// what a ray meets on its way through the layer. rgb is light, alpha what it hides, and
+// cloudMet how far away that is in the middle, or nought where the ray meets nothing.
 export const cloudsAlong = `
   ${cloudForm}
+  highp float cloudMet = 0.;
   // how far away a ray reaches a height above or below the eye, over the round earth.
   highp float heightAlong(highp float rise, highp float up) {
     return 2. * abs(up) / (abs(rise) + sqrt(max(rise * rise + up * 3.14e-7, 0.)));
@@ -141,6 +143,7 @@ export const cloudsAlong = `
     float ahead = cloudAhead(facing);
     vec3 sum = vec3(0.);
     float left = 1.;
+    highp float met = 0.;
     for (int i = 0; i < steps && left > .03 && t < end + small; i++) {
       highp vec2 p = cameraPosition.xz + ray.xz * t + cloudDrift;
       highp float high = eye + ray.y * t + t * t * 7.86e-8 - cloudHigh;
@@ -161,10 +164,12 @@ export const cloudsAlong = `
       if (thick > 0.) {
         float gone = 1. - exp(-thick * small * .03);
         sum += left * gone * cloudLight(p, h, level, gathered, ahead);
+        met += left * gone * t;
         left *= 1. - gone;
       }
       t += small;
     }
+    if (left < .98) cloudMet = met / (1. - left);
     float alpha = (1. - left) / .97;
     sum /= .97;
     alpha = min(alpha, 1.);
@@ -180,7 +185,9 @@ export const cloudsAlong = `
 export const cloudRays = {
   vertexShader: `
     varying highp vec3 way;
+    varying highp vec2 at;
     void main() {
+      at = position.xy * .5 + .5;
       gl_Position = vec4(position.xy, 0., 1.);
       way = vec3(position.xy / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.) * mat3(viewMatrix);
     }`,
@@ -188,25 +195,36 @@ export const cloudRays = {
     #include <common>
     #include <light>
     ${cloudsAlong}
-    // the clouds of the time before, what brings a place in the world onto them, and which
-    // squares are new. close to the clouds all of them are: there nothing moves alike.
+    // the clouds of the time before and how far away they were, what brings a place in the
+    // world onto them, and which squares are new.
+    layout(location = 0) out vec4 cloud;
+    layout(location = 1) out highp float far;
     uniform sampler2D before;
+    uniform highp sampler2D beforeFar;
     uniform highp mat4 beforeLens;
     uniform int fresh;
     varying highp vec3 way;
+    varying highp vec2 at;
     void main() {
       highp vec3 ray = normalize(way);
-      highp float eye = max(cameraPosition.y, 2.), up = cloudHigh + 300. - eye;
-      highp float far = abs(up) < 400. ? 600. : min(heightAlong(ray.y, up), 60000.);
-      highp vec4 was = beforeLens * vec4(cameraPosition + ray * far, 1.);
+      highp float eye = max(cameraPosition.y, 2.), under = cloudHigh - eye, over = under + ${cloudDepth}.;
+      // from one of these pictures to the next the view moves so little that the distance at
+      // the same spot leads to the right place.
+      highp vec4 was = beforeLens * vec4(cameraPosition + ray * textureLod(beforeFar, at, 0.).r, 1.);
       was.xy /= was.w;
       bool known = was.w > 0. && all(lessThan(abs(was.xy - .5), vec2(.5)));
-      ivec2 square = ivec2(gl_FragCoord.xy) >> 4 & 1;
-      if (known) gl_FragColor = textureLod(before, was.xy, 0.);
-      if (known && square.x + 2 * square.y != fresh && abs(up) > 1200.) return;
+      if (known) {
+        cloud = textureLod(before, was.xy, 0.);
+        far = textureLod(beforeFar, was.xy, 0.).r;
+        // in the layer and just beside it a cloud passes too fast to wait for its turn.
+        ivec2 square = ivec2(gl_FragCoord.xy) >> 4 & 1;
+        if (square.x + 2 * square.y != fresh && max(under, -over) > 100.) return;
+      }
       // the grain goes away when a few of them add up.
       vec4 now = cloudsAlong(ray, eye, ${mobile ? 18 : 30}, grain(gl_FragCoord.xy));
-      gl_FragColor = known ? mix(now, gl_FragColor, .7) : now;
+      cloud = known ? mix(now, cloud, .7) : now;
+      // the open sky between the clouds moves with the middle of the layer.
+      far = cloudMet > 0. ? cloudMet : min(heightAlong(ray.y, under + 300.), 60000.);
     }`,
 };
 
