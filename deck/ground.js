@@ -44,7 +44,7 @@ export const yards = (cover, turf) => ({
     yard = mix(yard,blades*vec3(.34,.44,.19)*(.72+.56*patches),lawn);
     yard = mix(yard,vec3(.168,.152,.137)*(.8+.4*mottle)*(.55+1.8*blades.r),gravel);
     float firm = (1.-max(max(lawn,gravel),above))*(1.-smoothstep(.05,.16,pixel));
-    return Look(mix(yard*under,crown,above),.9,0.,(grain.rg*2.-1.)*firm);
+    return Look(mix(yard*under,crown,above),.9,0.,(grain.rg*2.-1.)*firm,0.);
   }`,
 });
 

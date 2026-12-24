@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createLife } from "../../deck/life.js";
 import { openTables } from "../../deck/life-file.js";
 import { byCell, cellSize, roadRows, trackRows } from "../../deck/street-map.js";
 import { cities, ground, kindOf } from "../../deck/street-surface.js";
@@ -31,7 +32,7 @@ test("a cell brings the pieces of its streets and tracks as the whole map has th
 });
 
 test("a street shows when its file arrives, and the end of the city keeps nobody waiting", () => {
-  const ways = cityWays([{ x: 0, z: 0 }]), follow = streets(ways), feel = underfoot(), out = {};
+  const ways = cityWays([{ x: 0, z: 0 }]), follow = streets(ways, createLife()), feel = underfoot(), out = {};
   const road = { name: "a", one: false, width: 8, points: [[20, 100], [480, 100]] };
   // another test may have left its streets in the table.
   regionStreets(null);

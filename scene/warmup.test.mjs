@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { darkens, glows } from "../deck/air.js";
 import * as T from "../deck/three.js";
 import { share } from "../deck/shader-families.js";
 import { createWarmup } from "../deck/warmup.js";
@@ -12,6 +13,7 @@ function card() {
     SIGNALED: 1,
     fenceSync: () => ({}),
     getSyncParameter: () => (seen.busy ? 0 : 1),
+    getProgramParameter: () => true,
     deleteSync() {},
     flush() {},
   };
@@ -90,14 +92,63 @@ test("the card gets the next shaders once it is done with the last ones", async 
   expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
 });
 
+test("pictures travel between the shaders, and never more than the card has room for", async () => {
+  const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
+  warmup.ready();
+  const done = Promise.all(["first", "second", "third"].map((name) => warmup.send(3.9e6, () => sent.push(name))));
+  while (!seen.drawn.length) await Bun.sleep(1);
+  seen.busy = true;
+  await Bun.sleep(30);
+  expect(seen.drawn.map((list) => list.length)).toEqual([6]);
+  expect(sent).toEqual(["first", "second"]);
+  seen.busy = false;
+  await done;
+  expect(sent).toEqual(["first", "second", "third"]);
+});
+
+test("the pictures of a surface go ahead of its shader", async () => {
+  const sign = (name) => {
+    const map = new T.CanvasTexture({ width: 1024, height: 1024 });
+    return Object.assign(box(name, { map }), { map });
+  };
+  const signs = [sign("first"), sign("second"), sign("third")], { seen, warmup, picture } = stand(...signs, box("house"));
+  const large = () => seen.pictures.filter((map) => signs.some((sign) => sign.map === map)).length;
+  warmup.ready();
+  while (!seen.drawn.length) await Bun.sleep(1);
+  seen.busy = true;
+  await Bun.sleep(30);
+  // the card has room for one of them at a time, and the house does not wait for it.
+  expect([large(), seen.drawn.flat().includes("house"), seen.drawn.flat().length]).toEqual([1, true, 2]);
+  seen.busy = false;
+  await picture();
+  expect([large(), seen.drawn.flat().length]).toEqual([3, 4]);
+});
+
+test("the page does its own work while the card is busy", async () => {
+  const { seen, warmup, picture } = stand(box("house")), drawn = [];
+  seen.translated = false;
+  warmup.ready();
+  warmup.aside(() => drawn.push(seen.drawn.length));
+  await Bun.sleep(30);
+  expect(drawn).toEqual([]);
+  seen.translated = true;
+  await picture();
+  expect(drawn).toEqual([1]);
+  // it does not wait for shaders that nobody needs.
+  await new Promise((done) => warmup.aside(done));
+});
+
 test("a drawing for the shader takes one triangle and leaves the object alone", async () => {
   const crowd = Object.assign(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 500), { name: "crowd" });
   let calls = 0;
   crowd.onBeforeRender = () => calls++;
   crowd.visible = false;
-  const { seen, warmup, picture } = stand(crowd);
+  const nobody = Object.assign(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 0), { name: "nobody" });
+  const { seen, warmup, picture } = stand(crowd, nobody);
   warmup.ready();
   await picture();
+  await warmup.add([nobody]);
+  expect(seen.drawn.flat()).toEqual(["crowd"]);
   const [drawn] = seen.last;
   drawn.onBeforeRender();
   expect([drawn.visible, drawn.count, drawn.geometry.drawRange.count, calls]).toEqual([true, 1, 3, 0]);
@@ -187,4 +238,23 @@ test("materials with the same code share a shader, and only then get a white pic
   share([later]);
   expect(slots(later)).toBe("white,white");
   for (const { side, defines } of [bare, road]) expect([side, "DOUBLE_SIDED" in defines]).toEqual([T.FrontSide, true]);
+});
+
+test("opaque surfaces, glass, prints and glows run one shader, and a number says how each one ends", () => {
+  const basic = (more) => new T.MeshBasicMaterial(more), clear = { transparent: true };
+  const list = [basic(), basic(clear), darkens(basic(clear)), glows(basic(clear))];
+  share(list);
+  const shaders = list.map((material) => {
+    const fragmentShader = ["map", "opaque", "fog"].map((name) => `#include <${name}_fragment>`).join("\n");
+    const shader = { uniforms: {}, vertexShader: "#include <color_vertex>", fragmentShader };
+    material.onBeforeCompile(shader);
+    return shader;
+  });
+  expect(new Set(list.map((material) => material.customProgramCacheKey() + JSON.stringify(material.defines))).size).toBe(1);
+  expect(new Set(shaders.map(({ fragmentShader }) => fragmentShader)).size).toBe(1);
+  expect(shaders[0].fragmentShader).not.toMatch(/ifdef (OPAQUE|DARKENS|GLOWS)/);
+  expect(shaders.map(({ uniforms }) => uniforms.way.value)).toEqual([1, 0, 2, 3]);
+  // a surface can become glass later.
+  list[0].transparent = true;
+  expect(shaders[0].uniforms.way.value).toBe(0);
 });

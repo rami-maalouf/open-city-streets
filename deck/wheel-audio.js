@@ -2,7 +2,7 @@
 // bed of noise under the ground that hums. a knock starts at the moment its wheel met
 // the edge, not at the next frame, so the gap between two axles is right at any speed.
 import { dice } from "./street-map.js";
-import { grounds } from "./street-surface.js";
+import { grounds, groove } from "./street-surface.js";
 
 // a blow wakes a few tones in the car and in the thing under the tyre, and the rubber
 // slaps. each tone has its hertz, its share and the seconds it needs to fade, and the
@@ -17,10 +17,10 @@ const voices = {
   water: { tones: [[74, 0.3, 0.05]], slap: [3400, 1, 0.13] },
   grate: { tones: [[71, 0.8, 0.05], [335, 0.4, 0.05], [782, 0.3, 0.045], [1660, 0.14, 0.03]], slap: [2100, 1.1, 0.024] },
 };
-const voiceOf = { steel: "plate", iron: "lid", grate: "grate", rail: "rail", concrete: "slab", setts: "slab", brick: "slab", water: "water" };
+const voiceOf = { steel: "plate", iron: "lid", grate: "grate", rail: "rail", concrete: "slab", setts: "slab", brick: "slab", grooved: "slab", water: "water" };
 // how a rolling tyre sounds on what is not asphalt: how loud, its middle hertz, and the
 // metres between two stones or bars, which make it hum.
-const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850], water: [0.7, 2300] };
+const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380, 0.1], grooved: [1.2, 520, groove], steel: [0.6, 480], grate: [1, 760, 0.05], flags: [0.35, 850], water: [0.7, 2300] };
 // seconds between a knock and its sound: about as long as its picture takes to the screen.
 const lead = 0.025;
 

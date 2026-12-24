@@ -110,11 +110,29 @@ test("every place on a track lies in a square that says so", () => {
       const x = (i + ((n * 0.7548776662) % 1)) * cellSize, z = (j + ((n * 0.5698402909) % 1)) * cellSize;
       if (rails.at(x, z, spot).bed < -0.2) continue;
       const square = map.find(x, z);
-      expect((map.index[square.from + 2] >> 10) & 1).toBe(1);
+      expect((map.index[square.from + 1] >> 15) & 1).toBe(1);
       asked++;
     }
   }
   expect(asked).toBeGreaterThan(2000);
+});
+
+test("a place in the hole of a tree knows how far it stands, also where two cells meet", () => {
+  const map = lay([road("a", 12, [20, 500], [900, 500])]), trees = { count: 4, x: [100.3, 511.4, 640.02, 640], z: [508.2, 508.1, 511.9, 492] };
+  expect([...map.plant(trees)].sort()).toEqual([...new Set([map.find(100, 508).from, map.find(600, 508).from, map.find(640, 513).from].map((from) => Math.floor(from / 65536)))].sort());
+  for (let n = 0; n < trees.count; n++)
+    for (const u of [-0.7, 0, 0.6]) for (const v of [-0.6, 0.1, 0.7]) {
+      const { south, west } = map.at(trees.x[n] + u, trees.z[n] + v);
+      expect(Math.hypot(south - u, west - v)).toBeLessThan(0.09);
+    }
+  // the rest of the pavement has none, and nothing changes for trees that are known.
+  expect(map.at(300, 508).south).toBe(1e3);
+  expect(map.plant(trees).size).toBe(0);
+  expect(map.at(100.3, 508.2).works).toBe(lay([road("a", 12, [20, 500], [900, 500])]).at(100.3, 508.2).works);
+});
+
+test("the flags of the works leave room for the one of the rails", () => {
+  for (const { works } of Object.values(cities)) expect(works.length).toBeLessThan(12);
 });
 
 test("a road on a bridge and the road under it keep their own lines", () => {

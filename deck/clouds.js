@@ -158,6 +158,41 @@ export const cloudsAlong = `
   }
 `;
 
+// the clouds of a whole view. they are soft, so picture.js draws them small before the scene.
+// each time only a quarter of the squares gets new ones, and the others move along.
+export const cloudRays = {
+  vertexShader: `
+    varying highp vec3 way;
+    void main() {
+      gl_Position = vec4(position.xy, 0., 1.);
+      way = vec3(position.xy / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.) * mat3(viewMatrix);
+    }`,
+  fragmentShader: `
+    #include <common>
+    #include <light>
+    ${cloudsAlong}
+    // the clouds of the time before, what brings a place in the world onto them, and which
+    // squares are new. close to the clouds all of them are: there nothing moves alike.
+    uniform sampler2D before;
+    uniform highp mat4 beforeLens;
+    uniform int fresh;
+    varying highp vec3 way;
+    void main() {
+      highp vec3 ray = normalize(way);
+      highp float eye = max(cameraPosition.y, 2.), up = cloudHigh + 300. - eye;
+      highp float far = abs(up) < 400. ? 600. : min(heightAlong(ray.y, up), 60000.);
+      highp vec4 was = beforeLens * vec4(cameraPosition + ray * far, 1.);
+      was.xy /= was.w;
+      bool known = was.w > 0. && all(lessThan(abs(was.xy - .5), vec2(.5)));
+      ivec2 square = ivec2(gl_FragCoord.xy) >> 4 & 1;
+      if (known) gl_FragColor = textureLod(before, was.xy, 0.);
+      if (known && square.x + 2 * square.y != fresh && abs(up) > 1200.) return;
+      // the grain goes away when a few of them add up.
+      vec4 now = cloudsAlong(ray, eye, ${mobile ? 18 : 30}, grain(gl_FragCoord.xy));
+      gl_FragColor = known ? mix(now, gl_FragColor, .7) : now;
+    }`,
+};
+
 // the layer as a thing in the world: a sheet where each ray meets it first, so that a
 // mountain, a tower or the own aircraft can stand in front of a cloud or behind it.
 export function cloudLayer() {
@@ -199,10 +234,15 @@ export function cloudLayer() {
     fragmentShader: `
       #include <common>
       #include <light>
-      ${cloudsAlong}
       varying highp vec3 way;
       void main() {
-        gl_FragColor = cloudsAlong(normalize(way), max(cameraPosition.y, 2.), ${mobile ? 18 : 30}, grain(gl_FragCoord.xy)) * (1. - smoothstep(.4, .9, overcast));
+        float shown = cloudAmount > 0. ? 1. - smoothstep(.4, .9, overcast) : 0.;
+        if (shown <= 0.) discard;
+        highp vec4 p = cloudLens * vec4(way, 0.);
+        vec2 spot = p.xy / p.w;
+        // a mirror looks to another side. the small picture of the whole sky is enough for it.
+        bool here = p.w > 0. && all(lessThan(abs(spot - .5), vec2(.51)));
+        gl_FragColor = (here ? textureLod(cloudPicture, spot, 0.) : vec4(skyLight(normalize(way)), 1.)) * shown;
       }`,
   });
   const layer = new T.Mesh(geometry, material);
