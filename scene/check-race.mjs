@@ -149,7 +149,45 @@ try {
     await Bun.write(join(process.env.RECORDS, course.id + ".json"), record);
   }
   assert.equal(await page.locator(".solo-finish tbody tr").count(),route.gates.length);
+  const poster = page.locator(".poster-choice"), hung = () => page.evaluate(() => JSON.parse(localStorage.getItem("toronto-drive/poster/v1")));
+  // this trial ends below the big screen of the mall, and a poster of the run can hang there.
+  if (course.id === "eaton") {
+    await page.evaluate(() => (window.sameCity = true));
+    const offer = page.locator(".solo-finish .trial-poster"), driven = await page.locator(".solo-finish h2").textContent();
+    // a look at the designs leaves nothing behind.
+    await offer.click();
+    await poster.waitFor();
+    await page.waitForTimeout(2500);
+    await shot("poster");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await poster.locator("[aria-pressed=true]").textContent(), "Stripes");
+    await page.keyboard.press("Escape");
+    await poster.waitFor({ state: "hidden" });
+    assert.equal(await hung(), null);
+    // the poster that goes up has the time of the run.
+    await offer.click();
+    await poster.getByRole("button", { name: "Stripes" }).click();
+    await poster.getByRole("button", { name: "Put it up" }).click();
+    assert.equal((await hung()).time, driven);
+  } else assert.equal(await page.locator(".solo-finish .trial-poster").isVisible(), false);
   await page.locator(".solo-finish .trial-actions button").first().click();
+  if (course.id === "eaton") {
+    // the car, the whole poster and no display in one picture, from the curb lane of dundas street.
+    await page.evaluate(async () => (await import("/deck/drive-controls.js")).journey("drive", -1736, -962, 2.753));
+    await page.waitForTimeout(3000);
+    await page.getByTestId("world").focus();
+    await page.keyboard.press("h");
+    await page.waitForTimeout(400);
+    await shot("poster-street");
+    await page.keyboard.press("h");
+    // the picture of the mall comes back in the same city.
+    await page.keyboard.press("r");
+    await page.getByRole("button", { name: "Take down my poster" }).click();
+    await page.waitForTimeout(400);
+    await shot("poster-down");
+    assert.equal(await hung(), null);
+    assert.equal(await page.evaluate(() => window.sameCity), true);
+  }
   await page.keyboard.press("e");
   await page.waitForFunction(() => document.querySelector("[data-testid=world]").dataset.walking === "true");
   await page.waitForTimeout(420);

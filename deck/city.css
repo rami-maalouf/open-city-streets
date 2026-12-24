@@ -1772,9 +1772,10 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   .solo-finish :is(th,td) { padding: 4px 3px; }
   .solo-finish p { margin-bottom: 6px; }
 }
+/* the car waits while the results show, so the pedals and the speed leave their place to the panel. */
+@media (pointer: coarse), (max-width: 480px), (max-height: 490px) {
+  [data-testid="world"]:has(.solo-finish:not([hidden])) :is([data-action], [data-testid="dashboard"], .tach) { display: none !important; }
+}
 @media (max-width: 480px) {
-  /* the results panel leaves room for only the map and speed in the bottom row. */
-  [data-testid="world"] .road-view:has(.solo-finish:not([hidden])) .car-radio .fm-toggle {
-    display: none !important;
-  }
+  .solo-finish { max-height: calc(100% - 132px); }
 }

@@ -3,6 +3,7 @@ import { mobile } from "./mobile.js";
 import { photograph } from "./photographs.js";
 import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
+import { mallScreen } from "./mall-poster.js";
 import { randomStream } from "./random.js";
 import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
@@ -243,38 +244,6 @@ function displayWindow() {
       ctx.fillStyle = "#232c30";
       ctx.fillRect(x, 0, 9, h);
     }
-  });
-}
-
-function mallScreen() {
-  const random = randomStream(301);
-  return canvasMap(1536, 864, (c, w, h) => {
-    c.fillStyle = "#102357";
-    c.fillRect(0, 0, w, h);
-    const panels = ["#143c88", "#0b2b69", "#0c5eb1", "#087abe", "#333177", "#1c2767", "#00589b"];
-    for (let y = -1; y < 10; y++) {
-      for (let x = -1; x < 16; x++) {
-        c.fillStyle = panels[Math.floor(random() * panels.length)];
-        c.save();
-        c.translate(x * 112 + (y % 2) * 56, y * 94);
-        c.transform(1, -0.32, -0.56, 1, 0, 0);
-        c.fillRect(0, 0, 113, 114);
-        c.restore();
-      }
-    }
-    const shadow = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, 680);
-    shadow.addColorStop(0, "#071338db");
-    shadow.addColorStop(1, "#09164400");
-    c.fillStyle = shadow;
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = "#ffffff";
-    c.font = "bold 109px Georgia";
-    c.fillText("CF", 347, 461);
-    c.font = "82px Arial";
-    c.fillText("Toronto Eaton", 539, 434);
-    c.fillText("Centre", 539, 522);
-    c.fillStyle = "#0002";
-    for (let i = 0; i < h; i += 3) c.fillRect(0, i, w, 1);
   });
 }
 
@@ -602,7 +571,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     }));
     settings.mintglass = { color: 0xa9d7d5, roughness: 0.21, metalness: 0.25 };
     each(["squarescreens"], () => lit(squareScreens(canvasMap), 1.06, { roughness: 0.48 }));
-    each(["mallled"], () => lit(mallScreen(), 1.06, { roughness: 0.48 }));
+    each(["mallled"], () => lit(mallScreen(canvasMap), 1.06, { roughness: 0.48 }));
     settings.patina = { color: 0x527f76, metalness: 0.34, roughness: 0.56 };
     settings.buffstone = rock(0.4, 0.32, 0.21);
     settings.limestone = rock(0.46, 0.43, 0.37, 0.32);
