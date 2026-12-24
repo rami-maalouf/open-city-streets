@@ -462,7 +462,9 @@ function mount(world) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const ratio = Math.min(mobile ? 1.25 : 1.5, devicePixelRatio);
-    resolution = drivingResolution(w, h, ratio);
+    // an ordinary monitor has one pixel for each point. there the scene draws a larger part
+    // of them, so that a moving street stays sharp, and a slow device goes back to the usual part.
+    resolution = drivingResolution(w, h, mobile ? ratio : Math.max(1.26, ratio));
     renderer.setDrawingBufferSize(w, h, ratio);
     schedule();
   }
