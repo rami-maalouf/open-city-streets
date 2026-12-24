@@ -107,7 +107,7 @@ export function skinUniforms(livery, spec, jet) {
     below: { value: new T.Color(1, 1, 1) },
     lamps: { value: new Float32Array(16) },
     lampColour: { value: new Float32Array(12) },
-    glow: { value: new Float32Array(12) },
+    glow: { value: new Float32Array(15) },
   };
 }
 
@@ -132,7 +132,7 @@ export function skinMaterial(uniforms) {
       ${vertexPose}
       attribute vec2 sheet, coat;
       uniform vec4 finishes[${2 * names.length}];
-      uniform vec3 glow[4];
+      uniform vec3 glow[5];
       uniform sampler2D openness;
       varying vec3 world, place, face, turned;
       varying vec4 spot;
