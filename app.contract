@@ -3,6 +3,7 @@ shape Hud
   pose: string
   chassis: string
   flight: string
+  wind: string
   broken: string
   parked: string
   highway: string
@@ -90,6 +91,7 @@ component TorontoDrive
         text `${hud.damage}` testId="damage" aria-hidden=true font-size=0
         text hud.room testId="room" aria-hidden=true font-size=0
         text hud.flight testId="flight" aria-hidden=true font-size=0
+        text hud.wind testId="wind" aria-hidden=true font-size=0
         text hud.broken testId="broken" aria-hidden=true font-size=0
         text hud.highway testId="highway" aria-hidden=true font-size=0
         text hud.parked testId="parked" aria-hidden=true font-size=0
