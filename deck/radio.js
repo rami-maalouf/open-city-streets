@@ -1,89 +1,9 @@
 import { place } from "./location.js";
+import { dials } from "./radio-dial.js";
 
-const stations = [
-  {
-    id: "afterhours",
-    name: "Afterhours",
-    fm: "88.6",
-    genre: "House / Synthwave",
-    tracks: [
-      ["Gardiner Glow", "Lake Effect Club"],
-      ["Last Ferry", "Spadina Blue"],
-    ],
-  },
-  {
-    id: "junction",
-    name: "Junction",
-    fm: "94.9",
-    genre: "Hip-hop / R&B",
-    tracks: [
-      ["Westbound Glass", "Palisade North"],
-      ["Warm Signal", "Velour Index"],
-    ],
-  },
-  {
-    id: "islands",
-    name: "Islands",
-    fm: "103.5",
-    genre: "Funk / Soul",
-    tracks: [
-      ["Hanlan’s Point", "June Canoe"],
-      ["Lanterns on the Lake", "The Wards"],
-    ],
-  },
-  {
-    id: "mixtape",
-    name: "Mixtape",
-    fm: "96.7",
-    genre: "Alt R&B / cloud rap",
-    tracks: [
-      ["Sunroof Tape", "Halo Motel"],
-      ["Rearview Lullaby", "Pale Ferris"],
-    ],
-  },
-  {
-    id: "boombap",
-    name: "Boom Bap",
-    fm: "90.3",
-    genre: "Boom bap / jazz rap",
-    tracks: [
-      ["Dufferin Cypher", "Crate Ferry"],
-      ["Rewind Mile", "Ossington Tape"],
-    ],
-  },
-  {
-    id: "dub",
-    name: "Dub Harbour",
-    fm: "98.1",
-    genre: "Reggae / dub",
-    tracks: [
-      ["Ferry Dub", "Harbour Selectors"],
-      ["Bathurst Riddim", "Lakeshore Dub Crew"],
-    ],
-  },
-  {
-    id: "lounge",
-    name: "Lakeshore Lounge",
-    fm: "92.5",
-    genre: "Bossa / lounge",
-    tracks: [
-      ["Sunday Ferry Bossa", "The Harbourside Trio"],
-      ["Canoe Slow", "Mavis Lantern"],
-    ],
-  },
-  {
-    id: "club",
-    name: "Club Lines",
-    fm: "107.1",
-    genre: "Techno / electro",
-    tracks: [
-      ["Union Line Drive", "Roncesvalles Machine"],
-      ["Blue Night Platform", "Gerrard Circuit"],
-    ],
-  },
-];
-
+const { brand, skyline, stations } = dials[place.key];
 const key = "6ix.audio.v1";
+const find = (list, match) => Math.max(0, list.findIndex(match));
 
 export function audioSettings() {
   let saved;
@@ -91,26 +11,25 @@ export function audioSettings() {
     saved = JSON.parse(localStorage.getItem(key));
   } catch {}
   const volume = (n, fallback) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback);
-  const station = Math.max(
-    0,
-    stations.findIndex((s) => s.id === saved?.station),
-  );
+  // the cities share one mix, and each keeps its own place on the dial. a station or song that
+  // has left the dial falls back to the first one.
+  const tuned = saved?.tuned?.[place.key];
+  const station = find(stations, ({ id }) => id === tuned?.station);
   return {
     enabled: saved?.enabled !== false,
     radio: saved?.radio !== false,
     music: volume(saved?.music, 0.6),
     effects: volume(saved?.effects, 0.8),
     station,
-    track: Math.max(
-      0,
-      stations[station].tracks.findIndex(([title]) => title === saved?.track),
-    ),
+    track: find(stations[station].tracks, ({ file }) => file === tuned?.track),
     save() {
+      const { enabled, radio, music, effects } = this;
       const current = stations[this.station];
+      const dial = { station: current.id, track: current.tracks[this.track].file };
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ ...this, station: current.id, track: current.tracks[this.track][0] }),
+          JSON.stringify({ enabled, radio, music, effects, tuned: { ...saved?.tuned, [place.key]: dial } }),
         );
       } catch {}
     },
@@ -120,7 +39,7 @@ export function audioSettings() {
 const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
 const cover = `<svg class="fm-art" aria-hidden="true" viewBox="0 0 72 72">
   <circle cx="43" cy="30" r="21" fill="var(--sun)"/>
-  <path fill="var(--ink)" d="M0 49V35h8v6h4V30h6v12h5l2-17-3-1v-3l3-1 1-16 1 16 3 1v3l-3 1 2 18h5v-8h5v5h3V29h5v16q10-12 21 0h4v27H0"/>
+  <path fill="var(--ink)" fill-rule="evenodd" d="${skyline}"/>
   <path stroke="var(--sky)" stroke-width="1.4" d="M0 51h72M28 55h27M17 59h8m14 0h20m-28 4h12M9 55h13M57 65h15"/>
 </svg>`;
 
@@ -136,13 +55,16 @@ export function createRadio(view, signal, settings, enable, horn) {
     </button>
     <section class="fm-panel" aria-label="Car radio" hidden>
       <header>
-        <div class="fm-brand">THE 6IX <b>FM</b></div>
+        <div class="fm-brand">${brand} <b>FM</b></div>
         <button type="button" class="fm-power" title="Radio power" aria-label="Radio power">${icon("M12 3v9m-5-6a8 8 0 1 0 10 0")}</button>
         <button type="button" class="fm-close" aria-label="Close radio" title="Close (Esc)">${icon("M6 6l12 12M18 6 6 18")}</button>
       </header>
       <div class="fm-current">
         ${cover}
-        <div aria-live="polite"><div class="fm-status"></div><strong></strong><span></span></div>
+        <div class="fm-song">
+          <div aria-live="polite"><div class="fm-status"></div><strong></strong><span></span></div>
+          <div class="fm-credit"><a class="fm-source" target="_blank" rel="noopener"></a><a class="fm-licence" target="_blank" rel="noopener"></a></div>
+        </div>
         <button type="button" class="fm-skip" aria-label="Next track" title="Next track">${icon("M5 5l11 7-11 7zM19 5v14")}</button>
       </div>
       <div class="fm-stations">${stations.map((s, i) => `<button type="button" data-station="${i}" title="${s.genre}"><b>${s.fm}</b>${s.name}</button>`).join("")}</div>
@@ -162,14 +84,36 @@ export function createRadio(view, signal, settings, enable, horn) {
     playing = false,
     failure = "",
     pending = false;
-  let pauseTimer;
+  let pauseTimer, shown;
+  function arabic(text) {
+    const name = document.createElement("bdi");
+    name.lang = "ar";
+    name.textContent = text;
+    return name;
+  }
+  function credit(selector, text, href, label) {
+    const link = get(selector);
+    link.textContent = text;
+    link.href = href;
+    link.ariaLabel = label;
+  }
+  function show(station, track) {
+    const { title, native, artist, home, source, licence } = track;
+    shown = track;
+    ["--dial", "--sky", "--sun", "--ink"].forEach((name, i) => root.style.setProperty(name, station.colors[i]));
+    get(".fm-current strong").replaceChildren(title, ...(native ? [" ", arabic(native)] : []));
+    get(".fm-current span").textContent = `${artist} · ${home}`;
+    credit(".fm-source", "Song page", source, `Song page of ${title} by ${artist} (opens in a new tab)`);
+    const name = "CC " + licence.replace("/", " ").toUpperCase();
+    credit(".fm-licence", name, `https://creativecommons.org/licenses/${licence}/`, name + " licence (opens in a new tab)");
+  }
   function render() {
     const station = stations[settings.station];
-    const [title, artist] = station.tracks[settings.track];
-    root.dataset.station = station.id;
+    const track = station.tracks[settings.track];
+    if (track !== shown) show(station, track);
     root.classList.toggle("on-air", active && playing);
     get(".fm-name").textContent = active && playing ? station.fm + " FM" : "Radio";
-    get(".fm-title").textContent = active && playing ? title : "";
+    get(".fm-title").textContent = active && playing ? track.title : "";
     get(".fm-status").textContent = !settings.enabled
       ? "Sound muted"
       : !settings.radio
@@ -177,8 +121,6 @@ export function createRadio(view, signal, settings, enable, horn) {
         : !settings.music
           ? "Music muted"
           : failure || (pending ? "Tuning…" : station.genre);
-    get(".fm-current strong").textContent = title;
-    get(".fm-current span").textContent = artist;
     get(".fm-power").ariaPressed = String(settings.radio && settings.enabled);
     for (const button of get(".fm-stations").children) {
       button.ariaPressed = String(+button.dataset.station === settings.station);
@@ -186,8 +128,8 @@ export function createRadio(view, signal, settings, enable, horn) {
   }
   function start() {
     if (!active || pending || (!player.paused && !player.ended && !player.error)) return;
-    const station = stations[settings.station];
-    const url = new URL(`radio/${station.id}-${settings.track + 1}.mp3`, import.meta.url).href;
+    const { file } = stations[settings.station].tracks[settings.track];
+    const url = new URL("radio/" + file, import.meta.url).href;
     if (player.src !== url || player.error) {
       volume.gain.setValueAtTime(0, volume.context.currentTime);
       player.src = url;

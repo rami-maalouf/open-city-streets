@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
+import { radioFiles, radioFolder } from "../scene/music/library.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
@@ -35,6 +36,10 @@ beforeEach(async () => {
       const value = runtime.includes(name) || worldRuntime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
+    }
+    for (const name of radioFiles(id)) {
+      const bytes = await fixture(build, "deck/radio/" + name, Bun.file(join(radioFolder(id), name)));
+      assets.push({ name: "deck/radio/" + name, bytes });
     }
     await fixture(build, "assets.json", JSON.stringify({ assets }));
   }
@@ -83,6 +88,9 @@ for (const name of ["routes.js", "snow-tracks.js", "spatial.js"]) {
 test("toronto also checks the shared scripts against the current source", async () => {
   const build = "midtown-drive";
   await fixture(build, "deck/location.js", Bun.file(join(import.meta.dir, "../deck/location.js")));
+  await rm(join(source(build), "deck/radio"), { recursive: true });
+  for (const name of radioFiles("toronto"))
+    await fixture(build, "deck/radio/" + name, Bun.file(join(radioFolder("toronto"), name)));
   await checkRuntime(source(build));
   await fixture(build, "deck/routes.js", "old");
   await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/routes.js");
@@ -99,4 +107,15 @@ test("a retired character cannot stay in an incremental city build", async () =>
   const { build, id } = Object.values(regions)[0];
   await fixture(build, "deck/characters/retired.glb", "old");
   await expect(checkRuntime(source(build), id)).rejects.toThrow("retired character asset");
+});
+
+test("a build ships its own city's songs and no others", async () => {
+  const [{ build, id }, other] = Object.values(regions);
+  const [song] = radioFiles(id);
+  await fixture(build, "deck/radio/" + song, "another recording");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale deck/radio/" + song);
+  await rm(join(source(build), "deck/radio", song));
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale radio songs");
+  await fixture(other.build, "deck/radio/" + song, "from the next city");
+  await expect(checkRuntime(source(other.build), other.id)).rejects.toThrow("stale radio songs");
 });

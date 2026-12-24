@@ -1,11 +1,16 @@
 // run against the local exact web game. set webkit_root to also test touch in webkit.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { dials } from "../deck/radio-dial.js";
 
 const url = process.argv[2] || "http://127.0.0.1:8765/";
 const errors = [];
+// the dial of the city that the server offers.
+const location = await (await fetch(new URL("deck/location.js", url))).text();
+const { stations } = dials[location.match(/key: "([\w-]+)"/)[1]];
+const song = (station, track = 0) => stations[station].tracks[track].file;
 
-async function openGame(browser, touch = false) {
+async function openGame(browser, touch = false, saved) {
   const viewport = touch ? { width: 390, height: 844 } : { width: 1440, height: 820 };
   const page = await browser.newPage({ viewport, isMobile: touch, hasTouch: touch });
   page.on("pageerror", (e) => errors.push(e.message));
@@ -42,6 +47,7 @@ async function openGame(browser, touch = false) {
       return connect.call(this, destination, ...args);
     };
   });
+  if (saved) await page.addInitScript((value) => localStorage.setItem("6ix.audio.v1", value), JSON.stringify(saved));
   await page.goto(url);
   await ready(page);
   assert.deepEqual(requests, [], "no music downloads before player input");
@@ -61,8 +67,18 @@ function playing(page, track) {
         audio?.currentSrc.endsWith(file) && !audio.paused && audio.currentTime > 0.25 && window.rms() > 0.001
       );
     },
-    "/" + track + ".mp3",
+    "/radio/" + track,
   );
+}
+
+// the links stand with the song. a page-wide style once moved them onto the buttons below.
+async function credited(page) {
+  const song = await page.locator(".fm-current").boundingBox();
+  for (const link of await page.locator(".fm-credit a").all()) {
+    const { x, y, width, height } = await link.boundingBox();
+    assert(x >= song.x && x + width <= song.x + song.width, "a credit leaves the panel");
+    assert(y >= song.y && y + height <= song.y + song.height, "a credit covers another control");
+  }
 }
 
 function quiet(page) {
@@ -85,7 +101,7 @@ async function resumeDrive(page) {
     delete document.visibilityState;
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
-  await playing(page, "afterhours-1");
+  await playing(page, song(0));
   // a stationary vehicle can sleep until the next input.
   await drive(page);
   await page.waitForFunction(
@@ -137,23 +153,23 @@ async function desktop(browser) {
   const effects = page.locator('.fm-panel input[name="effects"]');
   const music = page.locator('.fm-panel input[name="music"]');
   await drive(page);
-  await playing(page, "afterhours-1");
+  await playing(page, song(0));
   await resumeDrive(page);
   await page.locator(".fm-toggle").click();
   await effects.press("Home");
   await music.press("Home");
   await quiet(page);
   await music.press("End");
-  await playing(page, "afterhours-1");
+  await playing(page, song(0));
   await page.locator('.fm-stations [data-station="1"]').click();
-  await playing(page, "junction-1");
+  await playing(page, song(1));
   await page.locator(".fm-skip").click();
-  await playing(page, "junction-2");
+  await playing(page, song(1, 1));
   // let the browser reach the end and dispatch its own ended event.
   await page.locator(".car-radio audio").evaluate((audio) => {
     audio.currentTime = audio.duration - 0.5;
   });
-  await playing(page, "junction-1");
+  await playing(page, song(1));
   await music.press("Home");
   await quiet(page);
   await effects.press("End");
@@ -161,12 +177,12 @@ async function desktop(browser) {
   await effects.press("Home");
   await music.press("End");
   await page.locator(".fm-close").click();
-  await playing(page, "junction-1");
+  await playing(page, song(1));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Paused" }).waitFor();
   await quiet(page);
   await page.keyboard.press("Escape");
-  await playing(page, "junction-1");
+  await playing(page, song(1));
   await sound.click();
   await quiet(page);
   await page.reload();
@@ -177,7 +193,7 @@ async function desktop(browser) {
   assert.equal(await effects.inputValue(), "0");
   assert.equal(await music.inputValue(), "100");
   await sound.click();
-  await playing(page, "junction-1");
+  await playing(page, song(1));
   await page.close();
   console.log(
     "driving, isolated music and effects, tuning, skip, natural advance, pause, mute and saved preferences passed",
@@ -185,21 +201,30 @@ async function desktop(browser) {
 
   const fresh = await openGame(browser);
   await fresh.locator(".tools .sound").click();
-  await playing(fresh, "afterhours-1");
+  await playing(fresh, song(0));
   await fresh.keyboard.press("[");
-  await playing(fresh, "club-1");
+  await playing(fresh, song(stations.length - 1));
   await fresh.keyboard.press("]");
-  await playing(fresh, "afterhours-1");
+  await playing(fresh, song(0));
   await fresh.locator(".fm-toggle").click();
-  for (const [station, file] of [
-    [3, "mixtape-1"],
-    [4, "boombap-1"],
-    [5, "dub-1"],
-    [6, "lounge-1"],
-    [7, "club-1"],
-  ]) {
-    await fresh.locator(`.fm-stations [data-station="${station}"]`).click();
-    await playing(fresh, file);
+  // every station plays, and the panel credits what it plays.
+  for (const [index, { tracks }] of stations.entries()) {
+    await fresh.locator(`.fm-stations [data-station="${index}"]`).click();
+    for (const [track, { title, native, artist, home, source, licence }] of tracks.entries()) {
+      if (track) await fresh.locator(".fm-skip").click();
+      await playing(fresh, song(index, track));
+      const shown = fresh.locator(".fm-current");
+      assert.equal(await shown.locator("strong").textContent(), native ? `${title} ${native}` : title);
+      assert.equal(await shown.locator("span").textContent(), `${artist} · ${home}`);
+      assert.equal(await fresh.getByRole("link", { name: `Song page of ${title} by ${artist}` }).getAttribute("href"), source);
+      assert.equal(
+        await fresh.getByRole("link", { name: "licence" }).getAttribute("href"),
+        `https://creativecommons.org/licenses/${licence}/`,
+      );
+      await credited(fresh);
+    }
+    await fresh.locator(".fm-skip").click();
+    await playing(fresh, song(index));
   }
   await fresh.locator(".fm-toggle").click();
   const regional = await fresh.locator(".journey-open").count() > 0;
@@ -221,7 +246,7 @@ async function desktop(browser) {
   await fresh.keyboard.press("Escape");
   await streetAmbience(fresh);
   await fresh.keyboard.press("]");
-  await playing(fresh, "afterhours-1");
+  await playing(fresh, song(0));
   const player = fresh.locator(".car-radio audio");
   const dial = fresh.locator(".fm-toggle");
   for (const key of ["e", "f"]) {
@@ -233,11 +258,19 @@ async function desktop(browser) {
     if (key === "f") await fresh.locator('[data-flight="true"]:not([data-preparing])').waitFor();
     await fresh.keyboard.press(key);
     await dial.waitFor();
-    await playing(fresh, "afterhours-1");
+    await playing(fresh, song(0));
     assert((await player.evaluate((audio) => audio.currentTime)) >= position);
   }
   await fresh.close();
-  console.log("first sound click, station keys, radio power and returning from walking and flight passed");
+  console.log("first sound click, every song and credit, station keys, radio power and returning from walking and flight passed");
+
+  // a player who last heard a station of the old dial keeps the mix and starts at the first station.
+  const old = await openGame(browser, false, { radio: true, music: 0.3, effects: 0.5, station: "afterhours", track: "Last Ferry" });
+  await drive(old);
+  await playing(old, song(0));
+  assert.equal(await old.locator('.fm-panel input[name="music"]').inputValue(), "30");
+  await old.close();
+  console.log("settings saved with a retired station passed");
 }
 
 for (const engine of process.env.WEBKIT_ROOT ? [chromium, webkit] : [chromium]) {
@@ -251,12 +284,13 @@ for (const engine of process.env.WEBKIT_ROOT ? [chromium, webkit] : [chromium]) 
     const page = await openGame(browser, true);
     const { x, y, width } = await page.getByTestId("drive").boundingBox();
     await page.touchscreen.tap(x + width / 2, y + 10);
-    await playing(page, "afterhours-1");
+    await playing(page, song(0));
     await resumeDrive(page);
     await page.waitForFunction(() => window.streetLoops === 1);
     await page.locator(".fm-toggle").tap();
     await page.locator('.fm-stations [data-station="2"]').tap();
-    await playing(page, "islands-1");
+    await playing(page, song(2));
+    await credited(page);
     const panel = await page.locator(".fm-panel").boundingBox();
     const speed = await page.getByTestId("speed").boundingBox();
     assert(panel.y + panel.height < speed.y, "radio must clear the speedometer");

@@ -1,8 +1,4 @@
 .car-radio {
-  --dial: #9ff3df;
-  --sky: #8786eb;
-  --sun: #ffbb78;
-  --ink: #17254c;
   position: absolute;
   z-index: 12;
   left: 50%;
@@ -15,48 +11,6 @@
     system-ui,
     sans-serif;
   cursor: default;
-}
-.car-radio[data-station="junction"] {
-  --dial: #ffb789;
-  --sky: #eb845f;
-  --sun: #ffe294;
-  --ink: #4b2232;
-}
-.car-radio[data-station="islands"] {
-  --dial: #a1dbff;
-  --sky: #74d9e1;
-  --sun: #fff3ae;
-  --ink: #115069;
-}
-.car-radio[data-station="mixtape"] {
-  --dial: #d7b8ff;
-  --sky: #9b7de8;
-  --sun: #ffd1e8;
-  --ink: #2b1748;
-}
-.car-radio[data-station="boombap"] {
-  --dial: #ffd27a;
-  --sky: #c98a3e;
-  --sun: #fff0c2;
-  --ink: #3a2411;
-}
-.car-radio[data-station="dub"] {
-  --dial: #9ef0a0;
-  --sky: #41b36b;
-  --sun: #ffe066;
-  --ink: #15381f;
-}
-.car-radio[data-station="lounge"] {
-  --dial: #ffc9a8;
-  --sky: #d9826b;
-  --sun: #ffe9b8;
-  --ink: #472119;
-}
-.car-radio[data-station="club"] {
-  --dial: #7ef7ff;
-  --sky: #3c6df0;
-  --sun: #ff6fd8;
-  --ink: #0d1333;
 }
 :is([data-walking="true"], [data-flight="true"], [data-clean], [data-transit]) .car-radio,
 .road-view:is([data-garage], [data-replay], [data-transit-open="true"]) .car-radio,
@@ -154,6 +108,7 @@
   letter-spacing: 2px;
   font-size: 12px;
   font-weight: 800;
+  text-transform: uppercase;
   margin-right: auto;
 }
 .fm-brand b,
@@ -206,13 +161,37 @@
   margin: 4px 0 2px;
   line-height: 1.12;
 }
+/* negative tracking pulls joined arabic letters apart. */
+.fm-current bdi {
+  letter-spacing: 0;
+}
 .fm-current span,
 .fm-panel label span,
 .fm-panel footer {
   color: #bdcddd;
 }
-.fm-skip {
-  margin-left: auto;
+.fm-song {
+  flex: 1;
+}
+.fm-credit {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  margin-top: 2px;
+}
+.road-view .fm-credit a {
+  position: static;
+  color: #bdcddd;
+  text-shadow: none;
+  font-size: 11px;
+  line-height: 24px;
+  text-decoration: underline;
+  text-decoration-color: #ffffff4d;
+  text-underline-offset: 3px;
+}
+.road-view .fm-credit a:is(:hover, :focus-visible) {
+  color: #fff;
+  text-decoration-color: currentColor;
 }
 .fm-stations {
   display: grid;
@@ -355,6 +334,18 @@
 @media (max-height: 615px) {
   .fm-panel {
     padding: 7px 14px;
+  }
+  /* the credits stand beside the song, where the panel has width to spare but no height. */
+  .fm-song {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .fm-credit {
+    flex-direction: column;
+    flex-shrink: 0;
+    text-align: right;
+    margin: 0;
   }
   .fm-current {
     padding: 6px 0;
