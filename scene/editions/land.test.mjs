@@ -153,3 +153,14 @@ test("what the ground hides cannot be seen, and it hides much of the country", a
   }
   expect(hidden / boxes).toBeGreaterThan(0.3);
 }, 60000);
+
+test("ground that has not arrived yet hides nothing", () => {
+  const bounds = [-20000, -20000, 20000, 20000],
+    wall = (x, z) => (z > 5000 ? 900 : 0),
+    mountain = [-2000, 14000, [4000, 4000], 400];
+  const known = createHorizon(wall, bounds),
+    unknown = createHorizon((x, z) => (z > 5000 ? -Infinity : 0), bounds);
+  for (const horizon of [known, unknown]) horizon.follow({ x: 0, y: 3, z: 0 });
+  expect(known.hides(...mountain)).toBe(true);
+  expect(unknown.hides(...mountain)).toBe(false);
+});

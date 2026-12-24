@@ -21,9 +21,14 @@ function height(row, col, grid = city) {
   return -1.4 + (h + 1.4) * t * t * (3 - 2 * t);
 }
 
+// the strip that a place beyond the city lies in, if it is here.
+const stripAt = (z) => strips[Math.min(beyond.count - 1, Math.floor((z - west) / beyond.long))];
+// are the heights of this place here?
+export const charted = (z) => !beyond || z <= west || !!stripAt(z);
+
 export function terrainHeight(x, z) {
   if (!city) return 0;
-  const grid = (z > west && beyond && strips[Math.min(beyond.count - 1, Math.floor((z - west) / beyond.long))]) || city;
+  const grid = (z > west && beyond && stripAt(z)) || city;
   const i = clamp((x - grid.north) / grid.step, grid.rows),
     j = clamp((grid.west - z) / grid.column, grid.cols);
   const row = Math.min(grid.rows - 1, Math.floor(i)),

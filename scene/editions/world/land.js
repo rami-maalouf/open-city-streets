@@ -6,7 +6,7 @@ import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
-import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { charted, corners, loadHeights, terrainHeight } from "./terrain.js";
 import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth, grassReach, straw } from "./land-growth.js";
@@ -299,7 +299,8 @@ function layers(size, options, count = 1, depth = shelves) {
 export async function createLand({ scene, renderer, profile, known, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
   openWater(water);
   await loadHeights(profile);
-  const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
+  // ground that is still on its way hides nothing.
+  const horizon = createHorizon((x, z) => (charted(z) ? terrainHeight(x, z) : -Infinity), profile.imageBounds, lens);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 4 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
@@ -342,6 +343,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     index,
     busy = 0,
     shown = 0,
+    leaving = 0,
+    hurry = 0,
     frame = 0,
     reach = 0,
     slack = 1,
@@ -356,7 +359,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     end = new T.Plane(),
     view = new T.Matrix4(),
     box = new T.Box3(),
-    eye = new T.Vector3();
+    eye = new T.Vector3(),
+    before = new T.Vector3();
 
   function tileAt(level, i, j) {
     const id = key(level, i, j);
@@ -365,7 +369,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       if (!index.has(level, i, j)) return null;
       const [x, z] = grid.corner(level, i, j),
         size = grid.size(level);
-      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, share: 0, seen: 0, split: false, open: false, asked: false };
       tiles.set(id, tile);
     }
     return tile;
@@ -382,7 +386,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
 
   const quarterRows = new Float64Array(12);
-  function draw(tile, parent, r, c, now) {
+  function draw(tile, parent, r, c) {
     const [south, east] = tile.half, rows = quarterRows;
     rows[0] = tile.x + r * south;
     rows[1] = tile.z - c * east;
@@ -394,7 +398,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     rows[7] = parent ? parent.layer : 0;
     rows[8] = (tile.i & 1) * quarter;
     rows[9] = (tile.j & 1) * quarter;
-    rows[10] = parent ? Math.min(1, (now - tile.born) / 350) : 1;
+    rows[10] = parent ? tile.share : 1;
     rows[11] = tile.level < 0 ? 1 : 0;
     // the box still holds the quarter. where the view of the car ends, both draw it.
     const crosses = end.intersectsBox(box);
@@ -402,11 +406,24 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(rows);
   }
 
+  // a tile fades in over the one above it, and it fades out again before it goes. far mountains take seconds, so
+  // nobody sees their outline move.
+  function fade(tile, wanted, now) {
+    const pace = 350 + (now < hurry ? 0 : Math.min(2600, away(tile) / 10)),
+      step = Math.min(60, now - tile.seen) / pace;
+    tile.seen = now;
+    // what stands on it goes first.
+    tile.share = Math.max(0, Math.min(1, tile.share + (wanted || tile.open ? step : -step)));
+    return wanted || tile.share > 0;
+  }
+
   function visit(tile, parent, now) {
     tile.used = frame;
+    tile.open = false;
     shown++;
     const { x, z, size, half, level, ranges } = tile;
-    const finer = level > finest && away(tile) < size[0] * reach;
+    // a tile that is split stays so a little longer. else a small change of the reach would split and join it all the time.
+    const finer = (tile.split = level > finest && away(tile) < size[0] * reach * (tile.split ? 1.06 : 1));
     // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
     const r = eye.x > x + half[0] ? 1 : 0,
       c = eye.z < z - half[1] ? 1 : 0;
@@ -414,12 +431,16 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       const a = n & 1 ? 1 - r : r, b = n & 2 ? 1 - c : c;
       const low = ranges[4 * a + 2 * b], high = ranges[4 * a + 2 * b + 1];
       if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
-      const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
-      if (child?.layer >= 0) visit(child, tile, now);
-      else {
-        if (child && !child.asked) wishes.push(child);
+      const i = tile.i * 2 + a, j = tile.j * 2 + b,
+        child = finer ? tileAt(level - 1, i, j) : tiles.get(key(level - 1, i, j));
+      if (child?.layer >= 0 && fade(child, finer, now)) {
+        tile.open = true;
+        if (!finer) leaving++;
+        visit(child, tile, now);
+      } else {
+        if (finer && child && !child.asked) wishes.push(child);
         // the ground hides more of the country than it shows. its pictures still come, for the next hill.
-        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b, now);
+        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b);
       }
     }
   }
@@ -488,7 +509,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
       const { ranges, lush, crowns } = data;
-      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, born: now });
+      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
       arrived.shift();
     }
   }
@@ -527,10 +548,13 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     moveWater(now);
     const root = tiles.get(key(top, 0, 0));
     wishes = [];
-    shown = 0;
+    shown = leaving = 0;
     if (root?.layer >= 0) {
       camera.updateMatrixWorld();
+      before.copy(eye);
       eye.setFromMatrixPosition(camera.matrixWorld);
+      // in a new place everything is wanted at once.
+      if (eye.distanceTo(before) > 60) hurry = now + 4000;
       const height = eye.y - terrainHeight(eye.x, eye.z);
       flying = height > 60;
       close.value = height < scanned ? scanned : 0;
@@ -553,7 +577,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       const pixels = renderer.domElement.height;
       reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
       visit(root, null, now);
-      slack = Math.min(1, slack + 0.0002);
+      // look closer again when there is room for it.
+      if (shown + busy + arrived.length < 0.88 * shelves) slack = Math.min(1, slack + 0.0002);
     }
     near.done();
     beyond.done();
@@ -565,7 +590,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       if (coming >= jobs) break;
       // everything on the card is in view: look at the land a little less closely.
       if (shown + coming >= shelves) {
-        slack = Math.max(0.5, slack * 0.97);
+        // what is leaving makes room in a moment.
+        if (shown - leaving + coming >= shelves) slack = Math.max(0.5, slack * 0.97);
         break;
       }
       ask(tile);
