@@ -298,13 +298,6 @@ const define = (name) => (material) => {
 };
 export const darkens = define("DARKENS"), glows = define("GLOWS");
 
-// what smoke, spray and snow in the air send back: they are white and lit from all sides.
-export function softLight(color) {
-  const { r, g, b } = light.sunlight.value;
-  color.copy(light.skyAbove.value).add(light.skyBelow.value).multiplyScalar(0.5);
-  return color.setRGB(color.r + 0.3 * r, color.g + 0.3 * g, color.b + 0.3 * b);
-}
-
 // a closed room or a tunnel has lamps of its own and no sky. lend it other values for one
 // picture. the function that comes back returns them.
 export function lend(values) {
