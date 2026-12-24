@@ -1188,7 +1188,7 @@ function mount(world) {
           changePause(paused, "scenery");
         },
         resume(why) {
-          if (why === "atlas") regional.toggle();
+          if (why === "atlas") regional.toggle(true);
           readPose();
         },
         leave(why) {

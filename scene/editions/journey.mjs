@@ -45,6 +45,8 @@ const button = (selector) => (mobile ? page.locator(selector).tap() : page.locat
 async function choose(name) {
   await button(".journey-open");
   const select = page.locator(".journey-pick select");
+  // the map comes after the first picture. whoever asks for it before that sees a dialog.
+  await select.waitFor({ timeout: 60000 });
   const value = await select
     .locator("option")
     .evaluateAll((opts, text) => opts.find((o) => o.textContent.includes(text))?.value, name);

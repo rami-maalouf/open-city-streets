@@ -26,14 +26,19 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
   const pace = createPace(signal), dock = atlasDock(), early = new AbortController();
   let here = false, coming;
 
-  // the button is there from the start, and so is its key.
+  // the button is there from the start, and so is its key. the atlas listens to both as soon as it is built,
+  // but it hears nothing until everything stands.
   view.append(dock);
-  const listen = { signal: AbortSignal.any([signal, early.signal]) };
-  dock.addEventListener("click", open, listen);
+  const listen = { capture: true, signal: AbortSignal.any([signal, early.signal]) };
+  dock.addEventListener("click", (event) => {
+    event.stopPropagation();
+    open();
+  }, listen);
   window.addEventListener("keydown", (event) => {
     if (event.code !== "KeyO" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
     if (!view.parentElement.contains(event.target) && event.target !== document.body) return;
     event.preventDefault();
+    event.stopImmediatePropagation();
     if (!event.repeat) open();
   }, listen);
 

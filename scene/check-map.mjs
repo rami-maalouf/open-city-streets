@@ -36,7 +36,8 @@ async function countryData(base) {
   const response = await fetch(base + "deck/region.bin");
   assert.ok(response.ok, response.url);
   const { columns, rest } = readSurvey(Bun.gunzipSync(new Uint8Array(await response.arrayBuffer())));
-  return { roads: new Roads(columns), bounds: JSON.parse(Object.fromEntries(rest).bounds) };
+  const { bounds, places } = Object.fromEntries(rest);
+  return { roads: new Roads(columns), bounds: JSON.parse(bounds), places: JSON.parse(places) };
 }
 
 async function survey(base, [name, x, z], regional) {
