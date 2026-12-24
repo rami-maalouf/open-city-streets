@@ -524,6 +524,7 @@ function mount(world) {
       focus();
     }
     if (flight) {
+      flight.expected = Boolean(inbound?.watching);
       // scale the teleport threshold so fast-forward keeps the current camera.
       if (
         previous &&

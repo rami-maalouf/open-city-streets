@@ -1,6 +1,6 @@
 // the view of somebody who stands on the grass beside the runway and follows the aircraft with a
-// long lens. the lens grows wider while the aircraft comes closer, and near the ground it leaves
-// room above for the towers of the city.
+// long lens. it finds a light over the lake first and then zooms in. the lens grows wider again
+// while the aircraft comes closer, and near the ground it leaves room above for the towers.
 const eye = 1.75;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -17,7 +17,8 @@ export function createSpotter(camera) {
     const aspect = Math.max(0.3, camera.aspect), tall = clamp((1.21 - aspect) / 0.76, 0, 1);
     const dx = x - px, dz = z - pz, flat = Math.hypot(dx, dz), height = y + center - eye, far = Math.hypot(flat, height);
     const share = (0.2 + 0.16 * tall) / zoom;
-    const wanted = clamp(2 * Math.atan(length / (2 * share * far * aspect)), 0.075, 0.76 + 0.4 * tall);
+    const least = 0.075 + 0.17 * smooth(2100, 4600, far) + (y > 0 ? 0 : 0.075) + 0.18 * tall;
+    const wanted = clamp(2 * Math.atan(length / (2 * share * far * aspect)), least, 0.76 + 0.4 * tall);
     const bearing = Math.atan2(dx, -dz), wide = Math.atan(Math.tan(wanted / 2) * aspect);
     // more room in front of the aircraft than behind it.
     const goal = bearing + 0.3 * wide * Math.sin(heading - bearing) * (1 - tall * 0.5);
