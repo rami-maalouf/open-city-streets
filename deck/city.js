@@ -1185,6 +1185,7 @@ function mount(world) {
         scenery,
         pause(paused) {
           world.toggleAttribute("data-preparing", paused);
+          warmup.rest(paused);
           changePause(paused, "scenery");
         },
         resume(why) {

@@ -153,6 +153,22 @@ test("the pictures of a surface go ahead of its shader", async () => {
   expect([large(), seen.drawn.flat().length]).toEqual([3, 4]);
 });
 
+test("behind a dialog the card gets as much as before the first picture", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  expect(warmup.ready()).toBe(true);
+  const houses = (name) => ["red", "blue", "green"].map((color, i) => box(name + i, { color, roughness: i / 4 })), before = seen.drawn.length;
+  await warmup.add(houses("one"));
+  const slow = seen.drawn.length - before;
+  warmup.rest(true);
+  await warmup.add(houses("two"));
+  const quick = seen.drawn.length - before - slow;
+  warmup.rest(false);
+  await warmup.add(houses("three"));
+  expect([slow, quick, seen.drawn.length - before - slow - quick]).toEqual([3, 1, 3]);
+});
+
 test("the page does its own work while the card is busy", async () => {
   const { seen, warmup, picture } = stand(box("house")), drawn = [];
   seen.translated = false;

@@ -87,7 +87,8 @@ export function createWarmup(renderer, scene, signal, changed) {
   const asides = [];
   // what the scene still needs. open says that it was drawn before, asked that somebody wants to.
   const missing = new Set();
-  let open = false, asked = false, news = [];
+  // resting says that a dialog covers the city, so nobody sees a slow picture.
+  let open = false, asked = false, resting = false, news = [];
   const note = ({ child }) => news.push(child);
   scene.addEventListener("childadded", note);
   signal.addEventListener("abort", () => {
@@ -196,7 +197,7 @@ export function createWarmup(renderer, scene, signal, changed) {
       mark = undefined;
     }
     if (!mark) {
-      const fresh = new Set(), hurry = asked || !open, most = hurry ? 6 : 1, space = hurry ? room : room / 8;
+      const fresh = new Set(), hurry = asked || resting || !open, most = hurry ? 6 : 1, space = hurry ? room : room / 8;
       let bytes = 0;
       for (const job of jobs) {
         if (job.pictures?.some((picture) => !picture.built && !batch.includes(picture))) continue;
@@ -308,6 +309,11 @@ export function createWarmup(renderer, scene, signal, changed) {
     // something that stops the page for a while. nobody loses time if the card is busy meanwhile.
     aside(run) {
       asides.push(run);
+      timer ??= setTimeout(work);
+    },
+    // a dialog covers the city or it is gone. behind one the card may work at full speed.
+    rest(covered) {
+      resting = covered;
       timer ??= setTimeout(work);
     },
     // true when the scene can be drawn without a pause. what is new in it is prepared now, and
