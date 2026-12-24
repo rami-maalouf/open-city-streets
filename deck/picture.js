@@ -16,7 +16,7 @@ import { across, capacity, down, most, moving, spread } from "./motion.js";
 
 // the scene has this share of the width and height of the screen. every picture looks at
 // another point between its samples, and `rounds` of them fill the gaps.
-const share = mobile ? 0.75 : 0.67, rounds = 16;
+const share = mobile ? 0.7 : 0.62, rounds = 16;
 // an eye needs about this many seconds for most of the way into the light and into the dark.
 const blinded = 0.25, opened = 0.8;
 
