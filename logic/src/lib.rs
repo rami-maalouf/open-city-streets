@@ -207,6 +207,7 @@ impl Game for TorontoDrive {
         w.insert_resource(flight::Flight::default());
         w.insert_resource(flight::Journey::default());
         w.publish("flight", "");
+        w.publish("wind", "");
         spawn_scenery(w);
         w.spawn_named(
             "camera",

@@ -5,7 +5,7 @@ import { approachPrompt, finalApproach, runwayGeometry } from "../deck/approach.
 const strips = runwayGeometry(toronto);
 const [bishop, short, pearson] = strips;
 
-function inbound(strip, { jet = false, reverse = false, cross = 0, along, ...changes } = {}) {
+function inbound(strip, { jet = false, reverse = false, cross = 0, turn = 0, along, ...changes } = {}) {
   const speed = jet ? 69 : 60;
   along ??= -20 * speed;
   const sign = reverse ? -1 : 1;
@@ -14,7 +14,7 @@ function inbound(strip, { jet = false, reverse = false, cross = 0, along, ...cha
     x: strip.x + distance * strip.dx - sign * cross * strip.dz,
     z: strip.z + distance * strip.dz + sign * cross * strip.dx,
     y: (220 - along) * Math.tan(Math.PI / 60),
-    heading: Math.atan2(sign * strip.dx, -sign * strip.dz),
+    heading: Math.atan2(sign * strip.dx, -sign * strip.dz) + turn,
     bank: 0,
     speed,
     verticalSpeed: -speed * Math.sin(Math.PI / 60),
@@ -88,6 +88,28 @@ test("correction hints match the active controls", () => {
   const low = finalApproach(inbound(bishop, { y: 43 }), strips);
   expect(approachPrompt(low, "pad")[1]).toContain("Release B / Circle");
   expect(approachPrompt(low, "touch")[1]).toContain("Release Brake");
+});
+
+test("a crosswind practice asks for the wind before it names it", () => {
+  // six metres a second to the right of somebody who lands on 08, and to the left.
+  for (const [push, side, key] of [
+    [6, "left", "A"],
+    [-6, "right", "D"],
+  ]) {
+    const wind = { x: -bishop.dz * push, z: bishop.dx * push };
+    const far = finalApproach(inbound(bishop, { wind, along: -1100, cross: 5 * push }), strips);
+    for (const controls of ["keys", "pad", "touch"]) {
+      expect(approachPrompt(far, controls)).toEqual(["Which way is the wind? · 08", "Read the orange smoke"]);
+    }
+    // on the middle line and straight ahead, but the wind will not let it stay there.
+    const near = finalApproach(inbound(bishop, { wind, along: -850 }), strips);
+    expect(approachPrompt(near, "keys")).toEqual(["Wind from the " + side + " · 08", "Tap " + key + " to bank " + side]);
+    // the nose into the wind holds the line.
+    const crab = finalApproach(inbound(bishop, { wind, along: -850, turn: -Math.asin(push / 60) }), strips);
+    expect(crab.cue).toBe("glide");
+  }
+  const calm = finalApproach(inbound(bishop, { wind: { x: 0, z: 0 }, along: -850 }), strips);
+  expect(calm).toEqual(finalApproach(inbound(bishop, { along: -850 }), strips));
 });
 
 test("unsupported strips, departures, coastal sightseeing and flybys get no approach prompt", () => {

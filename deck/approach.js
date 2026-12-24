@@ -35,11 +35,13 @@ export function runwayTrack(p, strip) {
     cross: reverse ? -cross : cross,
     alignment: Math.abs(alignment),
     drift: reverse ? -drift : drift,
+    // metres a second that the wind pushes to the right.
+    side: p.wind ? (p.wind.z * dx - p.wind.x * dz) * (reverse ? -1 : 1) : 0,
   };
 }
 
 export function finalApproach(p, strips) {
-  if (p.state !== 2 || p.turnback || p.y <= 0 || p.y >= 140 || p.verticalSpeed > 0) return;
+  if (p.state !== 2 || p.turnback || p.y <= 0 || p.y >= 140 || (p.verticalSpeed > 0 && !p.wind)) return;
   let best,
     score = Infinity;
   for (const strip of strips) {
@@ -57,7 +59,9 @@ export function finalApproach(p, strips) {
   return { ...best, cue: correction(p, best) };
 }
 
-function correction(p, { strip, along, cross, alignment, drift }) {
+function correction(p, { strip, along, cross, alignment, drift, side }) {
+  // the practice with a wind starts with a question. the answer lies on the water.
+  if (p.wind && along < -900) return "read";
   // project the assisted three-degree glide. allow for the existing sink rate
   // settling and the extra distance flown during the last ten metres of flare.
   const response = p.jet ? 1.45 : 2;
@@ -72,7 +76,7 @@ function correction(p, { strip, along, cross, alignment, drift }) {
   const turn = (9.81 * Math.tan(p.bank)) / (response * p.speed);
   const course = Math.atan2(drift, alignment) + turn;
   const touchdown = along + glide * Math.cos(course);
-  const offset = cross + glide * Math.sin(course);
+  const offset = cross + glide * (Math.sin(course) + side / p.speed);
   const approachSpeed = p.jet ? 69 : 60;
   const decel = p.jet ? 4.1 : 4.8;
   const contactSpeed = Math.max(approachSpeed, p.speed - (decel * glide) / p.speed);
@@ -92,10 +96,11 @@ function correction(p, { strip, along, cross, alignment, drift }) {
   return "glide";
 }
 
-export function approachPrompt({ runway, cue }, controls) {
+export function approachPrompt({ runway, cue, side }, controls) {
   const pad = controls === "pad";
   const keys = controls === "keys";
   const brake = pad ? "B / Circle" : keys ? "Space" : "Brake";
+  if (cue === "read") return ["Which way is the wind? · " + runway, "Read the orange smoke"];
   if (cue === "around")
     return [
       "Go around · " + runway,
@@ -104,7 +109,9 @@ export function approachPrompt({ runway, cue }, controls) {
   if (cue === "low") return ["Too low · " + runway, "Release " + brake + " to level off"];
   if (cue === "left" || cue === "right") {
     const action = keys ? "Tap " + (cue === "left" ? "A" : "D") + " to bank " : "Nudge ";
-    return ["Line up · " + runway, action + cue];
+    // lean into the wind.
+    const into = side && side > 0 === (cue === "left");
+    return [(into ? "Wind from the " + cue : "Line up") + " · " + runway, action + cue];
   }
   if (cue === "fast") return ["Too fast · " + runway, "Hold " + brake + " to slow down"];
   if (cue === "high") return ["High · " + runway, "Hold " + brake + " to descend"];

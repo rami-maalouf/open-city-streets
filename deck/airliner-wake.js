@@ -9,12 +9,13 @@ const most = mobile ? 72 : 144;
 // a thread goes through the places where the end of the wing has been.
 const knots = mobile ? 40 : 64, pace = 1 / 40, life = (knots - 2) * pace;
 
+const white = [0.8, 0.8, 0.8];
 export function createWake() {
-  const born = new Float32Array(most * 4).fill(-1e3), going = new Float32Array(most * 4), look = new Float32Array(most * 4);
+  const [born, going, look, dye] = [-1e3, 0, 0, 0].map((n) => new Float32Array(most * 4).fill(n));
   const geometry = new T.InstancedBufferGeometry();
   geometry.setAttribute("position", new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
-  const lists = { born, going, look };
+  const lists = { born, going, look, dye };
   for (const [name, list] of Object.entries(lists)) geometry.setAttribute(name, new T.InstancedBufferAttribute(list, 4));
   geometry.instanceCount = most;
   const clock = { value: 0 }, wind = { value: new T.Vector3() };
@@ -23,15 +24,15 @@ export function createWake() {
     transparent: true,
     depthWrite: false,
     vertexShader: `
-      // place and moment of birth, first speed and drag, then life, sizes at both ends and strength.
-      attribute vec4 born, going, look;
+      // place and moment of birth, first speed and drag, then life, sizes at both ends and strength, and the colour.
+      attribute vec4 born, going, look, dye;
       uniform float clock;
       uniform vec3 wind;
       #include <common>
       #include <light>
       varying vec2 at;
       varying float strength, seed;
-      varying vec3 world;
+      varying vec3 world, colour;
       void main() {
         float age = clock - born.w, share = age / look.x;
         at = position.xy;
@@ -40,9 +41,11 @@ export function createWake() {
         float slow = max(.01, going.w), size = mix(look.y, look.z, sqrt(share));
         world = born.xyz + going.xyz * (1. - exp(-slow * age)) / slow + wind * (age - (1. - exp(-slow * age)) / slow);
         world.y = max(world.y, size * .35);
+        // light goes through thin smoke more than once, and dyes it less.
+        colour = mix(dye.rgb, sqrt(dye.rgb), share);
         strength = look.w * (1. - share) * (1. - share) * smoothstep(0., .04, share);
-        vec3 eye = normalize(cameraPosition - world), side = normalize(cross(eye, vec3(0., 1., 0.)));
-        world += (side * position.x + cross(side, eye) * position.y) * size;
+        vec3 eye = normalize(cameraPosition - world), side = normalize(cross(vec3(0., 1., 0.), eye));
+        world += (side * position.x + cross(eye, side) * position.y) * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
       }`,
     fragmentShader: `
@@ -50,7 +53,7 @@ export function createWake() {
       #include <light>
       varying vec2 at;
       varying float strength, seed;
-      varying vec3 world;
+      varying vec3 world, colour;
       float speck(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float cloudy(vec2 p) {
         vec2 low = floor(p), part = p - low;
@@ -61,7 +64,7 @@ export function createWake() {
         float r = dot(at, at);
         if (r > 1.) discard;
         float body = (1. - r) * mix(.35, 1., cloudy(at * 2.4 + seed * 40.)) * mix(.6, 1., cloudy(at * 6.1 + seed * 90.));
-        vec3 lit = vec3(.8) * (ambient(vec3(0., 1., 0.)) * .8 + sunlight * (.35 + .25 * at.y));
+        vec3 lit = colour * (ambient(vec3(0., 1., 0.)) * .8 + sunlight * (.35 + .25 * at.y));
         gl_FragColor = vec4(air(lit, world), body * strength);
       }`,
   });
@@ -73,10 +76,11 @@ export function createWake() {
   return {
     mesh,
     wind: wind.value,
-    puff(place, speed, { drag = 2, life = 1, from = 0.2, to = 1, strength = 0.5 }) {
-      born.set([place.x, place.y, place.z, clock.value], next * 4);
+    puff(place, speed, { drag = 2, life = 1, from = 0.2, to = 1, strength = 0.5, age = 0, colour = white }) {
+      born.set([place.x, place.y, place.z, clock.value - age], next * 4);
       going.set([speed.x, speed.y, speed.z, drag], next * 4);
       look.set([life, from, to, strength], next * 4);
+      dye.set(colour, next * 4);
       next = (next + 1) % most;
       last = Math.max(last, clock.value + life);
       for (const name in lists) geometry.attributes[name].needsUpdate = true;

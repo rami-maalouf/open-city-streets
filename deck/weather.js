@@ -6,6 +6,7 @@ import { smooth } from "./time.js";
 import { addLayer } from "./layers.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
+import { wind as air } from "./wind.js";
 
 // flight weather follows the same ceiling even when the device skips 3d clouds.
 export const cloudBase = 202, cloudTop = 356;
@@ -20,6 +21,7 @@ function precipitation(count, uniforms) {
     vertexShader: `
       uniform float weatherTime;
       uniform float snow;
+      uniform vec2 breeze, blown;
       varying vec2 point;
       varying float opacity;
       void main() {
@@ -27,9 +29,10 @@ function precipitation(count, uniforms) {
         vec3 box = vec3(53., 28., 53.);
         float mass = fract(seed.z*12.17 + seed.y*9.1);
         float phase = weatherTime * (.7 + .5 * mass) + seed.z*42.;
-        vec3 drift = vec3(1.18*weatherTime + .67*sin(phase), -.97*weatherTime*(1.+mass), .69*weatherTime + .46*cos(phase*1.18));
-        vec3 velocity = vec3(1.93,-14.-mass*6.,.73);
-        vec3 delta = mix(velocity*weatherTime, drift, snow);
+        vec3 drift = vec3(1.4*blown.x + .67*sin(phase), -.97*weatherTime*(1.+mass), 1.4*blown.y + .46*cos(phase*1.18));
+        // the wind of the leaves carries the drops along.
+        vec3 velocity = vec3(1.84*breeze.x,-14.-mass*6.,1.84*breeze.y);
+        vec3 delta = mix(vec3(blown.x,velocity.y*weatherTime,blown.y), drift, snow);
         vec3 relative = mod((seed+.5)*box + delta - cameraPosition,box)-box*.5;
         float depth = length(relative);
         vec3 centre = mat3(viewMatrix) * relative;
@@ -250,6 +253,9 @@ export function createWeather(scene, renderer, city) {
     snow: { value: 0 },
     rain: { value: 0 },
     falling: { value: 0 },
+    breeze: air.breeze,
+    // how far the wind has carried the drops.
+    blown: { value: new T.Vector2() },
   };
   const particleCount = compact ? 9000 : 16500;
   const particles = precipitation(particleCount, uniforms);
@@ -313,7 +319,10 @@ export function createWeather(scene, renderer, city) {
     light.cloudDrift.value.y += dt * 14;
     light.snowfall.value = +snow;
     if (!cloudy) return false;
-    if (particles.visible) uniforms.weatherTime.value += dt;
+    if (particles.visible) {
+      uniforms.weatherTime.value += dt;
+      uniforms.blown.value.addScaledVector(air.breeze.value, 1.84 * dt);
+    }
     if (snow && (!flight || flight.y < 80)) tracks.update(camera, flight ? null : eye, dt);
     return particles.visible;
   }

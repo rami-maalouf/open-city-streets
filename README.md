@@ -287,6 +287,7 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 | [ / ] | Slow down or fast-forward flight time one step. You can keep holding the throttle or banking while you click the multiplier beside the compass and choose a speed. |
 | 1 through 6 / 0 | Pick one of the six speeds in order. Press 0 to return to 1× immediately. |
 | L or Land | Start on final approach to the selected runway. Hold Space through touchdown until stopped. |
+| B or the flag beside the compass | Start a crosswind landing at Billy Bishop 08. The wind comes from the left or the right. |
 | G or A (Cross) | Toggle landing gear above 15 m. The gear follows altitude automatically until overridden and returns to automatic below 15 m. |
 | Space | Set a gentle glide and approach speed in the air. Brake on the runway. |
 | X or Reset | Return to the start of the runway, including after a crash. |
@@ -297,6 +298,8 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 For a view over the wing, press **C** three times from Chase. The cabin softens the engine and wind. Listen for the runway rumble to fade at liftoff, the gear moving and the tyres touching down. Press **H** to hide the instruments for a photo.
 
 When you approach a suitable runway, the instruments show the runway end ahead of you. If you drift, make a short correction in the direction shown. When the prompt returns to **Final approach**, hold **Space** through touchdown and braking. If you see **Go around**, release the brake, add power and climb. The prompts estimate where you will touch down and leave you in control.
+
+For a landing with a crosswind, press **B** on a flight in Toronto. A buoy in front of runway 08 sends up orange smoke. Read which way it drifts, because the same wind pushes your aircraft that way. The question at the top gives you time to decide before the hint appears. The windsock, the grass, the trees and the rain follow the same wind. An arrow on the map display of the cockpit gives its direction and its speed in knots.
 
 Choose 1×, 2× or 4× on the runway, even before moving. The setting carries through the assisted climb. At 65 m, 8×, 10× and 20× unlock. At 20×, ten minutes of flying takes 30 seconds. The airspeed gauge still shows the aircraft's actual speed. Brake, Land, Reset and leaving flight restore 1×. The game also returns to 1× on a low approach below 65 m, in a stall or during an automatic turn at the map edge.
 
@@ -421,6 +424,8 @@ bun exact.mjs web-build
 Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
+
+The [flight deck](deck/airliner-cockpit.js) is one model with its own light. To rebuild `deck/cockpit.glb` and `deck/cockpit-light.webp`, run `uv run scene/cockpit/build.py` with Blender 5.3. It takes about six minutes, or half a minute with `--draft`.
 
 Exact Racing shares the same road cars. Its `tools/motors/garage.mjs` copies the three full meshes from this project. Run `bun tools/motors/specs.mjs --city` in Exact Racing to update this project's [chassis](logic/src/road_data.rs), tyre forces, gearbox, [speed planning data](deck/vehicle-data.js) and [chase view](deck/chase.js). Append `--check` to compare the shared files. The city [guide](deck/racing-line.js) estimates a clear route using the selected car's acceleration, grip, weather, damage and changes in elevation. It has no connection to the driver's steering controls.
 
