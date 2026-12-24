@@ -1,4 +1,6 @@
+import { plateSheet } from "./cell-file.js";
 import { mobile } from "./mobile.js";
+import { photograph } from "./photographs.js";
 import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
 import { randomStream } from "./random.js";
@@ -157,6 +159,26 @@ function write(ctx, [text, ink, background], w, h) {
 // the name of a street as white letters on black, for the signs in deck/props.js.
 export function streetName(ctx, name, w, h) {
   write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
+}
+
+// the names of all streets on one picture, white on green. see joinPlates in deck/cell-file.js.
+function streetPlates(streets) {
+  const { columns, rows } = plateSheet(streets.length), h = mobile ? 48 : 96, w = Math.round(h * 4.6);
+  return canvasMap(w * columns, h * rows, (ctx) => {
+    streets.forEach((name, i) => {
+      const label = name
+        .slice(7)
+        .replace(/^West /, "W ")
+        .replace(/^East /, "E ")
+        .replace("Street", "St")
+        .replace("Avenue", "Av")
+        .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
+      ctx.save();
+      ctx.translate((i % columns) * w, Math.floor(i / columns) * h);
+      write(ctx, [label, "#fff", "#006344"], w, h);
+      ctx.restore();
+    });
+  });
 }
 
 // a warm, lit display behind the mall's dark curtain wall.
@@ -417,27 +439,8 @@ function windows(name) {
 // the pictures of the materials. they are there at once, so the shaders that read them do not have
 // to wait, and show something when loaded comes true. the shaders of the walls have the list of a
 // city in them, so they wait for known.
-// send(bytes, run) says when the card takes the next one, see deck/warmup.js.
-export function textures(renderer, signal, send) {
+export function textures(photographs, signal) {
   const entries = {};
-  const pending = [];
-  const material = (file) => `materials/${mobile ? "mobile/" : ""}${file}`;
-  // the browser takes a picture apart beside the page.
-  async function read(file) {
-    const response = await fetch(new URL(file, import.meta.url), { signal });
-    if (!response.ok) throw Error(`${file}: ${response.status}`);
-    return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  }
-  async function load(map, file) {
-    const image = await read(file);
-    await send(image.width * image.height * 4, () => {
-      map.image = image;
-      map.needsUpdate = true;
-      renderer.initTexture(map);
-      // its pixels are not needed twice.
-      image.close();
-    });
-  }
   // webp needs half the bytes for the same look, see scene/photographs.py. a jpeg stays where
   // webp would blur: the edges of the bricks, and the streets, whose channels are no colours.
   for (const [name, file] of Object.entries({
@@ -455,12 +458,11 @@ export function textures(renderer, signal, send) {
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
     if (!name.endsWith("Normal")) map.colorSpace = T.SRGBColorSpace;
-    pending.push(load(map, material(file)));
+    photographs.load(map, photograph(file));
   }
-  pending.push(streetPictures(renderer, (name) => read(material(name + ".jpg")), send));
-  const known = loadFacades(renderer, signal, send).then((facades) => void (entries.facades = facades));
-  pending.push(known.then(() => entries.facades.loaded));
-  return { maps: entries, known, loaded: Promise.all(pending) };
+  const street = streetPictures(photographs);
+  const known = loadFacades(photographs, signal).then((facades) => void (entries.facades = facades));
+  return { maps: entries, known, loaded: Promise.all([known, street]).then(photographs.loaded) };
 }
 
 // flat on the ground, so nothing falls into their shade.
@@ -470,8 +472,8 @@ export const castsShadow = (name) => !flat.has(name);
 // the look of every surface in the city. a material is made when the first part that
 // wears it comes near, so a landmark across town costs nothing. sign is the picture of
 // the lit letters on the square, see deck/nathan-phillips.js. buildings holds a row for each
-// ordinary building around the player, see deck/facades.js.
-export function citySurfaces(maps, citySigns, sign, buildings) {
+// ordinary building around the player, see deck/facades.js. streets are the names on the plates.
+export function citySurfaces(maps, citySigns, sign, buildings, streets) {
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
@@ -632,19 +634,12 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
   }
   each(["wall"], () => wallMaterial(maps, "survey", buildings));
   each(["roofing"], () => roofMaterial(maps, buildings));
+  each(["plates"], () => ({ map: streetPlates(streets) }));
   function find(name) {
     packs.get(name)?.();
     if (settings[name]) return settings[name];
     if (streetNames[name]) return { map: lettering(streetNames[name]) };
-    if (!name.startsWith("nyroad_")) throw Error("Missing surface " + name);
-    const label = name
-      .slice(7)
-      .replace(/^West /, "W ")
-      .replace(/^East /, "E ")
-      .replace("Street", "St")
-      .replace("Avenue", "Av")
-      .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
-    return { map: lettering([label, "#fff", "#006344", 4.6], 96) };
+    throw Error("Missing surface " + name);
   }
   return (name) => new T.MeshStandardMaterial({
     name,

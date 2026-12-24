@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { createArena, pageBytes, pageLedger, pagesFor } from "../deck/arena.js";
-import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../deck/blocks.js";
-import { bounds, cityFiles, drawable, positions, readCell, repage } from "../deck/cell-file.js";
+import { chooseBlocks, cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "../deck/blocks.js";
+import { bounds, cityFiles, drawable, joinPlates, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
-import { limit, reach, roomFor } from "../deck/scenery.js";
+import { limit, pictureFirst, reach, roomFor } from "../deck/scenery.js";
 import { createStream } from "../deck/stream.js";
-import { OrthographicCamera, PerspectiveCamera, Vector3 } from "../deck/three.js";
+import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Vector4 } from "../deck/three.js";
 import { encodeCell } from "./pack/encode.mjs";
 import { addLevels } from "./pack/levels.mjs";
 import { gather } from "./pack/cells.mjs";
@@ -198,6 +198,26 @@ test("every number of a cell reaches its own page of the graphics memory", () =>
   });
 });
 
+test("a picture that waits gets its own streets first, from near to far, and asks for nothing more", () => {
+  const files = [-3, -2, -1, 0, 1, 2, 3].flatMap((x) => [-3, -2, -1, 0, 1, 2, 3].flatMap((z) =>
+    ["base", "detail", "life"].map((kind) => ({ kind, x, z, top: 12 }))));
+  // the player looks north, along lower x.
+  const at = { x: 256, z: 256, heading: -Math.PI / 2 }, rate = reach(at, "desktop"), first = pictureFirst(at, rate);
+  const wanted = (rate) => files.filter((file) => rate(file, false) <= 0);
+  expect(new Set(wanted(first))).toEqual(new Set(wanted(rate)));
+  const order = wanted(first).filter(({ kind }) => kind === "base").sort((a, b) => first(a) - first(b));
+  const shown = order.filter((file) => first(file) < -5e4);
+  expect(shown.map(({ x, z }) => [x, z])[0]).toEqual([0, 0]);
+  expect(shown.some(({ x, z }) => x === -3 && z === 0)).toBe(true);
+  expect(shown.some(({ x }) => x > 0)).toBe(false);
+  // the fine work of this street comes before the houses of the next one.
+  expect(first({ kind: "detail", x: 0, z: 0 })).toBeLessThan(first({ kind: "base", x: -2, z: 0, top: 12 }));
+  // the walls behind the player come too, because their shadow may fall into the view.
+  const back = { x: 400, z: 256, heading: -Math.PI / 2 }, turned = pictureFirst(back, reach(back, "desktop"));
+  expect(turned({ kind: "base", x: 1, z: 0, top: 12 })).toBeLessThan(-5e4);
+  expect(turned({ kind: "detail", x: 1, z: 0 })).toBeGreaterThan(-5e4);
+});
+
 test("the ground sees as far as the haze lets it, and a plane sees every tower it has room for", () => {
   const file = (kind, x, z, top = 12) => ({ kind, x, z, top });
   const drive = reach({ x: 10, z: 10 }, "phone"), fly = reach({ x: 10, y: 500, z: 10, open: true }, "phone");
@@ -252,6 +272,23 @@ test("from the air the boxes for the houses far away come before everything else
   expect(fly(boxes)).toBeLessThan(fly(below));
   expect(fly({ ...boxes, x: 9 })).toBeGreaterThan(0 - 2e5);
   expect(reach({ x: 10, z: 10 }, "desktop")({ ...boxes, x: 0 })).toBeGreaterThan(0);
+});
+
+test("every street keeps its own name on the shared picture, and all plates become one surface", () => {
+  const streets = ["1 Avenue", "2 Avenue", "3 Avenue", "4 Avenue", "5 Avenue", "Broadway"].map((name) => "nyroad_" + name);
+  const quad = (v) => [v, v + 1, v + 2, v + 2, v + 3, v], corners = [0, 0, 1, 0, 1, 1, 0, 1];
+  const cell = {
+    // the second one has a coarse copy, which shares its corners.
+    parts: [{ name: "steel", counts: [[6]] }, { name: streets[5], counts: [[6], [3]] }, { name: streets[0], counts: [[6], [-1]] }],
+    corners: Uint32Array.from([...quad(0), ...quad(4), 4, 5, 6, ...quad(8)]),
+    uv: Float32Array.from([...corners, ...corners, ...corners]),
+  };
+  joinPlates(cell, streets);
+  expect(cell.parts.map(({ name }) => name)).toEqual(["steel", "plates", "plates"]);
+  // four names in a row, so the sixth is the second of the second row.
+  expect([...cell.uv.slice(0, 8)]).toEqual(corners);
+  expect([...cell.uv.slice(8, 16)]).toEqual([0.25, 0.5, 0.5, 0.5, 0.5, 1, 0.25, 1]);
+  expect([...cell.uv.slice(16)]).toEqual([0, 0, 0.25, 0, 0.25, 0.5, 0, 0.5]);
 });
 
 // pack loose faces like the city, then load the cells into scattered pages.
@@ -392,4 +429,22 @@ test("only walls that face outward go to the far list, and only once a parapet i
   const scale = 500 / 2 / Math.tan(25 * Math.PI / 180);
   expect(ranges(part, looking([0, 5, 500], [0, 5, 0]), scale)).toEqual([["0+3", "6+3", "12+3"], []]);
   expect(ranges(part, looking([0, 5, 560], [0, 5, 0]), scale)).toEqual([["12+3"], ["0+3", "6+3"]]);
+});
+
+test("a view knows which boxes it sees whole, in part and not at all", () => {
+  const camera = new PerspectiveCamera(60, 1.6, 1, 500);
+  camera.position.set(3, 4, 5);
+  camera.lookAt(80, 10, -40);
+  camera.updateMatrixWorld();
+  const { elements } = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), sides = sidesOf(elements), found = [0, 0, 0];
+  for (let i = 0; i < 4000; i++) {
+    const middle = new Vector3(((i * 37) % 700) - 350, ((i * 13) % 90) - 30, ((i * 61) % 700) - 350), half = 1 + (i % 40);
+    const corners = Array.from({ length: 8 }, (_, k) => new Vector4(middle.x + (k & 1 ? half : -half), middle.y + (k & 2 ? half : -half), middle.z + (k & 4 ? half : -half), 1).applyMatrix4({ elements }));
+    const behind = [(c) => c.w + c.x, (c) => c.w - c.x, (c) => c.w + c.y, (c) => c.w - c.y, (c) => c.w + c.z, (c) => c.w - c.z];
+    const out = behind.some((side) => corners.every((c) => side(c) < 0)), whole = behind.every((side) => corners.every((c) => side(c) >= 0));
+    const seen = sight(sides, [middle.x - half, middle.y - half, middle.z - half, middle.x + half, middle.y + half, middle.z + half], 0);
+    expect(seen).toBe(out ? 0 : whole ? 2 : 1);
+    found[seen]++;
+  }
+  expect(Math.min(...found)).toBeGreaterThan(20);
 });

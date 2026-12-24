@@ -247,15 +247,18 @@ function sheet({ position, index }, material, behind = false) {
   let count = 0;
   return {
     mesh,
-    lay(...rows) {
-      const k = behind ? room - 1 - count : count;
-      rows.forEach((row, n) => columns[n].array.set(row, 4 * k));
+    // twelve numbers, four for each column.
+    lay(rows) {
+      const at = 4 * (behind ? room - 1 - count : count);
+      for (let n = 0; n < 12; n++) columns[n >> 2].array[at + (n & 3)] = rows[n];
       count++;
     },
     done() {
       for (const column of columns) {
         if (behind) column.array.copyWithin(0, 4 * (room - count));
-        column.needsUpdate = true;
+        column.clearUpdateRanges();
+        column.addUpdateRange(0, 4 * count);
+        column.needsUpdate = count > 0;
       }
       geometry.instanceCount = count;
       mesh.visible = count > 0;
@@ -333,6 +336,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   let grid,
     index,
     busy = 0,
+    shown = 0,
     frame = 0,
     reach = 0,
     slack = 1,
@@ -356,7 +360,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (!index.has(level, i, j)) return null;
       const [x, z] = grid.corner(level, i, j),
         size = grid.size(level);
-      tile = { id, level, i, j, x, z, size, ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
       tiles.set(id, tile);
     }
     return tile;
@@ -372,30 +376,38 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   const away = ({ x, z, size: [south, east], low, high }) =>
     Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
 
+  const quarterRows = new Float64Array(12);
   function draw(tile, parent, r, c, now) {
-    const half = [tile.size[0] / 2, tile.size[1] / 2];
-    const fade = parent ? Math.min(1, (now - tile.born) / 350) : 1;
-    const rows = [
-      [tile.x + r * half[0], tile.z - c * half[1], half[0] / quarter, half[1] / quarter],
-      [tile.layer, r * quarter, c * quarter, parent ? parent.layer : 0],
-      [(tile.i & 1) * quarter, (tile.j & 1) * quarter, fade, tile.level < 0 ? 1 : 0],
-    ];
+    const [south, east] = tile.half, rows = quarterRows;
+    rows[0] = tile.x + r * south;
+    rows[1] = tile.z - c * east;
+    rows[2] = south / quarter;
+    rows[3] = east / quarter;
+    rows[4] = tile.layer;
+    rows[5] = r * quarter;
+    rows[6] = c * quarter;
+    rows[7] = parent ? parent.layer : 0;
+    rows[8] = (tile.i & 1) * quarter;
+    rows[9] = (tile.j & 1) * quarter;
+    rows[10] = parent ? Math.min(1, (now - tile.born) / 350) : 1;
+    rows[11] = tile.level < 0 ? 1 : 0;
     // the box still holds the quarter. where the view of the car ends, both draw it.
     const crosses = end.intersectsBox(box);
-    if (crosses || end.distanceToPoint(box.min) > 0) near.lay(...rows);
-    if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(...rows);
+    if (crosses || end.distanceToPoint(box.min) > 0) near.lay(rows);
+    if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(rows);
   }
 
   function visit(tile, parent, now) {
     tile.used = frame;
-    const { x, z, size, level, ranges } = tile;
+    shown++;
+    const { x, z, size, half, level, ranges } = tile;
     const finer = level > finest && away(tile) < size[0] * reach;
     // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
-    const r = eye.x > x + size[0] / 2 ? 1 : 0,
-      c = eye.z < z - size[1] / 2 ? 1 : 0;
-    for (const [a, b] of [[r, c], [1 - r, c], [r, 1 - c], [1 - r, 1 - c]]) {
-      const half = [size[0] / 2, size[1] / 2],
-        [low, high] = ranges.subarray(4 * a + 2 * b);
+    const r = eye.x > x + half[0] ? 1 : 0,
+      c = eye.z < z - half[1] ? 1 : 0;
+    for (let n = 0; n < 4; n++) {
+      const a = n & 1 ? 1 - r : r, b = n & 2 ? 1 - c : c;
+      const low = ranges[4 * a + 2 * b], high = ranges[4 * a + 2 * b + 1];
       if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
       const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
       if (child?.layer >= 0) visit(child, tile, now);
@@ -460,11 +472,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
         tile = tiles.get(data.id);
       const spot = tile ? layer() : -1;
       if (spot < 0) {
-        // everything on the card is in view: look at the land a little less closely.
-        if (tile) {
-          tile.asked = false;
-          slack = Math.max(0.5, slack * 0.97);
-        }
+        // the view has changed since, and everything on the card is in it.
+        if (tile) tile.asked = false;
         arrived.shift();
         continue;
       }
@@ -511,6 +520,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     moveWater(now);
     const root = tiles.get(key(top, 0, 0));
     wishes = [];
+    shown = 0;
     if (root?.layer >= 0) {
       camera.updateMatrixWorld();
       eye.setFromMatrixPosition(camera.matrixWorld);
@@ -544,10 +554,16 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     const need = (tile) => tile.size[0] / (away(tile) + 200) ** 1.5;
     wishes.sort((a, b) => need(b) - need(a));
     for (const tile of wishes) {
-      if (busy + arrived.length >= jobs) break;
+      const coming = busy + arrived.length;
+      if (coming >= jobs) break;
+      // everything on the card is in view: look at the land a little less closely.
+      if (shown + coming >= shelves) {
+        slack = Math.max(0.5, slack * 0.97);
+        break;
+      }
       ask(tile);
     }
-    if (!wishes.length && root?.layer >= 0) shade();
+    if (!busy && !arrived.length && root?.layer >= 0) shade();
   }
 
   function dispose() {

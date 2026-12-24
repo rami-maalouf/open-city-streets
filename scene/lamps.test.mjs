@@ -20,7 +20,8 @@ function night(cells) {
     getRenderTarget: () => target, setRenderTarget: (next) => (target = next),
     render: () => drawn.push([target.viewport.x > 0, target.viewport.y > 0].map(Number).join("")),
   }, field);
-  const windows = lamps.uniforms.lampWindows.value;
+  // where each window lies now, a column of the matrix for each.
+  const windows = () => spans.map((_, i) => lamps.uniforms.lampWindows.value.elements.slice(i * 4, i * 4 + 3));
   // which windows it drew since the last time.
   const news = () => drawn.splice(0).map((tile) => ["00", "10", "01", "11"].indexOf(tile));
   return { lamps, field, windows, news, halo: scene.getObjectByName("lamp-glows") };
@@ -61,7 +62,7 @@ test("the pools move with the player in whole steps, and only the windows that n
   lamps.update(1, "", { x: 90, z: 2000 });
   expect(news()).toEqual([0, 1, 2, 3]);
   // the light around the player never comes from outside a window.
-  for (const [i, { x, y, z }] of windows.entries()) {
+  for (const [i, [x, y, z]] of windows().entries()) {
     expect(z).toBe(spans[i]);
     expect(Math.max(Math.abs(x - 90), Math.abs(y - 2000))).toBeLessThan(spans[i] / 8);
   }
@@ -90,6 +91,18 @@ test("a lamp that falls, a cell that comes and one that leaves change the light 
   const version = field.version;
   field.remove(5, 5);
   expect(field.version).toBe(version);
+});
+
+test("the shops of a file light the pavement until the file leaves", () => {
+  const { lamps, field, news } = night([[0, 0, street]]), here = { x: 0, y: 1, z: 0 }, file = { x: 0, z: 0 };
+  lamps.update(1, "", here);
+  news();
+  field.shine(file, Float32Array.from([4, 9, 6, 0, 0.8, 1]));
+  lamps.update(1, "", here);
+  expect([news(), field.shops().length]).toEqual([[0, 1, 2, 3], 1]);
+  field.shine(file);
+  lamps.update(1, "", here);
+  expect([news(), field.shops().length]).toEqual([[0, 1, 2, 3], 0]);
 });
 
 test("the lamps around the player shine when a city has more than there is room for", () => {

@@ -1,4 +1,5 @@
-// the street lamps: their bulbs, and the pools of light that they lay on the ground.
+// the street lamps: their bulbs, and the pools of light that they lay on the ground. the windows
+// of the shops light the pavement in front of them in the same way.
 //
 // each cell of the city brings the lamps that stand in it, see scene/pack/lamps.mjs. a picture of
 // the ground holds the pools. it shows four windows around the player, each wider and coarser
@@ -7,7 +8,7 @@
 // when the player comes near an edge, when a cell comes or goes and when a lamp falls.
 import * as T from "./three.js";
 import { light } from "./air.js";
-import { cellNumber } from "./cells.js";
+import { cellDistance, cellNumber } from "./cells.js";
 import { mobile } from "./mobile.js";
 
 // metres that each window shows from edge to edge, and pixels along its side.
@@ -17,6 +18,9 @@ const side = mobile ? 512 : 1024;
 const room = 4096;
 // metres from a lamp to where its pool ends.
 const reach = 20;
+// numbers for each lit window of a shop: its corner, its way along the wall, its power, and
+// whether its lamps are cool. no window lights the ground of the two coarse pictures.
+const pane = 6, sharp = 2;
 // numbers for each lamp of a cell: its place, its kind and the number of its pole.
 export const row = 5;
 export const kinds = { warm: 0, led: 1, deck: 2 };
@@ -25,7 +29,7 @@ const rgb = (kind) => `vec3(${tints[kind].map((n) => n.toFixed(2))})`;
 
 // the lamps of the cells that are here.
 export function lampField() {
-  const cells = new Map();
+  const cells = new Map(), shops = new Map();
   return {
     // grows with every change.
     version: 0,
@@ -36,15 +40,24 @@ export function lampField() {
     remove(x, z) {
       if (cells.delete(cellNumber(x, z))) this.version++;
     },
+    // the lit windows of the shops in a file of the city. without them the file is gone.
+    shine(file, rows) {
+      if (rows) shops.set(file, rows);
+      else shops.delete(file);
+      this.version++;
+    },
     rows: () => cells.values(),
+    shops: () => [...shops.entries()],
   };
 }
 
 // read the pools at a place on the ground: red from the street lamps, green from those of a deck
 // above the street, and in blue how much of the red comes from cooler lamps.
 export const poolsAt = `
+#ifndef POOLS
+#define POOLS
   uniform sampler2D lampPools;
-  uniform vec3 lampWindows[4];
+  uniform highp mat4 lampWindows;
   vec3 poolsAt(vec2 place) {
     for (int i = 0; i < 4; i++) {
       vec2 spot = (place - lampWindows[i].xy) / lampWindows[i].z + .5;
@@ -53,6 +66,9 @@ export const poolsAt = `
     }
     return vec3(0.);
   }
+  // the light that a lamp lays on the ground at its foot.
+  const vec3 warmPool = vec3(1.84,1.09,.42), ledPool = vec3(1.57,1.49,1.22);
+#endif
 `;
 
 function bulbs(geometry, brightness) {
@@ -106,7 +122,7 @@ function bulbs(geometry, brightness) {
     `,
     }),
   );
-  halo.frustumCulled = false;
+  halo.frustumCulled = halo.visible = false;
   halo.name = "lamp-glows";
   return halo;
 }
@@ -145,6 +161,46 @@ function pools(geometry) {
   return { scene, pane };
 }
 
+// a lit window is a bright rectangle that stands on the pavement, from its sill to the board
+// with the name. the ground gets most of its light one step away from it.
+function spills(geometry, uniforms) {
+  const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor,
+    uniforms,
+    vertexShader: `
+      attribute vec4 shop;
+      attribute vec2 shine;
+      uniform vec3 pane;
+      varying vec3 on;
+      varying vec2 lamp;
+      void main() {
+        float wide = length(shop.zw);
+        vec2 along = shop.zw / wide;
+        on = vec3(mix(-4., wide + 4., position.x + .5), (position.y + .5) * 8., wide);
+        lamp = shine;
+        vec2 place = shop.xy + along * on.x + vec2(-along.y, along.x) * on.y;
+        gl_Position = vec4((place - pane.xy) / pane.z * 2., 0., 1.);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 on;
+      varying vec2 lamp;
+      // the share of the light of an endless window whose lower edge is at this height.
+      float above(float height) {
+        float far = length(vec2(on.y, height));
+        return on.y / far * (atan((on.z - on.x) / far) + atan(on.x / far)) * .159;
+      }
+      void main() {
+        float light = (above(.4) - above(3.)) * (1. - smoothstep(5., 8., on.y));
+        gl_FragColor = vec4(vec3(1., 0., lamp.y) * light * lamp.x * 2.6, 1.);
+      }
+    `,
+  }));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 export function streetLamps(scene, renderer, field) {
   const brightness = { value: 0 }, plane = new T.PlaneGeometry(1, 1);
   const geometry = new T.InstancedBufferGeometry();
@@ -155,14 +211,24 @@ export function streetLamps(scene, renderer, field) {
   geometry.instanceCount = 0;
   const halo = bulbs(geometry, brightness);
   scene.add(halo);
+  const panes = new T.InstancedBufferGeometry(), list = new T.InstancedInterleavedBuffer(new Float32Array(room * pane), pane).setUsage(T.DynamicDrawUsage);
+  panes.index = plane.index;
+  panes.setAttribute("position", plane.getAttribute("position"));
+  panes.setAttribute("shop", new T.InterleavedBufferAttribute(list, 4, 0));
+  panes.setAttribute("shine", new T.InterleavedBufferAttribute(list, 2, 4));
+  panes.instanceCount = 0;
 
   const target = new T.WebGLRenderTarget(side * 2, side * 2, { depthBuffer: false, generateMipmaps: false });
   target.scissorTest = true;
   const windows = spans.map((span) => new T.Vector3(Infinity, Infinity, span));
+  // a column for each window. three.js sends a list again for every object, and a matrix only when it changes.
+  const lampWindows = { value: new T.Matrix4() };
   const floor = pools(geometry), camera = new T.OrthographicCamera();
+  const spill = spills(panes, { pane: floor.pane });
+  floor.scene.add(spill);
   halo.material.addEventListener("dispose", () => {
     target.dispose();
-    floor.scene.children[0].material.dispose();
+    for (const { material } of floor.scene.children) material.dispose();
   });
   let count = 0, version, broken, seen = 0;
 
@@ -181,13 +247,26 @@ export function streetLamps(scene, renderer, field) {
     lamps.addUpdateRange(0, count * 4);
     lamps.needsUpdate = true;
     seen++;
+    // the shops of the nearest cells, as many as there is room for.
+    const files = field.shops(), off = ([file]) => cellDistance(file.x, file.z, x, z);
+    panes.instanceCount = 0;
+    for (const [, rows] of files.sort((a, b) => off(a) - off(b))) {
+      const most = Math.min(rows.length / pane, room - panes.instanceCount);
+      list.array.set(rows.subarray(0, most * pane), panes.instanceCount * pane);
+      panes.instanceCount += most;
+    }
+    list.clearUpdateRanges();
+    list.addUpdateRange(0, panes.instanceCount * pane);
+    list.needsUpdate = true;
   }
 
   function draw(i) {
     const before = renderer.getRenderTarget(), [left, top] = [(i & 1) * side, (i >> 1) * side];
+    windows[i].toArray(lampWindows.value.elements, i * 4);
     target.viewport.set(left, top, side, side);
     target.scissor.set(left, top, side, side);
     floor.pane.value = windows[i];
+    spill.visible = i < sharp;
     renderer.setRenderTarget(target);
     renderer.render(floor.scene, camera);
     renderer.setRenderTarget(before);
@@ -196,11 +275,13 @@ export function streetLamps(scene, renderer, field) {
   return {
     halo, brightness,
     prepare: (pass) => pass(floor.scene.children, () => {
-      geometry.instanceCount = 1;
+      const many = panes.instanceCount;
+      geometry.instanceCount = panes.instanceCount = 1;
       draw(0);
       geometry.instanceCount = 0;
+      panes.instanceCount = many;
     }),
-    uniforms: { lampPools: { value: target.texture }, lampWindows: { value: windows } },
+    uniforms: { lampPools: { value: target.texture }, lampWindows },
     // grows whenever another set of lamps shines.
     get version() { return seen; },
     // the lamps that shine within a range, the nearest first, as [x, y, z, kind].
@@ -217,6 +298,7 @@ export function streetLamps(scene, renderer, field) {
     update(power, raw = "", place) {
       brightness.value = power;
       geometry.instanceCount = 0;
+      halo.visible = false;
       if (!(power > 0)) return;
       const news = version !== field.version || broken !== raw;
       if (news) {
@@ -225,6 +307,7 @@ export function streetLamps(scene, renderer, field) {
         gather(place);
       }
       geometry.instanceCount = count;
+      halo.visible = count > 0;
       windows.forEach((pane, i) => {
         if (!news && Math.max(Math.abs(place.x - pane.x), Math.abs(place.z - pane.y)) < pane.z / 8) return;
         // a window moves in whole steps of its pixels, so no pool changes when it does.

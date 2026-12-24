@@ -40,6 +40,8 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
   }
   if (seen.frame < moving.frame - 1) seen.before.set(seen.now);
   seen.frame = moving.frame;
+  // what stands still moves like the street, and the picture knows that way already.
+  if (seen.now.every((v, i) => v === seen.before[i])) return;
   const at = 24 * moving.count++;
   moving.boxes.set(seen.now, at);
   moving.boxes.set(seen.before, at + 12);
@@ -50,6 +52,8 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
 export const across = 24, down = 14, most = 4;
 
 const box = new Matrix4(), before = new Matrix4(), inside = new Matrix4(), view = new Matrix4();
+// the eight corners of a box on the screen. two corners of an edge differ in one bit, and nought is the corner itself.
+const corners = new Float64Array(24), edges = [0, 1, 2, 4], closest = 0.05;
 const read = (matrix, from) => {
   // the box before this one has left numbers in the last row.
   const { elements: e } = matrix.identity();
@@ -70,17 +74,28 @@ export function spread(now, past, rides, who) {
     read(box, 24 * b);
     read(before, 24 * b + 12);
     const { elements: e } = view.multiplyMatrices(now.lens, box);
-    let left = 1, right = 0, low = 1, high = 0;
     for (let i = 0; i < 8; i++) {
-      const a = i & 1 ? 1 : -1, c = i & 2 ? 1 : -1, d = i & 4 ? 1 : -1, w = e[3] * a + e[7] * c + e[11] * d + e[15];
-      // a box around the camera can be everywhere.
-      const x = w > 0.05 ? (e[0] * a + e[4] * c + e[8] * d + e[12]) / w : NaN, y = (e[1] * a + e[5] * c + e[9] * d + e[13]) / w;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      low = Math.min(low, y);
-      high = Math.max(high, y);
+      const a = i & 1 ? 1 : -1, c = i & 2 ? 1 : -1, d = i & 4 ? 1 : -1;
+      for (let k = 0; k < 3; k++) {
+        const row = k < 2 ? k : 3;
+        corners[3 * i + k] = e[row] * a + e[4 + row] * c + e[8 + row] * d + e[12 + row];
+      }
     }
-    if (Number.isNaN(left)) [left, right, low, high] = [0, 1, 0, 1];
+    // the corners before the eye, and the places where an edge goes behind it. a thing that is fully behind shows
+    // nowhere. it must not take a place in the tiles, because each of them has only a few.
+    let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+    for (let i = 0; i < 8; i++)
+      for (const bit of edges) {
+        const from = 3 * i, to = 3 * (i ^ bit), v = corners[from + 2], w = corners[to + 2];
+        if (v <= closest || (bit && w > closest)) continue;
+        const t = bit ? (v - closest) / (v - w) : 0, deep = v + (w - v) * t;
+        const x = (corners[from] + (corners[to] - corners[from]) * t) / deep;
+        const y = (corners[from + 1] + (corners[to + 1] - corners[from + 1]) * t) / deep;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+      }
     if (right < 0 || left > 1 || high < 0 || low > 1) continue;
     seen.push({ b, left, right, low, high, away: e[15] });
     const rows = [inside.copy(box).invert().multiply(now.inverse).elements, before.premultiply(past.lens).multiply(inside).elements];

@@ -15,6 +15,8 @@ export const light = {
   sun: { value: new Vector3(0, 1, 0) },
   sunFlat: { value: new Vector2(1, 0) },
   sunlight: { value: new Color() },
+  // brings a place in the world onto the shadow map of the street.
+  sunLens: { value: new Matrix4() },
   // the same for a surface that looks up at the open sky and for one that looks down. an
   // upright one gets `skySide` more than their mean, and `skyTilt` more towards the sun.
   skyAbove: { value: new Color() },
@@ -92,7 +94,7 @@ ShaderChunk.light = `
   uniform highp sampler2D skyTable, reachMap;
   uniform sampler2D skyPicture, lastPicture, cloudPicture;
   uniform highp sampler2D cloudShape;
-  uniform highp mat4 lastLens, cloudLens;
+  uniform highp mat4 lastLens, cloudLens, sunLens;
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }
@@ -115,11 +117,19 @@ ShaderChunk.light = `
 
   vec2 panorama(vec3 ray) { return vec2(atan(ray.z, ray.x) * .15915494 + .5, asin(clamp(ray.y, -1., 1.)) * .31830989 + .5); }
 
+  // what a white matte surface sends back from the open sky and the ground.
+  vec3 ambient(vec3 normal) {
+    return mix(skyBelow, skyAbove, .5 + .5 * normal.y) + (1. - normal.y * normal.y) * skySide + dot(normal.xz, sunFlat) * skyTilt;
+  }
+
   // what a smooth or a rough mirror shows of the sky, its clouds and the ground below. the
-  // disc of the sun is not in it: every built-in material has its own highlight for that.
+  // disc of the sun is not in it: every built-in material has its own highlight for that. a
+  // matte thing has no picture in it, and most of a street is matte.
   vec3 skyLight(vec3 ray, float roughness) {
     if (indoors > .5) return mix(skyBelow, skyAbove, .5 + .5 * ray.y);
-    return textureLod(skyPicture, panorama(ray), max(0., 7. + 2. * log2(max(roughness, .01)))).rgb;
+    float matte = smoothstep(.55, .7, roughness);
+    if (matte == 1.) return ambient(ray);
+    return mix(textureLod(skyPicture, panorama(ray), max(0., 7. + 2. * log2(max(roughness, .01)))).rgb, ambient(ray), matte);
   }
   vec3 skyLight(vec3 ray) { return skyLight(ray, 0.); }
 
@@ -179,12 +189,8 @@ ShaderChunk.light = `
   // the share of the sky that the buildings around a place hide.
   float enclosed(vec3 world) { return skyShade > 0. ? skyShade * smoothstep(-25., 72., roofsAt(world.xz) - world.y) : 0.; }
 
-  // what a white matte surface sends back from the open sky and the ground, and the same
-  // for a place in the city, where walls stand before a part of the sky.
-  vec3 ambient(vec3 normal) {
-    return mix(skyBelow, skyAbove, .5 + .5 * normal.y) + (1. - normal.y * normal.y) * skySide + dot(normal.xz, sunFlat) * skyTilt;
-  }
-  // the walls stand beside a street, not above it: the ground still faces a strip of sky.
+  // the light of the sky on a place in the city, where walls stand before a part of it. they
+  // stand beside a street, not above it: the ground still faces a strip of sky.
   vec3 ambient(vec3 normal, float hidden) { return mix(ambient(normal), streetLight, hidden * (1. - .4 * max(normal.y, 0.))); }
   vec3 ambient(vec3 normal, vec3 world) { return ambient(normal, enclosed(world)); }
 
@@ -202,6 +208,8 @@ ShaderChunk.light = `
   Air airTo(vec3 world) {
     highp vec3 way = world - cameraPosition;
     highp float far = max(length(way), .001);
+    // so close to the eye it changes less than one step of a colour.
+    if (far * (airThin.b + airThick + airLow) < .004) return Air(vec3(1.), vec3(0.));
     vec3 ray = way / far;
     vec3 through = passes(far, cameraPosition.y, world.y);
     vec4 edge = indoors > .5 ? vec4(.1 * skyBelow, 0.) : textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
@@ -210,8 +218,9 @@ ShaderChunk.light = `
   // the camera sees only so far. let the last part of the world melt into the sky behind it.
   void melt(inout Air between, vec3 world) {
     highp vec3 way = world - cameraPosition;
-    float gone = smoothstep(.62, .97, length(way) / airEnd);
-    if (gone <= 0.) return;
+    highp float far = dot(way, way) / (airEnd * airEnd);
+    if (far < .3844) return;
+    float gone = smoothstep(.62, .97, sqrt(far));
     between.added = mix(between.added, skyLight(normalize(vec3(way.x, max(way.y, 0.), way.z)), 0.), gone);
     between.through *= 1. - gone;
   }

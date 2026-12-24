@@ -20,7 +20,6 @@ export function flightMix(p, view, before) {
     rumble: ground ? Math.min(1, speed / 70) * (seat === exterior ? 0.42 : 0.29) : 0,
     exposure: seat.engine,
     liftoff: before?.state === 1 && p.state === 2,
-    gearMoved: before?.state === 2 && p.state === 2 && (before.gear >= 0.5) !== (p.gear >= 0.5),
     // the landed pose already has zero sink rate. use the last airborne sample.
     touchdown: before?.state === 2 && p.state === 4 ? Math.min(1, Math.max(0, -before.verticalSpeed / 5)) : null,
   };

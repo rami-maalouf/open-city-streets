@@ -18,6 +18,7 @@ from modules.kit import inset
 from shapely import LineString, Point, Polygon, STRtree
 from shapely.geometry.polygon import orient
 from shapely.ops import split
+from shops import Shops
 from styles import Styles, crowns, reflect
 
 up = Vector((0, 0, 1))
@@ -28,6 +29,8 @@ front, side, rear, plain = range(4)
 field, slope, louvre, iron, timber, pale, dark, dormer = range(8)
 # a wall without bays still counts in steps of three metres, for its grain and its stains.
 blind, stride = 9, 1.2 * 1.11**9
+# metres around the start of a city in which no two neighbours have the same shop.
+downtown = 2000
 # the wall of a steep gable over a bay window has boards along its slopes. it has no street of its own.
 # scene/pack/cells.mjs keeps it and its slopes with the fine work, which only shows from nearby.
 boards = 15
@@ -113,7 +116,9 @@ class Look:
         self.wall, self.trim, self.accent, self.cover = colours
         if (known := styles.fact(key)[7]) and "glass" not in style.get("made", ()):
             self.wall = reflect(known)
-        self.words = styles.names.index(name) | pick.randrange(512) << 7
+        self.name = styles.names.index(name)
+        # the seed of its dice. a part with shops may have one of its own, see scene/shops.py.
+        self.seed, self.seeds = pick.randrange(512), {}
         self.dirt = min(7, max(0, style["dirt"] + pick.choice((-1, 0, 0, 1))))
         self.lit = pick.randrange(8)
         # whole floors fill the height between the foot and the crown. a low house gives up
@@ -141,7 +146,7 @@ class Look:
             self.rows[top] = len(table)
             table.append(
                 (
-                    self.words | self.wall << 16,
+                    self.name | self.seeds.get(top, self.seed) << 7 | self.wall << 16,
                     self.trim | min(8191, round(top * 10)) << 16 | self.dirt << 29,
                     self.accent | min(255, max(0, floors)) << 16 | low << 24 | self.ground << 26,
                     self.cover | crowns.index(self.roof) << 16 | self.step << 20 | self.lit << 28,
@@ -155,6 +160,13 @@ class Look:
         if not count or length < 0.62 * self.style["bay"]:
             return 0, blind
         return count, min(15, max(0, round(math.log(length / count / 1.2, 1.11))))
+
+    def pieces(self, a, b, length, kind):
+        """the wall in parts of sixty bays at most, because a number has no room for more."""
+        count, code = self.bays(kind, length)
+        many = max(1, math.ceil(count / 60))
+        for i in range(many):
+            yield a.lerp(b, i / many), a.lerp(b, (i + 1) / many), count // many, code
 
 
 def beside(walls, tree, eaves):
@@ -218,6 +230,7 @@ def build(g, city, plots, folder):
     covered, middle, out, lengths = beside(walls, tree, eaves)
     level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
     kinds = facing(middle, out, level, tree, eaves, city.roadway)
+    seed_shops(folder, looks, walls, owners, covered, kinds, lengths)
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
@@ -232,6 +245,25 @@ def build(g, city, plots, folder):
             cover_roof(g, city, looks[key], roof, key)
     counts = [int((kinds == k).sum()) for k in range(4)]
     print(len(tables["buildings"]), "buildings,", counts, "walls to the street, the side, the yard and none")
+
+
+def seed_shops(folder, looks, walls, owners, covered, kinds, lengths):
+    """give the buildings seeds that keep the shops of a street apart, where people walk past them."""
+    fronts = defaultdict(list)
+    for (roof, a, b, low, _), key, cover, kind, length in zip(walls, owners, covered, kinds, lengths):
+        if kind == front and max(low, cover) < 1 and a.length < downtown:
+            street = looks[key].street
+            for p, q, bays, code in looks[key].pieces(a, b, length, front):
+                fronts[key, roof.top].append((p, q, street, bays, pack(front, street, bays, code)))
+    shops = Shops(book(folder))
+    for (key, top), streets in fronts.items():
+        looks[key].seeds[top] = shops.seed(streets, looks[key].seed)
+
+
+def book(folder):
+    """the bays, streets and names of a city. scene/modules/sheet.py keeps them with its pictures."""
+    places = folder / "facades.json", folder / "deck/facades.json", folder.parent / "deck/facades.json"
+    return next(path for path in places if path.exists())
 
 
 def straighten(roofs):
@@ -252,13 +284,8 @@ def traders(city, plots):
 
 
 def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
-    count, code = look.bays(kind, length)
     eaves = max(low, min(tops))
-    # a number has room for sixty bays.
-    pieces = max(1, math.ceil(count / 60))
-    for i in range(pieces):
-        p, q = a.lerp(b, i / pieces), a.lerp(b, (i + 1) / pieces)
-        bays = count // pieces
+    for p, q, bays, code in look.pieces(a, b, length, kind):
         number = row, pack(kind, look.street, bays, code)
         if eaves > low + 0.05:
             span = bays or (q - p).length / stride

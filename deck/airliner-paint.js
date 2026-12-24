@@ -457,7 +457,8 @@ function wingPaint(c, w, h, { jet }) {
   g.addColorStop(1, "#d6dadd");
   c.fillStyle = g;
   c.fillRect(0, 0.1 * h, w, 0.9 * h);
-  for (let x = 229; x < 1360; x += 198) stencil(c, x + 38, 348, -1, "NO STEP", 10, 61, "#67778b");
+  // both wings wear this picture. the words read the right way from the seats of the left side.
+  for (let x = 229; x < 1360; x += 198) stencil(c, x + 38, 348, 1, "NO STEP", 10, 61, "#67778b");
   c.fillStyle = "#b92b27";
   c.fillRect(240, 99, 490, 3);
   c.fillRect(730, 99, 3, 146);

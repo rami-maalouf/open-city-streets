@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, code, fleet } from "../scene/editions/runtime.mjs";
+import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
-const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
+const runtime = await code();
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
@@ -28,6 +29,7 @@ beforeEach(async () => {
     for (const name of ["glue.js", "app.wasm", "app.plan", "app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       await fixture(build, name, build);
     }
+    for (const name of engine) await fixture(build, name, "");
     const assets = [];
     for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
       const path = own.includes(name) ? "../scene/" + id : "../deck";

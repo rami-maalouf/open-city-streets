@@ -91,14 +91,14 @@ improve("shadowmap_vertex", [
 ]);
 const shadowVarying = "varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];";
 improve("shadowmap_pars_vertex", [[shadowVarying, ""]]);
-improve("shadowmap_pars_fragment", [[shadowVarying, "uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];"]]);
+improve("shadowmap_pars_fragment", [[shadowVarying, ""]]);
 improve("lights_fragment_begin", [
   ["directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunlit > 0.
 		#ifndef USE_CLEARCOAT
 			&& dot( geometryNormal, directLight.direction ) > 0.
 		#endif
 		) ? getShadow( directionalShadowMap`],
-  ["vDirectionalShadowCoord[ i ]", `( directionalShadowMatrix[ i ] * vec4( ${worldPoint}
+  ["vDirectionalShadowCoord[ i ]", `( sunLens * vec4( ${worldPoint}
 			+ nonPerturbedNormal * mat3( viewMatrix ) * directionalLightShadow.shadowNormalBias, 1. ) )`],
 ]);
 

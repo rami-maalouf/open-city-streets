@@ -4,7 +4,7 @@ The files in each city's `land` folder hold the colour, the relief and the house
 
 The colour and the land cover contain modified Copernicus Sentinel data (2021) processed by the [ESA WorldCover consortium](https://esa-worldcover.org/en/data-access) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the Sentinel-2 RGBNIR annual composite and the 2021 v200 land cover classification. See [Zanaga et al. 2022](https://doi.org/10.5281/zenodo.7254221). The game resamples them, removes what is left of the light and adds roads, roofs, trees and fields.
 
-The relief uses the [Copernicus GLO-30 digital elevation model](https://registry.opendata.aws/copernicus-dem/). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Close to the eye the drawn ground follows the coarser height grid that cars and planes touch.
+The relief uses the [Copernicus GLO-30 digital elevation model](https://registry.opendata.aws/copernicus-dem/). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. Close to the eye the drawn ground follows the coarser height grid that cars and planes touch.
 
 The houses are the building outlines of [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), reduced to boxes. They are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Heights without a survey are estimates.
 

@@ -1,10 +1,10 @@
 # Beirut driving map sources
 
-The compiled `beirut.json` database is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep both credits with the map.
+The compiled `beirut.json` and `facts.json` databases are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep both credits with the map.
 
 > The Beirut Built Environment Database, by the Beirut Urban Lab (American University of Beirut) and Lebanon's National Council for Scientific Research (CNRS).
 
-The lab publishes its [license and credit instructions](https://www.beiruturbanlab.com/en/Details/2038/mapping-beirut%E2%80%99s-built-environment-2018-2024-surveys-released) separately from the [2023 building layer](https://services3.arcgis.com/tuNLpt6Wfhd22qmO/ArcGIS/rest/services/Building_2023_21022025/FeatureServer/0). The extractor requests only geometry, `OBJECTID` and `Building_Hight_m`. It uses the supplied heights for 17,679 buildings. For 391 records with missing heights, it sets `source` to `estimate` and uses 6 m for footprints under 100 m² or 15 m otherwise. Multipart buildings and repaired outlines produce 18,101 exterior rings from 18,070 records. Inner courtyards are filled.
+The lab publishes its [license and credit instructions](https://www.beiruturbanlab.com/en/Details/2038/mapping-beirut%E2%80%99s-built-environment-2018-2024-surveys-released) separately from the [2023 building layer](https://services3.arcgis.com/tuNLpt6Wfhd22qmO/ArcGIS/rest/services/Building_2023_21022025/FeatureServer/0). The extractor requests only geometry, `OBJECTID` and `Building_Hight_m`. [`facts.py`](facts.py) reads `Sector`, `GroundFloorUse`, `Status2022`, `NoofFloor` and `YearCompleted` from the same layer, saved on 23 December 2026, so that a building gets the shops, the floors and the style of its time. It uses the supplied heights for 17,679 buildings. For 391 records with missing heights, it sets `source` to `estimate` and uses 6 m for footprints under 100 m² or 15 m otherwise. Multipart buildings and repaired outlines produce 18,101 exterior rings from 18,070 records. Inner courtyards are filled.
 
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Streets, coastline, green spaces, trees, walking paths, plazas and points of interest come from the [BBBike Beirut extract](https://download.bbbike.org/osm/bbbike/Beirut/). The snapshot dated 5 December 2026 has SHA-256 `e150212caff034b127a00fa8fb11a60fd5c5bbe4ae8abf2991680e0bbe5354d9`.
 
