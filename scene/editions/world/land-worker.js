@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, crest, survey } from "./land-grid.js";
 import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
@@ -479,6 +479,8 @@ function ground(h, level, parts, row, col, nodes) {
         // the true relief passes through the same corners, so a road or a house never hangs in the air.
         y += mix(mix(miss(0, 0), miss(0, 1), f), mix(miss(1, 0), miss(1, 1), f), e);
       }
+      // the levels above the second one are only seen from more than six kilometres away.
+      if (level > 2) y = crest(h, Math.round(v), Math.round(u), y);
       out[k] = y;
       out[k + 1] = felt;
       for (let q = 0; q < 4; q++) {

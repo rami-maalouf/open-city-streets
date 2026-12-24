@@ -84,3 +84,13 @@ export function heights(d, base, unit) {
   for (let k = 0; k < h.length; k++) h[k] *= unit;
   return h;
 }
+
+// from afar the land is an outline, and a peak between two posts would be missing in it. so in the mountains a post
+// of a far tile is as high as the highest sample around it. flat land stays as it is, and with it the far streets.
+export function crest(h, row, col, y) {
+  const reach = relief / (posts - 1) / 2;
+  let peak = y;
+  for (let r = row - reach; r <= row + reach; r++)
+    for (let c = col - reach; c <= col + reach; c++) peak = Math.max(peak, h[(spare + r) * samples + spare + c]);
+  return Math.max(y, peak - 15);
+}

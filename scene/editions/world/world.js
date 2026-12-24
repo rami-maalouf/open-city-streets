@@ -148,6 +148,7 @@ export async function loadWorld(signal, pace) {
       (squares, strip, edges) => landscape.renew(...edges),
       (squares, strip) => highways?.join?.(strip),
       life.renew,
+      streetLights.renew,
       drawBase.renew,
       () => atlas.paint(),
     );
