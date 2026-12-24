@@ -95,6 +95,7 @@ export function createWarmup(renderer, scene, signal, changed) {
     jobs = batch = [];
     asides.length = 0;
     pixel.dispose();
+    for (const dot of dots.values()) dot.dispose();
     scene.removeEventListener("childadded", note);
   }, { once: true });
 
@@ -145,12 +146,25 @@ export function createWarmup(renderer, scene, signal, changed) {
     for (const material of materials) if (known.has(material)) known.get(material).version = material.version;
   }
 
+  // what the sun sees of the city stays as it is. the shade of a stand-in goes to a map of one point.
+  const dots = new Map();
+  function dotOf(map) {
+    if (!dots.has(map)) {
+      const dot = map.clone();
+      dot.setSize(1, 1);
+      dots.set(map, dot);
+    }
+    return dots.get(map);
+  }
+
   // the shaders of the scene depend on its lights, so they are there every time.
   function draw(objects) {
     const lights = [], { children, onBeforeRender } = scene, { shadowMap } = renderer;
     const target = renderer.getRenderTarget(), { needsUpdate } = shadowMap;
     scene.traverseVisible((node) => node.isLight && lights.push(node));
+    const shades = lights.filter(({ shadow }) => shadow?.map).map(({ shadow }) => [shadow, shadow.map]);
     try {
+      for (const [shadow, map] of shades) shadow.map = dotOf(map);
       scene.children = [...lights, ...objects];
       scene.onBeforeRender = nothing;
       // shade has small shaders of its own.
@@ -158,6 +172,7 @@ export function createWarmup(renderer, scene, signal, changed) {
       renderer.setRenderTarget(pixel);
       renderer.render(scene, eye);
     } finally {
+      for (const [shadow, map] of shades) shadow.map = map;
       scene.children = children;
       scene.onBeforeRender = onBeforeRender;
       renderer.setRenderTarget(target);

@@ -57,8 +57,26 @@ function stand(...objects) {
     await asked.promise;
     asked = Promise.withResolvers();
   };
-  return { scene, seen, warmup, picture, closing };
+  return { scene, seen, warmup, renderer, picture, closing };
 }
+
+test("the shade of the city stays while the card builds the shader of another shade", async () => {
+  const { scene, warmup, renderer, picture } = stand(box("tower")), sun = scene.children.at(-1), map = new T.WebGLRenderTarget(8, 8);
+  sun.shadow.map = map;
+  const used = [];
+  // three.js draws the shade once and puts the wish back.
+  renderer.render = () => {
+    used.push(sun.shadow.map);
+    renderer.shadowMap.needsUpdate = false;
+  };
+  warmup.ready();
+  await picture();
+  await warmup.add([Object.assign(box("house"), { castShadow: true })]);
+  expect(used.length).toBeGreaterThan(0);
+  for (const other of used) expect([other === map, other.width]).toEqual([false, 1]);
+  expect(sun.shadow.map).toBe(map);
+  expect(renderer.shadowMap.needsUpdate).toBeFalsy();
+});
 
 test("the first picture waits until the card has every shader, also of what is hidden", async () => {
   const garage = box("garage");
