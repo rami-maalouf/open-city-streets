@@ -1,5 +1,5 @@
 use super::{
-    airports::{self, BOUNDS, RUNWAYS},
+    airports::{BOUNDS, RUNWAYS},
     controller::Controls,
     ground::Ground,
     location,
@@ -447,23 +447,29 @@ fn inside(p: Vec2) -> bool {
 }
 
 // the parts of the map that the page should send now, on the ground and for a plane.
-pub(super) fn wanted(w: &World) -> [String; 2] {
+pub(super) fn wanted(w: &World) -> [String; 3] {
     let driver = w.resource::<super::Driver>();
     let flight = w.resource::<Flight>();
     let journey = w.resource::<Journey>();
     // the player goes on while a journey waits.
-    let [mut streets, mut roofs] = [Vec::new(), Vec::new()];
+    let ground = &driver.ground;
+    let [mut streets, mut roofs, mut land] = [const { Vec::new() }; 3];
     if flight.active {
-        roofs = driver.ground.roofs_ahead(flight.position, flight.altitude);
+        roofs = ground.roofs_ahead(flight.position, flight.altitude);
+        land = ground.land_ahead(flight.position, Some(flight.altitude));
     } else {
-        streets = driver.ground.streets_ahead(driver.position);
+        streets = ground.streets_ahead(driver.position);
+        land = ground.land_ahead(driver.position, None);
     }
-    match journey.goal {
-        Some(goal) if journey.aloft => roofs.extend(driver.ground.roofs_ahead(goal, 0.)),
-        Some(goal) => streets.extend(driver.ground.streets_ahead(goal)),
-        None => {}
+    if let Some(goal) = journey.goal {
+        if journey.aloft {
+            roofs.extend(ground.roofs_ahead(goal, 0.));
+        } else {
+            streets.extend(ground.streets_ahead(goal));
+        }
+        land.extend(ground.land_ahead(goal, journey.aloft.then_some(0.)));
     }
-    [streets, roofs].map(super::ground::names)
+    [streets, roofs, land].map(super::ground::names)
 }
 
 // whether the map of the place where a journey ends is still missing, and that place.
@@ -597,9 +603,9 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             f.position = position;
             f.heading = h;
             f.track_heading = h;
-            let roof = w.resource::<super::Driver>().ground.roof(x, z);
+            let ground = &w.resource::<super::Driver>().ground;
             f.altitude = y
-                .max(airports::roof(x, z).max(roof) + 250.)
+                .max(location::roof(ground, x, z).max(ground.roof(x, z)) + 250.)
                 .clamp(150., CEILING);
             f.phase = Phase::Airborne;
             f.throttle = 0.86;
@@ -1307,7 +1313,9 @@ impl Flight {
         let across = Vec2::new(-nose.y, nose.x) * math::cos(self.bank);
         let drop = math::sin(self.bank);
         let hits = |p: Vec2, height: f32| {
-            let floor = ground.roof(p.x, p.y).max(airports::roof(p.x, p.y));
+            let floor = ground
+                .roof(p.x, p.y)
+                .max(location::roof(ground, p.x, p.y));
             (floor > 0. && height <= floor) || height < 0.
         };
         if hits(self.position, self.altitude) {

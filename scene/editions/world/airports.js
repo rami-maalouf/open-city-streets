@@ -341,7 +341,8 @@ function* createSite(scene, site, roads) {
   return { group, animate, dispose };
 }
 
-export function createAirports({ scene, data, signal, schedule, prepare }) {
+// settled says that a pause does no harm any more. the first airport with its aircraft needs one.
+export function createAirports({ scene, data, signal, schedule, prepare, settled = () => true }) {
   const sites = new Map(), growing = new Map();
   let seconds = 0;
   // it grows between the pictures while it is far away, and stands there once the card has what it needs.
@@ -381,7 +382,8 @@ export function createAirports({ scene, data, signal, schedule, prepare }) {
     seconds += Math.max(0, dt);
     const dark = sunlight(hour).lights;
     for (const airport of data.airports) {
-      const away = Math.hypot(player.x - airport.access[0], player.z - airport.access[1]), near = away < 11600;
+      const away = Math.hypot(player.x - airport.access[0], player.z - airport.access[1]);
+      const near = away < (settled() ? 11600 : 4000);
       const view = sites.get(airport.id) ?? (near ? grow(airport, away) : null);
       if (!view) continue;
       view.group.visible = near;

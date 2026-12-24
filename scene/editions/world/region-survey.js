@@ -51,6 +51,10 @@ class Chunk {
     this.refs = refs;
     this.#houses = houses;
   }
+  // all their numbers in one row.
+  get houses() {
+    return this.#houses;
+  }
   // each house is [south, west, width, depth, height, angle] of its middle.
   get blocks() {
     return (this.#blocks ??= Array.from({ length: this.#houses.length / 6 }, (_, n) => [
@@ -77,11 +81,26 @@ export function chunkMap({ ids, refs, firstRef, houses, firstHouse }) {
 // lots with a house of their own kind. they lie in lists of their own.
 export const lotsOf = ({ hills, eastBay, campus }) => [hills?.homes, eastBay?.lots, campus?.lots].map((lots) => lots ?? []);
 
-// find what lies in each chunk. a chunk also lists a piece of road that only passes through. nobody needs
-// the houses of the district, on an airfield, or with a model of their own.
+// whether a house may stand at a place: neither in the district, which has its own, nor on an airfield.
+export function clearOf([north, east, south, west], airports) {
+  const runways = airports.flatMap((site) => site.runways);
+  return (x, z) => {
+    if (Math.max(north - x, east - z, x - south, z - west) <= 5) return false;
+    for (const [, , a, b, c, d] of runways) {
+      const dx = c - a,
+        dz = d - b;
+      const t = Math.max(-0.25, Math.min(1.25, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+      if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < 122 ** 2) return false;
+    }
+    return true;
+  };
+}
+
+// find what lies in each chunk. a chunk also lists a piece of road that only passes through. a house with a
+// model of its own is not in the list.
 export function sortChunks({ roads, buildings, airports, core, ...rest }, custom) {
-  const [north, east, south, west] = core;
-  const chunks = new Map();
+  const chunks = new Map(),
+    clear = clearOf(core, airports);
   function add(i, j) {
     const id = key(i, j);
     if (!chunks.has(id)) chunks.set(id, { refs: [], houses: [] });
@@ -107,21 +126,10 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
     }
     r++;
   }
-  const runways = airports.flatMap((site) => site.runways);
-  function airside(x, z) {
-    for (const [, , a, b, c, d] of runways) {
-      const dx = c - a,
-        dz = d - b;
-      const t = Math.max(-0.25, Math.min(1.25, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
-      if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < 122 ** 2) return true;
-    }
-    return false;
-  }
   for (const lots of lotsOf(rest)) for (const [x, z] of lots) add(cell(x), cell(z));
   for (const house of buildings) {
     const [x, z] = house;
-    if (Math.max(north - x, east - z, x - south, z - west) > 5 && !airside(x, z) && !custom?.(house))
-      add(cell(x), cell(z)).houses.push(...house);
+    if (clear(x, z) && !custom?.(house)) add(cell(x), cell(z)).houses.push(...house);
   }
   const list = [...chunks.values()],
     ids = Int32Array.from(chunks.keys());

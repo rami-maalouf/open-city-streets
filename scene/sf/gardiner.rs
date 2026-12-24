@@ -93,9 +93,8 @@ impl Driver {
         let facing = self.forward();
         let a = last + facing * 3.;
         let b = last - facing * 3.;
-        let grade = (super::super::location::terrain(a.x, a.y)
-            - super::super::location::terrain(b.x, b.y))
-            / 6.;
+        let height = |p: Vec2| super::super::location::terrain(&self.ground, p.x, p.y);
+        let grade = (height(a) - height(b)) / 6.;
         if grade.abs() < 0.01 {
             return;
         }
@@ -123,7 +122,7 @@ impl Driver {
         // an oblique approach underneath a high deck must not join it.
         if self.highway == 0
             && self.velocity.length_squared() > 1.
-            && (s.height - super::super::location::terrain(last.x, last.y)).abs() > 5.
+            && (s.height - super::super::location::terrain(&self.ground, last.x, last.y)).abs() > 5.
         {
             return false;
         }

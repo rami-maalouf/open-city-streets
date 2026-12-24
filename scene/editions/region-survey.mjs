@@ -9,6 +9,9 @@ const whole = (n, unit) => {
 };
 
 export function packSurvey({ roads, buildings, ...rest }, custom) {
+  // a house with a model of its own shows elsewhere, but the simulation needs its walls.
+  const modelled = custom ? buildings.filter(custom) : [];
+  if (modelled.length) rest.modelled = modelled;
   const columns = Object.fromEntries(streams.map((name) => [name, []]));
   function put(stream, value) {
     while (value > 127) {

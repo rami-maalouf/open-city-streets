@@ -19,12 +19,13 @@ const words = {
 };
 
 // context: what the parts of the region share, see world.js. dress(parts) gives them the light and the
-// weather, look(region) lets them follow the player, prepare(parts) brings them to the graphics card, and
-// arrive(region, models, airports) says that everything stands.
-export function surroundings({ context, scene, open, dress, look, prepare, arrive }) {
+// weather, look(region) lets them follow the player, and prepare(parts) brings them to the graphics card.
+// arrive(region) says that the land stands, and fly(models, airports) that an aircraft can start. where() is
+// the place of the player.
+export function surroundings({ context, scene, open, dress, look, prepare, where, arrive, fly }) {
   const { view, signal } = context;
   const pace = createPace(signal), dock = atlasDock(), early = new AbortController();
-  let here = false, coming;
+  let here = false, settled = false, aloft = false, land, air;
 
   // the button is there from the start, and so is its key. the atlas listens to both as soon as it is built,
   // but it hears nothing until everything stands.
@@ -58,6 +59,7 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
     };
     const region = await world.mount({
       ...context, scene: stage, pace, dock,
+      settled: () => settled,
       // what grows later has its light and its weather before the card gets it.
       prepare(root) {
         dress(root);
@@ -83,30 +85,51 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
       ready.push(prepare(parts));
       await pace.rest();
     }
-    await Promise.all([...ready, models.prepareAircraft(context.renderer)]);
+    await Promise.all(ready);
     signal.throwIfAborted();
     here = true;
     early.abort();
     Object.assign(scene.userData, stage.userData);
     scene.add(...waiting.children);
-    arrive(region, models, world.airports);
+    arrive(region);
+    return { region, models, airports: world.airports };
+  }
+  // the shader of the aircraft is the largest of all, and the picture stops for it. so it comes when nobody drives,
+  // and with it the airports around the city, where aircraft stand.
+  async function rise({ region, models, airports }) {
+    await pace.calm(where);
+    settled = true;
+    await models.prepareAircraft(context.renderer);
+    do {
+      look(region);
+      await pace.rest();
+    } while (region.busy());
+    signal.throwIfAborted();
+    aloft = true;
+    fly(models, airports);
   }
   // after an error the next try begins again.
-  const begin = () => (coming ??= bring().catch((error) => {
-    coming = undefined;
+  const bringLand = () => (land ??= bring().catch((error) => {
+    land = undefined;
     throw error;
   }));
+  const bringAir = () => (air ??= bringLand().then(rise).catch((error) => {
+    air = undefined;
+    throw error;
+  }));
+  const flying = (why) => why === "flight" || why === "arrival";
   return {
     patience: 60000,
     words: (why) => words[why](),
-    here: () => here,
+    here: (why) => (flying(why) ? aloft : here),
     // nobody waits for it yet.
-    prepare: () => begin().catch((error) => signal.aborted || console.error(error)),
+    prepare: () => bringAir().catch((error) => signal.aborted || console.error(error)),
     // somebody waits behind the dialog, so the steps are longer.
-    load(attempt) {
+    load(attempt, why) {
+      const relax = () => (pace.hurry = false);
       pace.hurry = true;
-      attempt.addEventListener("abort", () => (pace.hurry = false), { once: true });
-      return begin();
+      attempt.addEventListener("abort", relax, { once: true });
+      return (flying(why) ? bringAir() : bringLand()).finally(relax);
     },
     rest() {},
     dispose() {},

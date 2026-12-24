@@ -6,6 +6,7 @@
 // player moves. so a larger city costs the simulation nothing. a plane asks for the roofs of
 // the cells below it in the same way.
 use super::district::{BOUNDS, TALLEST};
+use super::location::{self, HIGHEST, SIDE};
 use super::road_data::G63;
 use exact_game::*;
 use std::fmt::Write;
@@ -23,7 +24,7 @@ const ROOF: f32 = 4.;
 const ROOFS: usize = (CELL / ROOF) as usize;
 const SKY: f32 = 1000.;
 // the oldest piece leaves when there are more.
-const KEEP: usize = 64;
+const KEEP: usize = 96;
 
 pub(crate) type Cell = (i32, i32);
 
@@ -318,10 +319,53 @@ impl Roofs {
     }
 }
 
-// one piece of the map: what stands on the ground of a cell, or how high it reaches.
+// a square of the land around a district, see scene/editions/world/region-ground.js.
+pub(crate) struct Land {
+    cell: Cell,
+    // the corners of its steps on the raster of the region, row after row.
+    pub heights: Vec<f32>,
+    pub houses: Vec<[f32; 6]>,
+}
+
+impl Land {
+    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        const CORNERS: usize = (SIDE + 1) * (SIDE + 1);
+        if bytes.is_empty() {
+            return Some(Self {
+                cell,
+                heights: vec![0.; CORNERS],
+                houses: Vec::new(),
+            });
+        }
+        let mut r = Reader {
+            bytes,
+            corner: (0, 0),
+            place: (0, 0),
+        };
+        let mut height = 0i32;
+        let mut heights = Vec::with_capacity(CORNERS);
+        for _ in 0..CORNERS {
+            height = height.checked_add(r.number()?)?;
+            heights.push(height as f32);
+        }
+        let houses = r.list(|r| {
+            let [x, z] = r.go()?;
+            let mut size = || Some(r.number()? as f32 / 100.);
+            Some([x, z, size()?, size()?, size()?, r.number()? as f32 / 1e4])
+        })?;
+        r.bytes.is_empty().then_some(Self {
+            cell,
+            heights,
+            houses,
+        })
+    }
+}
+
+// one piece of the map: what stands on the ground of a cell, how high it reaches, or a square of the land.
 enum Piece {
     Block(Block),
     Roofs(Roofs),
+    Land(Land),
 }
 
 impl Piece {
@@ -334,6 +378,7 @@ impl Piece {
         match kind {
             "ground" => Block::new(cell, &bytes).map(Self::Block),
             "roofs" => Roofs::new(cell, &bytes).map(Self::Roofs),
+            "land" if location::REGIONAL => Land::new(cell, &bytes).map(Self::Land),
             _ => None,
         }
     }
@@ -363,6 +408,7 @@ fn open<T>(bytes: &[u8], read: fn(Cell, &[u8]) -> Option<T>) -> Vec<T> {
 #[cfg(any(target_arch = "wasm32", test))]
 static START: LazyLock<Vec<Block>> =
     LazyLock::new(|| open(include_bytes!("start.bin"), Block::new));
+static NEAR: LazyLock<Vec<Land>> = LazyLock::new(|| open(location::LAND_START, Land::new));
 #[cfg(not(target_arch = "wasm32"))]
 static GROUND: &[u8] = include_bytes!("ground.bin");
 #[cfg(not(target_arch = "wasm32"))]
@@ -371,6 +417,8 @@ static ROOFTOPS: &[u8] = include_bytes!("skyline.bin");
 static CITY: LazyLock<Vec<Block>> = LazyLock::new(|| open(GROUND, Block::new));
 #[cfg(not(target_arch = "wasm32"))]
 static SKYLINE: LazyLock<Vec<Roofs>> = LazyLock::new(|| open(ROOFTOPS, Roofs::new));
+#[cfg(not(target_arch = "wasm32"))]
+static REGION: LazyLock<Vec<Land>> = LazyLock::new(|| open(location::LAND, Land::new));
 
 #[cfg(test)]
 thread_local! {
@@ -381,6 +429,7 @@ thread_local! {
 struct Home {
     blocks: &'static [Block],
     roofs: &'static [Roofs],
+    land: &'static [Land],
     whole: bool,
 }
 
@@ -390,6 +439,7 @@ fn home() -> Home {
         return Home {
             blocks: &START,
             roofs: &[],
+            land: &NEAR,
             whole: false,
         };
     }
@@ -397,6 +447,7 @@ fn home() -> Home {
     return Home {
         blocks: &CITY,
         roofs: &SKYLINE,
+        land: &REGION,
         whole: true,
     };
     #[cfg(target_arch = "wasm32")]
@@ -438,6 +489,7 @@ impl Ground {
             let known = match Piece::read(text) {
                 Some(Piece::Block(block)) if self.block(block.cell).is_none() => Piece::Block(block),
                 Some(Piece::Roofs(roofs)) if self.roofs(roofs.cell).is_none() => Piece::Roofs(roofs),
+                Some(Piece::Land(land)) if self.land(land.cell).is_none() => Piece::Land(land),
                 _ => continue,
             };
             if self.given.len() == KEEP {
@@ -466,6 +518,18 @@ impl Ground {
             Ok(i) => Some(&home[i]),
             Err(_) => self.read.iter().find_map(|piece| match piece {
                 Piece::Roofs(roofs) if roofs.cell == cell => Some(roofs),
+                _ => None,
+            }),
+        }
+    }
+
+    // none is flat land without a house, or land that the page still has to bring.
+    pub fn land(&self, cell: Cell) -> Option<&Land> {
+        let home = home().land;
+        match home.binary_search_by_key(&cell, |land| land.cell) {
+            Ok(i) => Some(&home[i]),
+            Err(_) => self.read.iter().find_map(|piece| match piece {
+                Piece::Land(land) if land.cell == cell => Some(land),
                 _ => None,
             }),
         }
@@ -518,24 +582,60 @@ impl Ground {
         cells
     }
 
+    // the squares of the land that are missing around a place, the nearest first.
+    fn beyond(&self, p: Vec2, height: f32, reach: f32) -> Vec<Cell> {
+        if home().whole || !location::REGIONAL || height > HIGHEST {
+            return Vec::new();
+        }
+        let reach = Vec2::splat(reach);
+        let (a, b, middle) = (
+            location::square(p - reach),
+            location::square(p + reach),
+            location::square(p),
+        );
+        // the raster counts from the west.
+        let mut cells: Vec<_> = (a.0..=b.0)
+            .flat_map(|i| (b.1..=a.1).map(move |j| (i, j)))
+            .filter(|&cell| self.land(cell).is_none())
+            .collect();
+        cells.sort_by_key(|&(i, j)| ((i - middle.0).abs().max((j - middle.1).abs()), i, j));
+        cells
+    }
+
+    // whether the land is here that a step at this place can touch. a road on a bridge needs it too.
+    pub fn stands(&self, p: Vec2) -> bool {
+        self.beyond(p, 0., NEED).is_empty()
+    }
+
     // whether everything is here that a step at this place can touch.
     pub fn covers(&self, p: Vec2) -> bool {
-        self.missing(p, NEED, |cell| self.block(cell).is_some())
-            .is_empty()
+        self.stands(p)
+            && self
+                .missing(p, NEED, |cell| self.block(cell).is_some())
+                .is_empty()
     }
 
     // the same for a wing that comes this far before the next look. nothing stands above the
     // tallest roof.
     pub fn clears(&self, p: Vec2, height: f32, reach: f32) -> bool {
-        height > TALLEST
-            || self
-                .missing(p, reach.min(SKY), |cell| self.roofs(cell).is_some())
-                .is_empty()
+        self.beyond(p, height, reach.min(SKY)).is_empty()
+            && (height > TALLEST
+                || self
+                    .missing(p, reach.min(SKY), |cell| self.roofs(cell).is_some())
+                    .is_empty())
     }
 
     // what the page should send for a player on the ground.
     pub fn streets_ahead(&self, p: Vec2) -> Vec<Cell> {
         self.missing(p, AHEAD, |cell| self.block(cell).is_some())
+    }
+
+    // the land around a player on the ground, and around a pilot.
+    pub fn land_ahead(&self, p: Vec2, height: Option<f32>) -> Vec<Cell> {
+        match height {
+            Some(height) => self.beyond(p, height - 200., SKY),
+            None => self.beyond(p, 0., AHEAD),
+        }
     }
 
     // and for a pilot, who climbs and sinks slowly.
@@ -631,7 +731,11 @@ mod tests {
         out
     }
     fn piece(kind: &str, cell: Cell) -> String {
-        let bytes = if kind == "ground" { GROUND } else { ROOFTOPS };
+        let bytes = match kind {
+            "ground" => GROUND,
+            "roofs" => ROOFTOPS,
+            _ => location::LAND,
+        };
         let found = shelf(bytes).find(|(at, _)| *at == cell);
         let text = base64(found.map_or(&[], |(_, bytes)| bytes));
         format!("{kind} {} {} {text}", cell.0, cell.1)
@@ -639,7 +743,7 @@ mod tests {
     // answer like deck/map-supply.js. true when there was a question.
     fn answer(game: &mut Game) -> bool {
         let mut asked = false;
-        for kind in ["ground", "roofs"] {
+        for kind in ["ground", "roofs", "land"] {
             for cell in read(game, kind).split_whitespace() {
                 let (x, z) = cell.split_once('_').unwrap();
                 game.post(piece(kind, (x.parse().unwrap(), z.parse().unwrap())));
@@ -751,6 +855,66 @@ mod tests {
         assert!(ground.given.is_empty());
         ground.receive(&[good.clone(), good]);
         assert_eq!(ground.given.len(), 1);
+    }
+
+    // the land of a region comes in squares, and nobody may notice that.
+    #[test]
+    fn a_region_in_squares_is_the_whole_region() {
+        if !location::REGIONAL {
+            return;
+        }
+        let [north, east, south, west] = crate::airports::BOUNDS;
+        let near = |p: Vec2| {
+            let ([n, e, s, w], d) = (BOUNDS, 24.);
+            p.x > n - d && p.x < s + d && p.y > e - d && p.y < w + d
+        };
+        PAGE.set(true);
+        let mut ground = Ground::default();
+        let mut places = Vec::new();
+        // a spiral from the start of the game to the edge of the region.
+        for i in 0..6000 {
+            let (turn, far) = (i as f32 * 0.7, 0.5 * (south - north) * (i as f32 / 6000.));
+            let p = location::START + Vec2::new(math::cos(turn), math::sin(turn)) * far;
+            if (north..south).contains(&p.x) && (east..west).contains(&p.y) {
+                places.push(p);
+            }
+        }
+        let look = |ground: &Ground, p: Vec2| {
+            let mut near: Vec<_> = location::nearby(ground, p.x, p.y).collect();
+            near.retain(|[x, z, ..]| p.distance(Vec2::new(*x, *z)) < 60.);
+            (location::terrain(ground, p.x, p.y), location::roof(ground, p.x, p.y), near)
+        };
+        let mut paged = Vec::new();
+        for &p in &places {
+            let wanted = ground.beyond(p, 0., NEED);
+            assert!(!near(p) || wanted.is_empty(), "the start lacks {wanted:?}");
+            let messages: Vec<_> = wanted.iter().map(|&cell| piece("land", cell)).collect();
+            ground.receive(&messages);
+            assert!(ground.stands(p), "{p}");
+            paged.push(look(&ground, p));
+        }
+        assert!(ground.given.len() <= KEEP);
+        PAGE.set(false);
+        let whole = Ground::default();
+        let mut high = 0;
+        for (&p, paged) in places.iter().zip(paged) {
+            high += usize::from(paged.1 > 1.);
+            assert_eq!(look(&whole, p), paged, "{p}");
+        }
+        assert!(high > 100, "only {high} places are high");
+    }
+
+    // a jet over the houses beyond the district, from the page and from the whole region.
+    #[test]
+    fn a_plane_meets_the_same_land_from_the_page() {
+        if !location::REGIONAL {
+            return;
+        }
+        let [x, z] = [location::START.x + 5000., location::START.y + 2000.];
+        let cruise = format!("1,cruise,{x},{z},0.7,300");
+        let keys = ["KeyW", "ShiftLeft"];
+        let whole = record(false, &cruise, "flight", &keys, 2400);
+        assert_eq!(record(true, &cruise, "flight", &keys, 2400), whole);
     }
 
     #[test]

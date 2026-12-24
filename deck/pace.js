@@ -45,6 +45,19 @@ export function createPace(signal, short = 4, long = 40) {
         await pace.rest();
       }
     },
+    // some work cannot be cut, and the picture stops for it. this waits until the player stands somewhere for a
+    // moment. where() names the place. it does not wait for more than a minute, nor when somebody needs the work now.
+    async calm(where, { step = 150, most = 60000 } = {}) {
+      let last, quiet = 0;
+      await soon();
+      for (let left = most / step; quiet < 3 && left > 0 && !pace.hurry; left--) {
+        await new Promise((done) => setTimeout(done, step));
+        signal?.throwIfAborted();
+        const place = where();
+        quiet = place === last ? quiet + 1 : 0;
+        last = place;
+      }
+    },
   };
   return pace;
 }

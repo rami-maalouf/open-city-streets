@@ -106,15 +106,28 @@ const lit = (shader) => {
   );
 };
 
-// the picture of the land. the browser takes it apart beside the page, and makes it smaller for the maps.
-const picture = () => asset("world.webp").then((r) => r.blob());
-const forMaps = (blob) => createImageBitmap(blob, { resizeHeight: 2560 });
+// the picture of the land, once for each wish. a worker takes it apart.
+function pictures(...wishes) {
+  const worker = new Worker(new URL("picture-worker.js", import.meta.url), { type: "module" });
+  const jobs = wishes.map(() => Promise.withResolvers()), all = jobs.map(({ promise }) => promise);
+  const fail = (error) => jobs.forEach(({ reject }) => reject(Error(error)));
+  worker.onmessage = ({ data: { n, image, error } }) => (error ? fail(error) : jobs[n].resolve(image));
+  worker.onerror = () => fail("Unable to load the picture of the land");
+  Promise.allSettled(all).then(() => worker.terminate());
+  worker.postMessage({ url: new URL("world.webp", import.meta.url).href, wishes });
+  return all;
+}
+const forMaps = { resizeHeight: 2560 };
+const forLand = { imageOrientation: "flipY", colorSpaceConversion: "none", premultiplyAlpha: "none" };
 export function loadChart() {
-  const chart = picture().then(forMaps);
+  const [chart] = pictures(forMaps);
   // a map without its picture still shows the roads.
   chart.catch(() => {});
   return chart;
 }
+
+// the same heights as the simulation has them.
+export const raster = () => samples;
 
 // the heights that everything stands on.
 export async function loadHeights(profile) {
@@ -134,9 +147,9 @@ export async function loadHeights(profile) {
 }
 
 export async function createTerrain({ scene, profile, renderer, send, pace }) {
-  const heights = loadHeights(profile), blob = await picture(), chart = forMaps(blob), data = await heights;
+  const [land, chart] = pictures(forLand, forMaps);
   chart.catch(() => {});
-  const image = await createImageBitmap(blob, { imageOrientation: "flipY", colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const [data, image] = await Promise.all([loadHeights(profile), land]);
   const texture = Object.assign(new T.Texture(), { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   await sendInBands(renderer, send, texture, image);
   const group = new T.Group();

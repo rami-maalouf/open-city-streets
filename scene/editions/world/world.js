@@ -1,7 +1,7 @@
 import { place } from "./location.js";
 import { activityAt } from "./activity-profile.js";
 import { createRoadLife } from "./road-life.js";
-import { createTerrain, terrainHeight as height } from "./terrain.js";
+import { createTerrain, raster, terrainHeight as height } from "./terrain.js";
 import { createLand } from "./land.js";
 import { roadIndex, createRoads } from "./roads.js";
 import { createAirports } from "./airports.js";
@@ -13,6 +13,7 @@ import { journey } from "./drive-controls.js";
 import { createStreetLights } from "./street-lights.js";
 import { createAerialLights } from "./aerial-lights.js";
 import { flightSurvey } from "./lamp-layout.js";
+import { inText, regionGround } from "./region-ground.js";
 import { Roads } from "./region-survey.js";
 import { sunlight } from "./time.js";
 
@@ -127,6 +128,7 @@ export async function loadWorld(signal, pace) {
     const credit = view.querySelector('a[href*="openstreetmap"]');
     credit.href = new URL("map-sources.txt", import.meta.url).href;
     credit.textContent = "© OpenStreetMap contributors · Imagery & sources";
+    let squares;
     // the water of the land also fills the harbours of the city.
     if (place.land && city.has("lake")) city.surface("lake").visible = false;
     return {
@@ -136,6 +138,8 @@ export async function loadWorld(signal, pace) {
       busy: () => [landscape, highways, neighborhoods, fields].some((part) => part?.busy?.()),
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
+      // a square of the land as the simulation asks for it.
+      land: (i, j) => inText((squares ??= regionGround(data, raster(), roads.chunks)).square(i, j)),
       clearRoute: atlas.clear,
       navigate: atlas.navigate,
       position: roads.position,

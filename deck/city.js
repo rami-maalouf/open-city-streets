@@ -99,6 +99,7 @@ function mount(world) {
   let resolution = () => 1;
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
+  const landfall = Promise.withResolvers();
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking, callout;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
@@ -1021,7 +1022,9 @@ function mount(world) {
     ({ city, lighting, weather, detail } = streetParts);
     // a journey may start before anything shows, and it waits for the streets of its place.
     const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
-    supply = supplyMap({ pieces: index.pieces, directory, asked, signal });
+    // the land beyond the streets is here after the start, and the simulation can wait for it.
+    const make = place.regional ? { land: async (...square) => (await landfall.promise)(...square) } : {};
+    supply = supplyMap({ pieces: index.pieces, directory, asked, signal, make });
     supply();
     town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
     const directions = createDirections(new URL(townFile(index, "streets"), directory), signal);
@@ -1220,9 +1223,11 @@ function mount(world) {
           land.update(pose ?? { x, z, heading: place.heading, speed: 0 }, 0, clock.update(performance.now()), null, 0);
         },
         prepare: warmup.add,
-        arrive(land, models, airports) {
-          setAircraft(models, airports);
+        where: () => pose && pose.x.toFixed(1) + " " + pose.z.toFixed(1),
+        fly: setAircraft,
+        arrive(land) {
           regional = land;
+          landfall.resolve(land.land);
           drawMap.explorer.extend(land.map);
           renderer.shadowMap.needsUpdate = true;
           schedule();

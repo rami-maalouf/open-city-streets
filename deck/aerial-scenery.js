@@ -142,7 +142,7 @@ export function aerialScenery({ signal, pause, scenery, resume, leave }) {
     });
     const timeout = setTimeout(() => attempt.abort(), scenery.patience);
     try {
-      await Promise.race([scenery.load(attempt.signal), cancelled]);
+      await Promise.race([scenery.load(attempt.signal, asked), cancelled]);
       attempt.signal.throwIfAborted();
     } catch {
       if (request !== attempt) return;
@@ -183,7 +183,7 @@ export function aerialScenery({ signal, pause, scenery, resume, leave }) {
       return true;
     }
     if (returning || dialog) return false;
-    if (scenery.here()) return true;
+    if (scenery.here(why)) return true;
     pause(true);
     asked = why;
     dialog = loadingDialog(scenery.words(why));

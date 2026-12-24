@@ -216,7 +216,11 @@ impl Driver {
         self.ground.open();
         self.ground.receive(messages);
         self.settle();
-        self.highway != 0 || !self.visit.room.is_empty() || self.ground.covers(self.position)
+        let here = match self.highway {
+            0 => self.ground.covers(self.position),
+            _ => self.ground.stands(self.position),
+        };
+        here || !self.visit.room.is_empty()
     }
 
     // a start can lie where the simulation has no map yet. look at it once the map is here.
@@ -827,7 +831,7 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
         );
     }
     if super::location::REGIONAL && !in_district(p) {
-        for [x, z, w, d, _, angle] in super::location::nearby(p.x, p.y) {
+        for [x, z, w, d, _, angle] in super::location::nearby(ground, p.x, p.y) {
             let center = Vec2::new(x, z);
             if p.distance_squared(center) > (w + d + radius) * (w + d + radius) {
                 continue;

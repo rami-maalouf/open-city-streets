@@ -1,5 +1,5 @@
 // bridges and their approaches share the exact same samples as the terrain renderer.
-use super::super::location::terrain;
+use super::super::{ground::Ground, location::terrain};
 use super::*;
 
 const DATA: &[u8] = include_bytes!("motorways.bin");
@@ -34,7 +34,7 @@ struct Deck {
 // the driver's highway byte records the last relative clearance in decimetres.
 // don't jump to the closest centreline at a stacked crossing. allow a stationary
 // atlas arrival to target a raised lane when already pointing along its axis.
-fn find_deck(p: Vec2, facing: Vec2, level: u8, arrival: bool) -> Option<Deck> {
+fn find_deck(ground: &Ground, p: Vec2, facing: Vec2, level: u8, arrival: bool) -> Option<Deck> {
     let mut best = f32::MAX;
     let mut result = None;
     for bytes in nearby(p).chunks_exact(4) {
@@ -66,7 +66,8 @@ fn find_deck(p: Vec2, facing: Vec2, level: u8, arrival: bool) -> Option<Deck> {
             best = score;
             let left = p - tangent * 2.;
             let right = p + tangent * 2.;
-            let slope = (terrain(right.x, right.y) - terrain(left.x, left.y)) * 0.25;
+            let height = |p: Vec2| terrain(ground, p.x, p.y);
+            let slope = (height(right) - height(left)) * 0.25;
             result = Some(Deck {
                 tangent,
                 width,
@@ -90,11 +91,11 @@ impl Driver {
             return String::new();
         }
         let p = self.position;
-        let Some(deck) = find_deck(p, self.forward(), self.highway, false) else {
+        let Some(deck) = find_deck(&self.ground, p, self.forward(), self.highway, false) else {
             return String::new();
         };
         let pitch = math::atan2(deck.grade * self.forward().dot(deck.tangent), 1.);
-        format!("1,{:.3},{:.5}", terrain(p.x, p.y) + deck.rise + 0.12, pitch)
+        format!("1,{:.3},{:.5}", terrain(&self.ground, p.x, p.y) + deck.rise + 0.12, pitch)
     }
 
     pub(super) fn on_highway(&mut self, _: Vec2, dt: f32) -> bool {
@@ -102,7 +103,13 @@ impl Driver {
             return false;
         }
         let arrival = self.highway == 0 && self.velocity.length_squared() < 0.09;
-        let Some(deck) = find_deck(self.position, self.forward(), self.highway, arrival) else {
+        let Some(deck) = find_deck(
+            &self.ground,
+            self.position,
+            self.forward(),
+            self.highway,
+            arrival,
+        ) else {
             self.highway = 0;
             return false;
         };

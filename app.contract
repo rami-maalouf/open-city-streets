@@ -12,6 +12,7 @@ shape Hud
   damage: number
   ground: string
   roofs: string
+  land: string
 
 shape Viewport
   pointer: string
@@ -97,6 +98,7 @@ component TorontoDrive
         text hud.parked testId="parked" aria-hidden=true font-size=0
         text hud.ground testId="ground" aria-hidden=true font-size=0
         text hud.roofs testId="roofs" aria-hidden=true font-size=0
+        text hud.land testId="land" aria-hidden=true font-size=0
         text `${hud.ticks}` testId="ticks" aria-hidden=true font-size=0
         row testId="dashboard" position="absolute" bottom=36 right=24 align-items="center" gap=8
           text `${hud.speed}` testId="speed" font-size=36 font-variant-numeric="tabular-nums"

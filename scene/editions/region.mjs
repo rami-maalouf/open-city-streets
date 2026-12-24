@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
 import { packSurvey } from "./region-survey.mjs";
+import { regionGround } from "./world/region-ground.js";
+import { Roads, chunkMap, lotsOf, readSurvey, sortChunks } from "./world/region-survey.js";
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -16,12 +18,30 @@ function distance(x, z, [, , a, b, c, d]) {
   return Math.hypot(x - a - t * dx, z - b - t * dz);
 }
 
+// what the page knows of a region, see world/world.js.
+export function landOf(survey, heights) {
+  const { columns, buildings, rest } = readSurvey(survey);
+  const data = { ...Object.fromEntries(rest.map(([name, text]) => [name, JSON.parse(text)])), roads: new Roads(columns), buildings };
+  return regionGround(data, heights, chunkMap(sortChunks(data)));
+}
+
+// the squares one after the other, as logic/src/ground.rs opens them: number, size and bytes.
+function shelf(squares) {
+  return Buffer.concat(squares.map(([i, j, bytes]) => {
+    const head = Buffer.alloc(8);
+    head.writeInt16LE(i, 0);
+    head.writeInt16LE(j, 2);
+    head.writeUInt32LE(bytes.length, 4);
+    return Buffer.concat([head, bytes]);
+  }));
+}
+
 export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
   const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
   const world = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
-  const { bounds, airports, buildings, hills, eastBay, campus } = world;
+  const { bounds, airports, buildings } = world;
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
@@ -83,16 +103,29 @@ export async function geography(city, root, source, place) {
       heights[k] = Math.round(h * scale);
     }
   await write("deck/world.bin", heights);
-  await write("logic/src/terrain.bin", heights);
   const profile = { imageBounds, cells, gates, core, runwayPairs };
   await write("deck/region-profile.json", JSON.stringify(profile));
-  await write("deck/region.bin", Bun.gzipSync(packSurvey({ ...world, ...profile }, place.customBuilding), { level: 9 }));
+  const survey = packSurvey({ ...world, ...profile }, place.customBuilding);
+  await write("deck/region.bin", Bun.gzipSync(survey, { level: 9 }));
+  // the page brings the simulation the land around the player. the program itself has only the squares that touch
+  // the streets of the city, and the tests know all of them. flat land without a house needs no square.
+  const land = landOf(survey, heights),
+    squares = [];
+  for (let i = 0; i < land.count; i++) for (let j = 0; j < land.count; j++) squares.push([i, j, land.square(i, j)]);
+  const near = (i, j, d = 32) => {
+    const [x, z] = [north + i * land.side * dx, west - j * land.side * dz];
+    return x < core[2] + d && x + land.side * dx > core[0] - d && z > core[1] - d && z - land.side * dz < core[3] + d;
+  };
+  await write("logic/src/land.bin", shelf(squares.filter(([, , bytes]) => bytes.length)));
+  await write("logic/src/land-start.bin", shelf(squares.filter(([i, j]) => near(i, j))));
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;
 pub const START: Vec2 = Vec2::new(${place.start.map(fixed).join(", ")});
 pub const HEADING: f32 = ${place.heading.toFixed(8)};
-pub use super::airports::{nearby,terrain};
+pub use super::airports::{HIGHEST,LAND_START,SIDE,nearby,roof,square,terrain};
+#[cfg(not(target_arch = "wasm32"))]
+pub use super::airports::LAND;
 pub const REGIONAL: bool = true;
 pub const FLIGHT: bool = true;
 pub const RUNWAY_PAIRS: &[[u8;2]] = &${JSON.stringify(Object.values(runwayPairs))};
@@ -102,32 +135,9 @@ pub const GATES: &[[f32;2]] = &[${gates.map(floats)}];
 pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
 `,
   );
-  const size = 192;
-  const cols = Math.ceil((bounds[3] - bounds[1]) / size),
-    rows = Math.ceil((bounds[2] - bounds[0]) / size);
-  const groups = new Map();
-  for (const lots of [hills?.homes, eastBay?.lots, campus?.lots])
-    for (const lot of lots ?? []) buildings.push(lot.slice(0, 6));
-  for (const b of buildings) {
-    const [x, z, w, d] = b;
-    if (outside(x, z) < 5 || lines.some((line) => distance(x, z, line) < 122)) continue;
-    const radius = Math.hypot(w, d) / 2 + 3;
-    const col = (v) => Math.floor((v - bounds[1]) / size);
-    const row = (v) => Math.floor((v - bounds[0]) / size);
-    for (let r = Math.max(0, row(x - radius)); r <= Math.min(rows - 1, row(x + radius)); r++)
-      for (let c = Math.max(0, col(z - radius)); c <= Math.min(cols - 1, col(z + radius)); c++) {
-        const key = r * cols + c;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(b);
-      }
-  }
-  const offsets = new Uint32Array(rows * cols + 1);
-  for (let i = 0; i < offsets.length - 1; i++) offsets[i + 1] = offsets[i] + (groups.get(i)?.length || 0);
-  const blocks = new Float32Array(offsets.at(-1) * 6);
-  for (const [key, list] of groups)
-    for (const [i, b] of list.entries()) blocks.set(b, 6 * (offsets[key] + i));
-  await write("logic/src/blocks.bin", blocks);
-  await write("logic/src/cells.bin", offsets);
+  // nothing stands higher than this, and no land is.
+  const tallest = buildings.concat(lotsOf(world).flat()).reduce((most, house) => Math.max(most, house[4]), 0);
+  const highest = heights.reduce((most, height) => Math.max(most, height), 0) + tallest;
   await write(
     "logic/src/airports.rs",
     `// generated from the regional survey. see map-sources.txt for attribution.
@@ -135,8 +145,8 @@ pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
 const RASTER: [f32;4] = ${floats([north, west, dx, dz])};
 const CELLS: usize = ${cells};
-const TILE: f32 = ${fixed(size)};
-const COLS: usize = ${cols};
+pub const SIDE: usize = ${land.side};
+pub const HIGHEST: f32 = ${fixed(highest)};
 ` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),
   );
 }

@@ -240,9 +240,10 @@ impl Game for TorontoDrive {
             grounded
         };
         let travelled = flight::travel(w, options);
-        let [ground, roofs] = flight::wanted(w);
+        let [ground, roofs, land] = flight::wanted(w);
         w.publish("ground", ground);
         w.publish("roofs", roofs);
+        w.publish("land", land);
         if travelled {
             publish_position(w, w.tick_end().tick);
             return;
