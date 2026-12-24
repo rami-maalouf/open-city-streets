@@ -273,12 +273,12 @@ export function makeAirframe(scene, parent = scene, renderer) {
     lamps[switches.strobe] = airborne || speed > 20 ? Number(flash < 0.05 || (flash > 0.12 && flash < 0.16)) : 0;
     lamps[switches.landing] = lamps[switches.taxi] = landing;
 
-    // the red flash runs over the roof, and two lamps under the tailplane light the fin.
-    const table = uniforms.lamps.value;
-    table[3] = 5 * lamps[switches.beacon];
+    // the red flash runs over the roof, and two lamps under the tailplane light the fin. by day
+    // the sun is far stronger than the flash.
+    const table = uniforms.lamps.value, red = ((1 + 15 * light.lamplight.value ** 2) / (16 + 160 * light.sunlight.value.r)) * lamps[switches.beacon];
+    table[3] = 5 * red;
     table[7] = table[11] = 2.2 * light.lamplight.value;
-    // by day the sun is far stronger than this lamp.
-    uniforms.glow.value[9] = (1.5 + 22.5 * light.lamplight.value ** 2) / (1 + 10 * light.sunlight.value.r) * lamps[switches.beacon];
+    uniforms.glow.value[9] = 24 * red;
     if (mist.mistFar.value > 0) for (const [i, { at, colour, by, size }] of active.glows.entries()) {
       const { x, y, z } = lampPlace.set(...at).applyMatrix4(plane.matrix), dark = light.lamplight.value;
       mist.mistLamps.value.set([x, y, z, lamps[switches[by]] * size * (by === "landing" ? dark : 7 - 4 * dark)], i * 4);

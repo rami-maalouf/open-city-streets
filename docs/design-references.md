@@ -69,7 +69,7 @@ Toronto already offers Chase, Cockpit, Cinema and Window, with muffled cabin aud
 | --- | --- |
 | The film against the landing it shows | The gear leaves its bay, the gear locks, the wheels touch and the nose wheel follows, each at most one frame, 17 ms, away from the landing itself. Dash 8 in a wide and in an upright window, A220 at Pearson |
 | The wing | It stays in the picture from the approach to the stop, on a desktop and on a phone, and nothing of the cabin cuts into it |
-| The way back | The parked aircraft and the camera are the same as before in every one of ten landings, although the keys for power, gear, reset and a new landing were pressed during the film |
+| The way back | The parked aircraft and the camera are the same as before in every one of fourteen landings, although the keys for power, gear, reset and a new landing were pressed during the film |
 | Length | 38 s for the Dash 8 and 41 s for the A220 |
 
 ## Atlas

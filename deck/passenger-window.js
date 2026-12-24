@@ -243,14 +243,14 @@ const wallShader = (uniforms) => new T.ShaderMaterial({
       } else if (kind == ${kinds.seal}) coat = vec3(.02);
       else if (kind == ${kinds.reveal}) coat = vec3(.34, .335, .32);
       else if (kind == ${kinds.seat}) {
-        coat = vec3(.034, .036, .044);
+        coat = vec3(.12, .126, .145);
         // the table is folded up, with its latch above it.
         vec2 q = abs(spot.xy - vec2(.36, -.29)) - vec2(.155, .105);
         float board = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
         coat = mix(coat, vec3(.23, .23, .235), smoothstep(.021, .019, board));
         dark = 1. - .8 * smoothstep(.004, .001, abs(board - .02)) - .5 * smoothstep(.004, .001, abs(spot.y + .06));
         if (abs(spot.x - .36) < .018 && abs(spot.y + .15) < .02) coat = vec3(.3);
-      } else coat = mix(vec3(.05, .06, .09), vec3(.45, .44, .41), smoothstep(-.2, .15, spot.y));
+      } else coat = mix(vec3(.12, .13, .16), vec3(.45, .44, .41), smoothstep(-.2, .15, spot.y));
       float facing = max(0., dot(up, sunAt));
       float sunny = facing > 0. && sunHere * sunlight.r > 0. ? leaves(sunAt, .0012, .005) * sunHere : 0.;
       vec3 colour = coat * dark * (matte + .75 * sunlight * facing * sunny);
@@ -299,11 +299,14 @@ const paneShader = (uniforms) => new T.ShaderMaterial({
       float strong = length(hair), across = far * (.5 + .5 * dot(hair / max(strong, .02), twice));
       float glint = smoothstep(.06, .9, strong) * exp(-across / .0011) / (1. + 9. * far);
       float dust = .0022 / (.012 + far) * (.7 + 1.3 * mark.b);
-      vec3 colour = sun_ * (.34 * glint + dust) + (skyAbove + skyBelow) * (.004 + .012 * mark.b + .012 * strong);
+      vec3 colour = sun_ * (.42 * glint + dust) + (skyAbove + skyBelow) * (.005 + .016 * mark.b + .024 * strong);
+      // the small hole in the middle pane that lets the air through, with some frost around it.
+      float hole = length(p - vec2(0., -.098)), frost = smoothstep(.011, .002, hole + .004 * mark.b);
+      colour += (.035 * (skyAbove + skyBelow) + .02 * sun_) * frost;
       // at night the lit bins stand in the glass over the city.
       float rise = ray.y / max(-ray.x, .05);
       colour += lamplight * vec3(1., .72, .44) * .012 * smoothstep(.2, .34, rise) * smoothstep(1.1, .5, rise) * (.8 + .2 * smoothstep(.02, .0, abs(fract(ray.z / max(-ray.x, .05)) - .5)));
-      float solid = 0.;
+      float solid = .12 * frost;
       if (wetness > .02) {
         vec2 way = normalize(mix(vec2(0., -1.), vec2(1., -.16), smoothstep(4., 30., airspeed)));
         vec3 water = rainOn(p * 1.7, way, airspeed, time, 9.);
@@ -312,11 +315,11 @@ const paneShader = (uniforms) => new T.ShaderMaterial({
           vec2 at = screen.xy / screen.w * .5 + .5 - water.xy * vec2(.05, .09);
           vec3 view = textureLod(lastPicture, clamp(at, .01, .99), 1.).rgb;
           colour = mix(colour, view * (1.12 - .6 * dot(water.xy, water.xy)) + .1 * skyAbove * smoothstep(.2, 1., water.y), water.z);
-          solid = water.z * .92;
+          solid = max(solid, water.z * .92);
         }
       }
       // an eye that looks into the distance sees the rubber around the glass as a soft edge.
-      float edge = smoothstep(-.016, -.002, rim(p));
+      float edge = max(smoothstep(-.016, -.002, rim(p)), .8 * smoothstep(.0021, .001, hole));
       gl_FragColor = vec4(mix(colour, .012 * (skyAbove + skySide), edge), mix(solid, 1., edge));
     }`,
 });
