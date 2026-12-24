@@ -263,9 +263,12 @@ export function addLamps(shader) {
         // the wet road has a real mirror.
         local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
       }
-      if (range < -1.8 && range > -6. && abs(height) < .3) {
-        float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));
-        local += vec3(1.85,.021,.012)*tail*tailGlow*(1.-smoothstep(.12,1.3,abs(across-.65)));
+      // the tail lamps are a bar across the back, three quarters of a metre above the road. their light is strongest at the
+      // bumper and falls off behind it.
+      float behind = -range - 1.9;
+      if (behind > 0. && behind < 6. && abs(height) < .3) {
+        float beside = max(0., across - .6), away = .56 + behind * behind + beside * beside;
+        local += vec3(.62,.008,.005) * tailGlow * behind / (away * away);
       }
       totalEmissiveRadiance += diffuseColor.rgb * local * dark;
     }
