@@ -204,7 +204,6 @@ test("the own car comes before every other box, also before a nearer car that to
     }
     const { nearest, at } = tiles(camera);
     moving.count = 0;
-    moving.own = -1;
     return [nearest, ...[false, true].map((before) => at(spot, before).map(({ box }) => box))];
   };
   expect(order(false)).toEqual([0, [0, 1], [0, 1]]);
@@ -226,7 +225,7 @@ test("a picture that gets ready before anything has moved goes on, and tells a w
     picture.draw(scene, camera);
     went.push([light.ownStep.value.z, light.carSteps.value[0].z]);
     expect(light.carPlaces.value[0].toArray()).toEqual(i ? [3, 0, -2 * i] : [1e6, 1e6, 1e6]);
-    expect([moving.count, moving.own]).toEqual([0, -1]);
+    expect(moving.count).toBe(0);
   }
   // the copy is one picture old, and two in every second frame. the cars start in the second one here.
   expect(went).toEqual([[0, 0], [-1, -2], [-1, -2], [-2, -4], [-1, -2], [-2, -4]]);

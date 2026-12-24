@@ -15,12 +15,10 @@ export const moving = {
   boxes: new Float32Array(capacity * 24),
   // whether the thing has got another shape since the last frame.
   bent: new Uint8Array(capacity),
-  // whose box it is, with its place in this frame, in the last one and in the one before that.
+  // whose box it is: whether it is the own car, and its place in this frame, in the last one and in the one before that.
   things: [],
   // whether it is as wide and as long as a car.
   cars: new Uint8Array(capacity),
-  // which of them is the own car, or less than nought when it stands.
-  own: -1,
 };
 
 // the eye of the chase camera is where the next car in a queue stands. a body has no inside, so only the wheels
@@ -55,11 +53,11 @@ export function follow(thing, matrix, centre, half, bent = false, stands = matri
     seen.before.copy(seen.now);
   }
   seen.now.copy(matrix);
+  seen.own = !!thing.userData?.own;
   if (seen.frame < moving.frame - 1) seen.older.copy(seen.before.copy(matrix));
   seen.frame = moving.frame;
   // what stands still moves like the street, and the picture knows that way already.
   if (!bent && seen.now.equals(seen.before)) return;
-  if (thing.userData?.own) moving.own = moving.count;
   moving.bent[moving.count] = bent;
   moving.things[moving.count] = seen;
   moving.cars[moving.count] = half[0] > 0.8 && half[2] > 1.5;
@@ -155,7 +153,7 @@ export function spread(now, past, rides, who) {
     const here = nowhere(), there = nowhere();
     widen(here, view.multiplyMatrices(now.lens, box), body);
     // the own car comes first. the box of somebody who lies on the road behind it can be nearer.
-    const away = b === moving.own ? 0 : view.elements[15], dark = away < clear && moving.cars[b];
+    const away = moving.things[b].own ? 0 : view.elements[15], dark = away < clear && moving.cars[b];
     if (dark) widen(here, view, road);
     widen(there, view.multiplyMatrices(past.lens, before), body);
     if (!shows(here) && !shows(there)) continue;

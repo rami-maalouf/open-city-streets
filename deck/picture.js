@@ -613,12 +613,14 @@ export function createPicture(renderer) {
     seat.setFromMatrixPosition(camera.matrixWorld);
     ownStep.value.setScalar(0);
     places.forEach((place) => place.setScalar(1e6));
+    source.ownBox.value = -1;
     for (let b = 0; b < moving.count; b++) {
       if (!moving.cars[b]) continue;
-      const { now, before, older } = moving.things[b];
+      const { own, now, before, older } = moving.things[b];
       spot.setFromMatrixPosition(now);
       stood.setFromMatrixPosition(age > 1 ? older : before);
-      if (b === moving.own) {
+      if (own) {
+        source.ownBox.value = b;
         ownPlace.value.copy(spot);
         ownStep.value.subVectors(spot, stood);
         continue;
@@ -771,8 +773,6 @@ export function createPicture(renderer) {
         nearestRides.value.set(rides.image.data.subarray(4 * rows * Math.max(nearest.value, 0)).subarray(0, 4 * rows));
         rides.needsUpdate = tileRiders.needsUpdate = true;
       }
-      source.ownBox.value = moving.own;
-      moving.own = -1;
       moving.count = 0;
       moving.frame++;
       const misty = findMist(camera);
