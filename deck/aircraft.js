@@ -3,6 +3,7 @@ import * as T from "./three.js";
 import { makeAirframe } from "./airframe.js";
 import { cockpit, pilot } from "./airliner-cockpit.js";
 import { createPassengerWindow } from "./passenger-window.js";
+import { createSpotter } from "./spotter.js";
 import { mobile } from "./mobile.js";
 export { createTrafficAircraft } from "./airframe.js";
 
@@ -13,7 +14,9 @@ const pearsonTerminal = [-4500, 17752, 35];
 export function createAircraft(scene, camera, view, parent, renderer) {
   const airframe = makeAirframe(scene, parent, renderer);
   let panel = mobile ? null : cockpit(airframe.plane, renderer),
-    passenger;
+    passenger,
+    spotter,
+    stand = [0, 0];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const seat = new T.Vector3(),
     look = new T.Object3D();
@@ -46,6 +49,7 @@ export function createAircraft(scene, camera, view, parent, renderer) {
   }
   function reset() {
     passenger?.hide();
+    spotter?.reset();
     mode = freeFrom = "chase";
     glance = false;
     pan = lastSpeed = undefined;
@@ -55,12 +59,13 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     elevation = 0.31;
   }
   function setMode(next) {
-    const previous = cabinView();
+    const previous = cabinView(), previousMode = mode;
     if (next === "free" && mode !== "free") freeFrom = mode;
     mode = next;
     glance = false;
-    if (previous !== cabinView()) pan = undefined;
+    if (previous !== cabinView() || next === "stand" || previousMode === "stand") pan = undefined;
     if (next === "cinematic" || next === "tower") orbit = 0;
+    if (next === "stand") spotter?.reset();
     if (next !== "free") {
       viewYaw = viewPitch = 0;
       zoomScale = 1;
@@ -77,7 +82,7 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     return glance;
   }
   function drag(dx, dy) {
-    if (glance) return;
+    if (glance || mode === "stand") return;
     if (mode !== "free") setMode("free");
     if (cabinView()) {
       const windowSeat = freeFrom === "window";
@@ -112,6 +117,9 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     if (cabin === "window") {
       passenger ??= createPassengerWindow(camera, airframe.plane);
       passenger(spec, pose, dt, viewYaw, viewPitch, zoomScale);
+    } else if (mode === "stand") {
+      spotter ??= createSpotter(camera);
+      spotter(pose, spec, dt, stand, zoomScale);
     } else if (terminal && mode === "tower" && !glance) {
       // from the apron, frame terminal 1 or the island gates against the waterfront.
       orbit += dt * 0.078;
@@ -233,6 +241,11 @@ export function createAircraft(scene, camera, view, parent, renderer) {
   return {
     update,
     setMode,
+    // somebody on the ground follows the aircraft from here.
+    standAt(place) {
+      stand = place;
+      setMode("stand");
+    },
     drag,
     zoom,
     rearView,
