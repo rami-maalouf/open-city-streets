@@ -1,3 +1,5 @@
+import { isFreeway } from "./roads.js";
+
 // the road index uses 560 m cells. keep a margin for segments sampled on
 // either side of a cell boundary, then draw each intersecting way just once.
 function visibleRoads(index, top, right, bottom, left) {
@@ -77,7 +79,7 @@ export function createMapLayer(data, roads, image) {
   const [north, east, south, west] = data.bounds;
   const [top, right, bottom, left] = data.imageBounds || data.bounds;
   const extent = Math.max(west - east, south - north);
-  const country = extent > 100000;
+  const country = extent > 150000;
   const arterial = country ? 8 : 11;
   let overview, detail;
 
@@ -97,7 +99,8 @@ export function createMapLayer(data, roads, image) {
     for (let i = 0; i < count; i++) {
       const road = data.roads[ids ? ids[i] : i];
       const size = road[1];
-      if (size < minWidth) continue;
+      // a highway belongs on the overview, however narrow each of its two roads is.
+      if (size < minWidth && !(whole && road[3] && isFreeway(road[0]))) continue;
       const name = road[0],
         layer = road[2],
         line = road[4];

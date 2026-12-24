@@ -2,14 +2,17 @@ import * as T from "./three.js";
 
 // local x points south, z west. the atlas starts in the northwest.
 const tile = 128;
-let cells, stride, step, column, span, north, west, bounds;
+let cells, step, column, span, north, west, bounds;
+// a region has one grid of heights. where its roads lead far away from the city, a coarser
+// one goes on west of the first, with the same heights along the edge that they share.
+let grids = [];
 const uv = (x, z) => [(west - z) / (column*cells), (x - north) / span];
 const clamp = (x, top) => Math.max(0, Math.min(top, x));
 let samples;
 let street = false;
 
-function height(row, col) {
-  const h = samples[row * stride + col];
+function height(row, col, grid = grids[0]) {
+  const h = samples[grid.start + row * (grid.cols + 1) + col] * grid.metre;
   if (!street) return h;
   // sink the low resolution terrain beneath the street mesh. ease out along the suburbs.
   const x = north + row * step,
@@ -21,27 +24,34 @@ function height(row, col) {
 
 export function terrainHeight(x, z) {
   if (!samples) return 0;
-  const i = clamp((x - north) / step, cells),
-    j = clamp((west - z) / column, cells);
-  const row = Math.min(cells - 1, Math.floor(i)),
-    col = Math.min(cells - 1, Math.floor(j));
+  const grid = z > west && grids[1] ? grids[1] : grids[0];
+  const i = clamp((x - grid.north) / grid.step, grid.rows),
+    j = clamp((grid.west - z) / grid.column, grid.cols);
+  const row = Math.min(grid.rows - 1, Math.floor(i)),
+    col = Math.min(grid.cols - 1, Math.floor(j));
   const a = i - row,
     b = j - col,
-    s = height(row + 1, col),
-    e = height(row, col + 1);
+    s = height(row + 1, col, grid),
+    e = height(row, col + 1, grid);
   // use the same diagonal as the nearest detail level, including near cliffs.
   return a + b <= 1
-    ? (1 - a - b) * height(row, col) + a * s + b * e
-    : (a + b - 1) * height(row + 1, col + 1) + (1 - a) * e + (1 - b) * s;
+    ? (1 - a - b) * height(row, col, grid) + a * s + b * e
+    : (a + b - 1) * height(row + 1, col + 1, grid) + (1 - a) * e + (1 - b) * s;
 }
 
-// the corners of a square of physics cells, row by row from the north-west. past the edge
-// of the simulation there are none.
-export function corners(row, col, count) {
-  if (row < 0 || col < 0 || row + count > cells || col + count > cells) return null;
-  const out = new Float32Array((count + 1) ** 2);
-  for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = samples[(row + r) * stride + col + c];
-  return out;
+// the corners of the physics cells in a square, row by row from its north-western corner. past
+// the edge of the simulation there are none.
+export function corners(x, z, [south, east]) {
+  for (const grid of grids) {
+    const row = Math.round((x - grid.north) / grid.step),
+      col = Math.round((grid.west - z) / grid.column),
+      count = Math.round(south / grid.step);
+    if (row < 0 || col < 0 || row + count > grid.rows || col + Math.round(east / grid.column) > grid.cols) continue;
+    const out = new Float32Array((count + 1) ** 2);
+    for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = height(row + r, col + c, grid);
+    return out;
+  }
+  return null;
 }
 
 // even a distant tile keeps every edge vertex. a triangle fan along the rim
@@ -107,20 +117,21 @@ const lit = (shader) => {
 
 // the heights that everything stands on, and the chart of the atlas.
 export async function loadHeights(profile) {
-  cells = profile?.cells ?? 2048;
-  stride = cells + 1;
-  bounds = profile?.imageBounds ?? [-184320,-230400,184320,138240];
-  north = bounds[0];
-  west = bounds[3];
-  span = bounds[2] - north;
-  step = span / cells;
-  column = (west - bounds[1]) / cells;
+  let start = 0;
+  grids = (profile?.grids ?? [{ bounds: [-184320, -230400, 184320, 138240], cells: [2048, 2048], metre: 1 }]).map(({ bounds: [n, e, s, w], cells: [rows, cols], metre }) => {
+    const grid = { north: n, west: w, step: (s - n) / rows, column: (w - e) / cols, rows, cols, metre, start };
+    start += (rows + 1) * (cols + 1);
+    return grid;
+  });
+  ({ north, west, step, column, rows: cells } = grids[0]);
+  span = step * cells;
+  bounds = profile?.imageBounds ?? [north, west - span, north + span, west];
   const [data, texture, border] = await Promise.all([
     asset(profile ? "world.bin" : "lebanon-height.bin").then((r) => r.arrayBuffer()),
     new T.TextureLoader().loadAsync(new URL(profile ? "world.webp" : "lebanon-color.webp", import.meta.url).href),
     profile ? null : asset("lebanon-border.json").then((r) => r.json()),
   ]);
-  if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");
+  if (data.byteLength !== start * 2) throw new Error("Invalid elevation grid");
   samples = new Int16Array(data);
   street = false;
   return { data, texture, border };

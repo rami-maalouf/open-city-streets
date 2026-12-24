@@ -10,7 +10,7 @@ const tile = 560;
 const cell = (n) => Math.floor(n / tile);
 const key = (i, j) => i * 4096 + j;
 const clamp = (v) => Math.max(0, Math.min(1, v));
-const isFreeway = (name) =>
+export const isFreeway = (name) =>
   /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
 export function roadIndex(data, height) {
   const {

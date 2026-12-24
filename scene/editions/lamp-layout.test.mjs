@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { lampLayout } from "./world/lamp-layout.js";
 
-function fixture(roads, { blocks = [], gap = () => 100, rise = () => 0, highways } = {}) {
+function fixture(roads, { blocks = [], homes = 8, gap = () => 100, rise = () => 0, highways } = {}) {
   const chunk = { i: 0, j: 0, blocks, refs: [] };
   for (let r = 0; r < roads.length; r++)
     for (let k = 0; k < roads[r][4].length - 2; k += 2) chunk.refs.push(r, k);
-  const index = { highways, gap, rise, chunks: new Map([[0, chunk]]) };
+  // the houses of the town stand in the cell next to it.
+  const town = { blocks: Array.from({ length: homes }, (_, i) => [25 * i, 700, 12, 12, 9, 0]), refs: [] };
+  const index = { highways, gap, rise, chunks: new Map([[0, chunk], [1, town]]) };
   const layout = lampLayout({ roads }, index, (x, z) => x * 0.045 - z * 0.02);
   return { chunk, layout };
 }
@@ -95,4 +97,9 @@ test("narrow one-way carriageways like riad el solh get lamps in town only", () 
   const rural = fixture([road]);
   expect(town.layout(town.chunk).length).toBe(8);
   expect(rural.layout(rural.chunk)).toEqual([]);
+});
+
+test("a highway between two towns is dark", () => {
+  const { layout, chunk } = fixture([avenue], { homes: 7 });
+  expect(layout(chunk)).toEqual([]);
 });

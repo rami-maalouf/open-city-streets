@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { inTown } from "./lamp-layout.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -394,7 +395,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             continue;
           }
         }
-        if (seed % 3 !== 0 && bulbs.count < 110) {
+        if (seed % 3 !== 0 && bulbs.count < 110 && inTown(roads, x, z)) {
           const h = width > 11 ? 9.4 : 7.2;
           const paint = ny ? 0x505963 : 0x93a1a5;
           put(posts, x, y + h * 0.5, z, 0.157, h, 0.157, 0, paint);

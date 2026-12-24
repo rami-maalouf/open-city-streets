@@ -2,17 +2,23 @@ static TERRAIN: &[u8] = include_bytes!("terrain.bin");
 static OFFSETS: &[u8] = include_bytes!("cells.bin");
 static BLOCKS: &[u8] = include_bytes!("blocks.bin");
 
-fn height(r: usize, c: usize) -> f32 {
-    let i = 2 * (r * (CELLS + 1) + c);
-    i16::from_le_bytes([TERRAIN[i], TERRAIN[i + 1]]) as f32
-}
-
 pub fn terrain(x: f32, z: f32) -> f32 {
-    let [north, west, dx, dz] = RASTER;
-    let u = ((x - north) / dx).clamp(0., CELLS as f32);
-    let v = ((west - z) / dz).clamp(0., CELLS as f32);
-    let r = (u as usize).min(CELLS - 1);
-    let c = (v as usize).min(CELLS - 1);
+    // the second grid begins where the first one ends in the west.
+    let second = GRIDS.len() > 1 && z > GRIDS[0].0[1];
+    let ([north, west, dx, dz], [rows, cols], metre) = GRIDS[second as usize];
+    let start = if second {
+        (GRIDS[0].1[0] + 1) * (GRIDS[0].1[1] + 1)
+    } else {
+        0
+    };
+    let height = |r: usize, c: usize| {
+        let i = 2 * (start + r * (cols + 1) + c);
+        i16::from_le_bytes([TERRAIN[i], TERRAIN[i + 1]]) as f32 * metre
+    };
+    let u = ((x - north) / dx).clamp(0., rows as f32);
+    let v = ((west - z) / dz).clamp(0., cols as f32);
+    let r = (u as usize).min(rows - 1);
+    let c = (v as usize).min(cols - 1);
     let (a, b) = (u - r as f32, v - c as f32);
     if a + b <= 1. {
         (1. - a - b) * height(r, c) + a * height(r + 1, c) + b * height(r, c + 1)

@@ -201,7 +201,8 @@ const crownShader = `${common}
     if (leaf.w > keep || size <= 0.) return;
     int corner = gl_VertexID & 3;
     vec3 middle = leaf.xyz, off = position - leaf.xyz;
-    bool cone = fract(look.z * 7.7) < spire;
+    // the higher the land lies, the more of its trees are spruces.
+    bool cone = fract(look.z * 7.7) < spire * smoothstep(-200., 250., spot.y);
     if (cone && leaf.w >= 0.) {
       // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
       float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .7549)), turn = k * 3.58;
@@ -215,6 +216,8 @@ const crownShader = `${common}
     float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
     card = vec4(corner == 0 || corner == 3, corner < 2, leaf.w < 0. ? 0. : rows, leaf.w * 91.7);
     at.xz = mat2(c, s, -s, c) * at.xz;
+    // a spruce is slender, and taller than the others.
+    if (cone) at *= vec3(.66, 1.2, .66);
     vec3 out_ = normalize(vec3(middle.x * c - middle.z * s, cone ? .5 : middle.y + .25, middle.x * s + middle.z * c));
     vec3 world = spot.xyz + vec3(at.x * spot.w, look.x * (leaf.w < 0. ? at.y : .55 + .45 * at.y), at.z * spot.w);
     world.xz += breeze(spot.xz, look.z) * .05 * at.y * look.x;

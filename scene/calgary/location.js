@@ -41,7 +41,7 @@ export const place = {
     stony: 0.12,
     pale: [0.42, 0.42, 0.41],
     stature: 1.7,
-    spire: 0.65,
+    spire: 0.95,
     snowline: 1250,
     lens: 1.4,
     water: { chop: 0.35, surf: 0 },

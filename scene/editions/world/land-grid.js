@@ -28,9 +28,10 @@ export const planes = [
 export const quarter = 16,
   posts = 2 * quarter + 1;
 
-export function landGrid({ imageBounds: [north, east, south, west], cells }, { span, at }) {
-  const step = (south - north) / cells,
-    column = (west - east) / cells;
+// the tiles lie on the first grid of the simulation, whose bounds and cells come first.
+export function landGrid({ bounds: [north, east, south, west], cells: [rows, cols] }, { span, at }) {
+  const step = (south - north) / rows,
+    column = (west - east) / cols;
   const x0 = north - at[0] * span * step,
     z0 = west + at[1] * span * column;
   return {
@@ -41,8 +42,6 @@ export function landGrid({ imageBounds: [north, east, south, west], cells }, { s
     corner: (level, i, j) => [x0 + i * span * step * 2 ** level, z0 - j * span * column * 2 ** level],
     // the row and the column of the tile at a place, with the part of the tile as a fraction.
     place: (level, x, z) => [(x - x0) / (span * step * 2 ** level), (z0 - z) / (span * column * 2 ** level)],
-    // the physics cell at the north-west corner of a tile. it is a fraction below level nought.
-    cell: (level, i, j) => [(i * 2 ** level - at[0]) * span, (j * 2 ** level - at[1]) * span],
   };
 }
 

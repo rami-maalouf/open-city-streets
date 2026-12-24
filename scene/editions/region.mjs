@@ -19,13 +19,17 @@ export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
   const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
-  const { bounds, airports, buildings, hills, eastBay, campus } = JSON.parse(
+  const { bounds, valley, airports, buildings, hills, eastBay, campus } = JSON.parse(
     new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())),
   );
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
-  const [north, east, south, west] = imageBounds;
+  // the heights of the city in metres. a valley that its roads lead into lies west of them, in
+  // larger cells and in decimetres.
+  const grids = [{ bounds: valley ? [...bounds.slice(0, 3), valley.bounds[1]] : imageBounds, cells: [cells, cells], metre: 1 }];
+  if (valley) grids.push({ ...valley, metre: 0.1 });
+  const [north, east, south, west] = grids[0].bounds;
   const dx = (south - north) / cells,
     dz = (west - east) / cells;
   const local = (name) => join(import.meta.dir, "../lebanon", name);
@@ -83,9 +87,11 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
-  await write("deck/world.bin", heights);
-  await write("logic/src/terrain.bin", heights);
-  await write("deck/region-profile.json", JSON.stringify({ imageBounds, cells, gates, core, runwayPairs }));
+  const all = Buffer.concat([Buffer.from(heights.buffer), valley ? await readFile(file("valley.bin")) : Buffer.alloc(0)]);
+  assert.equal(all.length, 2 * grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
+  await write("deck/world.bin", all);
+  await write("logic/src/terrain.bin", all);
+  await write("deck/region-profile.json", JSON.stringify({ imageBounds, grids, gates, core, runwayPairs }));
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;
@@ -132,8 +138,8 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
     `// generated from the regional survey. see map-sources.txt for attribution.
 pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
-const RASTER: [f32;4] = ${floats([north, west, dx, dz])};
-const CELLS: usize = ${cells};
+// each grid of heights: its corner in the north-west, the size of a cell, its cells, and its unit.
+pub const GRIDS: &[([f32;4], [usize;2], f32)] = &[${grids.map(({ bounds: [n, e, s, w], cells: [rows, cols], metre }) => `(${floats([n, w, (s - n) / rows, (w - e) / cols])},[${rows},${cols}],${fixed(metre)})`)}];
 const TILE: f32 = ${fixed(size)};
 const COLS: usize = ${cols};
 ` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),
