@@ -96,6 +96,7 @@ function createRiders(scene, renderer) {
   }
   const visible = [];
   const crowd = createPeople(scene, renderer, () => visible);
+  crowd.load();
   function animate(t, platformZ, dt, decoupled) {
     visible.length = 0;
     for (const { p, x, z, yaw, kind, delay } of people) {
@@ -109,7 +110,6 @@ function createRiders(scene, renderer) {
       p.yaw = yaw - (board ? Math.PI * smooth((k - 0.74) / 0.26) : 0);
       p.walking = k > 0 && k < 1 ? Math.min(1, Math.min(k, 1 - k) * 12) : 0;
       p.moving = p.walking > 0;
-      p.gait = k * 14.5;
       p.distance2 = p.x * p.x + p.z * p.z;
       if (decoupled && kind !== "riding" && k !== 1) continue;
       visible.push(p);

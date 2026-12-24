@@ -41,7 +41,7 @@ export async function geography(city, root, source, place) {
   // use the same wing and body dimensions for roof collisions as for the rendered jet.
   const jetDimensions = airports.map(({ id }) => {
     const { span, length, center, wing } = aircraftShape(airlineFor(id, true).type);
-    return [span / 2, wing[1], wing[6], length / 2, center];
+    return [span / 2, wing[0][3], wing.at(-1)[3] - wing[0][3], length / 2, center];
   });
   const strips = [],
     gates = [],

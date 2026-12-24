@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { airlineFor } from "../deck/airlines.js";
 import { aircraftShape } from "../deck/airliner-shapes.js";
 import { flightPose } from "../deck/flight-deck.js";
-import { a380Wing, stations } from "../deck/a380-wing.js";
-import * as T from "../deck/three.js";
+import { buildAircraft } from "../deck/airliner-parts.js";
+import { jointCount } from "../deck/airliner-skin.js";
 
 function flight(airports, runway, state = 0, previous, jet = true) {
   return flightPose(
@@ -79,8 +79,8 @@ test("the DXB double-decker places four intakes ahead of the swept wing and runs
   const spec = aircraftShape(airlineFor("DXB", true).type);
   expect(spec.engines).toHaveLength(2);
   for (const pod of spec.engines) {
-    const [, leading, , height] = stations.find(([span]) => span === pod.x);
-    const intake = pod.front + spec.length / 2;
+    const [, leading, , height] = spec.wing.find(([span]) => span === pod.x);
+    const intake = pod.front;
     expect(intake).toBeLessThan(leading);
     expect(intake + pod.length).toBeGreaterThan(leading);
     expect(pod.mount).toBeCloseTo(height);
@@ -89,27 +89,19 @@ test("the DXB double-decker places four intakes ahead of the swept wing and runs
   expect(airlineFor("DWC", true)).toMatchObject({ type: "777-300ER", cargo: true });
 });
 
-test("player and traffic A380s share the full span, with animated surfaces only on the player", () => {
-  const spec = aircraftShape("A380-800");
-  const white = new T.MeshStandardMaterial();
-  for (const low of [false, true]) {
-    const plane = new T.Object3D();
-    const model = { spec, plane, low, controls: [], m: { white, mainWing: white, fence: white } };
-    for (const side of [-1, 1]) a380Wing(model, side);
-    plane.updateMatrixWorld(true);
-    let left = 0,
-      right = 0;
-    plane.traverse((part) => {
-      if (!part.isMesh) return;
-      part.geometry.computeBoundingBox();
-      const box = part.geometry.boundingBox.applyMatrix4(part.matrixWorld);
-      left = Math.min(left, box.min.x);
-      right = Math.max(right, box.max.x);
-    });
-    expect(left).toBeCloseTo(-spec.span / 2);
-    expect(right).toBeCloseTo(spec.span / 2);
-    for (const name of ["flap", "aileron"])
-      expect(model.controls.filter(({ type }) => type === name)).toHaveLength(low ? 0 : 6);
-    expect(Boolean(model.flex?.length)).toBe(!low);
+test("one A380 has the full span and every flap, near and far", () => {
+  const spec = aircraftShape("A380-800"), { geometry, ranges, joints } = buildAircraft(spec, true);
+  for (const name of ["flap", "aileron"]) expect(joints.filter(({ kind }) => kind === name)).toHaveLength(6);
+  // the far list draws fewer triangles of the same points.
+  expect(ranges.far[1]).toBeLessThan(ranges.near[1] / 3);
+  for (const [start, count] of [ranges.near, ranges.far]) {
+    const { position } = geometry.attributes, across = Array.from({ length: count }, (_, i) => position.getX(geometry.index.getX(start + i)));
+    expect(across.reduce((a, b) => Math.min(a, b))).toBeCloseTo(-spec.span / 2);
+    expect(across.reduce((a, b) => Math.max(a, b))).toBeCloseTo(spec.span / 2);
   }
+});
+
+test("every aircraft fits the joints of the one shader", () => {
+  for (const type of ["Dash 8-400", "A220-300", "A320-200", "737-800", "777-300ER", "A380-800"])
+    expect(buildAircraft(aircraftShape(type), type !== "Dash 8-400").joints.length).toBeLessThanOrEqual(jointCount);
 });

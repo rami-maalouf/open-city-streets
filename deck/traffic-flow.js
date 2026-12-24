@@ -292,12 +292,14 @@ function moveTo(car, s) {
   car.width = p.width;
 }
 
-// every light runs through its own cycle, see scene/pack/phases.mjs.
+// every light runs through its own cycle, see scene/pack/phases.mjs. cars have the street for
+// the first part of each turn, and people have it for the rest.
+export const turn = 48, held = 22;
 export function trafficLights(life, broken = new Map()) {
   let seconds = 0;
   function color(delay) {
-    const phase = (delay + seconds) % 48;
-    return phase < 19 ? "green" : phase < 22 ? "amber" : "red";
+    const phase = (delay + seconds) % turn;
+    return phase < 19 ? "green" : phase < held ? "amber" : "red";
   }
   // metres to the white line of the next light that asks for a stop.
   function signal(x, z, dx, dz) {
@@ -590,5 +592,5 @@ export function trafficFlow(life, { capacity = 32, services, broken } = {}) {
     car.radius = halfWidth;
     guests.push(car);
   }
-  return { update, signal: lights.signal, color: lights.color, obstacles, fleet, guests, enter };
+  return { update, signal: lights.signal, color: lights.color, obstacles, fleet, guests, enter, get seconds() { return seconds; } };
 }

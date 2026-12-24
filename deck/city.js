@@ -241,6 +241,7 @@ function mount(world) {
     if (!status.isConnected) return;
     status.remove();
     focus();
+    walkers.load();
   }
   function draw(timestamp) {
     frame = 0;
@@ -289,7 +290,7 @@ function mount(world) {
     const damage = replay?.broken ?? broken;
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
-    if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace);
+    if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace, renderer);
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
     if (places?.update(driver, dt, hour, flight || transit.active || replay, picture, foot)) {
@@ -1180,7 +1181,7 @@ function mount(world) {
     // the player belongs to one walking session. an import may finish after re-entry.
     let walking, pending;
     startWalking = () => {
-      if (walking) return walking.createWalking({ scene, camera, world, view, life, parking, walkers, focus });
+      if (walking) return walking.createWalking({ scene, renderer, camera, world, view, life, parking, walkers, focus });
       pending ??= import("./walking.js").then(module => {
         walking = module;
         if (!signal.aborted) schedule();
