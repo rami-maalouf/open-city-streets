@@ -94,8 +94,8 @@ export function spread(now, past, rides, who) {
   for (const { b, left, right, low, high } of seen)
     for (let y = tile(low - near, down); y <= tile(high + near, down); y++)
       for (let x = tile(left - near, across); x <= tile(right + near, across); x++) {
-        const from = most * (y * across + x), free = who.indexOf(-1, from);
-        if (free >= from && free < from + most) who[free] = b;
+        // only in this tile. a search in the whole list goes on through all full tiles after it.
+        for (let free = most * (y * across + x), end = free + most; free < end; free++) if (who[free] < 0) { who[free] = b; break; }
       }
   return seen.length > 0;
 }
