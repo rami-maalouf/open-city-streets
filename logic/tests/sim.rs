@@ -570,7 +570,13 @@ fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let mut g = game();
     g.key_down("KeyW");
     g.run(1234.);
-    g.hold("KeyA", 2617.);
+    g.key_down("KeyA");
+    g.run(2367.);
+    // lift just before unwinding so the car still catches the same lamp.
+    g.key_up("KeyW");
+    g.run(167.);
+    g.key_up("KeyA");
+    g.key_down("KeyW");
     let mut hit = None;
     for _ in 0..30 {
         g.run(100.);
