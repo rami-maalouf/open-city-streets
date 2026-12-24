@@ -251,7 +251,9 @@
 .road-view a:hover {
   text-decoration: underline;
 }
-.road-view .loading {
+/* the page shows the same screen before the engine has made the world. */
+.road-view .loading,
+#exact-root:empty {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -264,7 +266,15 @@
   padding: 24px;
   cursor: default;
 }
-.road-view .loading:before {
+#exact-root:empty {
+  color: white;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+#exact-root:empty:after {
+  content: "Loading";
+}
+.road-view .loading:before,
+#exact-root:empty:before {
   content: "";
   width: 130px;
   height: 2px;

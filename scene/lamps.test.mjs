@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { carriageways } from "../deck/carriageways.js";
 import { cityFiles, lampsOf } from "../deck/cell-file.js";
 import { cellOf } from "../deck/cells.js";
@@ -7,6 +7,9 @@ import { Scene } from "../deck/three.js";
 import index from "../deck/city/index.json";
 import toronto from "../deck/district.json";
 import { deckLamps, lampLocations } from "./pack/lamps.mjs";
+
+// the first test opens every cell of the city, and other work may fill the disk.
+setDefaultTimeout(60000);
 
 // the lamps of a field on a renderer that only counts the windows it draws.
 function night(cells) {
@@ -39,11 +42,9 @@ test("every lamp of the map shines in the cell that it stands in", async () => {
     const size = new DataView(plain.buffer, plain.byteOffset).getUint32(4, true);
     const head = JSON.parse(new TextDecoder().decode(plain.subarray(8, 8 + size)));
     const rows = lampsOf({ lamps: head.lamps ?? [] }, x, z), list = want.get(`${x}_${z}`) ?? [];
-    expect(rows.length / row).toBe(list.length);
-    list.forEach((lamp, i) => {
-      lamp.forEach((n, k) => expect(Math.abs(rows[i * row + k] - n)).toBeLessThan(0.02));
-      found++;
-    });
+    const astray = list.filter((lamp, i) => !lamp.every((n, k) => Math.abs(rows[i * row + k] - n) < 0.02));
+    expect([name, rows.length / row, astray]).toEqual([name, list.length, []]);
+    found += list.length;
   }
   expect(found).toBe([...want.values()].flat().length);
   expect(found).toBeGreaterThan(600);

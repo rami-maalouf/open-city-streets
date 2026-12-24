@@ -6,61 +6,11 @@ import { house } from "./houses.js";
 import { lombard } from "./lombard.js";
 import { parks } from "./east-bay-parks.js";
 import { eastBayBuilding, eastBayLandmarks, shopSigns } from "./east-bay.js";
+import { cableTracks } from "./cable-lines.js";
 
 const size = 120;
-const setback = 6.8;
 const cell = (x) => Math.floor(x / size);
 const key = (i, j) => i * 4096 + j;
-
-// build raised sidewalks in short panels sampled at all four corners. leave
-// crossing streets clear, even where a way runs through several intersections.
-function paving({ face }, height, [a, b, c, d, r, left, right, name]) {
-  const length = Math.hypot(c - a, d - b);
-  const dx = (c - a) / length,
-    dz = (d - b) / length;
-  const at = (s, t, y) => {
-    const x = a + dx * s - dz * t,
-      z = b + dz * s + dx * t;
-    return [x, height(x, z) + y, z];
-  };
-  function strip(start, end, q, u, y, h, tint) {
-    face(at(start, q, y), at(end, q, y), at(end, u, h), at(start, u, h), tint);
-  }
-  const start = left ? setback : 0,
-    end = length - (right ? setback : 0);
-  for (let i = start; i < end; i += 2.35) {
-    const to = Math.min(i + 2.35, end);
-    for (const sign of [-1, 1]) {
-      // the two ends of the brick lane also meet very short survey segments.
-      const [px, , pz] = at((i + to) / 2, sign * (r + 2), 0);
-      if (Math.hypot(px + 887.5, pz - 1993.3) < 7.4 || Math.hypot(px + 912.3, pz - 1848.5) < 7.4) continue;
-      const curb = (r + 0.03) * sign,
-        outer = (r + 4.4) * sign;
-      strip(i, to, curb, curb, 0.055, 0.285, 0x88837a);
-      strip(i, to, curb, outer, 0.285, 0.25, 0x726e68);
-      strip(i + 0.018, to - 0.018, curb, outer, 0.294, 0.261, Math.floor(i) % 3 === 1 ? 0xa7a499 : 0xafaca1);
-      strip(i, to, curb, curb + 0.2 * sign, 0.303, 0.303, 0xe1ded0);
-    }
-  }
-  if (name === "Hyde Street" && a < 0) {
-    for (let i = 0; i < length; i += 3) {
-      const to = Math.min(length, i + 3);
-      for (const sign of [-1, 1]) {
-        for (const q of [1.48, 2.22, 2.96]) {
-          const t = q * sign;
-          strip(i, to, t - 0.08, t + 0.08, 0.152, 0.152, 0x353532);
-          if (q !== 2.22) strip(i, to, t - 0.046, t + 0.046, 0.166, 0.166, 0xb7b4ae);
-        }
-      }
-    }
-  }
-  if (end - start > 16 && r >= 4) {
-    for (const s of [left ? start : null, right ? end - 1.95 : null]) {
-      if (s === null) continue;
-      for (let q = -r + 0.65; q < r - 0.6; q += 1.08) strip(s, s + 1.8, q, q + 0.47, 0.161, 0.161, 0xdadad0);
-    }
-  }
-}
 
 export function neighborhoods({ scene, data, height, maps, schedule }) {
   const links = data.hills.links.concat(data.eastBay.links);
@@ -69,6 +19,7 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
     shops = shopSigns(),
     landmarks = eastBayLandmarks(scene, height, material, vegetation),
     residential = new Set(),
+    paved = new Set(),
     tiles = new Map(),
     custom = new Set();
   const winding = data.roads.findIndex(
@@ -87,7 +38,7 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
         z: (j + 0.5) * size,
         houses: [],
         lots: [],
-        pavement: [],
+        streets: [],
         trees: [],
         near: null,
         far: null,
@@ -124,13 +75,14 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
       continue;
     }
     if (Math.hypot(a - c, b - d) < 2 || width < 4) continue;
-    tile((a + c) / 2, (b + d) / 2).pavement.push([a, b, c, d, width / 2, corner(a, b), corner(c, d), name]);
+    paved.add(r * 65536 + k);
+    tile((a + c) / 2, (b + d) / 2).streets.push([a, b, c, d, width / 2, corner(a, b), corner(c, d), name]);
   }
   // how much of the left and of the right wall of a house stands free, and whether a street passes there.
   function beside([x, z, width, depth, , angle]) {
     const c = Math.cos(angle),
       s = Math.sin(angle),
-      around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => tiles.get(key(cell(x) + i, cell(z) + j)) ?? { houses: [], pavement: [] }));
+      around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => tiles.get(key(cell(x) + i, cell(z) + j)) ?? { houses: [], streets: [] }));
     const covers = (px, pz) => (o) => {
       const dx = px - o[0],
         dz = pz - o[1],
@@ -144,7 +96,7 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
       while (free < depth && !around.some((t) => t.houses.some(covers(...at(1.2, depth / 2 - free - 1))))) free += 2;
       const [px, pz] = at(0, 0);
       const street = around.some((t) =>
-        t.pavement.some(([a, b, e, d, r]) => {
+        t.streets.some(([a, b, e, d, r]) => {
           const dx = e - a,
             dz = d - b,
             long = Math.hypot(dx, dz),
@@ -184,9 +136,8 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
       yield;
     }
     if (high)
-      for (const segment of block.pavement) {
-        paving(mesh, height, segment);
-        streetDetails(mesh.face, plants.face, height, segment);
+      for (const street of block.streets) {
+        streetDetails(mesh.face, plants.face, height, street);
         yield;
       }
     const model = new T.Group();
@@ -262,7 +213,9 @@ export function neighborhoods({ scene, data, height, maps, schedule }) {
   }
   return {
     drawMap: landscape.drawMap,
-    markingInset: (x, z) => (corner(x, z) ? setback : 0),
+    tracks: cableTracks(data.roads),
+    paves: (r, k) => paved.has(r * 65536 + k),
+    groundOf: (r) => (r === winding ? "brick" : undefined),
     trafficSpeed: (r) => (r === winding ? 2.55 : undefined),
     replaces: (r, k) => custom.has(r * 65536 + k),
     residential: (r, k) => residential.has(r * 65536 + k),

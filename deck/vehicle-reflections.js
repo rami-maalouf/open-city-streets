@@ -1,4 +1,8 @@
+import { light } from "./air.js";
+import { finishCar } from "./car-finish.js";
 import { tints } from "./lamps.js";
+import { place } from "./location.js";
+import { cities } from "./street-surface.js";
 import * as T from "./three.js";
 
 // a 2 kib angular skyline shared by all finishes replaces a second render
@@ -51,91 +55,12 @@ export function skylineProfile(rooflines) {
   return { update, texture, centre };
 }
 
-const reflection = `
-  vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-  vec3 point = cameraPosition - vViewPosition * mat3(viewMatrix);
-  // use the first range estimate to correct for the distance from the
-  // car centre to this particular point on the windscreen or bodywork.
-  float bearing = atan(ray.z,ray.x) / (2. * PI);
-  float range = texture2D(roofline,vec2(bearing,.5)).g;
-  vec3 hit = ray * max(4.,range * 160.) / max(.01,length(ray.xz)) + point - profileCentre;
-  vec4 wall = texture2D(roofline,vec2(atan(hit.z,hit.x) / (2. * PI),.5));
-  float height = max(.001,normalize(hit).y);
-  float glassEdge = smoothstep(wall.r-.036,wall.r+.036,height);
-  float openSky = mix(glassEdge,1.,smoothstep(.68,1.,wall.g));
-  vec3 overhead = skyLight(ray,.04);
-  float storey = height * wall.g * 48. / max(.1,length(ray.xz));
-  float floorBand = 1. - smoothstep(.23,.5,abs(fract(storey) - .5));
-  floorBand = mix(floorBand,.74,smoothstep(.18,.75,fwidth(storey)));
-  float pane = (.3 + wall.b * .7) * floorBand;
-  vec3 tower = streetLight * mix(.45,1.7,pane*(.4+.6*wall.a)) + vec3(.34,.23,.12)*pow(pane,5.)*lamplight;
-  vec3 street = mix(tower,overhead,openSky);
-  float above = smoothstep(-.05,.12,ray.y);
-  // low panels see the pavement. intersect the reflection with the local
-  // road plane so passing pools of street light slide over the rear apron.
-  float roadDistance = clamp((point.y - profileCentre.y + 1.) / max(.035,-ray.y),0.,24.);
-  vec3 pavement = point + ray * roadDistance;
-  vec3 asphalt = .1 * (ambient(vec3(0.,1.,0.),hidden) + sunlight*max(sun.y,0.)*sunlit);
-  asphalt *= .48 + .52 * smoothstep(.36,2.8,roadDistance);
-  vec3 lamps = vec3(0.);
-  if (carIndoors) {
-    // intersect the reflected ray with the strips over the parking bays.
-    vec3 ceiling = point + ray * (profileCentre.y + 2.66 - point.y) / max(.01,ray.y);
-    vec2 tile = abs(mod(ceiling.xz + vec2(8006.,3.2),vec2(12.,6.4)) - vec2(6.,3.2));
-    float strip = 1. - smoothstep(.09,.39,tile.y);
-    strip *= (1. - smoothstep(1.4,1.7,tile.x)) * smoothstep(.12,.45,ray.y);
-    street = vec3(.15,.17,.20) + vec3(3.5,3.85,4.) * strip;
-  } else if (carLights > 0.) {
-    for (int i = 0; i < 4; ++i) {
-      vec3 emitter = carLamps[i] - point;
-      float power = 1. - smoothstep(13.,32.,length(emitter));
-      float alignment = max(0.,dot(ray,normalize(emitter)));
-      vec3 path = carLamps[i] - pavement;
-      float spill = max(0.,path.y) * inversesqrt(1. + dot(path,path));
-      asphalt += carLights * carLampTints[i] * (.23 * spill * spill * spill);
-      lamps += carLights * power * carLampTints[i] * (15.*pow(alignment,260.) + 1.65*pow(alignment,44.));
-    }
-  }
-  // retain the broad street irradiance under the coloured base coat. the
-  // clear layer catches much sharper roof edges and passing light fixtures.
-  radiance *= carIndoors ? .08 : .97;
-  vec3 surroundings = mix(asphalt,street,above);
-  // what stands ahead of the car shows on its roof and its windows as it is.
-  vec4 seen = seenAlong(point, ray, .05);
-  surroundings = mix(surroundings, seen.rgb, seen.a);
-  radiance += .16 * (surroundings + lamps);
-  #ifdef USE_CLEARCOAT
-    clearcoatRadiance = carIndoors ? mix(street, seen.rgb, seen.a) : mix(clearcoatRadiance,surroundings,mix(.86,1.,seen.a)) + lamps * (1. - seen.a);
-    // the lacquer of a car sends back more than the four hundredths of plain glass, and a
-    // window has two faces.
-    clearcoatRadiance *= mirrors;
-  #endif
-`;
+// what the road throws at a car, and how much of it stays: grey dust, the sand of a desert, or
+// salt and slush.
+const dust = cities[place.key]?.sand ? [0.36, 0.27, 0.18, 0.4] : [0.13, 0.115, 0.1, 0.3];
+const slush = [0.42, 0.42, 0.43, 0.42];
 
-function polish(material, uniforms) {
-  const previous = material.onBeforeCompile;
-  const key = material.customProgramCacheKey() + "-city-reflections";
-  material.customProgramCacheKey = () => key;
-  material.onBeforeCompile = (shader, renderer) => {
-    previous.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms, { mirrors: { value: material.name === "Glass" ? 2 : 1.6 } });
-    shader.fragmentShader =
-      `
-      uniform sampler2D roofline;
-      uniform float carLights;
-      uniform float mirrors;
-      uniform vec3 profileCentre, carLamps[4], carLampTints[4];
-      uniform bool carIndoors;
-    ` +
-      shader.fragmentShader.replace("void main() {", "#include <seen>\nvoid main() {")
-        .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n" + reflection);
-  };
-  material.clearcoat = 1;
-  material.clearcoatRoughness = material.name === "Glass" ? 0.045 : 0.078;
-  material.needsUpdate = true;
-}
-
-export function vehicleReflections(rooflines, lamps) {
+export function vehicleReflections(rooflines, lamps, car) {
   const profile = skylineProfile(rooflines);
   const points = Array.from({ length: 4 }, () => new T.Vector3());
   const colours = points.map(() => new T.Color());
@@ -147,24 +72,28 @@ export function vehicleReflections(rooflines, lamps) {
     carLampTints: { value: colours },
     carLights: lamps.brightness,
     carIndoors: { value: false },
+    frame: { value: car.matrixWorld },
+    dirt: { value: [0, 0, 0, 0] },
+    driven: { value: 0 },
   };
+  const before = new T.Vector3();
   lamps.halo.material.addEventListener("dispose", () => profile.texture.dispose());
   const seen = new WeakSet();
   let lastLamps, lastProfile;
   function dress(body) {
     if (seen.has(body)) return;
-    const glass = body.getObjectByName("Glass");
-    if (glass) {
-      glass.material = glass.material.clone();
-      polish(glass.material, uniforms);
-    }
-    polish(body.getObjectByName("Paint").material, uniforms);
+    finishCar(body, uniforms);
     seen.add(body);
   }
   function update(body, position, indoors) {
     if (!body) return;
     dress(body);
     uniforms.carIndoors.value = indoors;
+    // rain washes a car. drops take ten metres of road to run one hand wide.
+    const [r, g, b, much] = light.snowfall.value ? slush : dust;
+    uniforms.dirt.value = [r, g, b, much * (1 - 0.8 * light.wetness.value)];
+    uniforms.driven.value = (uniforms.driven.value + 0.01 * Math.min(2, before.distanceTo(position))) % 100;
+    before.copy(position);
     if (indoors) {
       centre.copy(position);
       centre.y += 1;

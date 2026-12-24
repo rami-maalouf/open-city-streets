@@ -36,6 +36,8 @@ const lively = 600, ceiling = 300;
 export const budget = { phone: 64e6, desktop: 84e6 }, limit = { phone: 64e6, desktop: 73e6 };
 // bytes that go to the graphics card in one frame.
 const share = { phone: 256 * 1024, desktop: 1024 * 1024 };
+// and while a picture waits for them. the page stands still when more than twice this is on the way.
+const burst = 8e6;
 // metres the player moves before the list of files is worked out again, and metres that only
 // a jump to another place covers between two frames.
 const stride = 24, leap = 200;
@@ -133,8 +135,11 @@ export function roomFor(files, size, far = false) {
 }
 
 // copies says who wants to read the shape of a few small parts, by the name of the material.
-// prepare gets the shaders of new meshes ready.
-export function createScenery({ index, directory }, { renderer, scene, surfaces, copies = {}, mobile, signal, prepare, changed, arrived }) {
+// prepare gets the shaders of new meshes ready, and send copies something to the card between two
+// shaders, see warmup.js.
+export function createScenery({ index, directory }, {
+  renderer, scene, surfaces, copies = {}, mobile, signal, prepare, send, changed, arrived,
+}) {
   const size = mobile ? "phone" : "desktop";
   const arena = createArena(renderer, index.room[size]), { geometry } = arena;
   const root = new T.Group(), files = { list: [], version: 0 };
@@ -272,7 +277,11 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     files: all.filter(({ kind }) => kind === "life"), open, life, most: looked[size], signal, changed,
   });
   const stream = createStream({
-    files: all, arena, changed, signal, open,
+    files: all, arena, signal, open,
+    changed() {
+      hasten();
+      changed();
+    },
     show(file, data) {
       if (data.life) return life.add(data.life);
       if (data.far) return far.add(file, data.far);
@@ -340,6 +349,19 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     }).length;
   }
 
+  // a picture waits for what has arrived. the page would stand still if it sent all of it while the
+  // card builds a shader.
+  let sent = true;
+  function hasten() {
+    if (!until || !sent || !stream.land(0)) return;
+    sent = false;
+    send(burst, () => {
+      sent = true;
+      stream.land(burst);
+      changed();
+    });
+  }
+
   return {
     root, geometry, files, rooflines, lamps, ways, ids, life, survey, held: held.uniforms, ground: cover?.uniforms, far,
     bounds: index.bounds, furniture: index.furniture, buildings: arena.buildings,
@@ -369,7 +391,8 @@ export function createScenery({ index, directory }, { renderer, scene, surfaces,
     follow(place) {
       if (place) seek(place);
       if (live) foresee(1);
-      const landing = stream.land(until ? Infinity : share[size]);
+      hasten();
+      const landing = !until && stream.land(share[size]);
       if ([life.work(until ? Infinity : patch), landing, cover?.work()].some(Boolean)) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this

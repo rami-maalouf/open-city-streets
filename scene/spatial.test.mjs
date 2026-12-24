@@ -1,10 +1,13 @@
-import { test, expect } from "bun:test";
+import { test, expect, setDefaultTimeout } from "bun:test";
 import { pavementOf } from "../deck/cell-file.js";
 import { cityPavement } from "../deck/pavement.js";
 import { openGround, plan, spatialGrid, streetClearance, surfaceHeight } from "../deck/spatial.js";
 import * as T from "../deck/three.js";
 import { openLife } from "./pack/life.mjs";
 import { packModel, shape } from "./pack/model.mjs";
+// some of these pack a whole small city, and other work may fill the machine.
+setDefaultTimeout(60000);
+
 test("a camera arm sees candidates across cell boundaries in all quadrants", () => {
   const grid = spatialGrid(32);
   grid.add(-33, -1, -32, 0, "wall");

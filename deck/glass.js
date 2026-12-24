@@ -55,7 +55,8 @@ export const mirror = `
 `;
 
 export function mirrorSky(shader, name) {
-  const [grid, opening, strength, tint] = coatings[name];
+  // a wall without a coating has no pane that mirrors.
+  const [grid, opening, strength, tint] = coatings[name] ?? [[1, 1], [0, 0, 0, 0], 0, [1, 1, 1]];
   // the numbers of a coating are uniforms, so that every glass wall shares one shader.
   Object.assign(shader.uniforms, light, {
     paneGrid: { value: grid },

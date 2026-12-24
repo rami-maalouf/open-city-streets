@@ -3,8 +3,9 @@
 import * as T from "./three.js";
 import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
+import { depth, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
-import { byCell, cellSize, deckOf, numberOf, roadRows } from "./street-map.js";
+import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
 
 const tile = 560;
 const cell = (n) => Math.floor(n / tile);
@@ -138,11 +139,13 @@ export function roadIndex(data, height) {
       }
     );
   }
-  function surface(x, z) {
-    const h = height(x, z);
-    const match = nearest(x, z);
-    return h + (match.distance < match.width * 0.56 ? 0.12 + match.rise : 0);
+  // how far the road or the pavement at a distance from a road stands above the ground.
+  function lift({ r, k, distance, width, rise }) {
+    const paved = index.neighborhoods?.paves?.(r, k), beside = distance - width / 2;
+    if (beside < (paved ? 0 : 0.7)) return 0.12 + rise;
+    return paved && beside < depth ? topAt(beside) : 0;
   }
+  const surface = (x, z) => height(x, z) + lift(nearest(x, z));
   function position(pose) {
     if (!pose || gap(pose.x, pose.z) < 0 || pose.room) return;
     const { x, z, heading } = pose;
@@ -152,7 +155,7 @@ export function roadIndex(data, height) {
     // the simulation remembers the selected level through stacked crossings.
     if (pose.carriageway && pose.roadY != null) return;
     if (index.highways?.position?.(pose, point)) return;
-    pose.roadY = height(x, z) + (paved ? 0.12 + point.rise : 0);
+    pose.roadY = height(x, z) + lift(point);
     pose.tunnel = paved && point.rise < -1;
     // the level of the road under the wheels, as the street map counts them.
     pose.deck = paved ? deckOf(point.layer) : 0;
@@ -179,18 +182,41 @@ export function roadIndex(data, height) {
       for (let k = 2; k <= from; k += 2) start += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
       for (let k = from; k <= to + 2; k += 2) points.push([p[k], p[k + 1]]);
       const highway = !!one && layer >= 0 && isFreeway(name);
-      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer) };
+      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer), kind: index.neighborhoods?.groundOf?.(r) };
     });
-    const rows = roadRows(parts, kinds()).filter(([a, b, c, d]) => gap((a + c) / 2, (b + d) / 2) >= -1);
+    const rows = roadRows(parts, kinds(height)).filter(([a, b, c, d]) => gap((a + c) / 2, (b + d) / 2) >= -1);
     return byCell(rows).get(i + "," + j) ?? [];
   }
-  const index = { chunks, gap, nearest, rise, position };
-  regionStreets(streetRows);
+  const index = { chunks, gap, nearest, rise, position, streetRows };
   return index;
+}
+
+// the streets that leave a point on the ground, for the corners of their pavements. a street
+// is in the lists of the chunks at both its ends.
+function meetings({ chunks, neighborhoods }, roads) {
+  const known = new Map();
+  return (x, z) => {
+    const id = key(cell(x), cell(z));
+    if (!known.has(id)) {
+      const points = new Map(), refs = chunks.get(id).refs;
+      known.set(id, points);
+      for (let n = 0; n < refs.length; n += 2) {
+        const [r, k] = [refs[n], refs[n + 1]], [, width, layer, , p] = roads[r];
+        if (layer) continue;
+        for (const [at, to] of [[k, k + 2], [k + 2, k]]) {
+          const name = pointKey(p[at], p[at + 1]), arm = { r, k, half: width / 2, angle: Math.atan2(p[to + 1] - p[at + 1], p[to] - p[at]), paved: neighborhoods.paves(r, k) };
+          if (points.has(name)) points.get(name).push(arm);
+          else points.set(name, [arm]);
+        }
+      }
+    }
+    return known.get(id).get(pointKey(x, z));
+  };
 }
 
 export function createRoads(scene, data, height, index, maps) {
   const { chunks, gap, rise } = index;
+  regionStreets(index.streetRows, index.neighborhoods?.tracks);
   const raise = farHouses(maps, height);
   // shops open beside a wide street.
   const trades = ({ refs }) => (x, z, deep) => {
@@ -225,7 +251,8 @@ export function createRoads(scene, data, height, index, maps) {
       gravel = tone(0x756d5e),
       steel = tone(0x899093),
       underside = tone(0x474e52);
-    function segment(r, k, p, width, layer, one) {
+    // inset is where the corners of a pavement take the place of its kerbs.
+    function segment(r, k, p, width, layer, one, inset) {
       const x = p[k],
         z = p[k + 1],
         dx = p[k + 2] - x,
@@ -238,10 +265,6 @@ export function createRoads(scene, data, height, index, maps) {
       const ramp = name === "Interchange";
       const freeway = name && one && layer >= 0 && isFreeway(name);
       const count = Math.ceil(length / (freeway ? 12 : 10));
-      // leave the intersection open between the residential crosswalks.
-      const inset = !trail && !layer && index.neighborhoods?.markingInset;
-      const paintStart = inset ? inset(x, z) / length : 0;
-      const paintEnd = inset ? 1 - inset(p[k + 2], p[k + 3]) / length : 1;
       function edge(t, q, y) {
         const a = x + t * dx + q * sx,
           b = z + t * dz + q * sz;
@@ -266,13 +289,13 @@ export function createRoads(scene, data, height, index, maps) {
           continue;
         }
         const ext = m === 0 || m === count - 1 ? Math.min(0.12, 0.38 / length) : 0;
-        const apron = t < paintStart || u > paintEnd ? w + 0.68 : w;
+        const apron = inset && (t * length < inset[0] || (1 - u) * length < inset[1]) ? w + 0.68 : w;
         // the shader draws the road and its lines where a vertex has neither red nor green.
         const deck = deckOf(layer) / 2;
         strip(-apron, apron, 0.12, [0, 0, deck], 0.12, ext);
         // ramp splays share pavement with the mainline until the fork.
         // a second pair of shoulders here would paint over the through lane.
-        if (ramp && !layer) continue;
+        if (inset || (ramp && !layer)) continue;
         if (freeway) {
           for (const side of [-1, 1]) {
             strip(side * w, side * (w + 0.64), 0.122, gravel, 0.034);
@@ -299,9 +322,6 @@ export function createRoads(scene, data, height, index, maps) {
           }
           continue;
         }
-        t = Math.max(t, paintStart);
-        u = Math.min(u, paintEnd);
-        if (t >= u) continue;
         for (const side of [-1, 1]) {
           strip(side * w, side * (w + 0.68), 0.13, [0, 1, deck]);
           if (layer > 0) strip(side * w, side * w, 0.12, wall, -0.62);
@@ -313,16 +333,24 @@ export function createRoads(scene, data, height, index, maps) {
     if (trail) {
       const p = trail.flat();
       for (let k = 0; k < p.length - 2; k += 2) segment(0, k, p, 0.58, 0, 0);
-    } else
+    } else {
+      const paves = index.neighborhoods?.paves, pave = paves && pavements(height, meetings(index, data.roads));
+      const face = (a, b, c, d) => {
+        for (const [x, y, z, up] of [a, b, c, a, c, d]) {
+          points.push(x, y, z);
+          shades.push(0, 1 + up, 0);
+        }
+      };
       for (let a = 0; a < refs.length; a += 2) {
         const r = refs[a],
           k = refs[a + 1],
           [, width, layer, one, p] = data.roads[r];
         if (cell((p[k] + p[k + 2]) * 0.5) !== chunk.i || cell((p[k + 1] + p[k + 3]) * 0.5) !== chunk.j)
           continue;
-        if (!index.highways?.replaces?.(r, k) && !index.neighborhoods?.replaces(r, k))
-          segment(r, k, p, width, layer, one);
+        if (index.highways?.replaces?.(r, k) || index.neighborhoods?.replaces(r, k)) continue;
+        segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
       }
+    }
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
     if (!trail) geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
