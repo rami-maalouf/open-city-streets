@@ -318,6 +318,7 @@ function mount(world) {
     }
     if (boat) {
       online?.(null, timestamp);
+      inbound?.hide();
       boat.draw(dt, clock.update(now), pose, broken);
       schedule();
       return;
@@ -422,6 +423,7 @@ function mount(world) {
       foot.update(driver, dt, hour, roadRig.showPlayer, available);
     }
     if (!flight) inbound?.update(now / 1000, eye, dt);
+    else if (!spotting) inbound?.hide();
     const darkness = lighting.update(eye, hour, flight, damage);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
@@ -1140,7 +1142,9 @@ function mount(world) {
           notice.remove();
           if (!canLaunch()) return unload();
           boat = embark(kind, {
-            world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
+            world, view, scene, camera, renderer, picture, lighting, weather, conditions,
+            // the airport comes with the first flight, which may be later than the first boat.
+            airfield: (...all) => airfield?.(...all),
             city, held, warmup, trees, parking, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);

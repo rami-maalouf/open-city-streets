@@ -1,5 +1,7 @@
 import { place } from "./location.js";
 
+// the same sixteen songs play in every city. a city may give them, their stations and the
+// picture on the cover its own names: see place.radio.
 const stations = [
   {
     id: "afterhours",
@@ -83,6 +85,17 @@ const stations = [
   },
 ];
 
+const {
+  brand = "THE 6IX",
+  names = {},
+  songs = {},
+  skyline = "M0 49V35h8v6h4V30h6v12h5l2-17-3-1v-3l3-1 1-16 1 16 3 1v3l-3 1 2 18h5v-8h5v5h3V29h5v16q10-12 21 0h4v27H0",
+} = place.radio ?? {};
+for (const station of stations) {
+  station.name = names[station.id] ?? station.name;
+  station.tracks = songs[station.id] ?? station.tracks;
+}
+
 const key = "6ix.audio.v1";
 
 export function audioSettings() {
@@ -120,7 +133,7 @@ export function audioSettings() {
 const icon = (path) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
 const cover = `<svg class="fm-art" aria-hidden="true" viewBox="0 0 72 72">
   <circle cx="43" cy="30" r="21" fill="var(--sun)"/>
-  <path fill="var(--ink)" d="M0 49V35h8v6h4V30h6v12h5l2-17-3-1v-3l3-1 1-16 1 16 3 1v3l-3 1 2 18h5v-8h5v5h3V29h5v16q10-12 21 0h4v27H0"/>
+  <path fill="var(--ink)" fill-rule="evenodd" d="${skyline}"/>
   <path stroke="var(--sky)" stroke-width="1.4" d="M0 51h72M28 55h27M17 59h8m14 0h20m-28 4h12M9 55h13M57 65h15"/>
 </svg>`;
 
@@ -136,7 +149,7 @@ export function createRadio(view, signal, settings, enable, horn) {
     </button>
     <section class="fm-panel" aria-label="Car radio" hidden>
       <header>
-        <div class="fm-brand">THE 6IX <b>FM</b></div>
+        <div class="fm-brand">${brand} <b>FM</b></div>
         <button type="button" class="fm-power" title="Radio power" aria-label="Radio power">${icon("M12 3v9m-5-6a8 8 0 1 0 10 0")}</button>
         <button type="button" class="fm-close" aria-label="Close radio" title="Close (Esc)">${icon("M6 6l12 12M18 6 6 18")}</button>
       </header>

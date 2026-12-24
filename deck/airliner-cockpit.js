@@ -177,7 +177,7 @@ const roomShader = (uniforms) => new T.ShaderMaterial({
       vec3 colour = skin * (1. - metal) * (matte + sunlight * max(0., facing) * open);
 
       vec3 base = mix(vec3(.04), skin, metal), ray = reflect(-eye, up);
-      float level = max(.001, dot(up, eye));
+      float level = clamp(dot(up, eye), .001, 1.);
       vec3 fresnel = base + (max(vec3(1. - rough), base) - base) * pow(1. - level, 5.);
       if (rough < .7) {
         float free = windowAlong(place, ray * mat3(modelMatrix), .02 + .3 * rough * rough);
