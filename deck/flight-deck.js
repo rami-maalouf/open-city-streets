@@ -228,7 +228,7 @@ export const flightBounds = [-14400, -8800, 8600, 25700];
 
 // the full chart shows the flight boundary. the inset follows the aircraft. town has the
 // streets, see deck/town-map.js.
-export function flightChart(button, town, region) {
+export function flightChart(button, town, region, pictures) {
   const canvas = button.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
@@ -244,10 +244,10 @@ export function flightChart(button, town, region) {
   g.scale(density, density);
   g.fillStyle = "#174968";
   g.fillRect(0, 0, airWidth, airHeight);
-  const tileWidth = (region.width * region.step) / region.tiles.length;
-  region.tiles.forEach((t, i) =>
+  const tileWidth = (region.width * region.step) / pictures.length;
+  pictures.forEach((picture, i) =>
     g.drawImage(
-      t.image,
+      picture,
       airWest - region.west + tileWidth * i,
       region.north - airNorth,
       tileWidth,

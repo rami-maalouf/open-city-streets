@@ -1,5 +1,7 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
+import { createPace } from "./pace.js";
+import { sendInBands } from "./picture-memory.js";
 
 async function asset(name, signal) {
   const response = await fetch(new URL(name, import.meta.url), { signal });
@@ -7,17 +9,17 @@ async function asset(name, signal) {
   return response;
 }
 
+// the browser unpacks it beside the page.
 async function tile(index, signal) {
   const response = await asset(`region-${index}${mobile ? "-mobile" : ""}.webp`, signal);
-  const url = URL.createObjectURL(await response.blob());
-  const image = new Image();
-  try {
-    image.src = url;
-    await image.decode();
-    return image;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+}
+
+// what the card draws of a group.
+export function drawn(root) {
+  const list = [];
+  root.traverse((node) => node.material && list.push(node));
+  return list;
 }
 
 export async function flightModels() {
@@ -35,10 +37,12 @@ async function toronto(signal) {
   return { region: { ...data, airports }, ...models, createAirfield, createAirTraffic };
 }
 
-// the land of toronto and its two airports. a flight and the island bring them.
-export function torontoAir({ attach, releaseChart }) {
-  let region, eviction;
-  const shown = () => Boolean(region?.tiles[0].image);
+// the land of toronto and its two airports. a flight and the island bring them. send(bytes, run) says when
+// the card takes a part of a picture, attach(models, pace) builds the airports and prepares them, and
+// chart(region, pictures) draws the map of a flight.
+export function torontoAir({ signal, renderer, send, attach, chart, releaseChart }) {
+  const tiles = [0, 1].map(() => Object.assign(new T.Texture(), { flipY: false }));
+  let region, eviction, airports, shown = false;
   function keep() {
     clearTimeout(eviction);
     eviction = null;
@@ -46,13 +50,19 @@ export function torontoAir({ attach, releaseChart }) {
   function release() {
     keep();
     releaseChart();
-    // keep the airport layout and hidden meshes for later visits, but drop
-    // both gpu copies and the decoded images that back the map.
-    for (const map of region.tiles) {
+    // the airports stay for later visits. the pictures of the land leave the card, and come back in bands.
+    shown = false;
+    for (const map of tiles) {
       map.dispose();
       map.image = null;
+      map.version = 0;
     }
   }
+  // the airports go on when somebody returns to the street meanwhile. after an error the next try begins again.
+  const build = (models) => (airports ??= attach(models, Object.assign(createPace(signal), { hurry: true })).catch((error) => {
+    airports = undefined;
+    throw error;
+  }));
   return {
     patience: 20000,
     words: (why) => why === "island"
@@ -60,25 +70,22 @@ export function torontoAir({ attach, releaseChart }) {
       : ["Preparing your flight", "Loading Toronto and both airports…"],
     here() {
       keep();
-      return shown();
+      return shown;
     },
     // allow quick trips back to the runway without a second decode.
     rest() {
-      if (shown() && !eviction) eviction = setTimeout(release, 15000);
+      if (shown && !eviction) eviction = setTimeout(release, 15000);
     },
-    async load(signal) {
-      const [first, west, east] = await Promise.all([region ? null : toronto(signal), tile(0, signal), tile(1, signal)]);
-      signal.throwIfAborted();
-      if (first) {
-        first.region.tiles = [new T.CanvasTexture(west), new T.CanvasTexture(east)];
-        attach(first);
-        region = first.region;
-      } else {
-        for (const [index, image] of [west, east].entries()) {
-          region.tiles[index].image = image;
-          region.tiles[index].needsUpdate = true;
-        }
-      }
+    async load(attempt) {
+      const [models, ...pictures] = await Promise.all([
+        airports ? null : toronto(attempt), tile(0, attempt), tile(1, attempt),
+      ]);
+      attempt.throwIfAborted();
+      if (models) region = { ...models.region, tiles };
+      chart(region, pictures);
+      await Promise.all(pictures.map((picture, i) => sendInBands(renderer, send, tiles[i], picture)));
+      await build(models && { ...models, region });
+      shown = true;
     },
     dispose: keep,
   };

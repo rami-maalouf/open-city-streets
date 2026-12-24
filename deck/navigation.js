@@ -474,12 +474,13 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     return { point: [x, z], name: "Waypoint" };
   };
   let chart;
+  // the map of a flight is drawn before it begins.
+  draw.chart = (region, pictures) => { chart = flightChart(button, town, region, pictures); };
   draw.releaseChart = () => { chart = null; };
-  draw.flight = (p, region) => {
+  draw.flight = (p) => {
     const fromGround = Boolean(last);
     last = null;
     opened = true;
-    chart ??= flightChart(button, town, region);
     chart(p, fromGround, draw.explorer);
   };
   return draw;

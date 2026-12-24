@@ -3,6 +3,7 @@ import * as T from "../deck/three.js";
 import { attachTowerLighting } from "../deck/cn-tower.js";
 import { skyName, sunlight } from "../deck/time.js";
 import { horizon } from "../deck/horizon.js";
+import { whole } from "../deck/pace.js";
 import { createAerialLights } from "../deck/aerial-lights.js";
 import { attachNightWindows } from "../deck/night-windows.js";
 import { flightSurvey } from "./editions/world/lamp-layout.js";
@@ -144,10 +145,10 @@ test("toronto flight reuses the harbour ripples and draws roofs in the same batc
   const sky = new T.Object3D();
   sky.name = skyName;
   scene.add(lake, sky, facade);
-  horizon(group, scene, { maps, region: {
+  whole(horizon(group, scene, { maps, region: {
     north: 0, west: 0, step: 8, width: 1, height: 1, tiles: [new T.CanvasTexture({})],
     buildings: [[1, 1, 20, 40, 15, 0], [3, 1, 13, 20, 10, 0]],
-  } });
+  } }));
   const water = group.children.find(o => o.material?.name === "open-lake").material;
   expect(water).not.toBe(lake.material);
   expect(water.normalMap).toBe(lake.material.normalMap);

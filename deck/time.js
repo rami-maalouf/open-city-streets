@@ -400,17 +400,7 @@ function cityLights(scene, renderer, city) {
     if (body) reflections.dress(body);
     return body;
   }
-  let outskirts = false;
   function update(pose, lights, broken, flight) {
-    // flight creates the outlying buildings on demand with a clone of the facade.
-    if (flight && !outskirts) {
-      scene.traverse((node) => {
-        if (node.isInstancedMesh && node.material.name === "facade") lit.set(node.material, 2.35);
-        if (node.isMesh && node.material.name === "asphalt" && !fixed.has(node.material))
-          streetShader(node.material, uniforms);
-      });
-      outskirts = true;
-    }
     if (lights !== uniforms.dark.value) {
       uniforms.dark.value = lights;
       shine(lights);

@@ -7,7 +7,7 @@ import { townFile } from "./cell-file.js";
 import { openCity } from "./opening.js";
 import { createDirections } from "./directions.js";
 // exact owns the simulation. this camera reads the published local pose in metres.
-import { aerialScenery, torontoAir } from "./aerial-scenery.js";
+import { aerialScenery, drawn, torontoAir } from "./aerial-scenery.js";
 import { cityConditions } from "./conditions.js";
 import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
@@ -113,7 +113,6 @@ function mount(world) {
     airRig,
     createAircraft,
     ensureScenery,
-    flightRegion,
     airspace,
     airTraffic,
     liveAir,
@@ -421,7 +420,7 @@ function mount(world) {
       fresh = false;
     }
     shown();
-    if (flight && !regional) drawMap.flight(flight, flightRegion);
+    if (flight && !regional) drawMap.flight(flight);
     if (busy) schedule();
     else if (picture.settling) again();
     else if (clock.active) timer = setTimeout(again, 500);
@@ -1093,6 +1092,14 @@ function mount(world) {
         liveAir = models.createLiveAir(scene, signal, conditions.notify);
         instruments.setAirports(airports);
       }
+      function dress(parts) {
+        lighting.dress(parts);
+        weather.dress(parts);
+      }
+      function prepare(parts) {
+        dress(parts);
+        return warmup.add(drawn(parts));
+      }
       const scenery = place.regional ? region.surroundings({
         context: {
           renderer, send: warmup.send, city, view, signal, maps, camera, cars, trees, conditions, focus, schedule,
@@ -1106,10 +1113,7 @@ function mount(world) {
         },
         scene,
         open: () => ready && ensureScenery("atlas") && regional.toggle(),
-        dress(parts) {
-          lighting.dress(parts);
-          weather.dress(parts);
-        },
+        dress,
         // a flight that begins with the page has no street yet.
         look(land) {
           const [x, z] = place.start;
@@ -1124,13 +1128,17 @@ function mount(world) {
           schedule();
         },
       }) : torontoAir({
-        attach(models) {
-          flightRegion = models.region;
-          airspace = new T.Object3D();
-          setAircraft(models, flightRegion.airports);
-          airfield = models.createAirfield(scene, airspace, flightRegion, maps, city);
-          airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
+        signal, renderer,
+        send: warmup.send,
+        async attach({ region: land, ...models }, pace) {
+          const { airports } = land, group = new T.Object3D();
+          airfield = await pace.walk(models.createAirfield({ scene, group, region: land, maps, city, prepare }));
+          airTraffic = models.createAirTraffic(group, airports);
+          await prepare(group);
+          airspace = group;
+          setAircraft(models, airports);
         },
+        chart: drawMap.chart,
         releaseChart: drawMap.releaseChart,
       });
       ensureScenery = aerialScenery({

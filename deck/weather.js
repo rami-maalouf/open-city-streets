@@ -272,8 +272,7 @@ export function createWeather(scene, renderer, city) {
   city.dress(prepare);
   // the rest of the scene, once it is there, or parts that come later.
   const dress = (parts = scene) => parts.traverse(prepare);
-  let airports = false,
-    active, cover = 0, wet = 0;
+  let active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.
   const towards = (now, aim, seconds, dt) => {
     const next = active === undefined ? aim : now + (aim - now) * (1 - Math.exp(-dt / seconds));
@@ -286,10 +285,6 @@ export function createWeather(scene, renderer, city) {
   }
   // sky.js works out the light from what this leaves in the shared light.
   function update(camera, dt, kind, flight, eye, wind) {
-    if (flight && !airports) {
-      scene.traverse(prepare);
-      airports = true;
-    }
     if (active !== kind && active === "snow") tracks.reset();
     const snow = kind === "snow",
       rain = kind === "rain";

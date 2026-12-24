@@ -3,7 +3,7 @@
 // whoever flies, opens the atlas or leaves the district before that waits behind a dialog, see
 // aerial-scenery.js.
 import { activityAt } from "./activity-profile.js";
-import { flightModels } from "./aerial-scenery.js";
+import { drawn, flightModels } from "./aerial-scenery.js";
 import { atlasDock } from "./atlas-dock.js";
 import { place } from "./location.js";
 import { createPace } from "./pace.js";
@@ -50,11 +50,6 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
       },
       getObjectByName: (name) => scene.getObjectByName(name),
       add: (...parts) => void (here ? scene : waiting).add(...parts),
-    };
-    const drawn = (root) => {
-      const list = [];
-      root.traverse((node) => node.material && list.push(node));
-      return list;
     };
     const region = await world.mount({
       ...context, scene: stage, pace, dock,
