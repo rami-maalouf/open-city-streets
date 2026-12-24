@@ -5,7 +5,7 @@ import { streetWind } from "../deck/conditions.js";
 
 function rig() {
   const scene = new T.Scene();
-  const fx = tyreEffects(scene, new T.PerspectiveCamera(), null, () => null);
+  const fx = tyreEffects(scene, new T.PerspectiveCamera(), () => null);
   const mist = scene.getObjectByName("tyre-mist");
   const marks = scene.getObjectByName("tyre-marks");
   const axle = { x: 0.81, z: -1.31 };

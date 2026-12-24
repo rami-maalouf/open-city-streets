@@ -14,7 +14,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | Proposed |
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
-| 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | Proposed |
+| 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | [In game, `06087aa`](#the-call-in-the-game) |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
 | 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
@@ -71,9 +71,23 @@ Toronto already has wet streets, lit windows and reconstructed storefronts. Pick
 
 Around 0:32 the trailer shows a district map with assignments. Around 0:54 paramedics carry a stretcher and an ambulance leaves. The edit suggests a useful way to end a job. Let the player see another crew take over and ordinary city life resume.
 
-**Proposed callout: 501 blocked at Queen and John.** The [501 already runs here](../README.md#transit). [City events](../README.md#city-events) clear streetcars, pedestrians and regular traffic from the course, so try this during solo free drive. Offer an optional dispatch pin when a stalled car blocks the tracks. Let the player park, walk over to check on the driver and request a tow. Once the tow clears the rails, the same streetcar rings its bell and pulls away. Give credit for keeping the tracks clear with the player's own vehicle. Leave the stopwatch out.
+**The callout: 501 blocked at Queen and John.** The [501 already runs here](../README.md#transit). [City events](../README.md#city-events) clear streetcars, pedestrians and regular traffic from the course, so try this during solo free drive. Offer an optional dispatch pin when a stalled car blocks the tracks. Let the player park, walk over to check on the driver and request a tow. Once the tow clears the rails, the same streetcar rings its bell and pulls away. Give credit for keeping the tracks clear with the player's own vehicle. Leave the stopwatch out.
 
 **Pass when** the player can see the streetcar wait and resume without a scene reset, nearby pedestrians and traffic remain active, and declining or abandoning the call lets a city crew clear the obstruction on its own. Test a second call to catch duplicate vehicles or stuck routes.
+
+### The call in the game
+
+The [story](../deck/tow-service.js) puts one car and one truck into the same [traffic](../deck/traffic-flow.js) that drives there anyway, so other cars queue behind them, streetcars stop for them and the crossings keep working. A call can start at six stops with straight rails, and only where a 501 is on its way. The simulation is unchanged.
+
+| What was tested | Result |
+| --- | --- |
+| The streetcar waits, and the same one goes on | It stands still to the centimetre until the tow leaves, then rings and passes the place |
+| Life around it | People walk by, cars queue and pass, the scene is never built again |
+| The player's car on the tracks | The truck waits behind the queue, also when more streetcars arrive, and comes when the car is gone |
+| Declined, or ignored for four minutes | A city crew clears the rails without the player |
+| A second call | Another stop, one car and one truck, no streetcar and no car stuck a minute later |
+
+From the call for a tow to the bell it takes about 75 seconds. The [tests](../scene/tow-service.test.mjs) run whole calls against the real rails and roads, and the [check](../scene/check-callout.mjs) plays one with the keyboard and leaves another one to the city.
 
 ## ChronoRush
 

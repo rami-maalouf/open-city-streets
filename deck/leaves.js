@@ -380,8 +380,9 @@ export function createPictures(count) {
 }
 
 // paint all pages: first the sprays and the bark, then the grown trees that wear them.
-// trees is a list of { kind, mesh, wide, high }. pause() lets the page breathe.
-export async function paintPictures(renderer, pictures, trees, pause) {
+// trees is a list of { kind, mesh, wide, high }. prepare gets the shaders ready and then paints:
+// the page would stand still if it drew with them while the card still builds others.
+export function paintPictures(renderer, pictures, trees, prepare) {
   const { width: wide, height: high } = pictures;
   // one half of a page at a time, larger than it will be.
   const big = new T.WebGLRenderTarget(wide * fine, (high / 2) * fine);
@@ -389,7 +390,8 @@ export async function paintPictures(renderer, pictures, trees, pause) {
   const inks = { leaves: material(paint.leaves), bark: material(paint.bark), reduce: material(paint.reduce) };
   inks.reduce.uniforms = { big: { value: big.texture }, corner: { value: new T.Vector2() } };
   const scene = new T.Scene(), eye = new T.OrthographicCamera(), camera = new T.OrthographicCamera();
-  const sheet = new T.Mesh(new T.PlaneGeometry(2, 2));
+  // the leaves have no normals. with them the sheet would bring other shaders than it draws with.
+  const sheet = new T.Mesh(new T.PlaneGeometry(2, 2).deleteAttribute("normal"));
   sheet.frustumCulled = false;
 
   // keep what the game was drawing with, and give it back afterwards.
@@ -398,11 +400,10 @@ export async function paintPictures(renderer, pictures, trees, pause) {
     renderer.getClearColor(kept);
     renderer.autoClear = false;
     renderer.setClearColor(0x000000, 0);
-    const result = work();
+    work();
     renderer.setRenderTarget(target);
     renderer.setClearColor(kept, alpha);
     renderer.autoClear = autoClear;
-    return result;
   }
   function show(mesh, ink) {
     if (ink) mesh.material = ink;
@@ -433,53 +434,45 @@ export async function paintPictures(renderer, pictures, trees, pause) {
     });
   }
 
-  // compile all shaders side by side before the first one is needed.
-  await borrow(() => {
-    renderer.setRenderTarget(big);
-    scene.add(...Object.values(inks).map((ink) => new T.Mesh(sheet.geometry, ink)), trees[0].mesh);
-    return renderer.compileAsync(scene, eye);
-  });
-  for (const [layer, { kind }] of trees.entries()) {
-    await pause();
+  const spray = (kind) => () => {
     const random = randomStream(327);
-    half(layer, 0.5, () => {
-      for (const place of tiles.sprays) {
-        const { position, extra } = sprayModel(kind.spray, kind.leaves.size, random);
-        const shape = new T.BufferGeometry();
-        shape.setAttribute("position", new T.Float32BufferAttribute(position, 3));
-        shape.setAttribute("extra", new T.Float32BufferAttribute(extra, 3));
-        const mesh = new T.Mesh(shape, inks.leaves);
-        mesh.frustumCulled = false;
-        show(mesh);
-        draw(eye, place);
-        shape.dispose();
-      }
-      const { mix4, grain, deep } = inks.bark.uniforms;
-      mix4.value = kind.bark.mix;
-      grain.value.set(...kind.bark.grain);
-      deep.value = kind.bark.deep;
-      show(sheet, inks.bark);
-      draw(eye, bark);
-    });
-  }
-  const { around, above, high: tilts, split } = portraits;
-  for (const [layer, { mesh, wide: radius, high: top }] of trees.entries()) {
-    await pause();
-    half(layer, 0, () => {
+    for (const place of tiles.sprays) {
+      const { position, extra } = sprayModel(kind.spray, kind.leaves.size, random);
+      const shape = new T.BufferGeometry();
+      shape.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+      shape.setAttribute("extra", new T.Float32BufferAttribute(extra, 3));
+      const mesh = new T.Mesh(shape, inks.leaves);
+      mesh.frustumCulled = false;
       show(mesh);
-      for (let i = 0; i <= around + above; i++) {
-        const row = i < around ? 0 : i < around + above ? 1 : 2, column = row ? i - around : i;
-        const angle = row === 2 ? 0 : (column / (row ? above : around)) * Math.PI * 2, tilt = +tilts[row];
-        const tall = 0.5 * top * Math.cos(tilt) + radius * Math.sin(tilt);
-        Object.assign(camera, { left: -radius, right: radius, top: tall, bottom: -tall, near: 1, far: 200 });
-        camera.updateProjectionMatrix();
-        camera.position.set(Math.cos(tilt) * Math.cos(angle), Math.sin(tilt), Math.cos(tilt) * Math.sin(angle)).multiplyScalar(100);
-        camera.position.y += top / 2;
-        camera.lookAt(0, top / 2, 0);
-        draw(camera, { x: column / around, y: row ? split : 0, w: 1 / around, h: row ? 0.5 - split : split });
-      }
-    });
-  }
-  for (const used of [big, sheet.geometry, ...Object.values(inks)]) used.dispose();
+      draw(eye, place);
+      shape.dispose();
+    }
+    const { mix4, grain, deep } = inks.bark.uniforms;
+    mix4.value = kind.bark.mix;
+    grain.value.set(...kind.bark.grain);
+    deep.value = kind.bark.deep;
+    show(sheet, inks.bark);
+    draw(eye, bark);
+  };
+  const { around, above, high: tilts, split } = portraits;
+  const portrait = ({ mesh, wide: radius, high: top }) => () => {
+    show(mesh);
+    for (let i = 0; i <= around + above; i++) {
+      const row = i < around ? 0 : i < around + above ? 1 : 2, column = row ? i - around : i;
+      const angle = row === 2 ? 0 : (column / (row ? above : around)) * Math.PI * 2, tilt = +tilts[row];
+      const tall = 0.5 * top * Math.cos(tilt) + radius * Math.sin(tilt);
+      Object.assign(camera, { left: -radius, right: radius, top: tall, bottom: -tall, near: 1, far: 200 });
+      camera.updateProjectionMatrix();
+      camera.position.set(Math.cos(tilt) * Math.cos(angle), Math.sin(tilt), Math.cos(tilt) * Math.sin(angle)).multiplyScalar(100);
+      camera.position.y += top / 2;
+      camera.lookAt(0, top / 2, 0);
+      draw(camera, { x: column / around, y: row ? split : 0, w: 1 / around, h: row ? 0.5 - split : split });
+    }
+  };
+  prepare([...Object.values(inks).map((ink) => new T.Mesh(sheet.geometry, ink)), trees[0].mesh], () => {
+    trees.forEach(({ kind }, layer) => half(layer, 0.5, spray(kind)));
+    trees.forEach((tree, layer) => half(layer, 0, portrait(tree)));
+    for (const used of [big, sheet.geometry, ...Object.values(inks)]) used.dispose();
+  });
 }
 const kept = new T.Color();

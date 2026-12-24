@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,9 @@ import { shape, tower, writeModel } from "./model.mjs";
 import { openCell, shapeFiles } from "./read.mjs";
 import { packScenery } from "./scenery.mjs";
 import { faceOutward, roofHeights } from "./sides.mjs";
+
+// each of these packs a whole small city, and other work may fill the machine.
+setDefaultTimeout(60000);
 
 let folder;
 beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), "scenery-")); });
@@ -72,22 +75,25 @@ test("every surface of the model is in the cell where it lies, and none is lost 
     const { cell, corner } = await open(file);
     expect([cell.places.length / 3, cell.corners.length]).toEqual([vertices, corners]);
     let start = 0, highest = -Infinity;
+    const astray = [], inside = ([u, y, w], b) => u >= b[0] && y >= b[1] && w >= b[2] && u <= b[3] && y <= b[4] && w <= b[5];
     for (const { name, counts, boxes } of cell.parts) {
       const end = start + counts[0].reduce((a, b) => a + b, 0);
       for (let i = start; i < end; i += 3) {
         const face = [...cell.corners.subarray(i, i + 3)].map(corner);
         measure(after, name, face);
-        const middle = [0, 2].map((k) => Math.floor((face[0][k] + face[1][k] + face[2][k]) / 3 / cellSize));
-        expect(middle).toEqual([x, z]);
+        const [left, top] = [0, 2].map((k) => Math.floor((face[0][k] + face[1][k] + face[2][k]) / 3 / cellSize));
+        if (left !== x || top !== z) astray.push([name, "in another cell", left, top]);
         highest = Math.max(highest, ...face.map(([, y]) => y));
         // the ground stops at the edge of its cell. a house stays in one piece.
         if (["asphalt", "lake"].includes(name)) for (const [u, , w] of face) {
-          expect(Math.max(x * cellSize - u, u - (x + 1) * cellSize, z * cellSize - w, w - (z + 1) * cellSize)).toBeLessThan(0.01);
+          const over = Math.max(x * cellSize - u, u - (x + 1) * cellSize, z * cellSize - w, w - (z + 1) * cellSize);
+          if (over >= 0.01) astray.push([name, "over the edge", over]);
         }
-        for (const [u, y, w] of face) expect(boxes.some((b) => u >= b[0] && y >= b[1] && w >= b[2] && u <= b[3] && y <= b[4] && w <= b[5])).toBe(true);
+        for (const point of face) if (!boxes.some((b) => inside(point, b))) astray.push([name, "outside its boxes", ...point]);
       }
       start += counts.flat().reduce((sum, n) => sum + Math.max(0, n), 0);
     }
+    expect(astray).toEqual([]);
     expect(top).toBeGreaterThanOrEqual(highest);
     if (kind === "detail") expect(cell.parts.map(({ name }) => name)).toEqual(["steel"]);
   }

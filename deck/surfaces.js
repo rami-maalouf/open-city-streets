@@ -1,6 +1,7 @@
 import { mobile } from "./mobile.js";
 import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
 import * as T from "./three.js";
+import { randomStream } from "./random.js";
 import { asphalt, paving, roadPaint, streetPictures } from "./street-finish.js";
 import { shopfronts } from "./shopfronts.js";
 import { shopWindows } from "./shop-window.js";
@@ -15,10 +16,7 @@ import { squareScreens } from "./square-screens.js";
 import { brickFront, flatRoof, roofTones } from "./building-finish.js";
 import { parkland, yards } from "./ground.js";
 import { place } from "./location.js";
-
-export function randomStream(seed) {
-  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-}
+export { randomStream };
 
 // these pictures are drawn once and handed over. a canvas in the graphics card would have to come
 // back first, and the page would wait for everything the card has to do until then.
@@ -419,43 +417,48 @@ function windows(name) {
 // the pictures of the materials. they are there at once, so the shaders that read them do not have
 // to wait, and show something when loaded comes true. the shaders of the walls have the list of a
 // city in them, so they wait for known.
-export function textures(renderer, signal) {
+// send(bytes, run) says when the card takes the next one, see deck/warmup.js.
+export function textures(renderer, signal, send) {
   const entries = {};
   const pending = [];
-  const material = (name) => `materials/${mobile ? "mobile/" : ""}${name}.jpg`;
+  const material = (file) => `materials/${mobile ? "mobile/" : ""}${file}`;
   // the browser takes a picture apart beside the page.
   async function read(file) {
     const response = await fetch(new URL(file, import.meta.url), { signal });
     if (!response.ok) throw Error(`${file}: ${response.status}`);
     return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   }
-  // its pixels are not needed twice.
   async function load(map, file) {
-    map.image = await read(file);
-    map.needsUpdate = true;
-    if (!signal.aborted) renderer.initTexture(map);
-    map.image.close();
+    const image = await read(file);
+    await send(image.width * image.height * 4, () => {
+      map.image = image;
+      map.needsUpdate = true;
+      renderer.initTexture(map);
+      // its pixels are not needed twice.
+      image.close();
+    });
   }
-  function add(name, file, colour) {
+  // webp needs half the bytes for the same look, see scene/photographs.py. a jpeg stays where
+  // webp would blur: the edges of the bricks, and the streets, whose channels are no colours.
+  for (const [name, file] of Object.entries({
+    paving: "concrete_pavement_02_Diffuse.webp",
+    pavingNormal: "concrete_pavement_02_nor_gl.webp",
+    concrete: "concrete_wall_004_Diffuse.webp",
+    concreteNormal: "concrete_wall_004_nor_gl.webp",
+    brick: "red_brick_03_Diffuse.webp",
+    brickNormal: "red_brick_03_nor_gl.jpg",
+    grass: "grass_path_2_Diffuse.webp",
+    bark: "tree_small_02_branch_diff.webp",
+  })) {
     const map = (entries[name] = new T.Texture());
     map.flipY = false;
     map.wrapS = map.wrapT = T.RepeatWrapping;
     map.anisotropy = 8;
-    if (colour) map.colorSpace = T.SRGBColorSpace;
+    if (!name.endsWith("Normal")) map.colorSpace = T.SRGBColorSpace;
     pending.push(load(map, material(file)));
   }
-  for (const [key, name] of Object.entries({
-    paving: "concrete_pavement_02",
-    concrete: "concrete_wall_004",
-    brick: "red_brick_03",
-    grass: "grass_path_2",
-  })) {
-    add(key, name + "_Diffuse", true);
-    if (key !== "grass") add(key + "Normal", name + "_nor_gl", false);
-  }
-  pending.push(streetPictures(renderer, (name) => read(material(name))));
-  add("bark", "tree_small_02_branch_diff", true);
-  const known = loadFacades(renderer, signal).then((facades) => void (entries.facades = facades));
+  pending.push(streetPictures(renderer, (name) => read(material(name + ".jpg")), send));
+  const known = loadFacades(renderer, signal, send).then((facades) => void (entries.facades = facades));
   pending.push(known.then(() => entries.facades.loaded));
   return { maps: entries, known, loaded: Promise.all(pending) };
 }
