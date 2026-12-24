@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reliefOf, row } from "./land-pack.mjs";
-import { far, landGrid, pack, planar, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { crest, far, landGrid, pack, planar, posts, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
@@ -153,6 +153,19 @@ test("what the ground hides cannot be seen, and it hides much of the country", a
   }
   expect(hidden / boxes).toBeGreaterThan(0.3);
 }, 60000);
+
+test("a peak between two posts of a far tile stands in its outline, and flat land stays where it is", () => {
+  const step = relief / (posts - 1),
+    land = (height) => Float32Array.from({ length: samples * samples }, (_, k) => height(Math.floor(k / samples) - spare, (k % samples) - spare));
+  // a sharp ridge that passes between the posts.
+  const ridge = land((r) => Math.max(0, 900 - 300 * Math.abs(r - 41))),
+    outline = Array.from({ length: posts }, (_, k) => crest(ridge, k * step, 64, ridge[(spare + k * step) * samples + spare + 64]));
+  expect(Math.max(...outline)).toBe(885);
+  expect(Math.max(...Array.from({ length: posts }, (_, k) => ridge[(spare + k * step) * samples + spare + 64]))).toBe(600);
+  expect(outline[0]).toBe(0);
+  const meadow = land((r, c) => 40 + 6 * Math.sin(r) * Math.cos(c));
+  for (let r = 0; r <= relief; r += step) for (let c = 0; c <= relief; c += step) expect(crest(meadow, r, c, meadow[(spare + r) * samples + spare + c])).toBe(meadow[(spare + r) * samples + spare + c]);
+});
 
 test("ground that has not arrived yet hides nothing", () => {
   const bounds = [-20000, -20000, 20000, 20000],
