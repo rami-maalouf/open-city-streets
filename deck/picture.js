@@ -12,7 +12,7 @@ import { beneath, flyer, flyerFrom } from "./airliner-ground.js";
 import { cloudRays } from "./clouds.js";
 import { mobile } from "./mobile.js";
 import { findMist, mist, mistTo } from "./mist.js";
-import { across, capacity, down, most, moving, spread } from "./motion.js";
+import { across, capacity, down, most, moving, rows, spread } from "./motion.js";
 
 // the scene has this share of the width and height of the screen. every picture looks at
 // another point between its samples, and `rounds` of them fill the gaps.
@@ -26,13 +26,18 @@ const squeeze = `
   float peak(vec3 c) { return max(c.r, max(c.g, c.b)); }
   float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`;
 
-const tiled = `
-  attribute vec4 who;
-  varying vec4 riders;
-  void main() {
-    riders = who;
-    vec2 tile = vec2(gl_InstanceID % ${across}, gl_InstanceID / ${across});
-    gl_Position = vec4((tile + position.xy) / vec2(${across}., ${down}.) * 2. - 1., 0., 1.);
+// the boxes that a place on the screen may show, and what the picture knows of each: see motion.js. place is where a
+// sample is on the screen and in the depth, and w is one part of its distance in metres.
+const boxes = `
+  uniform highp sampler2D rides, tileRiders;
+  vec4 ridersAt(highp vec2 at) { return texelFetch(tileRiders, clamp(ivec2(at * vec2(${across}., ${down}.)), ivec2(0), ivec2(${across - 1}, ${down - 1})), 0); }
+  highp vec3 ride(int row, int from, highp vec4 place) {
+    return vec3(dot(texelFetch(rides, ivec2(from, row), 0), place), dot(texelFetch(rides, ivec2(from + 1, row), 0), place), dot(texelFetch(rides, ivec2(from + 2, row), 0), place));
+  }
+  // nought in the box and the metres to it outside, but more than its darkness reaches is all the same.
+  bool shaded(int row, highp vec3 at, highp float w) {
+    highp vec4 sides = texelFetch(rides, ivec2(9, row), 0);
+    return length(max(abs(at) / w - 1., 0.) * sides.xyz) < sides.w;
   }`;
 // the corners of the boxes for a flight: the column of the shadow, the ground below, or the eye.
 const aloftVertex = `
@@ -57,19 +62,19 @@ const samples = `
   // the way from here to its place in the last picture.
   layout(location = 1) out highp vec2 way;
   uniform sampler2D light, corners;
-  uniform highp sampler2D depth, rides;
+  uniform highp sampler2D depth, depthBefore;
   uniform highp vec4 frame;
+  // how the samples of the last picture were shifted, and the nearest and the farthest that the lens sees.
+  uniform highp vec2 shiftBefore, ends;
   uniform highp mat4 back, copied, unlens;
+  ${boxes}
   #ifdef ALOFT
   #include <common>
   #include <light>
   uniform bool whole;
-  uniform highp sampler2D tileRiders;
   ${beneath}
   ${mistTo}
   const ivec2 around[5] = ivec2[5](ivec2(0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-  #else
-  varying vec4 riders;
   #endif
   ${squeeze}
   // alpha holds the share of the light that a dark corner cannot take away.
@@ -96,7 +101,6 @@ const samples = `
       depths[i] = texelFetch(depth, clamp(mid + around[i], ivec2(0), edge), 0).r;
       if (depths[i] < near) { near = depths[i]; to = vec2(around[i]); }
     }
-    vec4 riders = texelFetch(tileRiders, clamp(ivec2(here * vec2(${across}., ${down}.)), ivec2(0), ivec2(${across - 1}, ${down - 1})), 0);
     #else
     // follow the nearest thing around the sample, so that its edge moves with it.
     highp float near = beside(depth, 0, 0).r, z;
@@ -108,20 +112,52 @@ const samples = `
     #endif
     highp vec4 place = vec4(here + (to - frame.zw) * texel, near, 1.);
     highp vec3 was = (back * place).xyw, small = (copied * place).xyw;
-    bool rode = false;
-    if (riders.x >= 0.) {
-      highp float w = (unlens * place).w;
-      for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
-        int row = int(riders[i] + .5);
-        #define ride(k) dot(texelFetch(rides, ivec2(k, row), 0), place)
-        if (max(abs(ride(0)), max(abs(ride(1)), abs(ride(2)))) < w) {
-          small = was = vec3(ride(3), ride(4), ride(5));
-          rode = true;
-          break;
-        }
+    highp float w = (unlens * place).w;
+    vec4 riders = ridersAt(here);
+    // the box that it moves with, and whether it lies in the darkness of one.
+    int on = -1;
+    bool dark = false;
+    for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
+      int row = int(riders[i]);
+      highp vec3 at = ride(row, 0, place);
+      bool within = max(abs(at.x), max(abs(at.y), abs(at.z))) < w;
+      // the darkness that a car makes on the road goes with the car.
+      if (!within && (dark || !shaded(row, at, w))) continue;
+      small = ride(row, 3, place);
+      dark = true;
+      if (within) {
+        was = small;
+        on = row;
+        break;
       }
     }
-    float open = small.z > 0. ? textureLod(corners, small.xy / small.z, 0.).r : 1.;
+    // where a thing that moves has stood before it in the last picture, that picture shows the thing and not this
+    // place. what moves with a box trusts only the same box, and a step of less than a sample hides nothing.
+    highp vec2 then = was.xy / was.z;
+    riders = ridersAt(then);
+    if (riders.x >= 0. && was.z > 0.) {
+      ivec2 corner = ivec2(floor(then * frame.xy + shiftBefore - .5));
+      highp float z = 1.;
+      for (int i = 0; i < 4; i++) z = min(z, texelFetch(depthBefore, corner + ivec2(i & 1, i >> 1), 0).r);
+      // one part of its distance, as w is.
+      highp float close = (1. - z) / ends.x + z / ends.y;
+      if (close * was.z > 1.03 * w) {
+        highp vec4 before = vec4(then, z, 1.);
+        bool hidden = on >= 0;
+        for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
+          int row = int(riders[i]);
+          highp vec3 at = abs(ride(row, 6, before));
+          if (max(at.x, max(at.y, at.z)) > close) continue;
+          highp vec3 moved = ride(row, 3, vec4(place.xy, z, 1.));
+          hidden = row != on && length((moved.xy / moved.z - then) * frame.xy) > 1.;
+          break;
+        }
+        if (hidden) was.z = 0.;
+      }
+    }
+    // the road that a car has just left was dark only under the car.
+    vec2 seen = small.z > 0. ? textureLod(corners, small.xy / small.z, 0.).rg : vec2(1., 0.);
+    float open = dark ? seen.r : mix(seen.r, 1., seen.g);
     #ifdef ALOFT
     float jitter = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
     highp vec3 places[5];
@@ -149,18 +185,24 @@ const samples = `
       }
       vec3 rgb = min(s.rgb, 400.) * kept;
       if (misty) rgb = rgb * veil[i].a + veil[i].rgb;
-      vec3 seen = rgb / (1. + peak(rgb));
-      if (i == 0) c = seen;
-      else most = max(most, apart(c, seen));
+      vec3 tamed = rgb / (1. + peak(rgb));
+      if (i == 0) c = tamed;
+      else most = max(most, apart(c, tamed));
     }
     // the edge of the shadow moves with the aircraft.
-    if (!rode && brightest - darkest > .1) was = (flyerBack * place).xyw;
+    if (on < 0 && brightest - darkest > .1) was = (flyerBack * place).xyw;
     way = was.z > 0. ? was.xy / was.z - place.xy : vec2(9.);
     #else
     way = was.z > 0. ? was.xy / was.z - place.xy : vec2(9.);
     vec3 c = tame(beside(light, 0, 0), open);
     float most = max(max(apart(c, tame(beside(light, 1, 0), open)), apart(c, tame(beside(light, -1, 0), open))),
       max(apart(c, tame(beside(light, 0, 1), open)), apart(c, tame(beside(light, 0, -1), open))));
+    // in some pictures a thin letter falls between the samples. a car does not bend, so what the past knows of the
+    // letter is right, as long as something as bright stands a little further away.
+    if (on >= 0 && texelFetch(rides, ivec2(9, on), 0).w > 0.) {
+      #define further(x, y) most = max(most, apart(c, tame(beside(light, x, y), open)))
+      further(1, 1); further(1, -1); further(-1, 1); further(-1, -1); further(2, 0); further(-2, 0); further(0, 2); further(0, -2);
+    }
     #endif
     sampled = vec4(c, sqrt(most));
   }`;
@@ -287,7 +329,7 @@ const develop = `
 // the small pass writes three pictures at once. bright is the last picture and how far away
 // each thing stands: its smaller and smaller copies make the glow, and wet roads mirror it.
 // glare is the glow, and what the eye is used to. corners is how much of the sky and of the
-// street a place sees. the glow comes from the copies of the time before, which are ready.
+// street a place sees, and whether a thing that moves makes it dark. the glow comes from the copies of the time before, which are ready.
 const small = `
   layout(location = 0) out vec4 bright;
   layout(location = 1) out vec4 glare;
@@ -302,6 +344,7 @@ const small = `
   varying highp vec3 turned;
   varying highp float met;
   ${squeeze}
+  ${boxes}
   highp float reach(ivec2 p) {
     highp float z = texelFetch(depth, clamp(p, ivec2(0), ivec2(frame.xy) - 1), 0).r;
     return ends.x * ends.y / (ends.y - z * (ends.y - ends.x));
@@ -349,16 +392,31 @@ const small = `
     vec2 was = turned.xy / turned.z;
     glare = vec4(.5 * textureLod(last, was, 0.).rgb + .25 * wide(was, 1) + .125 * wide(was, 2) + .0625 * (wide(was, 3) + wide(was, 4)), met);
     // a few looks around in each picture add up, as long as the same thing stood there.
-    highp vec3 then = (older * vec4((vec2(mid) + .5 - frame.zw) / frame.xy, texelFetch(depth, mid, 0).r, 1.)).xyw;
+    highp vec4 place = vec4((vec2(mid) + .5 - frame.zw) / frame.xy, texelFetch(depth, mid, 0).r, 1.);
+    highp vec3 then = (older * place).xyw;
+    // a car takes its darkness with it. two pictures lie between two copies.
+    vec4 riders = ridersAt(place.xy);
+    float dark = 0.;
+    for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
+      int row = int(riders[i]);
+      highp vec3 inside = ride(row, 0, place);
+      if (max(abs(inside.x), max(abs(inside.y), abs(inside.z))) * d < 1. || shaded(row, inside, 1. / d)) {
+        highp vec3 was = ride(row, 3, place);
+        then = vec3(2. * was.xy / was.z - place.xy, 1.) * (2. * was.z - 1.);
+        dark = 1.;
+        break;
+      }
+    }
     highp float away = d * then.z;
     float sum = 0., known = 0.;
     for (int i = 0; i < 4; i++) {
       vec2 p = then.xy / then.z + (vec2(i & 1, i >> 1) * 1.5 - .75) / vec2(textureSize(last, 0));
-      float same = step(abs(textureLod(last, p, 0.).a - away), .06 * away);
-      sum += same * textureLod(lastCorners, p, 0.).r;
+      vec2 then = textureLod(lastCorners, p, 0.).rg;
+      float same = step(abs(textureLod(last, p, 0.).a - away), .06 * away) * step(abs(then.g - dark), .5);
+      sum += same * then.r;
       known += same;
     }
-    corners = vec4(mix(open(mid, d), sum / max(known, 1.), .85 * min(known, 1.)));
+    corners = vec4(mix(open(mid, d), sum / max(known, 1.), .85 * min(known, 1.)), dark, 0., 1.);
   }`;
 // how bright the view is, for the eye. a mean of logarithms, so that one lamp or a piece of
 // sky does not blind it. the road ahead counts most. the alpha of the glow remembers it.
@@ -422,7 +480,9 @@ export function createPicture(renderer) {
   const buffer = (filter, more) =>
     kept(new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, magFilter: filter, minFilter: filter, depthBuffer: false, ...more }));
   const tenBits = { internalFormat: "RGB10_A2", type: "UNSIGNED_INT_2_10_10_10_REV" };
-  const drawn = buffer(T.NearestFilter, { depthBuffer: true, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType) });
+  // the depth of the last picture stays for one more.
+  const depths = [0, 1].map(() => new T.DepthTexture(1, 1, T.UnsignedIntType));
+  const drawn = buffer(T.NearestFilter, { depthBuffer: true, depthTexture: depths[0] });
   const arranged = buffer(T.LinearFilter, { count: 2, type: undefined }), [sampled, way] = arranged.textures;
   sampled.internalFormat = "SRGB8_ALPHA8";
   Object.assign(way, { format: T.RGFormat, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
@@ -431,7 +491,7 @@ export function createPicture(renderer) {
     const target = buffer(T.LinearFilter, { count: 3, type: undefined }), [bright, glare, corners] = target.textures;
     glare.type = T.HalfFloatType;
     Object.assign(bright, { type: T.HalfFloatType, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true });
-    corners.format = T.RedFormat;
+    corners.format = T.RGFormat;
     return target;
   });
   const heaps = [0, 1].map(() => {
@@ -449,41 +509,34 @@ export function createPicture(renderer) {
   let now = pose(), last = pose();
   const copied = pose();
 
-  const depth = { value: drawn.depthTexture }, frame = { value: null }, { turn: turned } = light;
-  const between = { value: new T.Matrix4() }, unlens = { value: null };
+  const depth = { value: null }, frame = { value: null }, { turn: turned } = light;
+  const between = { value: new T.Matrix4() }, unlens = { value: null }, ends = { value: null };
   // the boxes of the things that move, and the tiles that show them.
-  const who = new T.InstancedInterleavedBuffer(new Float32Array(across * down * most), most, 1).setUsage(T.DynamicDrawUsage);
-  const tiles = new T.InstancedBufferGeometry();
-  tiles.setAttribute("position", new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], 3));
-  tiles.setAttribute("who", new T.InterleavedBufferAttribute(who, most, 0));
-  tiles.setIndex([0, 1, 2, 2, 1, 3]);
-  tiles.instanceCount = across * down;
-  who.array.fill(-1);
-  const rides = new T.DataTexture(new Float32Array(capacity * 24), 6, capacity, undefined, 1015);
+  const rides = new T.DataTexture(new Float32Array(capacity * rows * 4), rows, capacity, undefined, 1015);
+  const tileRiders = new T.DataTexture(new Float32Array(across * down * most).fill(-1), across, down, undefined, 1015);
+  const movers = { rides: { value: rides }, tileRiders: { value: tileRiders } };
   let ridden = false;
 
-  const given = { light: { value: drawn.texture }, corners: { value: null }, depth, rides: { value: rides }, frame, back: { value: new T.Matrix4() }, copied: between, unlens };
-  const arrange = pass(given, samples, tiled, { geometry: tiles, glslVersion: "300 es" });
+  const given = {
+    ...movers, light: { value: drawn.texture }, corners: { value: null }, depth, depthBefore: { value: null }, frame,
+    shiftBefore: { value: new T.Vector2() }, ends, back: { value: new T.Matrix4() }, copied: between, unlens,
+  };
+  const arrange = pass(given, samples, undefined, { glslVersion: "300 es" });
   // a flight needs more of this pass, but only where the shadow of the aircraft and the ground
   // close below it are. boxes around them pick these pixels. in a cloud the box stands around
   // the eye and picks all. until the shader is built, the plain pass goes on.
-  let aloft, ready = false, whoMap, whoDirty = true;
+  let aloft, ready = false;
   const clip = new T.Matrix4(), flown = new T.Matrix4();
   const reach = { whole: { value: false }, lens: { value: clip }, flyerHome: { value: new T.Matrix4() } };
   function fly(fresh) {
     if (!aloft) {
-      whoMap = new T.DataTexture(who.array, across, down, T.RGBAFormat, T.FloatType);
       aloft = new T.Mesh(new T.InstancedBufferGeometry().copy(new T.BoxGeometry(2, 2, 2)), new T.ShaderMaterial({
-        uniforms: { ...light, ...given, ...flyer, ...mist, ...reach, tileRiders: { value: whoMap } },
+        uniforms: { ...light, ...given, ...flyer, ...mist, ...reach },
         vertexShader: aloftVertex, fragmentShader: "#define ALOFT\n" + samples,
         glslVersion: "300 es", side: T.BackSide, depthTest: false, depthWrite: false,
       }));
       aloft.frustumCulled = false;
       renderer.compileAsync(aloft, flat).then(() => { ready = true; });
-    }
-    if (whoDirty) {
-      whoMap.needsUpdate = true;
-      whoDirty = false;
     }
     if (fresh) flown.copy(flyerFrom).invert();
     flyer.flyerLens.value.multiplyMatrices(flyerFrom, now.inverse);
@@ -493,7 +546,7 @@ export function createPicture(renderer) {
   const past = { value: null }, picture = { value: null }, size = { value: new T.Vector2() };
   const add = pass({ sampled: { value: sampled }, way: { value: way }, past, frame, size, turn: turned }, gather);
   const source = {
-    picture, last: { value: null }, lastGlare: { value: null }, lastCorners: { value: null }, depth, frame: { value: null },
+    ...movers, picture, last: { value: null }, lastGlare: { value: null }, lastCorners: { value: null }, depth, frame: { value: null },
     lens: { value: null }, ends: { value: null }, older: { value: new T.Matrix4() }, pace: { value: new T.Vector2() }, turn: turned,
   };
   const shrink = pass(source, small, measure, { glslVersion: "300 es" });
@@ -519,6 +572,10 @@ export function createPicture(renderer) {
     part = share * scale;
     const x = Math.ceil(w * part), y = Math.ceil(h * part);
     for (const target of [drawn, arranged]) target.setSize(x, y);
+    for (const each of depths) {
+      each.dispose();
+      Object.assign(each.image, { width: x, height: y });
+    }
     still = 0;
   }
 
@@ -596,6 +653,8 @@ export function createPicture(renderer) {
       elements[8] -= (2 * x) / w;
       elements[9] -= (2 * y) / h;
       now.view.set([1 / elements[0], 1 / elements[5], elements[8], elements[9]]);
+      depth.value = drawn.depthTexture = depths[k];
+      given.depthBefore.value = depths[1 - k];
       renderer.setRenderTarget(drawn);
       renderer.render(scene, camera);
       elements[8] += (2 * x) / w;
@@ -614,11 +673,13 @@ export function createPicture(renderer) {
       }
       frame.value = now.frame;
       unlens.value = now.inverse;
+      ends.value = now.ends;
+      given.shiftBefore.value.set(last.frame[2], last.frame[3]);
       given.back.value.multiplyMatrices(last.lens, now.inverse);
       between.value.multiplyMatrices(copied.lens, now.inverse);
       if (moving.count || ridden) {
-        ridden = spread(now, last, rides.image.data, who.array);
-        rides.needsUpdate = who.needsUpdate = whoDirty = true;
+        ridden = spread(now, last, rides.image.data, tileRiders.image.data);
+        rides.needsUpdate = tileRiders.needsUpdate = true;
       }
       moving.count = 0;
       moving.frame++;
@@ -648,11 +709,9 @@ export function createPicture(renderer) {
       for (const target of targets) target.dispose();
       for (const { material } of passes) material.dispose();
       triangle.dispose();
-      tiles.dispose();
-      rides.dispose();
+      for (const texture of [rides, tileRiders, ...depths]) texture.dispose();
       aloft?.geometry.dispose();
       aloft?.material.dispose();
-      whoMap?.dispose();
     },
   };
   return view;

@@ -52,8 +52,6 @@ export function follow(thing, matrix, [x, y, z], [w, h, d]) {
 export const across = 24, down = 14, most = 4;
 
 const box = new Matrix4(), before = new Matrix4(), inside = new Matrix4(), view = new Matrix4();
-// the eight corners of a box on the screen. two corners of an edge differ in one bit, and nought is the corner itself.
-const corners = new Float64Array(24), edges = [0, 1, 2, 4], closest = 0.05;
 const read = (matrix, from) => {
   // the box before this one has left numbers in the last row.
   const { elements: e } = matrix.identity();
@@ -63,45 +61,70 @@ const read = (matrix, from) => {
   }
 };
 
+// the darkness that a thing as wide as a car makes on the road reaches this far around it, in metres.
+const shade = 1.2;
+// the eight corners of a box on the screen. two corners of an edge differ in one bit, and nought is the corner itself.
+const corners = new Float64Array(24), edges = [0, 1, 2, 4], closest = 0.05;
+// widen the piece of the screen that shows a box. wide says how much longer than the box each side is.
+function widen(piece, lens, placed, wide) {
+  const { elements: e } = view.multiplyMatrices(lens, placed);
+  for (let i = 0; i < 8; i++) {
+    const a = i & 1 ? wide[0] : -wide[0], c = i & 2 ? wide[1] : -wide[1], d = i & 4 ? wide[2] : -wide[2];
+    for (let k = 0; k < 3; k++) {
+      const row = k < 2 ? k : 3;
+      corners[3 * i + k] = e[row] * a + e[4 + row] * c + e[8 + row] * d + e[12 + row];
+    }
+  }
+  // the corners before the eye, and the places where an edge goes behind it. a thing that is fully behind shows
+  // nowhere. it must not take a place in the tiles, because each of them has only a few.
+  for (let i = 0; i < 8; i++)
+    for (const bit of edges) {
+      const from = 3 * i, to = 3 * (i ^ bit), v = corners[from + 2], w = corners[to + 2];
+      if (v <= closest || (bit && w > closest)) continue;
+      const t = bit ? (v - closest) / (v - w) : 0, deep = v + (w - v) * t;
+      const x = (corners[from] + (corners[to] - corners[from]) * t) / deep;
+      const y = (corners[from + 1] + (corners[to + 1] - corners[from + 1]) * t) / deep;
+      piece.left = Math.min(piece.left, x);
+      piece.right = Math.max(piece.right, x);
+      piece.low = Math.min(piece.low, y);
+      piece.high = Math.max(piece.high, y);
+    }
+}
+
 // now and before are the lenses of this picture and of the last one: from the world to a
-// place on the screen, all from nought to one. rides gets six rows of four numbers for each
+// place on the screen, all from nought to one. rides gets ten rows of four numbers for each
 // box: three tell where a place on the screen lies in the box, three where that was in the
-// last picture. who gets the boxes of each tile.
+// last picture, three where a place of the last picture lay in the box of that time, and the
+// last one has half of its sides and how far its darkness reaches. who gets the boxes of each tile.
+export const rows = 10;
+const wide = [1, 1, 1], same = [1, 1, 1];
 export function spread(now, past, rides, who) {
   who.fill(-1);
   const seen = [];
   for (let b = 0; b < moving.count; b++) {
     read(box, 24 * b);
     read(before, 24 * b + 12);
-    const { elements: e } = view.multiplyMatrices(now.lens, box);
-    for (let i = 0; i < 8; i++) {
-      const a = i & 1 ? 1 : -1, c = i & 2 ? 1 : -1, d = i & 4 ? 1 : -1;
-      for (let k = 0; k < 3; k++) {
-        const row = k < 2 ? k : 3;
-        corners[3 * i + k] = e[row] * a + e[4 + row] * c + e[8 + row] * d + e[12 + row];
-      }
+    const { elements: e } = box, at = 4 * rows * b, reach = Math.hypot(e[0], e[1], e[2]) > 0.8 ? shade : 0;
+    for (let i = 0; i < 3; i++) {
+      const side = Math.hypot(e[4 * i], e[4 * i + 1], e[4 * i + 2]);
+      wide[i] = 1 + reach / side;
+      rides[at + 36 + i] = side;
     }
-    // the corners before the eye, and the places where an edge goes behind it. a thing that is fully behind shows
-    // nowhere. it must not take a place in the tiles, because each of them has only a few.
-    let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
-    for (let i = 0; i < 8; i++)
-      for (const bit of edges) {
-        const from = 3 * i, to = 3 * (i ^ bit), v = corners[from + 2], w = corners[to + 2];
-        if (v <= closest || (bit && w > closest)) continue;
-        const t = bit ? (v - closest) / (v - w) : 0, deep = v + (w - v) * t;
-        const x = (corners[from] + (corners[to] - corners[from]) * t) / deep;
-        const y = (corners[from + 1] + (corners[to + 1] - corners[from + 1]) * t) / deep;
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        low = Math.min(low, y);
-        high = Math.max(high, y);
-      }
-    if (right < 0 || left > 1 || high < 0 || low > 1) continue;
-    seen.push({ b, left, right, low, high, away: e[15] });
-    const rows = [inside.copy(box).invert().multiply(now.inverse).elements, before.premultiply(past.lens).multiply(inside).elements];
-    [0, 1, 2, 0, 1, 3].forEach((row, i) => {
-      for (let k = 0; k < 4; k++) rides[24 * b + 4 * i + k] = rows[i < 3 ? 0 : 1][4 * k + row];
-    });
+    rides[at + 39] = reach;
+    // a tile has to know the things that it shows now, and those that it has shown in the last picture.
+    const piece = { b, left: Infinity, right: -Infinity, low: Infinity, high: -Infinity, away: 0 };
+    widen(piece, past.lens, before, same);
+    widen(piece, now.lens, box, wide);
+    if (piece.right < 0 || piece.left > 1 || piece.high < 0 || piece.low > 1) continue;
+    piece.away = view.elements[15];
+    seen.push(piece);
+    const put = (from, matrix, last) => {
+      const { elements: m } = matrix;
+      for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) rides[at + 4 * (from + i) + k] = m[4 * k + (i < 2 ? i : last)];
+    };
+    put(6, inside.copy(before).invert().multiply(past.inverse), 2);
+    put(0, inside.copy(box).invert().multiply(now.inverse), 2);
+    put(3, before.premultiply(past.lens).multiply(inside), 3);
   }
   seen.sort((a, b) => a.away - b.away);
   // the edge of a box may need the sample beside it.

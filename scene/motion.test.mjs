@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
-import { across, capacity, down, follow, most, moving, spread } from "../deck/motion.js";
+import { across, capacity, down, follow, most, moving, rows, spread } from "../deck/motion.js";
 
 // what brings a place in the world onto the screen, from nought to one.
 function lens(x) {
@@ -25,12 +25,12 @@ test("every moving thing tells where each of its points was in the last picture"
     moving.count = 0;
     for (const thing of things) follow(thing, thing[when], [0, 0, 0], size);
   }
-  const rides = new Float32Array(capacity * 24), who = new Float32Array(across * down * most);
+  const rides = new Float32Array(capacity * rows * 4), who = new Float32Array(across * down * most);
   expect(spread(now, past, rides, who)).toBe(true);
   for (const [i, thing] of things.entries()) {
     const point = [0.7, 0.4, 1.8], seen = new T.Vector3(...point).applyMatrix4(thing.now).applyMatrix4(now.lens);
     const should = new T.Vector3(...point).applyMatrix4(thing.before).applyMatrix4(past.lens);
-    const row = (k) => [seen.x, seen.y, seen.z, 1].reduce((sum, v, c) => sum + v * rides[24 * i + 4 * k + c], 0);
+    const row = (k, { x, y, z } = seen) => [x, y, z, 1].reduce((sum, v, c) => sum + v * rides[4 * (rows * i + k) + c], 0);
     expect(row(3) / row(5)).toBeCloseTo(should.x, 4);
     expect(row(4) / row(5)).toBeCloseTo(should.y, 4);
     const tile = Math.floor(seen.y * down) * across + Math.floor(seen.x * across);
@@ -38,6 +38,12 @@ test("every moving thing tells where each of its points was in the last picture"
     // the point lies inside the box and a place far behind it does not.
     const w = seen.x * now.inverse.elements[3] + seen.y * now.inverse.elements[7] + seen.z * now.inverse.elements[11] + now.inverse.elements[15];
     for (const k of [0, 1, 2]) expect(Math.abs(row(k) / w)).toBeCloseTo(Math.abs(point[k]) / size[k], 3);
+    // the same place of the thing in the last picture lay at the same place of the box that was there then.
+    const { elements: e } = past.inverse, deep = should.x * e[3] + should.y * e[7] + should.z * e[11] + e[15];
+    for (const k of [0, 1, 2]) expect(row(6 + k, should) / deep).toBeCloseTo(row(k) / w, 3);
+    // half of its sides, and how far around it the road is dark.
+    size.forEach((side, k) => expect(rides[4 * (rows * i + 9) + k]).toBeCloseTo(side, 5));
+    expect(rides[4 * (rows * i + 9) + 3]).toBeGreaterThan(1);
   }
   moving.count = 0;
 });
@@ -66,7 +72,7 @@ test("what stands behind the camera or beside it takes no place from the car bef
   }
   expect(moving.count).toBe(places.length);
   const who = new Float32Array(across * down * most);
-  spread(camera, camera, new Float32Array(capacity * 24), who);
+  spread(camera, camera, new Float32Array(capacity * rows * 4), who);
   const tile = (x, y) => [...who.slice(most * (y * across + x), most * (y * across + x + 1))];
   const seen = new T.Vector3(0, 1, 0).applyMatrix4(camera.lens);
   expect(tile(Math.floor(seen.x * across), Math.floor(seen.y * down))).toEqual([0, -1, -1, -1]);
@@ -82,7 +88,28 @@ test("a box around the camera shows everywhere", () => {
     moving.count = 0;
     follow(thing, new T.Matrix4().makeTranslation(0, 3, z), [0, 0, 0], [1, 1, 2.6]);
   }
-  expect(spread(camera, camera, new Float32Array(capacity * 24), who)).toBe(true);
+  expect(spread(camera, camera, new Float32Array(capacity * rows * 4), who)).toBe(true);
   for (let i = 0; i < across * down; i++) expect(who[most * i]).toBe(0);
   moving.count = 0;
+});
+
+test("a tile knows the things that it has shown in the last picture, and the dark road around a car but not around a person", () => {
+  const camera = lens(0), tiles = (from, to, size) => {
+    const thing = {}, who = new Float32Array(across * down * most);
+    for (const x of [from, to]) {
+      moving.frame++;
+      moving.count = 0;
+      follow(thing, new T.Matrix4().makeTranslation(x, 1, 0), [0, 0, 0], size);
+    }
+    spread(camera, camera, new Float32Array(capacity * rows * 4), who);
+    moving.count = 0;
+    return (x) => {
+      const seen = new T.Vector3(x, 1, 0).applyMatrix4(camera.lens);
+      return who[most * (Math.floor(seen.y * down) * across + Math.floor(seen.x * across))];
+    };
+  };
+  const car = tiles(-5, 4, [1, 0.8, 1]), person = tiles(-5, 4, [0.3, 0.9, 0.3]);
+  for (const at of [car, person]) for (const x of [-5, 4]) expect(at(x)).toBe(0);
+  expect(car(5.9)).toBe(0);
+  expect(person(5.9)).toBe(-1);
 });
