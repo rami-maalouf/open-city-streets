@@ -50,6 +50,7 @@ export function createAudio(button, signal) {
   let current,
     previous,
     cabin,
+    away = null,
     lastShift = -1,
     nextFoot = 0,
     left = false,
@@ -169,7 +170,7 @@ export function createAudio(button, signal) {
   }
   // the same for the parts of an aircraft.
   function parts(moved, pose) {
-    if (settings.enabled && settings.effects && audio && !paused && !document.hidden) body.update(moved, pose, cabin);
+    if (settings.enabled && settings.effects && audio && !paused && !document.hidden && !away) body.update(moved, pose, cabin);
   }
   // one panned wash follows the closest moving traffic, even outside the camera frustum.
   let nextStreet = 0;
@@ -241,14 +242,17 @@ export function createAudio(button, signal) {
     }
     previous = p;
   }
-  function flightView(view) {
+  // far tells an ear on the ground how many metres away the aircraft was, and how much higher it
+  // sounds while it comes closer.
+  function flightView(view, far = null) {
+    away = far;
     if (view === cabin) return;
     cabin = view;
     // the camera can change even while the plane is parked and its pose is idle.
     if (current?.verticalSpeed !== undefined) update(current);
   }
   function fly(p, before, now) {
-    const mix = flightMix(p, cabin, before);
+    const mix = flightMix(p, cabin, before, away);
     harmonics.gain.setTargetAtTime(1, now, 0.05);
     motor.frequency.setTargetAtTime(mix.pitch, now, 0.16);
     bass.frequency.setTargetAtTime(mix.pitch * 0.5, now, 0.18);
@@ -274,6 +278,7 @@ export function createAudio(button, signal) {
     const before = current;
     if ((before?.verticalSpeed !== undefined || before?.kind) && p.verticalSpeed === undefined && !p.kind) {
       cabin = undefined;
+      away = null;
       body?.rest();
       if (audio) rumble.setTargetAtTime(0, audio.currentTime, 0.06);
     }

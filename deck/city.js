@@ -31,6 +31,7 @@ import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
 import { createLandingFilm } from "./landing-film.js";
+import { createInbound } from "./inbound.js";
 import { practise } from "./crosswind.js";
 import { createPedestrians } from "./pedestrians.js";
 import { createRaccoons } from "./raccoons.js";
@@ -128,6 +129,8 @@ function mount(world) {
     },
     hush: (on) => sound.setPaused(on),
   });
+  // the scheduled aircraft that a player on the street can watch.
+  let inbound, watched = "";
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -219,7 +222,7 @@ function mount(world) {
       online: Boolean(online),
       flight: Boolean(flight),
       location: boat ? boat.name : flight ? flight.airline.model : transit.active ? "Transit" : el(".street").textContent,
-      canRestart: !boat && !transit.active && !film.active && !races.replay.active && !races.open && !garage?.open && !pose.room,
+      canRestart: !boat && !transit.active && !film.active && !inbound?.watching && !races.replay.active && !races.open && !garage?.open && !pose.room,
     }),
   });
   quickMenu(world, view, {
@@ -291,6 +294,7 @@ function mount(world) {
       sound.update(flight, cut);
       cut = false;
     }
+    if (inbound?.watching) readFlight(inbound.text(now / 1000, conditions.wind));
     if (pose.walking && !boat && !flight && !transit.active && !races.replay.active) {
       foot ??= startWalking();
     } else if (foot) {
@@ -325,6 +329,12 @@ function mount(world) {
     parking.sync(replay?.parked ?? parked);
     const subject = flight || driver;
     if (flight && !airRig) airRig = createAircraft(scene, camera, view, airspace, renderer);
+    const spotting = Boolean(flight && inbound?.watching);
+    if (spotting && watched !== inbound.stand) {
+      watched = inbound.stand;
+      if (watched) airRig.standAt(watched);
+      else airRig.setMode("chase");
+    } else if (!spotting) watched = "";
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
     if (places?.update(driver, dt, hour, flight || transit.active || replay, picture, foot)) {
@@ -336,11 +346,16 @@ function mount(world) {
       regional.update(driver, dt, hour, flight, liveAir(flight, dt, conditions.planes));
     } else if (flight) {
       airfield(flight, dt, hour);
-      airTraffic(flight, dt, liveAir(flight, dt, conditions.planes));
+      // nobody else uses the runway while the player stands beside it.
+      airTraffic(flight, dt, liveAir(flight, dt, conditions.planes && !spotting) || spotting);
     }
     const animating = !transit.active && rig.update(subject, shot ? shot.elapsed : dt, foot ? walkers.greeting : null);
     sight.copy(camera.position);
-    if (flight) {
+    if (spotting) {
+      const { pose: past, ...far } = inbound.heard();
+      sound.flightView("ground", far);
+      sound.update({ ...flight, ...past });
+    } else if (flight) {
       sound.flightView(rig.cabinView);
       sound.parts(airRig.parts, flight);
     }
@@ -391,6 +406,7 @@ function mount(world) {
       const available = !races.open && !races.closedRoad && map.ariaExpanded !== "true" && el(".time-panel").hidden;
       foot.update(driver, dt, hour, roadRig.showPlayer, available);
     }
+    if (!flight) inbound?.update(now / 1000, eye, dt);
     const darkness = lighting.update(eye, hour, flight, damage);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
@@ -425,7 +441,7 @@ function mount(world) {
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
-      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt, callout?.pin);
+      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt, callout?.pin, inbound?.craft);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     const busy = Boolean(
       online ||
@@ -437,6 +453,7 @@ function mount(world) {
       animating ||
       racing ||
       flying ||
+      inbound?.moving ||
       subject.speed ||
       subject.impact ||
       (flight && flight.state !== 5),
@@ -450,7 +467,7 @@ function mount(world) {
       fresh = false;
     }
     shown();
-    if (flight && !regional) drawMap.flight(flight, flightRegion);
+    if (flight && !regional && !spotting) drawMap.flight(flight, flightRegion);
     if (busy) schedule();
     else if (picture.settling) again();
     else if (clock.active) timer = setTimeout(again, 500);
@@ -516,6 +533,7 @@ function mount(world) {
       focus();
     }
     if (flight) {
+      flight.expected = Boolean(inbound?.watching);
       // scale the teleport threshold so fast-forward keeps the current camera.
       if (
         previous &&
@@ -526,14 +544,19 @@ function mount(world) {
         airRig?.hide();
         relocated = true;
         driveMode = "chase";
+        // somebody beside the runway stays there, also when their tab slept for a while.
+        watched = "";
       }
       if (flight.state === 5 && previous?.state !== 5) sound.crash(previous || flight);
       world.dataset.aircraft = flight.jet ? "jet" : "prop";
       world.dataset.airport = flight.airport;
-      instruments(flight);
+      if (!inbound?.watching) instruments(flight);
     }
-    film.capture(flight, gameTime() / 1000);
-    sound.update(flight || pose, relocated);
+    // an aircraft that the player only watches is heard later than it is seen, see draw.
+    if (!inbound?.watching) {
+      film.capture(flight, gameTime() / 1000);
+      sound.update(flight || pose, relocated);
+    }
     schedule();
     return true;
   }
@@ -555,11 +578,13 @@ function mount(world) {
     // keep the same renderer and its loaded scene through that transition.
     if (view.parentNode !== world) world.append(view);
     supply?.();
-    const rawFlight = tell("flight") || "";
+    const rawFlight = inbound?.text(gameTime() / 1000, conditions.wind) || tell("flight") || "";
     const room = tell("room") || "";
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
-    if (ready && ensureScenery && !ensureScenery(!!rawFlight, room === "island")) return;
+    if (ready && ensureScenery && !ensureScenery(!!rawFlight, room === "island", inbound?.watching)) return;
     readFlight(rawFlight, tell("wind"));
+    // the scenery has let the simulation go when it was ready.
+    if (inbound?.watching) inbound.hold();
     const raw = tell("city-pose");
     const nextParked = tell("parked") || "";
     const nextBroken = tell("broken") || "";
@@ -712,6 +737,7 @@ function mount(world) {
     () => {
       if (boat) return boat.camera();
       if (!rig) return;
+      if (inbound?.watching) return inbound.cycle();
       if (!flight && pose?.walking) {
         roadRig.toggleWalkView();
         focus();
@@ -762,6 +788,7 @@ function mount(world) {
       }
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !ready) return;
       if (film.active) return film.key(e);
+      if (inbound?.key(e)) return;
       if (launch && e.code === "KeyU") return launch(e.shiftKey ? "ferry" : "ski");
       if (["KeyM", "KeyR", "KeyV", "KeyB", "KeyO", "KeyK"].includes(e.code)) clock.close();
       if (sound.radio.key(e)) return;
@@ -1043,6 +1070,7 @@ function mount(world) {
       !pose?.room &&
       !dialogOpen();
     if (place.key === "toronto-drive") {
+      inbound = createInbound(view, { scene, camera, focus, schedule, read: readPose, busy: () => races.closedRoad || races.replay.active, free: () => available() && map.ariaExpanded !== "true" });
       let sheet;
       const canLaunch = () => ready && !signal.aborted && !flight && !pendingArrival && available() &&
         el(".timing").hidden && el(".event-result").hidden && !status.isConnected;
@@ -1179,7 +1207,8 @@ function mount(world) {
           resume: readPose,
           leave() {
             focus();
-            if (world.querySelector("[data-testid=flight]").textContent) tapKey(world, "KeyF");
+            if (inbound.watching) inbound.leave();
+            else if (world.querySelector("[data-testid=flight]").textContent) tapKey(world, "KeyF");
             else visitRoom("street");
           },
         });
@@ -1233,6 +1262,10 @@ function mount(world) {
       position: () => flight || pose,
       location: drawMap.location,
       select: (course) => races.board.select(course),
+      craft() {
+        toggleMap(false);
+        inbound.select();
+      },
       route(point, name) {
         if (!available() || flight) return;
         toggleMap(false);
