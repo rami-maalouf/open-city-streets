@@ -1,5 +1,7 @@
 import * as THREE from "./three.js";
 import { sunlight } from "./time.js";
+import { sendCrowd } from "./crowds.js";
+import { timesNear } from "./line-times.js";
 import { aroundEye } from "./motion.js";
 
 const modulo = (n, period) => ((n % period) + period) % period;
@@ -269,6 +271,8 @@ function visuals(scene, data, network, height, nearest, signal) {
     : null;
   const signs = batch(720);
   let last = { x: Infinity, z: Infinity };
+  // the square of 300 m around the view, and for each line the times of a vehicle near it.
+  const around = { x: NaN, z: NaN, times: [] };
   function vehicle(line, m, dir, raisedTrack, car, origin) {
     const p = line.at(m);
     const front = line.at(m + dir * 3),
@@ -351,37 +355,45 @@ function visuals(scene, data, network, height, nearest, signal) {
         box(signs, x, y + 2.5, z, 0.58, 0.05, 0.15, yaw, 0x194052);
       }
       last = { x: pose.x, z: pose.z };
-      signs.instanceMatrix.needsUpdate = true;
-      if (signs.instanceColor) signs.instanceColor.needsUpdate = true;
+      sendCrowd(signs);
     }
-    signs.visible = !flight;
+    signs.visible = !flight && signs.count > 0;
     moving.count = 0;
+    moving.visible = false;
     if (busLights) {
       busLights.count = 0;
+      busLights.visible = false;
       busLights.material.color.setScalar(0.13 + 0.87 * sunlight(hour).lights);
     }
     if (flight?.y > 1800) return;
-    for (const line of network.lines)
-      for (const dir of [1, -1]) {
-        const duration = line.duration + line.dwell;
-        for (let t = runningTime(line, dir, seconds); t < duration; t += line.period) {
-          const m = trainPosition(line, dir, t);
-          const p = line.at(m);
-          if (distance(p, origin) > 1500) continue;
-          const high = raised(p).size > 0;
-          if (!high && !line.bus && !line.tram) continue;
-          for (let k = 0; k < (line.bus ? 1 : 3); k++) {
-            const at = m - k * dir * (line.tram ? 11.8 : 17.3);
-            if (at < 0 || at > line.length || (high && k && !raised(line.at(at)).size)) break;
-            vehicle(line, at, dir, high, k, origin);
+    const x = Math.round(origin.x / 300) * 300, z = Math.round(origin.z / 300) * 300;
+    if (x !== around.x || z !== around.z) {
+      around.x = x;
+      around.z = z;
+      around.times = network.lines.map((line) => timesNear(line, around, 1500 + 213));
+    }
+    for (let l = 0; l < network.lines.length; l++) {
+      const line = network.lines[l], times = around.times[l], duration = line.duration + line.dwell;
+      for (let w = 0; w < times.length; w += 2)
+        for (const dir of [1, -1]) {
+          const from = dir > 0 ? times[w] : duration - times[w + 1], to = dir > 0 ? times[w + 1] : duration - times[w];
+          const first = runningTime(line, dir, seconds), missed = Math.max(0, Math.ceil((from - first) / line.period));
+          for (let t = first + missed * line.period; t < duration && t <= to; t += line.period) {
+            const m = trainPosition(line, dir, t);
+            const p = line.at(m);
+            if (distance(p, origin) > 1500) continue;
+            const high = raised(p).size > 0;
+            if (!high && !line.bus && !line.tram) continue;
+            for (let k = 0; k < (line.bus ? 1 : 3); k++) {
+              const at = m - k * dir * (line.tram ? 11.8 : 17.3);
+              if (at < 0 || at > line.length || (high && k && !raised(line.at(at)).size)) break;
+              vehicle(line, at, dir, high, k, origin);
+            }
           }
         }
-      }
-    if (busLights?.count) {
-      busLights.instanceMatrix.needsUpdate = busLights.instanceColor.needsUpdate = true;
     }
-    moving.instanceMatrix.needsUpdate = true;
-    if (moving.instanceColor) moving.instanceColor.needsUpdate = true;
+    if (busLights) sendCrowd(busLights);
+    sendCrowd(moving);
   }
   signal.addEventListener(
     "abort",

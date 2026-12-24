@@ -205,8 +205,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   const effects = !remote && camera ? tyreEffects(scene, camera) : null;
   // the wheels of the player's car roll over the road one by one.
   const ride = remote ? null : createRide(underfoot(), puddles());
-  // how far the body leans when the car brakes and turns.
-  const lean = { x: 0, z: 0 };
+  // how far the body leans when the car brakes and turns, and where it is with that.
+  const lean = { x: 0, z: 0 }, sprung = new T.Matrix4();
   let velocity = 0,
     acceleration = 0,
     pitchRate = 0,
@@ -249,9 +249,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       visible && (!!camera || !aroundEye(carX, elevation, carZ, Math.sin(carHeading), -Math.cos(carHeading), 2.6, 1.15));
     car.position.set(carX, 0.016 + elevation, carZ);
     car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
-    // the cabin that the driver sees is inside the same box.
     car.updateMatrix();
-    follow(car, car.matrix, [0, 0.95, 0], [1.15, 0.92, 2.6]);
     const rack = pose.rack ?? (0.49 * steering) / (1 + 0.014 * speed * speed);
     const axle = wheels[2].position.z - wheels[0].position.z;
     for (const pivot of wheels) {
@@ -287,6 +285,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       body.rotation.x += ride.pitch;
       body.rotation.z += ride.roll;
     }
+    // the picture has to know how the body shakes on its springs too, or it breaks into dots on a
+    // rough road. the cabin that the driver sees is inside the same box.
+    sprung.makeRotationFromEuler(body.rotation).setPosition(0, body.position.y, 0).premultiply(car.matrix);
+    follow(car, sprung, [0, 0.95, 0], [1.15, 0.92, 2.6]);
     const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
     const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;

@@ -415,7 +415,7 @@ function mount(world) {
     if (!station && held()) return;
     if (laying(eye.x, eye.z)) schedule();
     if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
-    if (mobile) parking.detail(camera.position);
+    parking.follow(camera);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
@@ -535,21 +535,34 @@ function mount(world) {
     schedule();
     return true;
   }
+  // exact keeps the elements in which the simulation writes its state, so a frame need not search the page for them.
+  const told = new Map();
+  function tell(name) {
+    let node = told.get(name);
+    if (!node?.isConnected) told.set(name, (node = world.querySelector(`[data-testid=${name}]`)));
+    return node?.textContent;
+  }
+  // this list follows the page by itself.
+  const panels = document.getElementsByTagName("dialog");
+  function dialogOpen() {
+    for (const dialog of panels) if (dialog.open) return true;
+    return false;
+  }
   function readPose() {
     // exact reconciles the canvas children when the flight controls mount or unmount.
     // keep the same renderer and its loaded scene through that transition.
     if (view.parentNode !== world) world.append(view);
     supply?.();
-    const rawFlight = world.querySelector("[data-testid=flight]")?.textContent || "";
-    const room = world.querySelector("[data-testid=room]")?.textContent || "";
+    const rawFlight = tell("flight") || "";
+    const room = tell("room") || "";
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
     if (ready && ensureScenery && !ensureScenery(!!rawFlight, room === "island")) return;
-    readFlight(rawFlight, world.querySelector("[data-testid=wind]")?.textContent);
-    const raw = world.querySelector("[data-testid=city-pose]")?.textContent;
-    const nextParked = world.querySelector("[data-testid=parked]")?.textContent || "";
-    const nextBroken = world.querySelector("[data-testid=broken]")?.textContent || "";
-    const damage = Number(world.querySelector("[data-testid=damage]")?.textContent) || 0;
-    const ticks = Number(world.querySelector("[data-testid=ticks]")?.textContent) || 0;
+    readFlight(rawFlight, tell("wind"));
+    const raw = tell("city-pose");
+    const nextParked = tell("parked") || "";
+    const nextBroken = tell("broken") || "";
+    const damage = Number(tell("damage")) || 0;
+    const ticks = Number(tell("ticks")) || 0;
     if (
       !raw ||
       (raw === lastPose &&
@@ -582,10 +595,10 @@ function mount(world) {
       throttle,
       brake,
     ] = values;
-    const chassis = world.querySelector("[data-testid=chassis]")?.textContent;
+    const chassis = tell("chassis");
     const [rack, yaw, drift, longitudinal, lateral, redline = 9000, velocityX, velocityZ, rearLock] =
       chassis ? chassis.split(",").map(Number) : [];
-    const highway = world.querySelector("[data-testid=highway]")?.textContent;
+    const highway = tell("highway");
     const [carriageway, roadY, roadPitch] = highway ? highway.split(",").map(Number) : [];
     if (!place.regional && carriageway && !pose?.carriageway && races) races.navigate(null, "");
     const walking = Boolean(onFoot);
@@ -981,7 +994,7 @@ function mount(world) {
     // are ready for it then.
     const samples = new T.Group();
     samples.visible = false;
-    scene.add(samples.add(parking.samples(), props.samples(city.furniture)));
+    scene.add(samples.add(props.samples(city.furniture)));
     races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
       bay: parking.bay,
@@ -1026,7 +1039,7 @@ function mount(world) {
       !races.replay.active &&
       !races.open &&
       !pose?.room &&
-      !document.querySelector("dialog[open]");
+      !dialogOpen();
     if (place.key === "toronto-drive") {
       let sheet;
       const canLaunch = () => ready && !signal.aborted && !flight && !pendingArrival && available() &&
@@ -1074,7 +1087,7 @@ function mount(world) {
           if (!canLaunch()) return unload();
           boat = embark(kind, {
             world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
-            city, held, warmup, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
+            city, held, warmup, trees, parking, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
           clock.close();

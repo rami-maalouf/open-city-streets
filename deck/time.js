@@ -10,7 +10,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
-import { sight } from "./blocks.js";
+import { sidesOf, sight } from "./blocks.js";
 import { light } from "./air.js";
 import { cloudLayer } from "./clouds.js";
 import { createSky, dome } from "./sky.js";
@@ -211,9 +211,6 @@ function varyWindows(material) {
 // light the existing geometry so spill follows road textures, sidewalks and
 // storefronts without a separate shadow-casting light for every pole.
 function streetShader(material, uniforms) {
-  // parked vehicles share this pass with the street. preserve their paint
-  // mask, otherwise dark paint also tints their glass, wheels and lamps.
-  if (material.name === "Paint") material.defines = { ...material.defines, PLAYER_PAINT: 1 };
   addLayer(material, "lamps", uniforms, addLamps);
 }
 
@@ -221,7 +218,7 @@ function streetShader(material, uniforms) {
 export const noLamps = {
   dark: { value: 0 },
   lampPools: { value: null },
-  lampWindows: { value: new Float32Array(12) },
+  lampWindows: { value: new T.Matrix4() },
   carPosition: { value: [0, 0] },
   carForward: { value: [1, 0] },
   roadHeight: { value: 0 },
@@ -242,12 +239,7 @@ export function addLamps(shader) {
       // normals are in view space. roofs catch more of the lamp than vertical panels.
       float overhead = max(0.,dot(normal,viewMatrix[1].xyz));
       float led = min(1.,pools.b / max(.02,pools.r)) * (1.-deck);
-      vec3 lamp = mix(vec3(1.84,1.09,.42),vec3(1.57,1.49,1.22),led);
-      #ifdef PLAYER_PAINT
-      // the sill catches the same overhead light as the door. only the
-      // ground pass receives wet asphalt glints and the car's own beams.
-      totalEmissiveRadiance += diffuseColor.rgb * lamp * min(1.,pool) * (.037+.155*overhead) * dark;
-      #else
+      vec3 lamp = mix(warmPool,ledPool,led);
       pool *= mix(1.,.17+.55*overhead,smoothstep(.16,.48,localPoint.y));
       vec2 diff = localPoint.xz - carPosition;
       float range = dot(diff,carForward);
@@ -276,7 +268,6 @@ export function addLamps(shader) {
         local += vec3(1.85,.021,.012)*tail*tailGlow*(1.-smoothstep(.12,1.3,abs(across-.65)));
       }
       totalEmissiveRadiance += diffuseColor.rgb * local * dark;
-      #endif
     }
   `;
   shader.fragmentShader =
@@ -299,7 +290,6 @@ export function addLamps(shader) {
 
 function cityLights(scene, renderer, city) {
   const lamps = streetLamps(scene, renderer, city.lamps);
-  const painted = new WeakSet();
   let player, lenses, reflections, lastRig, body;
   const uniforms = {
     ...lamps.uniforms,
@@ -391,11 +381,7 @@ function cityLights(scene, renderer, city) {
   }
   // the paint of a car mirrors its street, and shines in the lights of others.
   function finish(rig) {
-    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint").material;
-    if (paint && !painted.has(paint)) {
-      streetShader(paint, uniforms);
-      painted.add(paint);
-    }
+    const body = rig?.getObjectByName("Chassis");
     if (body) reflections.dress(body);
     return body;
   }
@@ -457,6 +443,7 @@ export function createTime(scene, renderer, city, changed) {
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
+  light.sunLens.value = sun.shadow.matrix;
   scene.add(sun, sun.target);
   // the fog of three.js only switches the air on. air.js knows how thick it is.
   scene.fog = new T.FogExp2();
@@ -493,7 +480,7 @@ export function createTime(scene, renderer, city, changed) {
   const seen = new T.Matrix4();
   city.watch(({ box }) => {
     const { projectionMatrix, matrixWorldInverse } = sun.shadow.camera;
-    stale ||= sight(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements, box, 0) > 0;
+    stale ||= sight(sidesOf(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements), box, 0) > 0;
   });
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();

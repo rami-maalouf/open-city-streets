@@ -7,8 +7,8 @@
 // there, see deck/life.js.
 import * as T from "./three.js";
 import { createArena, pageBytes, pagesFor } from "./arena.js";
-import { cityView, drawRanges, firstRange, rangeList, sight } from "./blocks.js";
-import { cityFiles } from "./cell-file.js";
+import { cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "./blocks.js";
+import { cityFiles, isPlate } from "./cell-file.js";
 import { cellDistance, cellKey, cellSize, farTile } from "./cells.js";
 import { farCity } from "./far-city.js";
 import { groundCover, leavesOf } from "./ground-cover.js";
@@ -106,8 +106,9 @@ export function pictureFirst({ x, z, heading }, rate) {
   };
 }
 
-function unpacker(directory, copied, density, signal) {
+function unpacker(directory, city, signal) {
   const worker = new Worker(new URL("./stream-worker.js", import.meta.url), { type: "module" });
+  worker.postMessage(city);
   const jobs = new Map();
   let last = 0;
   worker.onmessage = ({ data }) => {
@@ -126,7 +127,7 @@ function unpacker(directory, copied, density, signal) {
     const id = ++last;
     jobs.set(id, { resolve, reject });
     stop.addEventListener("abort", () => jobs.delete(id) && worker.postMessage({ cancel: id }), { once: true });
-    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, copied, density, ...pages });
+    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, ...pages });
   });
 }
 
@@ -176,7 +177,9 @@ export function createScenery({ index, directory }, {
   const cover = index.cover ? groundCover(renderer, held.uniforms) : null;
   root.userData.pavement = pavement;
   const life = createLife();
-  const ids = new Map(index.materials.map((name, i) => [name, i]));
+  // the plates of all streets are one surface.
+  const names = index.materials.map((name) => isPlate(name) ? "plates" : name);
+  const ids = new Map(names.map((name, i) => [name, i]));
   const meshes = new Map(), dressers = [], watchers = [];
   // what the camera and the sun draw of each material. every solid one casts the same kind of
   // shade, so all of those share a single draw.
@@ -184,7 +187,13 @@ export function createScenery({ index, directory }, {
   let live = false, last, since = performance.now(), until = Infinity;
 
   const look = cityView(files, shown), shine = cityView(files, shade);
+  let chosen, picture;
   function choose(camera) {
+    // every material asks, and nothing changes while one picture is drawn.
+    const { frame } = renderer.info.render;
+    if (chosen === camera && picture === frame) return;
+    chosen = camera;
+    picture = frame;
     const target = renderer.getRenderTarget();
     const height = target ? target.viewport.w : renderer.domElement.height;
     look(camera, camera.projectionMatrix.elements[5] * height / 2);
@@ -262,10 +271,10 @@ export function createScenery({ index, directory }, {
   }
   // make the materials of the files on their way.
   function foresee(most = Infinity) {
-    for (const id of expected) {
+    for (const name of expected) {
       if (!most--) return;
-      expected.delete(id);
-      surface(index.materials[id]);
+      expected.delete(name);
+      surface(name);
     }
   }
 
@@ -294,9 +303,11 @@ export function createScenery({ index, directory }, {
     far.follow(file);
   }
   const all = cityFiles(index), ways = cityWays(all.filter(({ kind }) => kind === "base"));
-  const unpack = unpacker(directory, Object.keys(copies), pictureDensity[size], signal);
+  const unpack = unpacker(directory, {
+    copied: Object.keys(copies), density: pictureDensity[size], streets: index.materials.filter(isPlate),
+  }, signal);
   function open(file, ...where) {
-    for (const id of file.surfaces) if (!meshes.has(index.materials[id])) expected.add(id);
+    for (const id of file.surfaces) if (!meshes.has(names[id])) expected.add(names[id]);
     // its shaders can begin at once. the file itself waits until the line is free.
     return free.then(() => unpack(file, ...where));
   }
@@ -367,14 +378,14 @@ export function createScenery({ index, directory }, {
   // true once nothing is missing that this camera would show, as far as this many metres.
   function complete(camera, most = Infinity) {
     camera.updateMatrixWorld();
-    const m = clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+    const sides = sidesOf(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements);
     const { x, z } = camera.position;
     return !stream.missing((file) => {
       const size = file.kind === "far" ? farTile : cellSize, away = cellDistance(file.x, file.z, x, z, size);
       if (matters(file, away)) return true;
       if (away > most || (file.kind === "detail" && away > 260)) return false;
       const left = file.x * size, top = file.z * size;
-      return sight(m, [left, -5, top, left + size, file.top, top + size], 0) > 0;
+      return sight(sides, [left, -5, top, left + size, file.top, top + size], 0) > 0;
     }).length;
   }
 

@@ -3,7 +3,7 @@
 // rest, and the files of the first street are on their way while the engine still wakes up.
 // a view takes the city over as soon as there is a world, see city.js.
 import { flightModels } from "./aerial-scenery.js";
-import { readText, townFile } from "./cell-file.js";
+import { isPlate, readText, townFile } from "./cell-file.js";
 import { readCourses } from "./course-file.js";
 import { facadeDetail } from "./facades.js";
 import { place } from "./location.js";
@@ -12,6 +12,7 @@ import { squareSign } from "./nathan-phillips.js";
 import { loadCars } from "./parking.js";
 import { createPhotographs } from "./photographs.js";
 import { createPicture } from "./picture.js";
+import { placeShown } from "./placing.js";
 import { createScenery, loadScenery } from "./scenery.js";
 import { citySurfaces, textures } from "./surfaces.js";
 import * as T from "./three.js";
@@ -69,6 +70,7 @@ export function openCity() {
   // a view puts its own ears here. before that, nobody has to hear of a change.
   const heard = { changed() {}, schedule() {} }, schedule = () => heard.schedule();
   const renderer = createRenderer(), picture = createPicture(renderer);
+  placeShown(scene);
   // more questions to the graphics card. asked later, they would wait behind all the shaders.
   renderer.extensions.get("WEBGL_multi_draw");
   renderer.capabilities.getMaxAnisotropy();
@@ -108,7 +110,7 @@ export function openCity() {
     const { x, z, heading } = arrival?.road ?? { x: place.start[0], z: place.start[1], heading: place.heading };
     city.seek({ x, z, heading });
     // the shaders of the city take longest. they get ready while everything else arrives.
-    surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings);
+    surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings, index.materials.filter(isPlate));
     lighting = createTime(scene, renderer, city, schedule);
     lighting.prepare(warmup.pass);
     const weather = createWeather(scene, renderer, city), detail = facadeDetail(city, maps);

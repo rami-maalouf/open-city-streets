@@ -1,3 +1,4 @@
+import { plateSheet } from "./cell-file.js";
 import { mobile } from "./mobile.js";
 import { photograph } from "./photographs.js";
 import { loadFacades, roofMaterial, wallMaterial } from "./facades.js";
@@ -158,6 +159,26 @@ function write(ctx, [text, ink, background], w, h) {
 // the name of a street as white letters on black, for the signs in deck/props.js.
 export function streetName(ctx, name, w, h) {
   write(ctx, [streetNames[name]?.[0] ?? name, "#fff", "#000"], w, h);
+}
+
+// the names of all streets on one picture, white on green. see joinPlates in deck/cell-file.js.
+function streetPlates(streets) {
+  const { columns, rows } = plateSheet(streets.length), h = mobile ? 48 : 96, w = Math.round(h * 4.6);
+  return canvasMap(w * columns, h * rows, (ctx) => {
+    streets.forEach((name, i) => {
+      const label = name
+        .slice(7)
+        .replace(/^West /, "W ")
+        .replace(/^East /, "E ")
+        .replace("Street", "St")
+        .replace("Avenue", "Av")
+        .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
+      ctx.save();
+      ctx.translate((i % columns) * w, Math.floor(i / columns) * h);
+      write(ctx, [label, "#fff", "#006344"], w, h);
+      ctx.restore();
+    });
+  });
 }
 
 // a warm, lit display behind the mall's dark curtain wall.
@@ -451,8 +472,8 @@ export const castsShadow = (name) => !flat.has(name);
 // the look of every surface in the city. a material is made when the first part that
 // wears it comes near, so a landmark across town costs nothing. sign is the picture of
 // the lit letters on the square, see deck/nathan-phillips.js. buildings holds a row for each
-// ordinary building around the player, see deck/facades.js.
-export function citySurfaces(maps, citySigns, sign, buildings) {
+// ordinary building around the player, see deck/facades.js. streets are the names on the plates.
+export function citySurfaces(maps, citySigns, sign, buildings, streets) {
   function surface(map, colour, amount = 0.55) {
     return {
       color: colour,
@@ -613,19 +634,12 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
   }
   each(["wall"], () => wallMaterial(maps, "survey", buildings));
   each(["roofing"], () => roofMaterial(maps, buildings));
+  each(["plates"], () => ({ map: streetPlates(streets) }));
   function find(name) {
     packs.get(name)?.();
     if (settings[name]) return settings[name];
     if (streetNames[name]) return { map: lettering(streetNames[name]) };
-    if (!name.startsWith("nyroad_")) throw Error("Missing surface " + name);
-    const label = name
-      .slice(7)
-      .replace(/^West /, "W ")
-      .replace(/^East /, "E ")
-      .replace("Street", "St")
-      .replace("Avenue", "Av")
-      .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
-    return { map: lettering([label, "#fff", "#006344", 4.6], 96) };
+    throw Error("Missing surface " + name);
   }
   return (name) => new T.MeshStandardMaterial({
     name,

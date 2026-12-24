@@ -71,7 +71,7 @@ function marineCamera(camera, view, p, model) {
 // a single active session owns everything added to the shared city and webgl context.
 export function embark(kind, controls) {
   const { world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
-    city, held, warmup, trees, sound, focus } = controls;
+    city, held, warmup, trees, parking, sound, focus } = controls;
   const { contact, edges } = createHarbour();
   const pose = departure(kind);
   const model = createWatercraftModel(kind);
@@ -108,6 +108,7 @@ export function embark(kind, controls) {
       weather.update(camera, dt, conditions.kind, null, eye, conditions.wind);
       city.follow({ ...eye, open: true });
       trees.follow(camera, dt, conditions);
+      parking.follow(camera);
       landing.userData.animate(pose.time, darkness);
       wake.userData.update(pose, dt, darkness);
       hud.update();
