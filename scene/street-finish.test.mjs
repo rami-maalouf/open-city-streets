@@ -85,7 +85,7 @@ test("shop displays move behind fixed frames while the original sign atlas stays
 
 test("a shoe finds stone on the road, metal on a grate and grass beside the paving", () => {
   const cells = byCell(roadRows([{ points: [[20, 60], [480, 60]], width: 14 }], kinds()));
-  const laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] });
+  const life = createLife(), laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] }, life);
   while (laying(250, 60));
   // the paving ends sixteen metres from the middle of the road.
   const shoe = underShoe((x, z) => (Math.abs(z - 60) < 16 ? 0.14 : 0));
@@ -93,6 +93,11 @@ test("a shoe finds stone on the road, metal on a grate and grass beside the pavi
   expect(walk(60)).toEqual(new Set(["stone"]));
   // the drains lie in the gutter.
   expect(walk(53.3)).toEqual(new Set(["stone", "metal"]));
-  expect(walk(70)).toEqual(new Set(["stone"]));
+  expect(walk(72)).toEqual(new Set(["stone"]));
   expect(walk(90)).toEqual(new Set(["grass"]));
+  // the trees come later than their street, with soil around them.
+  life.add({ x: 0, z: 0, trees: { count: 1, x: [200], z: [72] } });
+  life.work();
+  expect(walk(72)).toEqual(new Set(["stone", "grass"]));
+  expect([200, 201.7].map((x) => shoe({ x, z: 72 }))).toEqual(["grass", "stone"]);
 });
