@@ -18,7 +18,8 @@ export const moving = {
 // the eye of the chase camera is where the next car in a queue stands. a body has no inside, so only the wheels
 // would show from in there. nobody draws a vehicle around the eye.
 export const eye = new Vector3();
-// x, y and z are its middle on the road, dx and dz the way that it points, long and wide half of its size.
+// x, y and z are its middle on the road, dx and dz the way that it points. long and wide are half of its size and a
+// quarter of a metre more: a body that is closer than the near plane is cut open, and the wheels show again.
 export function aroundEye(x, y, z, dx, dz, long, wide) {
   const u = eye.x - x, v = eye.z - z;
   return Math.abs(u * dx + v * dz) < long && Math.abs(u * dz - v * dx) < wide && Math.abs(eye.y - y) < 3.2;
