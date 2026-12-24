@@ -659,13 +659,16 @@ def measured_roofs():
         yield roofs
 
 
-def plots(custom):
+def plots(custom, feet):
     """the ordinary buildings: the key and the roofs of each."""
     if city.midtown:
         from nyc.setbacks import towers
 
         tiers = towers(city.data)
         for shape, h, key in city.buildings:
+            # a landmark builds itself, but the foot below its towers is a house like the others.
+            if key in feet:
+                yield key, [architecture.Roof(shape, feet[key], foot=True)]
             if key in custom:
                 continue
             (_, base), *upper = tiers.get(key, [(shape, h)])
@@ -700,8 +703,8 @@ def bases():
             wall("stone", a + out * 0.1, b + out * 0.1, h - 0.45, h)
 
 
-def district(custom=()):
-    architecture.build(sys.modules[__name__], city, plots(custom), city.tables)
+def district(custom=(), feet={}):
+    architecture.build(sys.modules[__name__], city, plots(custom, feet), city.tables)
     if city.midtown:
         return
     bases()
@@ -1727,7 +1730,7 @@ if city.midtown:
     from nyc import landmarks
 
     builder = sys.modules[__name__]
-    district(landmarks.custom_ids(city.data))
+    district(landmarks.custom_ids(city.data), getattr(landmarks, "PODIUMS", {}))
     city.layout.ground(builder, city)
     landmarks.build(builder, city)
     streets()

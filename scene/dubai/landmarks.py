@@ -8,7 +8,8 @@ from shapely.affinity import scale
 BURJ = 446646206
 MALL = -18195959
 OPERA = 475848632
-# these footprints include the shopping or hotel podium below much narrower towers.
+# these footprints include the shopping or hotel podium below much narrower towers. the podium
+# gets its walls like every other house, and the towers on it are built here.
 PODIUMS = {
     47515674: 20,
     382072013: 25,
@@ -69,12 +70,12 @@ def build(b, city):
     b.tube("goldlight", tip - b.up * 117, tip - b.up, 1.68, 12, 0.59)
     for key, base in PODIUMS.items():
         outline = shells[key]
-        volume(outline, 0, base, "sand", 27)
         b.edges("goldlight", outline, base, base + 0.42)
         for top, plate in plates[key]:
             if top <= base + 2 or plate.area < 80:
                 continue
-            volume(plate, base, top)
+            # the roof of the podium lies behind a parapet.
+            volume(plate, base - 1, top)
             b.edges("rim", plate.buffer(0.35), top - 3, top)
             b.edges("goldlight", plate.buffer(0.55), top - 1.1, top)
             for level in range(base + 28, int(top) - 2, 28):

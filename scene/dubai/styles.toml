@@ -33,6 +33,13 @@ bay = { shops = 0.4, mirror = 4, fins = 4, bronze = 3, white = 3, residence = 1.
 walk = { shops = 0.6, block = 5, white = 2.5, residence = 1, villa = 2.5, fins = 0.4 }
 villas = { shops = 0.04, villa = 9, block = 1.6, white = 0.8, residence = 0.4, old = 0.5 }
 
+# the feet of the towers of downtown. the map tells the use of the towers above them, or nothing.
+[known]
+382072013 = "residence" # the hotel at the start
+47515674 = "residence" # the address downtown
+382096518 = "white" # the address residences
+727330756 = "white" # the garage of the mall
+
 # invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
 [names.shops]
 care = ["صيدلية الغزال | Gazelle Pharmacy", "عطور الشرق | Orient Perfumes", "صالون الفخامة | Royal Salon"]
