@@ -34,19 +34,29 @@ middle = { shops = 0.6, setback = 4, stone = 3, glass = 4, tower = 1.4, loft = 1
 upper = { shops = 0.2, brownstone = 7, prewar = 5, limestone = 2, tenement = 1.5, sixties = 1.2, condo = 0.6, glass = 0.3, stone = 0.6, low = 0.3 }
 east = { shops = 0.3, tenement = 5, brownstone = 4, prewar = 3.5, sixties = 3, loft = 0.8, condo = 1.2, glass = 0.8, stone = 0.6, low = 0.5, setback = 0.6 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "Tenth Avenue Deli", "Sal's Famous Slices", "Empire Shoe Repair", "Gotham Hardware", "The Bagel Window", "Ninth Avenue Wines", "Hudson Cleaners", "Marquee Diner",
-  "Rosario's Pizza", "Lucky Star Nails", "Midtown Locksmith", "Stage Door Tavern", "Brass Rail Grill", "Penny Lane Coffee", "Village Yarn", "Orchid Florist",
-  "Sixth Sense Optical", "Metro Copy & Print", "Crosstown Liquors", "El Sabor Latino", "La Bodega", "Shamrock & Son", "Bella Notte Trattoria", "Corner Pharmacy",
-  "Garment Trimmings", "Buttons & Zippers", "Fabric Palace", "Luggage & Gifts", "Broadway Barbers", "Uptown Books", "Green Apple Grocery", "Skyline Electronics",
-  "Kebab Express", "Curry Corner", "서울식당 | Seoul Kitchen", "Ramen Yard", "Park Row Tailors", "Silver Spoon Cafe", "Night Owl News", "Theatre Row Posters",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+cafe = ["Marquee Diner", "Stage Door Tavern", "Brass Rail Grill", "Silver Spoon Cafe", "Kebab Express", "Curry Corner", "서울식당 | Seoul Kitchen", "Ramen Yard", "El Sabor Latino", "Sal's Famous Slices", "Rosario's Pizza"]
+fruit = ["Green Apple Grocery", "Tenth Avenue Deli", "La Bodega"]
+cans = ["Crosstown Liquors", "Ninth Avenue Wines", "Gotham Hardware", "Shamrock & Son"]
+dresses = ["Fabric Palace", "Garment Trimmings", "Village Yarn"]
+suits = ["Hudson Cleaners", "Park Row Tailors"]
+cakes = ["The Bagel Window", "Bella Notte Pastry"]
+bags = ["Luggage & Gifts", "Empire Shoe Repair"]
+radios = ["Skyline Electronics", "Metro Copy & Print", "Midtown Locksmith"]
+books = ["Uptown Books", "Night Owl News", "Theatre Row Posters"]
+care = ["Corner Pharmacy", "Lucky Star Nails", "Broadway Barbers"]
+plants = ["Orchid Florist"]
+watches = ["Sixth Sense Optical"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["OPEN", "Open Late", "OPEN 24 HOURS", "WE DELIVER"]
+numbers = ["412", "688", "1530", "257"]
 
 [streets]
-shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], goods = ["cafe", "fruit", "dresses", "suits", "cakes", "bags", "radios", "cans"], names = "shops" }
-plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["suits", "care", "bags", "watches", "cafe", "dresses", "furniture", "cans"], names = "shops" }
+shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], names = "shops" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
 flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "gate", single = true }
 doorman = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "canopy", single = true }

@@ -901,6 +901,9 @@ function mount(world) {
     // questions to the graphics card. asked later, they would wait behind all the shaders.
     renderer.extensions.get("WEBGL_multi_draw");
     renderer.capabilities.getMaxAnisotropy();
+    // three.js counts the pictures of both stages of a shader together, but compares them with
+    // what one stage may read. the walls and the ground read 17 in two stages, which every card can.
+    renderer.capabilities.maxTextures = renderer.getContext().getParameter(renderer.getContext().MAX_COMBINED_TEXTURE_IMAGE_UNITS);
     warmup = createWarmup(renderer, scene, signal, schedule);
     picture.prepare(warmup.pass);
     view.prepend(renderer.domElement);

@@ -1,7 +1,7 @@
 import { canvasMap } from "./surfaces.js";
 
-export function citySigns(material) {
-  material.limestone = { ...material.concrete, color: 0xd4b38f, roughness: 0.91 };
+export function citySigns(material, rock) {
+  material.limestone = { ...rock(0.42, 0.35, 0.26), roughness: 0.91 };
   material.frond = { color: 0x456232, roughness: 0.74 };
   material.balustrade = { color: 0x829797, metalness: 0.48, roughness: 0.28 };
   material.awning = { color: 0x21776e };

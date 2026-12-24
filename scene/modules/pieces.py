@@ -72,9 +72,12 @@ def shopfront(name, width, height, door=None, shutters=(), riser=0.4, post=0.3, 
                 if b - a > 0.3:
                     m.box("trim", (a, b), (0, riser), (-0.42, -0.24), 0.015)
                     m.frame(frame, (a, b), (riser, head), -0.24, 0.06, (max(1, round((b - a) / 1.4)), 1), 0.05)
+                elif b > a:
+                    m.box("trim", (a, b), (0, head), (-0.42, -0.24), 0.015)
             m.frame(frame, door, (0.02, 2.3), -0.32, 0.09, (1 if door[1] - door[0] < 1.25 else 2, 1), 0.12)
             m.frame(frame, door, (2.3, head), -0.28, 0.05)
-            m.box("trim", (door[0] + 0.12, door[0] + 0.15), (0.95, 1.35), (-0.3, -0.26), 0)
+            # deck/facades.js draws the handle and what is written on the glass.
+            m.facts["door"] = door
     m.close()
     m.part("accent", (0.06, width - 0.06), board, (0, 0.16))
     m.facts["spot"] = (0.1, board[0] - 0.62, width - 0.2, 0.66)

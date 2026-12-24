@@ -38,28 +38,53 @@ china = { shops = 0.8, street = "china", main = 5, painted = 2, office = 1, ware
 main = { shops = 0.7, main = 6, painted = 1.2, walkup = 1.5, office = 0.8, condo = 1.2, house = 1.5, warehouse = 0.6 }
 homes = { shops = 0.1, house = 8, walkup = 1.4, slab = 2, main = 1, condo = 1, office = 0.6, grid = 0.6 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "Maple & Main", "The Corner Grocer", "Northern Threads", "Red Kettle Coffee", "Harbour Books", "Blue Door Bakery", "Lakeside Optical", "Union Barbers",
-  "Little Owl Toys", "Copper Pot Kitchen", "Second Story Records", "Paper Crane", "Fern & Stone", "City Shoe Repair", "Snowline Outfitters", "Green Fork",
-  "Rosewood Florist", "Queen Street Cycle", "Bright Side Dental", "The Tea Room", "Sweet Prairie Pies", "Station Hardware", "Night Owl Diner", "Cedar Pharmacy",
-  "Atlas Travel", "Velvet Hanger", "Birch & Barley", "Old Mill Antiques", "Pixel Phone Repair", "Garden Noodle", "Lucky Seven Variety", "Golden Loaf",
-  "Riverbend Yoga", "Main Street Dry Cleaners", "Tamarack Gallery", "Compass Coffee", "Hillside Vintage", "Sunrise Fruit Market", "Thread & Needle", "Moose Lane Books",
-]
-china = [
-  "金龍餐廳 | Golden Dragon", "幸福餅家 | Happy Bakery", "永安參茸 | Wing On Herbs", "東方書店 | Orient Books", "好運超市 | Lucky Market", "蓮花茶莊 | Lotus Tea",
-  "新香港燒臘", "明珠珠寶 | Pearl Jewellery", "四季火鍋 | Four Seasons Hot Pot", "和平藥房 | Peace Pharmacy", "長城貿易", "翠園小館 | Jade Garden",
-  "Pho Mai", "大地水果 | Earth Fruit", "雲吞麵家 | Wonton House", "紅燈籠 | Red Lantern",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+cafe = ["Red Kettle Coffee", "Compass Coffee", "The Tea Room", "Copper Pot Kitchen", "Night Owl Diner", "Garden Noodle", "Green Fork"]
+books = ["Harbour Books", "Moose Lane Books", "Paper Crane"]
+dresses = ["Northern Threads", "Velvet Hanger", "Hillside Vintage", "Thread & Needle"]
+cakes = ["Blue Door Bakery", "Sweet Prairie Pies", "Golden Loaf"]
+plants = ["Fern & Stone", "Rosewood Florist"]
+radios = ["Pixel Phone Repair", "Second Story Records", "Queen Street Cameras"]
+antiques = ["Old Mill Antiques", "Maple & Main", "Little Owl Toys", "Tamarack Gallery"]
+bags = ["Snowline Outfitters", "City Shoe Repair", "Atlas Travel"]
+care = ["Cedar Pharmacy", "Bright Side Dental", "Union Barbers"]
+cans = ["The Corner Grocer", "Birch & Barley", "Station Hardware"]
+suits = ["Main Street Dry Cleaners"]
+watches = ["Lakeside Optical"]
+
+[names.market]
+fruit = ["Sunrise Fruit Market", "Golden Mango", "Island Fruit"]
+greens = ["The Green Crate", "Good Roots"]
+cans = ["Lucky Seven Variety", "House of Spice", "The Corner Grocer"]
+dresses = ["Hillside Vintage", "Velvet Hanger", "Second Summer"]
+cakes = ["Golden Loaf", "Pão Dourado"]
+bags = ["Blue Suitcase"]
+antiques = ["Old Mill Antiques"]
+plants = ["Fern & Stone"]
+cafe = ["Red Kettle Coffee", "La Palapa"]
+
+[names.china]
+cafe = ["金龍餐廳 | Golden Dragon", "新香港燒臘", "四季火鍋 | Four Seasons Hot Pot", "翠園小館 | Jade Garden", "雲吞麵家 | Wonton House", "紅燈籠 | Red Lantern"]
+cakes = ["幸福餅家 | Happy Bakery"]
+care = ["永安參茸 | Wing On Herbs", "和平藥房 | Peace Pharmacy", "蓮花茶莊 | Lotus Tea"]
+books = ["東方書店 | Orient Books"]
+greens = ["好運超市 | Lucky Market"]
+fruit = ["大地水果 | Earth Fruit"]
+watches = ["明珠珠寶 | Pearl Jewellery"]
+cans = ["長城貿易"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["OPEN", "Open Daily", "WELCOME", "OPEN"]
+numbers = ["214", "502", "1026", "388"]
 
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
-# goods are what the shops sell, see scene/modules/goods.py.
-shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], goods = ["cafe", "books", "dresses", "plants", "cakes", "radios", "antiques", "bags"], names = "shops" }
-stalls = { wide = ["stall", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "dresses", "bags", "cakes", "antiques", "plants"], names = "shops" }
-china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }
-plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "care", "suits", "furniture", "bags", "dresses", "cans", "plants"], names = "shops" }
+shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], names = "shops" }
+stalls = { wide = ["stall", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "market" }
+china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
 flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "gate", single = true }
 home = { wide = ["porch", "porch", "porch", "porch"], narrow = ["porch", "porch", "porch", "porch"], door = "porch", single = true }
