@@ -6,6 +6,7 @@ import { airside } from "./street-finish.js";
 import { axis, equipment, layer } from "./airport-geometry.js";
 import { buildTerminals } from "./airport-terminals.js";
 import { mobile } from "./mobile.js";
+import { worldPoint } from "./lean.js";
 import { wind as air } from "./wind.js";
 
 function markingAtlas(names) {
@@ -73,7 +74,8 @@ function pavement(group, scene, airport, parts, label) {
   // never resolves into a repeating grid on approach.
   grass.material.customProgramCacheKey = () => "airport-grass";
   grass.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
+    Object.assign(shader.uniforms, air);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n#include <wind>").replace(
       "#include <map_fragment>",
       `
      vec2 uv = vMapUv;
@@ -83,6 +85,8 @@ function pavement(group, scene, airport, parts, label) {
      vec4 farGrass = texture2D(map,mat2(.067,.074,-.074,.067)*uv);
      float weight = smoothstep(1.,5.,length(fwidth(uv))*42.);
      diffuseColor *= mix(.6*base+.26*mid+.14*farGrass,.16*base+.39*mid+.45*farGrass,weight);
+     // each gust lays the blades down, and they shine: bright waves run over the field with the wind.
+     diffuseColor.rgb *= 1. + .3 * min(1., length(breeze)) * (gust(${worldPoint}.xz) - 1.);
    `,
     );
   };
@@ -286,7 +290,7 @@ function pavement(group, scene, airport, parts, label) {
   }
   return { windPoints, gold, finish: () => layers.forEach((l) => l.finish()) };
 }
-function wind(group, { box }, points) {
+export function windsocks(group, { box }, points) {
   const map = canvasMap(16, 160, (ctx) => {
     for (let i = 0; i < 5; i++) {
       ctx.fillStyle = i % 2 ? "#f9f6e5" : "#e5431e";
@@ -330,7 +334,7 @@ function buildAirport(group, scene, airport, makeLabels) {
   const labels = makeLabels(group);
   const ground = pavement(group, scene, airport, parts, labels.label);
   const windows = buildTerminals(group, scene, airport, parts, ground.gold);
-  const flutter = wind(group, parts, ground.windPoints);
+  const flutter = windsocks(group, parts, ground.windPoints);
   labels.finish();
   ground.finish();
   const beacons = parts.finish();

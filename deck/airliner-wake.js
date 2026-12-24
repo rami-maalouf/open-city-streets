@@ -44,8 +44,8 @@ export function createWake() {
         // light goes through thin smoke more than once, and dyes it less.
         colour = mix(dye.rgb, sqrt(dye.rgb), share);
         strength = look.w * (1. - share) * (1. - share) * smoothstep(0., .04, share);
-        vec3 eye = normalize(cameraPosition - world), side = normalize(cross(eye, vec3(0., 1., 0.)));
-        world += (side * position.x + cross(side, eye) * position.y) * size;
+        vec3 eye = normalize(cameraPosition - world), side = normalize(cross(vec3(0., 1., 0.), eye));
+        world += (side * position.x + cross(eye, side) * position.y) * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
       }`,
     fragmentShader: `

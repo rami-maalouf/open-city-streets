@@ -5,6 +5,7 @@
 // on the trees, and it stands beside the compass on the map of the flight deck.
 import { journey } from "./drive-controls.js";
 import { mobile } from "./mobile.js";
+import { wind as air } from "./wind.js";
 
 // which way the air moves in metres a second, as the simulation publishes it. x is south, z west.
 export function windOf(text) {
@@ -35,7 +36,7 @@ export function windButton() {
 }
 
 // the buoy lies on the middle line of the runway, two hundred metres before it begins.
-const buoy = { x: 1534.6, y: -1, z: 1141.9 }, orange = [1, 0.24, 0.015], life = 18, pace = mobile ? 0.26 : 0.13;
+const buoy = { x: 1534.6, y: -1, z: 1141.9 }, orange = [1, 0.24, 0.015], life = 26, pace = mobile ? 0.38 : 0.19;
 
 // takes the smoke of the aircraft, so that the wheels and the buoy have one kind of smoke.
 export function smokeBuoy({ puff, wind }) {
@@ -43,12 +44,15 @@ export function smokeBuoy({ puff, wind }) {
   const jitter = (size) => (Math.random() - 0.5) * size;
   const smoke = (age) => puff(
     { x: buoy.x + jitter(1.2), y: buoy.y, z: buoy.z + jitter(1.2) },
-    { x: jitter(1.6), y: 5 + jitter(2), z: jitter(1.6) },
-    { drag: 0.7, life, from: 1.2, to: 11 + jitter(5), strength: 0.9, age, colour: orange },
+    // the hot smoke climbs first, and then the wind lays it down over the water.
+    { x: jitter(2), y: 9 + jitter(3), z: jitter(2) },
+    { drag: 0.7, life, from: 1.8, to: 21 + jitter(8), strength: 0.95, age, colour: orange },
   );
-  return ({ wind: air, x, z, heading, state }, dt) => {
-    wind.set(air?.x ?? 0, 0, air?.z ?? 0);
-    if (!air || state !== 2) return void (far = 0);
+  return ({ wind: practice, x, z, heading, state }, dt) => {
+    // the breeze of the leaves counts in eight metres a second.
+    const { x: south, y: west } = air.breeze.value;
+    wind.set(practice?.x ?? south * 8, 0, practice?.z ?? west * 8);
+    if (!practice || state !== 2) return void (far = 0);
     const ahead = (buoy.x - x) * Math.sin(heading) - (buoy.z - z) * Math.cos(heading);
     // a new approach finds the smoke there already. behind the aircraft nobody sees it.
     if (ahead > far + 50) for (let age = life; age > 0; age -= pace) smoke(age);
