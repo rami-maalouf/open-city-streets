@@ -1122,10 +1122,10 @@ mod tests {
                 }
                 sign * car.steering
             };
-            assert!((0.21..0.26).contains(&steer(1., 6)));
+            assert!((0.18..0.21).contains(&steer(1., 6)));
             assert_eq!(steer(0., 9), 0.);
             assert!((0.21..0.23).contains(&steer(0.25, 6)));
-            assert_eq!(steer(1., 22), 1.);
+            assert_eq!(steer(1., 25), 1.);
             assert_eq!(steer(0., 16), 0.);
         }
     }
