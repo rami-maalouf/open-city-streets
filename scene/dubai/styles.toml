@@ -33,20 +33,29 @@ bay = { shops = 0.4, mirror = 4, fins = 4, bronze = 3, white = 3, residence = 1.
 walk = { shops = 0.6, block = 5, white = 2.5, residence = 1, villa = 2.5, fins = 0.4 }
 villas = { shops = 0.04, villa = 9, block = 1.6, white = 0.8, residence = 0.4, old = 0.5 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "صيدلية الواحة | Oasis Pharmacy", "مخبز النخيل | Palm Bakery", "صرافة الخليج | Gulf Money Exchange", "مطعم الصحراء | Desert Grill", "كهرباء النجم | Star Electronics",
-  "خياط الأناقة | Elegance Tailors", "بصريات العين | Al Ain Optics", "سوبرماركت المدينة | City Supermarket", "عطور الشرق | Orient Perfumes", "ذهب ومجوهرات | Gold & Jewellery",
-  "مغسلة الندى | Al Nada Laundry", "Karak Corner | ركن الكرك", "Spice Route Kitchen | طريق التوابل", "صالون الفخامة | Royal Salon", "هواتف المستقبل | Future Mobiles",
-  "مكتبة القلم | The Pen Bookshop", "أزهار الربيع | Spring Flowers", "عصائر الجزيرة | Island Juices", "تمور الواحة | Oasis Dates", "Saffron House | بيت الزعفران",
-  "سجاد الشرق | Orient Carpets", "Malabar Express | مالابار", "مفروشات الدار | Al Dar Furniture", "Dhow & Anchor | الشراع",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+care = ["صيدلية الواحة | Oasis Pharmacy", "عطور الشرق | Orient Perfumes", "صالون الفخامة | Royal Salon"]
+cakes = ["مخبز النخيل | Palm Bakery", "تمور الواحة | Oasis Dates"]
+watches = ["صرافة الخليج | Gulf Money Exchange", "ذهب ومجوهرات | Gold & Jewellery", "بصريات العين | Al Ain Optics"]
+cafe = ["مطعم الصحراء | Desert Grill", "Karak Corner | ركن الكرك", "Saffron House | بيت الزعفران", "Malabar Express | مالابار", "Dhow & Anchor | الشراع", "Spice Route Kitchen | طريق التوابل"]
+radios = ["كهرباء النجم | Star Electronics", "هواتف المستقبل | Future Mobiles"]
+suits = ["خياط الأناقة | Elegance Tailors", "مغسلة الندى | Al Nada Laundry"]
+cans = ["سوبرماركت المدينة | City Supermarket"]
+books = ["مكتبة القلم | The Pen Bookshop"]
+plants = ["أزهار الربيع | Spring Flowers"]
+fruit = ["عصائر الجزيرة | Island Juices"]
+furniture = ["سجاد الشرق | Orient Carpets", "مفروشات الدار | Al Dar Furniture"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["OPEN | مفتوح", "مفتوح", "OPEN", "24 HOURS | ٢٤ ساعة"]
+numbers = ["12", "45", "108", "7"]
 
 [streets]
-shops = { wide = ["bazaar", "bazaar", "bazaar", "bazaar"], narrow = ["booth", "booth", "booth", "booth"], door = "lobby", hang = ["awning", 0.12], goods = ["cafe", "suits", "radios", "watches", "cans", "fruit", "cakes", "furniture"], names = "shops" }
-souk = { wide = ["souk", "souk", "souk", "souk"], narrow = ["souk", "souk", "souk", "souk"], door = "souk", single = true, goods = ["cafe", "watches", "bags", "dresses", "antiques", "cakes", "furniture", "care"], names = "shops" }
-plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "care", "suits", "watches", "bags", "dresses", "cans", "furniture"], names = "shops" }
+shops = { wide = ["bazaar", "bazaar", "bazaar", "bazaar"], narrow = ["booth", "booth", "booth", "booth"], door = "lobby", hang = ["awning", 0.12], names = "shops" }
+souk = { wide = ["souk", "souk", "souk", "souk"], narrow = ["souk", "souk", "souk", "souk"], door = "souk", single = true, names = "shops" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
 flats = { wide = ["loophole", "loophole", "loophole", "loophole"], narrow = ["loophole", "loophole", "loophole", "loophole"], door = "lobby", single = true }
 home = { wide = ["portico", "portico", "portico", "portico"], narrow = ["portico", "portico", "portico", "portico"], door = "portico", single = true }

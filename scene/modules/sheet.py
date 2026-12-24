@@ -10,6 +10,7 @@ a sheet holds the bays from the bottom of the picture up, four in a row.
 
 import hashlib
 import importlib
+import itertools
 import json
 import pickle
 import sys
@@ -58,6 +59,8 @@ def facts(module):
         out |= {"count": count, "pitch": pitch / w, "rise": rise / h, "point": point}
     if board := module.facts.get("board"):
         out["board"] = [board[0] / h, board[1] / h]
+    if door := module.facts.get("door"):
+        out["door"] = [door[0] / w, door[1] / w]
     if rail := module.facts.get("rail"):
         x0, x1, z0, z1, y, pitch = rail
         out["rail"] = [x0 / w, x1 / w, z0 / h, z1 / h, y, pitch]
@@ -76,21 +79,26 @@ def facts(module):
     return short(out)
 
 
-# the shop windows of scene/modules/goods.py, in the order of its sheet.
-goods = [
-    *("fruit", "greens", "cans", "dresses", "suits", "bags", "books", "antiques"),
-    *("cakes", "radios", "plants", "cafe", "sale", "care", "furniture", "watches"),
-]
+# the shop windows of scene/modules/goods.py, in the order of its sheet, and the room behind each
+# of them, see scene/modules/rooms.py.
+gifts, wool, phones, saloon, cakes, gear = range(6)
+goods = {
+    "fruit": gifts, "greens": gifts, "cans": gear, "dresses": wool, "suits": wool, "bags": gifts, "books": gifts, "antiques": gifts,
+    "cakes": cakes, "radios": phones, "plants": gifts, "cafe": saloon, "sale": wool, "care": phones, "furniture": gifts, "watches": phones,
+}
 
 
-def trade(street, names):
-    """what the shops of a street sell, and which names stand over them."""
-    first = 0
-    for group, list_ in names.items():
-        if group == street.get("names"):
-            return {"goods": [goods.index(g) for g in street["goods"]], "names": [first, len(list_)]}
-        first += len(list_)
-    return {"goods": [0] * 8, "names": [0, 1]}
+def signs(names, group):
+    """where the names of a group begin, and how many there are."""
+    before = list(names)[: list(names).index(group)] if group else []
+    return [sum(map(len, itertools.chain(*(names[g].values() for g in before)))), sum(map(len, names[group].values())) if group else 1]
+
+
+def trades(names):
+    """what stands in the window under each name, and the room behind it."""
+    for group in names.values():
+        for kind, list_ in group.items():
+            yield from [list(goods).index(kind) + 16 * goods[kind] if kind in goods else 0] * len(list_)
 
 
 def odds(share):
@@ -204,11 +212,12 @@ def main(city, keep):
         "streets": [
             {"wide": [names.index(n) for n in s["wide"]], "narrow": [names.index(n) for n in s["narrow"]]}
             | {"door": names.index(s["door"]), "single": int(s.get("single", False)), "hang": hung(s, names)}
-            | trade(s, table["names"])
+            | {"names": signs(table["names"], s.get("names"))}
             for s in table["streets"].values()
         ],
         "far": list(beyond(table)),
-        "names": sum(map(len, table["names"].values())),
+        "trades": list(trades(table["names"])),
+        "notes": signs(table["names"], "notes")[0],
         "boards": table.get("boards", []),
     }
     text = json.dumps(data, separators=(",", ":"))
