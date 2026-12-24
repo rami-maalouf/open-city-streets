@@ -2,6 +2,9 @@
 // recordings under creative commons. scene/music/songs.mjs prepares the files from the sources here.
 // "skyline" is the picture on the cover. "home" is where the artist's own page or label puts them,
 // which is not always the city on the dial.
+//
+// "hits" are well-known songs by artists of the city or its region. they are not open recordings, so
+// the game holds none of their sound: each is an official upload that plays in youtube's own player.
 const archive = "https://freemusicarchive.org/music/";
 const hisstology = "https://hisstology.bandcamp.com/track/";
 const watch = "https://www.youtube.com/watch?v=";
@@ -87,6 +90,15 @@ export const dials = {
         ],
       },
     ],
+    hits: [
+      { video: "uxpDa-c-4Mc", title: "Hotline Bling", artist: "Drake", channel: "DrakeVEVO" },
+      { video: "4NRXx6U8ABQ", title: "Blinding Lights", artist: "The Weeknd", channel: "TheWeekndVEVO" },
+      { video: "MWASeaYuHZo", title: "Scars to Your Beautiful", artist: "Alessia Cara", channel: "AlessiaCaraVEVO" },
+      { video: "fC_q9KPczAg", title: "One Week", artist: "Barenaked Ladies", channel: "Barenaked Ladies (official)" },
+      { video: "LqldwoDXHKg", title: "Gimme Sympathy", artist: "Metric", channel: "metricmusic" },
+      { video: "auLBLk4ibAk", title: "Tom Sawyer", artist: "Rush", channel: "RushVEVO" },
+      { video: "MtSzpKiARrI", title: "Crabbuckit", artist: "k-os", channel: "KOSVEVO" },
+    ],
   },
   "midtown-drive": {
     brand: "Midtown",
@@ -168,6 +180,15 @@ export const dials = {
         ],
       },
     ],
+    hits: [
+      { video: "hCuMWrfXG4E", title: "Uptown Girl", artist: "Billy Joel", channel: "billyjoelVEVO" },
+      { video: "TOypSnKFHrE", title: "Last Nite", artist: "The Strokes", channel: "thestrokesVEVO" },
+      { video: "l-O5IHVhWj0", title: "It's Tricky", artist: "Run-DMC", channel: "RUNDMCVEVO" },
+      { video: "WGU_4-5RaxU", title: "Heart of Glass", artist: "Blondie", channel: "BlondieVEVO" },
+      { video: "07Y0cy-nvAg", title: "No Sleep Till Brooklyn", artist: "Beastie Boys", channel: "BeastieBoysVEVO" },
+      { video: "PIb6AZdTr-A", title: "Girls Just Want to Have Fun", artist: "Cyndi Lauper", channel: "CyndiLauperVEVO" },
+      { video: "268C3N2dDYk", title: "Blitzkrieg Bop", artist: "Ramones", channel: "Ramones" },
+    ],
   },
   "beirut-drive": {
     brand: "Corniche",
@@ -248,6 +269,14 @@ export const dials = {
           },
         ],
       },
+    ],
+    hits: [
+      { video: "t_L2nc1MAIU", title: "Ah W Noss", native: "اه و نص", artist: "Nancy Ajram", channel: "Nancy Ajram" },
+      { video: "6HqHdBlQEe8", title: "Fasateen", native: "فساتين", artist: "Mashrou' Leila", channel: "Mashrou' Leila" },
+      { video: "2EhC-tMcXUo", title: "Aayshalak", native: "عيشالك", artist: "Elissa", channel: "Elissa" },
+      { video: "XDepIDGKC2U", title: "Hal", artist: "Yasmine Hamdan", channel: "Yasmine Hamdan" },
+      { video: "rBEuQUEyIRg", title: "Nasini El Donya", native: "نسيني الدنيا", artist: "Ragheb Alama", channel: "Ragheb Alama" },
+      { video: "6fCBSQjpH8U", title: "Ya Tabtab", native: "يا طبطب", artist: "Nancy Ajram", channel: "Nancy Ajram" },
     ],
   },
   "dubai-drive": {
@@ -332,6 +361,14 @@ export const dials = {
         ],
       },
     ],
+    hits: [
+      { video: "QUBvVTNRp4Q", title: "Boshret Kheir", native: "بشرة خير", artist: "Hussain Al Jassmi", channel: "Hussain Al Jassmi" },
+      { video: "wngPg-0gdOU", title: "Mani Mani", native: "ماني ماني", artist: "Diana Haddad", channel: "Diana Haddad" },
+      { video: "E7ylGYzl-j8", title: "Mo'jaba", native: "معجبة", artist: "Shamma Hamdan", channel: "Shamma Hamdan" },
+      { video: "6Q8e8tmKWMI", title: "Ahebbak", native: "أحبّك", artist: "Hussain Al Jassmi", channel: "Hussain Al Jassmi" },
+      { video: "-4QOrM8L4wU", title: "Motasoa", native: "متصوع", artist: "Eida Al Menhali", channel: "Eida Al Menhali" },
+      { video: "s2dUjd6f04A", title: "Qalb Lel Bee", native: "قلب للبيع", artist: "Fayez Al Saeed, Salman Hameed", channel: "Fayez AlSaeed" },
+    ],
   },
   "sf-drive": {
     brand: "Fog City",
@@ -414,6 +451,16 @@ export const dials = {
         ],
       },
     ],
+    hits: [
+      { video: "1k8craCGpgs", title: "Don't Stop Believin'", artist: "Journey", channel: "journeyVEVO" },
+      { video: "6Whgn_iE5uc", title: "Smooth", artist: "Santana ft. Rob Thomas", channel: "SantanaVEVO" },
+      { video: "ZWijx_AgPiA", title: "Fortunate Son", artist: "Creedence Clearwater Revival", channel: "CCRVEVO" },
+      { video: "wBl2QGAIx1s", title: "The Power of Love", artist: "Huey Lewis & The News", channel: "HueyLewisTheNewsVEVO" },
+      { video: "pnJM_jC7j_4", title: "White Rabbit", artist: "Jefferson Airplane", channel: "JeffersonAirplneVEVO" },
+      { video: "otCpCn0l4Wo", title: "U Can't Touch This", artist: "MC Hammer", channel: "MCHammerVevo" },
+      { video: "7Xf-Lesrkuc", title: "Drops of Jupiter", artist: "Train", channel: "TrainVEVO" },
+      { video: "mzvk0fWtCs0", title: "Touch of Grey", artist: "Grateful Dead", channel: "Grateful Dead" },
+    ],
   },
   "calgary-drive": {
     brand: "Foothills",
@@ -494,6 +541,15 @@ export const dials = {
           },
         ],
       },
+    ],
+    hits: [
+      { video: "Hx4EkjJw5xk", title: "Alberta Bound", artist: "Paul Brandt", channel: "paulbrandttv" },
+      { video: "To4SWGZkEPk", title: "greedy", artist: "Tate McRae", channel: "TateMcRaeVEVO" },
+      { video: "9e9NSMY8QiQ", title: "Closer", artist: "Tegan and Sara", channel: "Tegan and Sara" },
+      { video: "QCcWzLAcv4o", title: "The Truck Got Stuck", artist: "Corb Lund", channel: "Corb Lund" },
+      { video: "-nrGWwHalCU", title: "Insensitive", artist: "Jann Arden", channel: "JannArdenVEVO" },
+      { video: "BB0DU4DoPP4", title: "Photograph", artist: "Nickelback", channel: "Nickelback" },
+      { video: "tTx7XHqKYgk", title: "Constant Craving", artist: "k.d. lang", channel: "kdlangvideos" },
     ],
   },
 };

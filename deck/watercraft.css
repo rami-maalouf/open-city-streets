@@ -1,7 +1,7 @@
 [data-testid="world"][data-watercraft] {
   & > :is(button, [data-testid="dashboard"]),
   & .road-view > :is(.quick-menu, .places, .atlas, .racing, .city-series, .road-help, .tach, .notice,
-    .transit, .car-radio, .vehicle-choice, .events, .guide, .timing),
+    .transit, .car-radio, .radio-screen, .vehicle-choice, .events, .guide, .timing),
   & .road-view .tools :is(.connect-pad, .look),
   & .helm [hidden] {
     display: none !important;

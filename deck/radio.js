@@ -1,7 +1,8 @@
 import { place } from "./location.js";
 import { dials } from "./radio-dial.js";
+import { createScreen } from "./radio-screen.js";
 
-const { brand, skyline, stations } = dials[place.key];
+const { brand, skyline, stations, hits } = dials[place.key];
 const key = "6ix.audio.v1";
 const find = (list, match) => Math.max(0, list.findIndex(match));
 
@@ -46,6 +47,9 @@ const cover = `<svg class="fm-art" aria-hidden="true" viewBox="0 0 72 72">
 export function createRadio(view, signal, settings, enable, horn) {
   const world = view.parentElement;
   const shortcut = place.regional ? "Shift+O" : "O";
+  // two stations that the dial does not hold: youtube's player, and files from the player's device.
+  const video = { fm: "Hits", genre: "Music videos", colors: ["#ff9d9d", "#d9545f", "#ffe0b0", "#3a1420"] };
+  const own = { fm: "My music", genre: "Your files", colors: ["#a9d6ff", "#4b8fd0", "#fff0b8", "#122c48"], tracks: [] };
   const root = document.createElement("div");
   root.className = "car-radio";
   root.innerHTML = `
@@ -67,7 +71,15 @@ export function createRadio(view, signal, settings, enable, horn) {
         </div>
         <button type="button" class="fm-skip" aria-label="Next track" title="Next track">${icon("M5 5l11 7-11 7zM19 5v14")}</button>
       </div>
-      <div class="fm-stations">${stations.map((s, i) => `<button type="button" data-station="${i}" title="${s.genre}"><b>${s.fm}</b>${s.name}</button>`).join("")}</div>
+      <div class="fm-dials">
+        <div class="fm-stations">${stations.map((s, i) => `<button type="button" data-station="${i}" title="${s.genre}"><b>${s.fm}</b>${s.name}</button>`).join("")}</div>
+        <div class="fm-guests">
+          <button type="button" class="fm-hits" title="Music videos on YouTube"><b>Hits</b><span>YouTube</span></button>
+          <button type="button" class="fm-own" title="Play files from this device. They are not uploaded. Press again to change them"><b>My music</b><span>Choose files</span></button>
+          <input type="file" accept="audio/*" multiple hidden>
+        </div>
+      </div>
+      <p class="fm-note">Hits plays on YouTube. If you use it, you agree to its <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Terms of Service</a>. <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a></p>
       ${["music", "effects"].map((name) => `<label>${name === "music" ? "Music" : "Effects"}<input type="range" name="${name}" min="0" max="100" value="${Math.round(settings[name] * 100)}"><span></span></label>`).join("")}
       <footer><span> [ &nbsp; ] &nbsp; Change station</span><button type="button" class="fm-horn" title="Horn (Z)">${icon("M3 10h4l8-5v14l-8-5H3zM19 8q4 4 0 8")} Horn <kbd>Z</kbd></button></footer>
     </section>`;
@@ -85,6 +97,28 @@ export function createRadio(view, signal, settings, enable, horn) {
     failure = "",
     pending = false;
   let pauseTimer, shown;
+  // the guest station that plays instead of the dial. it is never saved: a new visit starts on the
+  // dial, so youtube is asked for nothing until the player picks it again.
+  let guest,
+    ownTrack = 0,
+    wasHits = false;
+  const picker = get(".fm-guests input");
+  const screen = createScreen(view, signal, hits, {
+    change: () => render(),
+    close: () => tune(settings.station),
+    // unlike a press on a station, this leaves a muted or switched off radio as it is.
+    fail(reason) {
+      guest = undefined;
+      failure = "";
+      start();
+      render();
+      screen.say(`${reason}. Back to ${stations[settings.station].name}`);
+    },
+  });
+  const station = () => guest ?? stations[settings.station];
+  const track = () =>
+    guest === video ? screen.track : guest ? own.tracks[ownTrack] : station().tracks[settings.track];
+  const loudness = () => 0.85 * settings.music ** 2;
   function arabic(text) {
     const name = document.createElement("bdi");
     name.lang = "ar";
@@ -98,38 +132,49 @@ export function createRadio(view, signal, settings, enable, horn) {
     link.ariaLabel = label;
   }
   function show(station, track) {
-    const { title, native, artist, home, source, licence } = track;
+    const { title, native, artist, home, source, licence, channel } = track;
     shown = track;
     ["--dial", "--sky", "--sun", "--ink"].forEach((name, i) => root.style.setProperty(name, station.colors[i]));
     get(".fm-current strong").replaceChildren(title, ...(native ? [" ", arabic(native)] : []));
-    get(".fm-current span").textContent = `${artist} · ${home}`;
+    get(".fm-current span").textContent = home ? `${artist} · ${home}` : artist;
+    get(".fm-credit").hidden = station === own;
+    get(".fm-licence").hidden = !licence;
+    if (station === video) {
+      const watch = "https://www.youtube.com/watch?v=" + track.video;
+      credit(".fm-source", `${channel} on YouTube`, watch, `Watch ${title} by ${artist} on YouTube (opens in a new tab)`);
+    }
+    if (!licence) return;
     credit(".fm-source", "Song page", source, `Song page of ${title} by ${artist} (opens in a new tab)`);
     const name = "CC " + licence.replace("/", " ").toUpperCase();
     credit(".fm-licence", name, `https://creativecommons.org/licenses/${licence}/`, name + " licence (opens in a new tab)");
   }
   function render() {
-    const station = stations[settings.station];
-    const track = station.tracks[settings.track];
-    if (track !== shown) show(station, track);
-    root.classList.toggle("on-air", active && playing);
-    get(".fm-name").textContent = active && playing ? station.fm + " FM" : "Radio";
-    get(".fm-title").textContent = active && playing ? track.title : "";
+    const current = station();
+    const song = track();
+    if (song !== shown) show(current, song);
+    const live = active && (guest === video ? screen.playing : playing);
+    root.classList.toggle("on-air", live);
+    get(".fm-name").textContent = !live ? "Radio" : guest ? current.fm : current.fm + " FM";
+    get(".fm-title").textContent = live ? song.title : "";
     get(".fm-status").textContent = !settings.enabled
       ? "Sound muted"
       : !settings.radio
         ? "Radio off"
         : !settings.music
           ? "Music muted"
-          : failure || (pending ? "Tuning…" : station.genre);
+          : guest === video
+            ? screen.message || current.genre
+            : failure || (pending ? "Tuning…" : current.genre);
     get(".fm-power").ariaPressed = String(settings.radio && settings.enabled);
     for (const button of get(".fm-stations").children) {
-      button.ariaPressed = String(+button.dataset.station === settings.station);
+      button.ariaPressed = String(!guest && +button.dataset.station === settings.station);
     }
+    get(".fm-hits").ariaPressed = String(guest === video);
+    get(".fm-own").ariaPressed = String(guest === own);
   }
   function start() {
-    if (!active || pending || (!player.paused && !player.ended && !player.error)) return;
-    const { file } = stations[settings.station].tracks[settings.track];
-    const url = new URL("radio/" + file, import.meta.url).href;
+    if (!active || guest === video || pending || (!player.paused && !player.ended && !player.error)) return;
+    const { file, url = new URL("radio/" + file, import.meta.url).href } = track();
     if (player.src !== url || player.error) {
       volume.gain.setValueAtTime(0, volume.context.currentTime);
       player.src = url;
@@ -145,12 +190,17 @@ export function createRadio(view, signal, settings, enable, horn) {
       render();
     });
   }
-  function select(station, track) {
-    if (station !== settings.station || track !== settings.track) {
+  // stop what plays now, and let the change choose what plays next.
+  function select(change) {
+    change();
+    if (track() !== shown) {
       player.pause();
       pending = playing = false;
+      failure = "";
     }
-    Object.assign(settings, { radio: true, station, track });
+    if (guest === video) screen.tune();
+    else screen.hide();
+    settings.radio = true;
     enable();
   }
   player.addEventListener(
@@ -158,7 +208,7 @@ export function createRadio(view, signal, settings, enable, horn) {
     () => {
       playing = true;
       pending = false;
-      if (active) volume.gain.setTargetAtTime(0.85 * settings.music ** 2, volume.context.currentTime, 0.045);
+      if (active) volume.gain.setTargetAtTime(loudness(), volume.context.currentTime, 0.045);
       render();
     },
     { signal },
@@ -192,19 +242,55 @@ export function createRadio(view, signal, settings, enable, horn) {
     { signal },
   );
   function nextTrack() {
-    select(settings.station, (settings.track + 1) % stations[settings.station].tracks.length);
+    if (guest === video) return screen.next();
+    const next = (n) => (n + 1) % station().tracks.length;
+    select(() => {
+      if (guest) ownTrack = next(ownTrack);
+      else settings.track = next(settings.track);
+    });
   }
   function tune(index) {
-    select(index, index === settings.station ? settings.track : 0);
+    select(() => {
+      guest = undefined;
+      if (index !== settings.station) Object.assign(settings, { station: index, track: 0 });
+    });
+  }
+  function invite(next) {
+    select(() => (guest = next));
+    if (next !== video) return;
+    wasHits = true;
+    // on a small window the open panel takes the place of the screen.
+    if (getComputedStyle(screen.root).visibility === "hidden") open(false);
+  }
+  picker.onchange = () => {
+    const files = [...picker.files];
+    picker.value = "";
+    if (!files.length) return;
+    release();
+    own.tracks = files.map((file) => ({
+      title: file.name.replace(/\.[^.]+$/, ""),
+      artist: "From this device",
+      url: URL.createObjectURL(file),
+    }));
+    ownTrack = 0;
+    get(".fm-own span").textContent = files.length === 1 ? "1 song" : `${files.length} songs`;
+    invite(own);
+  };
+  function release() {
+    for (const { url } of own.tracks) URL.revokeObjectURL(url);
   }
   function open(value) {
     panel.hidden = !value;
     toggle.ariaExpanded = String(value);
+    screen.update();
     if (value && settings.enabled && !playing) enable();
     world.focus({ preventScroll: true });
   }
   function cycle(direction) {
-    tune((settings.station + direction + stations.length) % stations.length);
+    const dial = [...stations, ...(wasHits ? [video] : []), ...(own.tracks.length ? [own] : [])];
+    const next = (dial.indexOf(station()) + direction + dial.length) % dial.length;
+    if (next < stations.length) tune(next);
+    else invite(dial[next]);
   }
   toggle.onclick = () => open(panel.hidden);
   get(".fm-close").onclick = () => open(false);
@@ -216,7 +302,10 @@ export function createRadio(view, signal, settings, enable, horn) {
   };
   get(".fm-horn").onclick = horn;
   for (const button of get(".fm-stations").children) button.onclick = () => tune(+button.dataset.station);
-  for (const input of root.querySelectorAll("input")) {
+  get(".fm-hits").onclick = () => invite(video);
+  // the first press chooses the files, and so does a press while they play.
+  get(".fm-own").onclick = () => (own.tracks.length && guest !== own ? invite(own) : picker.click());
+  for (const input of root.querySelectorAll("input[type=range]")) {
     const level = () => {
       input.nextElementSibling.textContent = input.value + "%";
       input.style.setProperty("--level", input.value + "%");
@@ -240,10 +329,14 @@ export function createRadio(view, signal, settings, enable, horn) {
     },
     { signal },
   );
+  // the driving keys come back when the pointer leaves the screen.
+  screen.root.addEventListener("pointerleave", () => {
+    if (screen.root.contains(document.activeElement)) world.focus({ preventScroll: true });
+  });
   world.addEventListener(
     "pointerdown",
     (e) => {
-      if (!panel.hidden && !root.contains(e.target) && !e.target.closest("[data-action]")) open(false);
+      if (!panel.hidden && !root.contains(e.target) && !e.target.closest("[data-action],.radio-screen")) open(false);
     },
     { capture: true, signal },
   );
@@ -252,6 +345,7 @@ export function createRadio(view, signal, settings, enable, horn) {
     player.pause();
     player.removeAttribute("src");
     player.load();
+    release();
     root.remove();
   });
   render();
@@ -276,10 +370,11 @@ export function createRadio(view, signal, settings, enable, horn) {
       }
       if (volume)
         volume.gain.setTargetAtTime(
-          active ? 0.85 * settings.music ** 2 : 0,
+          active ? loudness() : 0,
           volume.context.currentTime,
           0.027,
         );
+      screen.set({ on: settings.radio, play: active, level: loudness() });
       if (active && (!failure || retry)) start();
       render();
     },

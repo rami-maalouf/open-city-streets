@@ -33,6 +33,21 @@ test("every song names its artist, home, open licence and source", () => {
   }
 });
 
+test("the hits of every city are only references to videos", () => {
+  const videos = Object.values(dials).flatMap(({ hits }) => {
+    expect(hits.length).toBeGreaterThanOrEqual(5);
+    expect(hits.length).toBeLessThanOrEqual(8);
+    return hits;
+  });
+  for (const { video, title, artist, channel, ...rest } of videos) {
+    expect(video).toMatch(/^[\w-]{11}$/);
+    expect(title && artist && channel).toBeTruthy();
+    // no recording, and nothing that could stand for one.
+    expect(Object.keys(rest).filter((key) => key !== "native")).toEqual([]);
+  }
+  expect(new Set(videos.map(({ video }) => video)).size).toBe(videos.length);
+});
+
 test("the folders hold exactly the songs of the dials, and the notices credit them", async () => {
   const notices = await Bun.file(join(import.meta.dir, "../NOTICES.md")).text();
   for (const city of Object.keys(cities)) {

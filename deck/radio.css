@@ -12,8 +12,8 @@
     sans-serif;
   cursor: default;
 }
-:is([data-walking="true"], [data-flight="true"], [data-clean], [data-transit]) .car-radio,
-.road-view:is([data-garage], [data-replay], [data-transit-open="true"]) .car-radio,
+:is([data-walking="true"], [data-flight="true"], [data-clean], [data-transit]) :is(.car-radio, .radio-screen),
+.road-view:is([data-garage], [data-replay], [data-transit-open="true"]) :is(.car-radio, .radio-screen),
 .road-view:has(
     .atlas[aria-expanded="true"],
     .event-picker:not([hidden]),
@@ -21,7 +21,8 @@
     .time-panel:not([hidden]),
     .loading
   )
-  .car-radio,
+  :is(.car-radio, .radio-screen),
+.radio-screen[hidden],
 .car-radio [hidden] {
   display: none !important;
 }
@@ -179,7 +180,7 @@
   column-gap: 14px;
   margin-top: 2px;
 }
-.road-view .fm-credit a {
+.road-view :is(.fm-credit, .fm-note) a {
   position: static;
   color: #bdcddd;
   text-shadow: none;
@@ -189,15 +190,38 @@
   text-decoration-color: #ffffff4d;
   text-underline-offset: 3px;
 }
-.road-view .fm-credit a:is(:hover, :focus-visible) {
+.road-view :is(.fm-credit, .fm-note) a:is(:hover, :focus-visible) {
   color: #fff;
   text-decoration-color: currentColor;
 }
-.fm-stations {
+.fm-stations,
+.fm-guests {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  margin-bottom: 11px;
+  margin-bottom: 6px;
+}
+.fm-guests {
+  grid-template-columns: repeat(2, 1fr);
+}
+.road-view .car-radio .fm-guests button {
+  justify-content: center;
+  gap: 7px;
+  font-size: 11px !important;
+  border-radius: 13px;
+}
+.fm-guests b {
+  font-size: 13px;
+  font-weight: 720;
+}
+.fm-note {
+  margin: 0 0 7px;
+  color: #bdcddd;
+  font-size: 11px;
+  line-height: 16px;
+}
+.road-view .fm-note a {
+  line-height: inherit;
 }
 .road-view .car-radio .fm-stations button {
   flex-direction: column;
@@ -206,7 +230,7 @@
   font-size: 11px !important;
   border-radius: 13px;
 }
-.road-view .car-radio .fm-stations button[aria-pressed="true"] {
+.road-view .car-radio :is(.fm-stations, .fm-guests) button[aria-pressed="true"] {
   color: #101c28;
   background: var(--dial) !important;
 }
@@ -304,7 +328,8 @@
   }
 }
 @media (max-width: 360px) {
-  .fm-name {
+  .fm-name,
+  .fm-own span {
     display: none;
   }
   .fm-art {
@@ -335,18 +360,6 @@
   .fm-panel {
     padding: 7px 14px;
   }
-  /* the credits stand beside the song, where the panel has width to spare but no height. */
-  .fm-song {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .fm-credit {
-    flex-direction: column;
-    flex-shrink: 0;
-    text-align: right;
-    margin: 0;
-  }
   .fm-current {
     padding: 6px 0;
     gap: 10px;
@@ -357,7 +370,7 @@
   .fm-art {
     width: 51px;
   }
-  .fm-stations {
+  :is(.fm-stations, .fm-guests, .fm-note) {
     margin-bottom: 4px;
   }
   .road-view .car-radio .fm-stations button {
@@ -369,6 +382,51 @@
   .fm-panel footer {
     padding-top: 4px;
     margin-top: 3px;
+  }
+}
+/* a phone on its side has width to spare but no height: the credits stand beside the song, and all
+   five stations in one row. */
+@media (max-height: 615px) and (min-width: 600px) {
+  .fm-panel {
+    width: 526px;
+  }
+  .fm-song {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .fm-credit {
+    flex-direction: column;
+    flex-shrink: 0;
+    text-align: right;
+    margin: 0;
+  }
+  .fm-dials {
+    display: flex;
+    gap: 6px;
+  }
+  .fm-stations {
+    flex: 3;
+  }
+  .fm-guests {
+    flex: 2;
+  }
+  .road-view .car-radio .fm-guests button {
+    flex-direction: column;
+    gap: 1px;
+    height: 46px;
+  }
+  .fm-guests b {
+    line-height: 20px;
+  }
+}
+@media (max-height: 410px) and (min-width: 600px) {
+  .fm-panel label {
+    display: inline-flex;
+    width: calc(50% - 7px);
+  }
+  .fm-panel label:has([name="effects"]) {
+    margin-left: 14px;
   }
 }
 @media (max-height: 410px) {
@@ -386,5 +444,133 @@
   }
   .road-view .car-radio .fm-panel .fm-horn {
     padding: 0 10px !important;
+  }
+}
+
+/* youtube's rules: at least 200 by 200, no change to the player, and nothing over any part of it.
+   the buttons stand below or beside it, and radio-screen.js stops a player that something covers. */
+.radio-screen {
+  position: absolute;
+  z-index: 11;
+  right: 20px;
+  top: 76px;
+  /* the open panel is 176px on each side of the middle. the screen starts to the right of it. */
+  width: clamp(200px, 50vw - 210px, 480px);
+  color: #f8fbff;
+  background: #0b1523;
+  box-shadow: 0 12px 36px #0005;
+  font:
+    500 13px/1.25 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+}
+.screen-frame iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  border: 0;
+}
+.screen-bar {
+  display: flex;
+  align-items: center;
+  padding-left: 12px;
+}
+.screen-bar span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.road-view .radio-screen .screen-bar button {
+  display: grid;
+  place-items: center;
+  background: none !important;
+  box-shadow: none;
+  width: 44px;
+  height: 40px;
+  padding: 0 !important;
+}
+.road-view .radio-screen .screen-bar button:hover {
+  background: #ffffff20 !important;
+}
+.screen-bar svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.notice-only .screen-bar {
+  padding: 11px 14px;
+}
+.notice-only .screen-bar span {
+  white-space: normal;
+}
+.road-view .notice-only .screen-bar button {
+  display: none !important;
+}
+@media (max-width: 860px), (max-height: 540px) {
+  /* no room for both. the player stops while the panel is open. */
+  .road-view:has(.fm-panel:not([hidden])) .radio-screen {
+    visibility: hidden;
+  }
+}
+@media (max-width: 860px) {
+  .radio-screen {
+    right: 10px;
+    top: 150px;
+    width: min(480px, 100vw - 155px);
+    min-width: 200px;
+  }
+}
+@media (max-width: 700px) {
+  .radio-screen {
+    top: 110px;
+  }
+}
+@media (max-width: 354px) {
+  .road-view:has(.radio-screen:not([hidden], .notice-only)) :is(.atlas, .guide, .vehicle-choice) {
+    visibility: hidden;
+  }
+}
+/* a phone on its side: the buttons stand beside the player, between the chips and the drive pad. */
+@media (max-height: 540px) {
+  .radio-screen {
+    top: 58px;
+    width: 300px;
+  }
+  .radio-screen:not(.notice-only) {
+    display: flex;
+    flex-direction: row-reverse;
+    right: 128px;
+    width: 240px;
+  }
+  .radio-screen:not(.notice-only) .screen-frame {
+    flex: 0 0 200px;
+  }
+  .radio-screen:not(.notice-only) .screen-bar {
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0;
+  }
+  .radio-screen:not(.notice-only) .screen-bar span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .road-view .radio-screen .screen-bar button {
+    width: 40px;
+  }
+}
+@media (max-height: 540px) and (max-width: 920px) {
+  .road-view:has(.radio-screen:not([hidden], .notice-only)) :is(.places, .city-series .at-grid) {
+    left: 163px;
+    right: auto;
+    transform: none;
   }
 }
