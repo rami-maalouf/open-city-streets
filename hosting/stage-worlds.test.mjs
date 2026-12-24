@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { characterAssets, checkRuntime, fleet } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, code, fleet } from "../scene/editions/runtime.mjs";
 import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
-const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
+const runtime = await code();
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
