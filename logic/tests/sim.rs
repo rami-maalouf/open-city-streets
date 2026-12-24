@@ -245,7 +245,6 @@ fn bremner_start_and_free_steering_in_both_directions() {
 
 #[test]
 fn combined_steering_and_throttle_give_a_small_recoverable_slide() {
-    // exact normalizes simultaneous directional keys to a circular stick.
     // use the actual key path to verify the feel of a powered corner.
     fn corner(run_up: f64, handbrake: bool) -> ([f32; 15], [f32; 15]) {
         let mut game = game();
@@ -441,7 +440,7 @@ fn turn_from_bremner_onto_rees_street() {
     game.hold("KeyW", 150.);
     game.run(2034.);
     game.hold("KeyD", 1967.);
-    game.hold("KeyW", 1500.);
+    game.hold("KeyW", 1467.);
 
     // across the intersection, within a lane of the rees street centreline.
     let end = pose(&game);
@@ -535,8 +534,8 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
     let mut first = game();
     assert!(broken(&first).is_empty());
     first.key_down("KeyW");
-    first.run(667.);
-    first.hold("KeyD", 550.);
+    first.run(617.);
+    first.hold("KeyD", 567.);
     first.run(600.);
     let hit = broken(&first);
     let fields: Vec<&str> = hit.split(',').collect();
@@ -570,8 +569,8 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
 fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let mut g = game();
     g.key_down("KeyW");
-    g.run(1467.);
-    g.hold("KeyA", 2217.);
+    g.run(1234.);
+    g.hold("KeyA", 2617.);
     let mut hit = None;
     for _ in 0..30 {
         g.run(100.);

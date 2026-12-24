@@ -299,7 +299,7 @@ impl Motion {
 
     // brake the outside front wheel and release the inside one when the
     // rear steps out. both requests stay inside the tyre friction circles.
-    fn stability_brake(&self, spec: Spec) -> f32 {
+    pub(crate) fn stability_brake(&self, spec: Spec) -> f32 {
         let v = self.speed;
         let rear = spec.wheelbase * spec.front * self.yaw - self.lateral;
         if v <= 5. || rear * self.yaw <= 0. {
