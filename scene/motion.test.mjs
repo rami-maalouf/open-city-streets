@@ -53,3 +53,36 @@ test("a thing that stands still takes no place in the list, and comes back as so
   expect(seen).toEqual([0, 0, 1, 0]);
   moving.count = 0;
 });
+
+test("what stands behind the camera or beside it takes no place from the car before it", () => {
+  const camera = lens(0), size = [1, 0.8, 2], places = [[0, 1, 0]];
+  // the camera looks along the road from z = 12. five things stand behind it, and five far to its left on both sides of its plane.
+  for (let i = 0; i < 5; i++) places.push([i - 2, 1, 20 + i], [-30 - 3 * i, 1, 12]);
+  const things = places.map(() => ({}));
+  for (const step of [0, 0.1]) {
+    moving.frame++;
+    moving.count = 0;
+    for (const [i, [x, y, z]] of places.entries()) follow(things[i], new T.Matrix4().makeTranslation(x, y, z - step), [0, 0, 0], size);
+  }
+  expect(moving.count).toBe(places.length);
+  const who = new Float32Array(across * down * most);
+  spread(camera, camera, new Float32Array(capacity * 24), who);
+  const tile = (x, y) => [...who.slice(most * (y * across + x), most * (y * across + x + 1))];
+  const seen = new T.Vector3(0, 1, 0).applyMatrix4(camera.lens);
+  expect(tile(Math.floor(seen.x * across), Math.floor(seen.y * down))).toEqual([0, -1, -1, -1]);
+  // on the right side of the road nothing moves.
+  expect(tile(across - 1, down >> 1)).toEqual([-1, -1, -1, -1]);
+  moving.count = 0;
+});
+
+test("a box around the camera shows everywhere", () => {
+  const camera = lens(0), thing = {}, who = new Float32Array(across * down * most);
+  for (const z of [12, 12.1]) {
+    moving.frame++;
+    moving.count = 0;
+    follow(thing, new T.Matrix4().makeTranslation(0, 3, z), [0, 0, 0], [1, 1, 2.6]);
+  }
+  expect(spread(camera, camera, new Float32Array(capacity * 24), who)).toBe(true);
+  for (let i = 0; i < across * down; i++) expect(who[most * i]).toBe(0);
+  moving.count = 0;
+});
