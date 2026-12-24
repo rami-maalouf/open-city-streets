@@ -36,6 +36,9 @@ export const light = {
   cloudAmount: { value: 0 },
   cloudSun: { value: new Color() },
   cloudShade: { value: new Color() },
+  // the clouds of this view, small, and what brings a direction onto them.
+  cloudPicture: { value: null },
+  cloudLens: { value: new Matrix4().multiplyScalar(0) },
   // the hour and the weather, as shares from nought to one.
   daylight: { value: 1 },
   twilight: { value: 0 },
@@ -87,9 +90,9 @@ ShaderChunk.light = `
   uniform float reachBeyond, reachStrength, skyShade;
   uniform highp vec2 reachOrigin, reachStart, reachSpan, reachCentre;
   uniform highp sampler2D skyTable, reachMap;
-  uniform sampler2D skyPicture, lastPicture;
+  uniform sampler2D skyPicture, lastPicture, cloudPicture;
   uniform highp sampler2D cloudShape;
-  uniform highp mat4 lastLens;
+  uniform highp mat4 lastLens, cloudLens;
 
   // evenly spread noise that is different in every frame.
   float grain(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel + 5.588238 * turn, vec2(.06711056, .00583715)))); }
@@ -238,7 +241,7 @@ ShaderChunk.seen = `
     for (int i = 0; i < 20 && !met; i++) {
       t = .22 * exp2(.45 * (float(i) + noise));
       highp vec4 p = from + way * t;
-      vec3 next = vec3(p.xy / p.w * .5 + .5, p.w);
+      vec3 next = vec3(p.xy / p.w, p.w);
       if (p.w < .2 || any(greaterThan(abs(next.xy - .5), vec2(.5)))) break;
       float behind = p.w - textureLod(lastPicture, next.xy, 0.).a;
       spot = next;
@@ -246,7 +249,7 @@ ShaderChunk.seen = `
         met = true;
         t = mix(before, t, off / (off + behind));
         p = from + way * t;
-        spot = vec3(p.xy / p.w * .5 + .5, p.w);
+        spot = vec3(p.xy / p.w, p.w);
       } else {
         off = max(-behind, .001);
         before = t;
