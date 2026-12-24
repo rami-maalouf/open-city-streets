@@ -283,11 +283,11 @@ const curve = `
     vec3 c = vec3(floor(gl_FragCoord.xy), layer) / ${steps - 1}.;
     c *= c;
     c /= max(1. - peak(c), .0025);
-    float bright = max(dot(c, seen), 1e-5), curved = pow(bright, 1.4);
-    vec3 own = pow(mix(vec3(bright), c, .86), vec3(1.4));
-    own /= own + .39;
-    own = mix(vec3(dot(own, seen)), own, 1.32);
-    c = clamp(1.04 * mix(own, c * curved / ((curved + .39) * bright), .35 * smoothstep(.3, 1.5, bright)), 0., 1.);
+    float bright = max(dot(c, seen), 1e-5), curved = pow(bright, 1.6);
+    vec3 own = pow(mix(vec3(bright), c, .86), vec3(1.6));
+    own /= own + .26;
+    own = mix(vec3(dot(own, seen)), own, 1.2);
+    c = clamp(1.05 * mix(own, c * curved / ((curved + .26) * bright), .35 * smoothstep(.3, 1.5, bright)), 0., 1.);
     gl_FragColor = vec4(mix(1.055 * pow(c, vec3(1. / 2.4)) - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))), 1.);
   }`;
 
@@ -309,7 +309,7 @@ const eye = `
     glow = (mid.xy + off.xy - mid.xy / mid.z * off.z) / mid.z;
     // open up in a deep street or a tunnel and close a little before a bright wall, but not
     // all the way: a dark place has to stay darker than a bright one.
-    gain = exp2(clamp(.55 * (mix(-2.6, -4.6, lamplight) - texelFetch(glare, ivec2(0), 0).a), -.5, 1.3));
+    gain = exp2(clamp(.55 * (mix(-2.15, -4.6, lamplight) - texelFetch(glare, ivec2(0), 0).a), -.5, 1.3));
   }`;
 const develop = `
   uniform sampler2D picture, glare;

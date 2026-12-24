@@ -56,14 +56,45 @@ impl RoadCar {
     }
 }
 
-// a tap starts at a slower rack rate. build speed through a held turn and
-// keep the faster release when unwinding or crossing centre.
-pub fn steering_rate(current: f32, demand: f32, speed: f32) -> f32 {
-    if current * demand < 0. || demand.abs() < current.abs() {
-        return 8.5;
+// position is a fraction of the available lock. velocity travels with the car
+// in snapshots, so replay and prediction resume even halfway through a turn.
+pub fn steer_toward(
+    position: &mut f32,
+    velocity: &mut f32,
+    demand: f32,
+    speed: f32,
+    lock: f32,
+    dt: f32,
+) {
+    let error = demand - *position;
+    let fast = ((speed.abs() - 11.) / 59.).clamp(0., 1.);
+    // road cars need more wheel travel. allow quick hands at a hairpin,
+    // then take more time over the smaller angles used on a straight.
+    let travel = 1.23 * (0.235 + 0.27 * fast * fast.sqrt() + 0.20 * (lock - 0.43));
+    let returning = error * *position < 0.;
+    let reversing = demand * *position < 0.;
+    let (rate, acceleration) = if returning {
+        // self-alignment helps on release. actively unwinding through centre
+        // must be quicker still to catch the rear before the tyres bite.
+        if reversing { (7., 105.) } else { (6.5, 110.) }
+    } else {
+        // a stick asking for a small correction still has a short throw.
+        let small = (1. - demand.abs() * 2.).max(0.);
+        (1. / travel, 13. / travel + 60. * small)
+    };
+    // reserve the distance needed to stop at the target, even on release.
+    let target = error.signum() * rate.min((1.6 * acceleration * error.abs()).sqrt());
+    let limit = if target * *velocity < 0. {
+        145.
+    } else {
+        acceleration
+    } * dt;
+    *velocity += (target - *velocity).clamp(-limit, limit);
+    let step = *velocity * dt;
+    if error.abs() < 0.0001 || (step * error > 0. && step.abs() >= error.abs()) {
+        *position = demand;
+        *velocity = 0.;
+    } else {
+        *position = (*position + step).clamp(-1., 1.);
     }
-    let fast = (speed.abs() / 55.).min(1.);
-    let ease = (1. - current.abs() * 2.2).max(0.);
-    let moving = ((speed.abs() - 4.) / 13.).clamp(0., 1.);
-    (5.15 - fast) * (1. - moving * (0.34 + 0.08 * fast) * ease) + 1.52 * current.abs()
 }

@@ -298,7 +298,7 @@ const wallShared = `
     at.x += .5 * mod(floor(at.y), 2.);
     vec2 spot = fract(at) - .5;
     float edge = length(vec2(spot.x, min(0., spot.y)));
-    return mix(mix(.42, 1.04 - .16 * (spot.y + .5), smoothstep(.52, .4, edge)), .86, smoothstep(.04, .11, pixel));
+    return mix(mix(.42, 1.04 - .16 * (spot.y + .5), 1. - smoothstep(.4, .52, edge)), .86, smoothstep(.04, .11, pixel));
   }
   float stains(vec2 at) { return texture2D(coatPlain, at).g / .0171 - 10.; }
 
@@ -506,7 +506,7 @@ const wallLooks = `
   else if (finish.z == 6.) grain *= scales(plane, pixel);
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
-  float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
+  float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * (1. - smoothstep(0., 1.2, high)) + .25 * (1. - wallSky));
   vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb, trim = shop ? shopFrame(accent, luck.y) : wallTrim.rgb;
   float bare = max(0., 1. - dot(mask, vec4(1.)));
   // the board of a shop as shares of its height, and its door in metres. a pale front has a dark
@@ -548,7 +548,7 @@ const wallLooks = `
     vec2 plate = vec2(leaf - .13, .13) - abs(on - vec2(0., .27));
     float handle = clamp(max(tube, arm) / pixel + .5, 0., 1.), kick = clamp(min(plate.x, plate.y) / pixel + .5, 0., 1.);
     paint = mix(paint, vec3(.24), kick);
-    paint = mix(paint, vec3(.2 + .62 * smoothstep(1.1, .1, abs(side / .02 + .3))), handle);
+    paint = mix(paint, vec3(.2 + .62 * (1. - smoothstep(.1, 1.1, abs(side / .02 + .3)))), handle);
     pane *= 1. - max(kick, handle);
     float line = floor((1.76 - on.y) / .056);
     if (line >= 0. && line < 4.) written = letters(vec2(on.x - (twin ? leaf * .5 : 0.), on.y - 1.76 + (line + .5) * .056), vec2(.42, .052), NOTES + 8 + int(line), stepX, stepY);

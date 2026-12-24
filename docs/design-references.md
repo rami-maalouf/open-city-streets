@@ -12,7 +12,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | --- | --- | --- | --- |
 | 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | [In game, `62c8b6f`](#the-wind-on-final) |
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | [In game, `a867086`](#the-seat-behind-the-wing) |
-| 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
+| 3 | Discover another aircraft's journey | [Atlas](#atlas) | [In game, `8e697e4`](#the-service-from-montréal) |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | [In game, `1fbc399`](#the-storefront-in-the-game) |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | [In game, `06087aa`](#the-call-in-the-game) |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
@@ -81,6 +81,20 @@ The creator describes selecting a simulated plane to discover its destination. T
 Toronto already simulates flights and optionally shows nearby live aircraft. Start with one scheduled simulated service. Let the player select its marker, see its destination and follow its local arrival from the ground. Label the simulation and show only the playable Toronto leg. Montréal is outside the map.
 
 **Pass when** a player can find out where the aircraft is going, watch it arrive and return to their own view without losing their position. A live aircraft with no known destination must never inherit a fictional route.
+
+### The service from Montréal
+
+**In game at `8e697e4`.** PD2458 comes in over the lake half a minute after the start and then every five minutes. A mark hangs on the aircraft in the sky, and a second one lies on the map. Select either one or press **L** to read where it goes, where it comes from and when it lands. **Watch** leads to the grass beside runway 08, and the simulation waits there.
+
+![The note in HTO Park, and the touchdown in front of the CN Tower](screenshots/arrival.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| Where does it go? | The note says "PD2458 to Billy Bishop (YTZ)" and "Simulated · from Montréal", with the time to the landing. Between the houses of Queens Quay the aircraft is out of sight. There the mark hides too, and the map still shows the way |
+| Watch it arrive | Three views from the first light over the lake to the stop. At the first place, 240 m from the touchdown, the tires are heard 0.7 s after their smoke is seen |
+| The way back | Place, heading, car and camera are the same in every run, on foot and in the car, although keys for driving, flying and the map were pressed at the runway. `scene/check-arrival.mjs` repeats this on a desktop and on an upright phone |
+| Live aircraft | They have a position and a speed, no mark and no route. A test gives the relay a feed with a destination in it, and none of it reaches the game |
+| Between two arrivals | Nothing is in the scene or on the page. One comparison of two times remains in a frame |
 
 ## Blender workflow
 

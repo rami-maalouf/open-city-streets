@@ -168,18 +168,25 @@ for (const dir of ["", "mobile/"]) {
       const mount = tag.position.clone();
       const rearLamp = panel(local, "Brakelight");
       const originalLamp = rearLamp.geometry.attributes.position;
-      drive(local, { damage: 0.8 });
+      // a car that is hit from behind keeps its front. it looks to -z, so the push goes there.
+      drive(local, { velocityX: 0, velocityZ: 0 });
+      drive(local, { damage: 0.8, velocityX: 0, velocityZ: -6 });
       expect(tag.position.z).toBeGreaterThan(mount.z);
       expect(rearLamp.geometry.attributes.position).not.toBe(originalLamp);
       const damaged = paint(local).geometry.attributes.position;
       expect(damaged).not.toBe(base);
-      expect(damaged.getZ(tip)).toBeLessThan(original);
-      expect(base.getZ(tip)).toBe(original);
-      expect(paint(local).geometry.attributes.normal).toBe(paint(red).geometry.attributes.normal);
-      drive(local, { damage: 0 });
       expect(damaged.getZ(tip)).toBe(original);
+      expect(paint(local).geometry.index).toBe(paint(red).geometry.index);
+      drive(local, { damage: 0, velocityX: 0, velocityZ: -6 });
       expect(tag.position.equals(mount)).toBe(true);
       expect(rearLamp.geometry.attributes.position.array).toEqual(originalLamp.array);
+      // and a car that drives into something keeps its rear.
+      drive(local, { damage: 0.8, velocityX: 0, velocityZ: 0 });
+      expect(damaged.getZ(tip)).toBeLessThan(original);
+      expect(base.getZ(tip)).toBe(original);
+      expect(tag.position.equals(mount)).toBe(true);
+      drive(local, { damage: 0 });
+      expect(damaged.getZ(tip)).toBe(original);
       for (const vehicle of ["sedan", "trail"]) {
         drive(red, { vehicle });
         drive(blue, { vehicle, paint: "#2852db" });

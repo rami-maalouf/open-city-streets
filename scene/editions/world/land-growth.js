@@ -200,42 +200,51 @@ const crownShader = `${common}
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
     int corner = gl_VertexID & 3;
-    vec3 middle = leaf.xyz, off = position - leaf.xyz;
-    bool cone = fract(look.z * 7.7) < spire;
-    if (cone && leaf.w >= 0.) {
-      // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
-      float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .7549)), turn = k * 3.58;
-      vec2 way = vec2(cos(turn), sin(turn));
-      middle = vec3(way * (1.05 - t) * (.6 + .3 * fract(k * .37)), 2.1 * t - 1.1).xzy;
-      off = (.05 + .11 * (1. - t)) * ((corner == 0 || corner == 3 ? 1. : -1.) * vec3(way, -.5).xzy + (corner < 2 ? .7 : -.7) * vec3(-way.y, .35, way.x));
-    }
+    bool cone = fract(look.z * 7.7) < spire, wood = leaf.w < 0.;
     // a large card moves inwards, so that the crown keeps its size.
-    vec3 at = leaf.w < 0. ? position : middle * (1.1 - .1 * size) + off * size;
-    // a large card holds several twigs side by side, so a leaf stays about 15 cm long.
+    vec3 middle = leaf.xyz, at = wood ? position : middle * (1.1 - .1 * size) + (position - middle) * size;
+    // it holds several twigs side by side, so a leaf stays about 15 cm long.
     float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
-    card = vec4(corner == 0 || corner == 3, corner < 2, leaf.w < 0. ? 0. : rows, leaf.w * 91.7);
+    if (cone && wood) at *= vec3(1. - 1.2 * at.y, 1.7, 1. - 1.2 * at.y);
+    else if (cone) {
+      // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
+      // near or far, all of them end at the outside of the tree, and the first few already reach its top.
+      float k = floor(leaf.w * ${twigs}. + .5), t = 1. - sqrt(1. - fract(k * .618034)), turn = k * 3.58;
+      float reach = (1.06 - t) * (.76 + .28 * fract(k * .37)), bough = min((.07 + .12 * (1. - t)) * size, .5 * reach);
+      vec2 way = vec2(cos(turn), sin(turn));
+      middle = vec3(way * (reach - bough), 2.1 * t - 1.1).xzy;
+      at = middle + bough * ((corner == 0 || corner == 3 ? 1. : -1.) * vec3(way, -.5).xzy + (corner < 2 ? .7 : -.7) * vec3(-way.y, .35, way.x));
+      rows = -clamp(floor(2. * bough * spot.w / max(.14, away * .0045)), 3., 16.);
+    }
+    card = vec4(corner == 0 || corner == 3, corner < 2, wood ? 0. : rows, leaf.w * 91.7);
     at.xz = mat2(c, s, -s, c) * at.xz;
     vec3 out_ = normalize(vec3(middle.x * c - middle.z * s, cone ? .5 : middle.y + .25, middle.x * s + middle.z * c));
-    vec3 world = spot.xyz + vec3(at.x * spot.w, look.x * (leaf.w < 0. ? at.y : .55 + .45 * at.y), at.z * spot.w);
+    vec3 world = spot.xyz + vec3(at.x * spot.w, look.x * (wood ? at.y : .55 + .45 * at.y), at.z * spot.w);
     world.xz += breeze(spot.xz, look.z) * .05 * at.y * look.x;
     float own = fract(leaf.w * 77.7 + look.z), inside = cone ? 1. : length(leaf.xyz);
     // a third of the leaves is almost dark, and so is the inside of a crown.
     float shade = smoothstep(.35, 1., inside) * mix(.35, 1., smoothstep(-.8, .7, middle.y)) * (own < .3 ? .45 : .8 + .4 * own);
-    vec3 skin = leaf.w < 0. ? vec3(.075, .06, .048) : (cone ? vec3(.06, .09, .055) : vec3(.115, .145, .06)) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
+    vec3 skin = wood ? vec3(.075, .06, .048) : (cone ? vec3(.06, .09, .055) : vec3(.115, .145, .06)) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
     skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, middle.y));
-    float direct = leaf.w < 0. ? .35 : .12 + .88 * max(0., dot(out_, sun));
+    float direct = wood ? .35 : .12 + .88 * max(0., dot(out_, sun));
     vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world) * overHills(world));
     tint = air(lit, world);
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
   }`;
 
 // a card is a row of twigs with four pairs of leaves. each leaf is a lens that points forward.
+// for a spruce it is one bough: twigs that lean forward on both sides, and a point at the end.
 const crownSurface = `
   varying vec3 tint;
   varying vec4 card;
   void main() {
     float tone = 1.;
-    if (card.z > 0.) {
+    if (card.z < 0.) {
+      float across = abs(card.y * 2. - 1.), twig = card.x * -card.z - 1.4 * across, which = floor(twig);
+      float luck = fract(sin(which * 12.99 + step(.5, card.y) * 37.7 + card.w) * 43758.5);
+      if (across > min(1., 1.7 * (1. - card.x)) * (.7 + .3 * luck) || twig - which > 1. - .55 * across) discard;
+      tone = mix(.5, 1.1, max(card.x, across)) * (.8 + .4 * luck);
+    } else if (card.z > 0.) {
       float across = fract(card.y * card.z) * 2. - 1., right = step(0., across), along = card.x * card.z * 4. + .5 * right;
       vec2 at = vec2(.5 * fract(along) - .25, .62 * abs(across) - .31);
       vec2 leaf = vec2(dot(at, vec2(.64, .77)), dot(at, vec2(-.77, .64)));

@@ -6,8 +6,8 @@ import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-optio
 export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 const root = resolve(import.meta.dir, "../..");
-// the code of the deck, also the part that lies in a folder of its own.
-export const code = async () => (await readdir(join(root, "deck"), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
+// the code of the deck or of another folder, also the part that lies in a folder of its own.
+export const code = async (folder = "deck") => (await readdir(join(root, folder), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
@@ -19,8 +19,16 @@ export async function checkRuntime(site, city) {
     if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
       throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
   }
-  for (const name of [...(await code()), ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
-    const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
+  const shared = [...(await code()), ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)];
+  const regional = city ? await code("scene/editions/world") : [];
+  const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
+  const worldOwn = new Set(regional);
+  for (const name of new Set([...shared, ...regional, ...cityOwn])) {
+    const folder = cityOwn.has(name)
+      ? join(root, "scene", city)
+      : worldOwn.has(name)
+        ? join(root, "scene/editions/world")
+        : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));
     if (!(await output.exists()) || source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {

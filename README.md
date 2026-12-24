@@ -138,6 +138,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Z or Horn in the tuner | Sound the car horn. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
 | J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
+| L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
 | C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
 | T | Look at the CN Tower or return to your driving camera. |
@@ -258,6 +259,14 @@ These are local tours. Starting one ends an active race. **Street** or **Esc** r
 Now and then a car breaks down on the rails of Queen Street while you drive freely in Toronto, and the 501 has to wait behind it. A line at the top of the screen and an amber pin on the map show the way. Park off the tracks, get out with **E** and press **Q** to talk to the driver, who will ask you to call a tow. The truck drives around the queue, backs up to the car and pulls it away. The same streetcar rings its bell and goes on.
 
 There is no clock and no score. The cross leaves the call to a city crew, and the crew also comes by itself after four minutes. Your own car keeps the tow away for as long as it stands on the tracks. The next call comes some minutes later at another of six stops between Augusta Avenue and Sherbourne Street. Races, flights, transit tours and online rooms have clear rails.
+
+### Watching a landing
+
+Every five minutes the scheduled service from Montréal comes in over the lake to Billy Bishop while you drive or walk. The first one appears half a minute after you start. A mark on the plane shows its flight number, and the map shows where it is. Try [HTO Park](https://playthe6ix.com/play/?start=hto) or Queens Quay for a clear view. Select the mark or press **L** to see where it is going and when it lands.
+
+Choose **Watch** to stand on the grass beside runway 08 with a long lens. Listen for the tires a moment after you see their smoke, because the sound needs time to reach you. **C** moves you closer to the runway or behind the plane. The simulation waits, so **Street** brings you back to the place you left.
+
+The flight is simulated and labelled that way. You see the last minute and a half over the lake, because Montréal is outside the map. Races, flights and transit tours have no marks. Live aircraft report their position and never a destination, so they have no route in the game.
 
 ## Flying
 

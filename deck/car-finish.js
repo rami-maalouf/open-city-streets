@@ -29,13 +29,13 @@ const corner = `
   vec3 dome = twin * ((position * twin - lensAt) / lensSize + vec3(.3, .45, 1.2));
   vAway = normalMatrix * (traits.z > 0. ? vec3(0., position.yz) : dome);
 
-  vec2 spray = smoothstep(vec2(.6), vec2(.1), abs(position.z - axles + .6));
-  float low = smoothstep(.8, .15, position.y), back = max(0., -normal.z) * smoothstep(1.3, .4, position.y);
+  vec2 spray = 1. - smoothstep(vec2(.1), vec2(.6), abs(position.z - axles + .6));
+  float low = 1. - smoothstep(.15, .8, position.y), back = max(0., -normal.z) * (1. - smoothstep(.4, 1.3, position.y));
   vDirt = traits.z > 0. ? .5 : min(1., low * (.25 + max(spray.x, spray.y)) + .8 * back);
 
   vec3 at = ((modelMatrix * vec4(transformed, 1.)).xyz - frame[3].xyz) * mat3(frame), beam = sun * mat3(frame);
   vec3 walls = (sign(beam) * hull - at) / beam;
-  vSunny = smoothstep(.4, .05, min(min(walls.x, walls.y), walls.z));
+  vSunny = 1. - smoothstep(.05, .4, min(min(walls.x, walls.y), walls.z));
 `;
 
 const mirrors = `
@@ -88,7 +88,7 @@ const mirrors = `
       sure = margin.x * margin.y;
       if (sure > 0.) {
         seen = textureLod(lastPicture, uv, max(0., log2(length(fwidth(uv) * size))));
-        sure *= smoothstep(.09, .03, abs(seen.a / p.w - 1.));
+        sure *= 1. - smoothstep(.03, .09, abs(seen.a / p.w - 1.));
       }
     }
     return sure == 1. ? seen.rgb : mix(streetTone(spot.xz, spot.y > 5. ? 1 : 0) * shine, seen.rgb, sure);
@@ -117,7 +117,7 @@ const mirrors = `
     if (carLights > 0.) for (int i = 0; i < 8; ++i) {
       vec3 emitter = carLamps[i] - world;
       float far = length(emitter), aim = max(0., dot(ray, emitter) / far), small = tight * min(max(1., far * far / 225.), 5.);
-      sum += smoothstep(75., 50., far) * carLampTints[i] * (15. * pow(aim, 260. * small) + 1.65 * pow(aim, 44. * small));
+      sum += (1. - smoothstep(50., 75., far)) * carLampTints[i] * (15. * pow(aim, 260. * small) + 1.65 * pow(aim, 44. * small));
     }
     return carLights * sum;
   }
@@ -141,7 +141,7 @@ const lights = `
   vec3 up = frame[1].xyz, facing = inverseTransformDirection(geometryNormal, viewMatrix);
   float high = max(.02, dot(herePoint - frame[3].xyz, up));
   // what looks down sees the dark road below the car.
-  open *= 1. - (.5 - .5 * dot(facing, up)) * .85 * smoothstep(.9, 0., high);
+  open *= 1. - (.5 - .5 * dot(facing, up)) * .85 * (1. - smoothstep(0., .9, high));
   iblIrradiance += PI * open * ambient(facing, hidden);
 
   // the nearest lamps of the street stand above the car. they give the paint its colour back,
@@ -152,7 +152,7 @@ const lights = `
     to /= far;
     float falls = dot(facing, to);
     if (falls <= 0.) continue;
-    vec3 lit = carLights * open * falls * min(1., 81. / (far * far)) * smoothstep(34., 24., far) * PI * 1.84 * carLampTints[i] * carLampTints[i];
+    vec3 lit = carLights * open * falls * min(1., 81. / (far * far)) * (1. - smoothstep(24., 34., far)) * PI * 1.84 * carLampTints[i] * carLampTints[i];
     reflectedLight.directDiffuse += lit * BRDF_Lambert(material.diffuseColor);
     reflectedLight.directSpecular += lit * BRDF_GGX(mat3(viewMatrix) * to, geometryViewDir, geometryNormal, material);
   }
@@ -171,7 +171,7 @@ const lights = `
     vec3 there = vec3(0.);
     if (carIndoors) there = strips(herePoint, look);
     else if (ahead.a < 1.) {
-      float edge = max(.004, fwidth(rise)), falls = smoothstep(edge, -edge, rise);
+      float edge = max(.004, fwidth(rise)), falls = 1. - smoothstep(-edge, edge, rise);
       if (falls < 1.) there += (1. - falls) * wallsAt(herePoint, look);
       if (falls > 0.) there += falls * roadAt(spot, shine);
     }
@@ -180,7 +180,7 @@ const lights = `
     clearcoatRadiance += open * there * max(0., 1. - 1.2 * drop.y - .8 * drop.x);
   #else
     // clear glass stands over the lamps.
-    float glass = max(traits.w, smoothstep(1., .93, length((vec3(abs(vPanel.x), vPanel.yz) - lensAt) / lensSize)));
+    float glass = max(traits.w, 1. - smoothstep(.93, 1., length((vec3(abs(vPanel.x), vPanel.yz) - lensAt) / lensSize)));
     if (glass > 0. && !carIndoors) {
       vec3 dome = traits.w > 0. ? geometryNormal : normalize(vAway);
       float edge = .06 + .8 * pow(1. - saturate(dot(dome, geometryViewDir)), 5.);
@@ -212,7 +212,7 @@ const skin = `
   } else {
     open = smoothstep(.12, .75, vColor.g);
     diffuseColor.rgb = .8 * pow(diffuseColor.rgb, vec3(1.2));
-    metalnessFactor *= smoothstep(.5, .4, max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b));
+    metalnessFactor *= 1. - smoothstep(.4, .5, max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b));
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, dirt.rgb, .85 * dust);
   // a powder of snow stays on what lies flat, where the wind of the drive leaves it.
@@ -292,7 +292,7 @@ const parts = `
       off = min(off, length(from - way * saturate(dot(from, way) / dot(way, way))));
     }
     float core = min(1., .006 / pixel) * saturate(.5 + (.003 - off) / pixel);
-    core *= mix(1., .3 + 1.4 * pow(.5 + .5 * cos(at.x * 520.), 2.), smoothstep(.006, .002, pixel));
+    core *= mix(1., .3 + 1.4 * pow(.5 + .5 * cos(at.x * 520.), 2.), 1. - smoothstep(.002, .006, pixel));
     totalEmissiveRadiance *= mix(step(off, .06) * (.1 + exp(-80. * off)), 1., brake);
     totalEmissiveRadiance += emissive.r * core * vec3(1.5, .45, .3);
   }
@@ -306,13 +306,13 @@ const wall = `
   {
     vec2 at = vec2(2. * vMapUv.y, tall), dx = dFdx(vMapUv), dy = dFdy(vMapUv);
     at.x *= sign(dx.x * dy.y - dx.y * dy.x);
-    float ink = texture(walls, at).r * smoothstep(0., .1, tall) * smoothstep(1., .9, tall);
+    float ink = texture(walls, at).r * smoothstep(0., .1, tall) * (1. - smoothstep(.9, 1., tall));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.4, .39, .37), ink);
   }
 `;
 const rings = `
   ring = (1. - smoothstep(.2, .6, fwidth(ring))) * sin(6.2832 * ring);
-  ring *= step(-.4, tall) * smoothstep(.2, .1, tall) + smoothstep(.88, .95, tall) * step(tall, 1.4);
+  ring *= step(-.4, tall) * (1. - smoothstep(.1, .2, tall)) + smoothstep(.88, .95, tall) * step(tall, 1.4);
   normal = normalize(normal + .5 * ring * normalize(vAway));
 `;
 

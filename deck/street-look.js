@@ -174,8 +174,8 @@ const concreteRoad = ({ slab, steep }) => `
       if (street.kind == 4) {
         // the grooves of a steep street hold the tyres, and keep the dirt.
         float ridge = fract(street.along / ${num(groove)}), clear = clamp(2. - px.x / ${num(groove / 4)}, 0., 1.);
-        colour *= 1. - .4 * mix(.2, 1. - smoothstep(.02, .2, ridge) * smoothstep(.98, .8, ridge), clear);
-        lean = clear * (smoothstep(.2, .02, ridge) - smoothstep(.8, .98, ridge)) * .4 * street.way * vec2(-1., 1.);
+        colour *= 1. - .4 * mix(.2, 1. - smoothstep(.02, .2, ridge) * (1. - smoothstep(.8, .98, ridge)), clear);
+        lean = clear * ((1. - smoothstep(.02, .2, ridge)) - smoothstep(.8, .98, ridge)) * .4 * street.way * vec2(-1., 1.);
       }` : ""}
     }`;
 const settsRoad = `
@@ -267,7 +267,7 @@ export function roadLook(city) {
     colour *= 1. - .3 * smoothstep(.5, .95, wear.g) * smoothstep(.3, .7, years.g);
 
     // tyres polish two bands and drop their oil between them, most of all where they wait.
-    float queue = float(street.marks >> 2 & 1) * smoothstep(26., 0., street.lines.y - street.along);
+    float queue = float(street.marks >> 2 & 1) * (1. - smoothstep(0., 26., street.lines.y - street.along));
     float rut = (abs(off) - .82) / .3, bands = exp(-rut * rut) * open, oil = exp(-off * off * 5.7) * open;
     colour *= 1. + ${num(polish)} * bands - (.12 + .25 * queue) * oil * (.5 + wear.g);
     rough -= ${num(polish)} * 1.4 * bands + .08 * oil;
@@ -291,9 +291,9 @@ export function roadLook(city) {
     }` : ""}
 
     // dust and grit gather where no wheel passes, and dirt in the corner of the kerb.
-    float dust = smoothstep(${num(sand ?? 1.3)}, .1, street.kerb) * step(-3., street.kerb);
+    float dust = (1. - smoothstep(.1, ${num(sand ?? 1.3)}, street.kerb)) * step(-3., street.kerb);
     colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
-    colour *= 1. - .45 * smoothstep(.12, .0, street.kerb) * step(-1., street.kerb);
+    colour *= 1. - .45 * (1. - smoothstep(.0, .12, street.kerb)) * step(-1., street.kerb);
 
     ${tracks ? trackLook(tracks, "street.kerb > 0.") : ""}
 
@@ -437,7 +437,7 @@ export function walkLook(city) {
       if (kind < ${num(gum)} * (.03 + .4 * years.g * years.g)) {
         float wide = .006 + .014 * float(what >> 20 & 15u) / 15.;
         colour = mix(colour, vec3(.066, .064, .061), .75 * near * (1. - bare) * cover(wide - length(spot), 2. * wide, fine));
-      }${leaf ? ` else if (kind > .992 - .3 * smoothstep(1.7, .5, length(fromTree)) - .07 * smoothstep(.6, .2, out_) * step(.17, out_)) {
+      }${leaf ? ` else if (kind > .992 - .3 * (1. - smoothstep(.5, 1.7, length(fromTree))) - .07 * (1. - smoothstep(.2, .6, out_)) * step(.17, out_)) {
         // a leaf has two sharp ends, and is green or dry.
         float turn = float(what >> 20 & 63u) * .1;
         vec2 axis = vec2(cos(turn), sin(turn));
@@ -454,7 +454,7 @@ export function walkLook(city) {
         // its paint says who may stop here.
         uint zone = dice(street.number * 2 + (street.aside > 0. ? 1 : 0), int(floor(street.along / 6.7)));
         float who = float(zone & 255u) / 255.;
-        ${paint.map(({ share, tone }, i) => `${i ? "else " : ""}if (who < ${num(+paint.slice(0, i + 1).reduce((sum, { share }) => sum + share, 0).toFixed(2))}) rim = mix(rim, ${vec(tone)}, smoothstep(.75, .45, wear.g + .3 * wear.r));`).join("\n        ")}` : ""}
+        ${paint.map(({ share, tone }, i) => `${i ? "else " : ""}if (who < ${num(+paint.slice(0, i + 1).reduce((sum, { share }) => sum + share, 0).toFixed(2))}) rim = mix(rim, ${vec(tone)}, 1. - smoothstep(.45, .75, wear.g + .3 * wear.r));`).join("\n        ")}` : ""}
         rim *= (.78 + .44 * years.b) * (1. - .4 * smoothstep(.45, .9, wear.g)) * (1. - .5 * joints(street.along, ${num(block)}, .016, px.x));
         rim *= .55 + .45 * smoothstep(-.02, .1, world.y);
         colour = mix(colour, rim, edge);

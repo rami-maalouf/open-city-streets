@@ -25,7 +25,7 @@ function blocks(shader) {
         block.x += .5 * mod(floor(block.y), 2.);
         vec2 joint = clamp((.014 - (.5 - abs(fract(block) - .5)) * vec2(1.46, .73)) / footprint + .5, 0., 1.);
         diffuseColor.rgb *= 1. - .5 * max(joint.x, joint.y) * min(1., .028 / footprint);
-        diffuseColor.rgb *= 1. + (chance(floor(block)) - .5) * .13 * smoothstep(.4, .05, footprint);
+        diffuseColor.rgb *= 1. + (chance(floor(block)) - .5) * .13 * (1. - smoothstep(.05, .4, footprint));
       }
       diffuseColor.rgb *= mix(.78, 1., smoothstep(0., 1.3, spot.y));`],
     ["#include <emissivemap_fragment>", `
