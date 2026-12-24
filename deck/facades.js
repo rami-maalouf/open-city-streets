@@ -338,7 +338,7 @@ const wallShared = `
     at.x += .5 * mod(floor(at.y), 2.);
     vec2 spot = fract(at) - .5;
     float edge = length(vec2(spot.x, min(0., spot.y)));
-    return mix(mix(.42, 1.04 - .16 * (spot.y + .5), smoothstep(.52, .4, edge)), .86, smoothstep(.04, .11, pixel));
+    return mix(mix(.42, 1.04 - .16 * (spot.y + .5), 1. - smoothstep(.4, .52, edge)), .86, smoothstep(.04, .11, pixel));
   }
   float stains(vec2 at) { return texture2D(coatPlain, at).g / .0171 - 10.; }
 
@@ -539,7 +539,7 @@ const wallLooks = `
   else if (finish.z == 6.) grain *= scales(plane, pixel);
   float runs = smoothstep(.1, 1.7, stains(vec2(plane.x * .31, plane.y * .021 + float(seed))));
   float patches = smoothstep(.2, 1.6, stains(plane * .043 + float(seed)));
-  float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
+  float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * (1. - smoothstep(0., 1.2, high)) + .25 * (1. - wallSky));
   vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb, trim = shop ? shopFrame(accent, luck.y) : wallTrim.rgb;
   float bare = max(0., 1. - dot(mask, vec4(1.)));
   vec3 paint = wallTone.rgb * grain * bare + trim * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;

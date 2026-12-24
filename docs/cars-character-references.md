@@ -1,19 +1,12 @@
 # Cars film character references
 
-## Retrieval status (December 22, 2026)
-
-- **Retrieved: all 19 free listings.** Every file is in `~/Downloads/cars-characters.zip` (169.6 MB, 68 files), one folder per listing, with per-format details in the zip's `SOURCES.md`. Every download was verified (zip/glb/skp/dae signatures, sizes matched against each site's API).
-  - Gumroad (1): the Tri-Core Studio Lightning McQueen FBX + 3 PNG paints, via a free checkout.
-  - Sketchfab (7): Jackson Storm, DJ, Wingo, Snot Rod, Shu Todoroki, Cruz Ramirez and Bobby Swift — each as Sketchfab's glTF zip plus the artist's source archive.
-  - SketchUp 3D Warehouse (9): Doc Hudson, Fillmore, Sally, Sarge, Guido, Larry RV, RPM 64, Leak Less 52 and the Piston Cup Racers Pack 2 — each as game-ready `.glb`, Collada (`.dae`, most with textures) and native `.skp`.
-  - BlendSwap (2): the rigged Tow Mater `.blend` and the low-poly Lightning McQueen `.blend`, with their CC licenses.
-- **Still no verified free listing for Boost** (paid options exist, e.g. CGTrader at $5). The tuners are otherwise complete: DJ, Wingo and Snot Rod are in the zip.
-
 The visual target is Lightning McQueen and the four tuners from the highway sequence with Mack in the first film. The eyes follow the windshield, the mouth is part of the front bodywork, and the tuners cast coloured light onto the road. A similar make and paint job alone misses the character.
+
+None of these fan models are shipped in the game or committed to the repository.
 
 ## Free listings checked on December 22, 2026
 
-I found public listings advertising no-cost downloads for **19 different characters**. This counts each character once, including three of the four tuners. There are 15 from *Cars*, one from *Cars 2* and three from *Cars 3*. The listings range from detailed fan models to very simple stand-ins. I checked public descriptions, download labels and previews. I did not retrieve or test the model files. A listing alone does not establish who owns the underlying character or whether a model can be redistributed in a game.
+I found public listings advertising no-cost downloads for **19 different characters**. This counts each character once, including three of the four tuners. There are 15 from *Cars*, one from *Cars 2* and three from *Cars 3*. The listings range from detailed fan models to very simple stand-ins. A listing alone does not establish who owns the underlying character or whether a model can be redistributed in a game.
 
 ### Start with these three
 

@@ -7,7 +7,8 @@ import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = (await readdir(join(import.meta.dir, "../deck"))).filter(name => /\.(js|css)$/.test(name));
-runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+runtime.push("people/cast.js", ...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+const worldRuntime = (await readdir(join(import.meta.dir, "../scene/editions/world"))).filter(name => /\.(js|css)$/.test(name));
 // each city brings these modules itself, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
 // each test writes five whole games. a busy disk needs more than the usual five seconds for that.
@@ -29,9 +30,9 @@ beforeEach(async () => {
       await fixture(build, name, build);
     }
     const assets = [];
-    for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
-      const path = own.includes(name) ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    for (const name of new Set([...runtime, ...worldRuntime, ...own, "city/index.json", "facades.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+      const path = own.includes(name) ? "../scene/" + id : worldRuntime.includes(name) ? "../scene/editions/world" : "../deck";
+      const value = runtime.includes(name) || worldRuntime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }

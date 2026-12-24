@@ -122,7 +122,7 @@ const fragmentShader = `
       if (close > 0.) {
         float bump = 0., away = distance(world, cameraPosition);
         // the straw that stands on the grass near by goes on as a colour where no blade is drawn.
-        float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * smoothstep(1500., 400., away);
+        float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * (1. - smoothstep(400., 1500., away));
         albedo = mix(albedo, mix(albedo * 1.25, vec3(${straw}), .5), straw);
         vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
         if (away < close) {

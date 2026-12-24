@@ -18,8 +18,18 @@ export async function checkRuntime(site, city) {
       throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
   }
   const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
-  for (const name of [...code, ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
-    const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
+  const shared = [...code, "people/cast.js", ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)];
+  const regional = city
+    ? (await readdir(join(root, "scene/editions/world"))).filter((name) => /\.(js|css)$/.test(name))
+    : [];
+  const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
+  const worldOwn = new Set(regional);
+  for (const name of new Set([...shared, ...regional, ...cityOwn])) {
+    const folder = cityOwn.has(name)
+      ? join(root, "scene", city)
+      : worldOwn.has(name)
+        ? join(root, "scene/editions/world")
+        : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));
     if (!(await output.exists()) || source.size !== output.size || !Buffer.from(await source.bytes()).equals(await output.bytes())) {

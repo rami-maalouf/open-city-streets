@@ -6,7 +6,7 @@ Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defenc
 
 Heights are relative to a 1,040 m local reference. The builder filters roof and canopy spikes, levels the downtown core and runways and softens the transitions. Both driving and flight use the resulting surface. This is approximate game terrain.
 
-The 4096 by 4096 picture of the atlas uses 12 m pixels. It contains modified Copernicus Sentinel data (2021) processed by the [ESA WorldCover consortium](https://esa-worldcover.org/en/data-access) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is a resampled and colour-adjusted Sentinel-2 RGBNIR composite with enhanced vegetation and water. See [Zanaga et al. 2022](https://doi.org/10.5281/zenodo.7254221).
+The 4096 by 4096 picture of the atlas uses 12 m pixels. [© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium](https://esa-worldcover.org/en/data-access), available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is a resampled and colour-adjusted Sentinel-2 RGBNIR composite with enhanced vegetation and water. See Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221).
 
 Run `uv run scene/calgary/region/raster.py /path/to/cache` from the project root to regenerate both assets. Raw elevation tiles and cropped Sentinel data remain in the external cache.
 

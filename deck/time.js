@@ -83,7 +83,7 @@ function atmosphere(scene) {
       void main() {
         highp vec3 ray = normalize(vDirection);
         // the sun itself, and across from it a full moon.
-        float day = smoothstep(.0052, .0044, distance(ray, sun)), night = smoothstep(.0052, .0044, distance(ray, -sun));
+        float day = 1. - smoothstep(.0044, .0052, distance(ray, sun)), night = 1. - smoothstep(.0044, .0052, distance(ray, -sun));
         vec3 discs = min(sunlight * 300., vec3(300.)) * day + vec3(14., 13.5, 12.) * night * lamplight;
         gl_FragColor = vec4(openSky(ray, max(cameraPosition.y, 2.)) + discs * (1. - overcast) * step(0., ray.y), 1.);
       }
@@ -391,7 +391,7 @@ function cityLights(scene, renderer, city) {
   }
   // the paint of a car mirrors its street, and shines in the lights of others.
   function finish(rig) {
-    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint").material;
+    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint")?.material;
     if (paint && !painted.has(paint)) {
       streetShader(paint, uniforms);
       painted.add(paint);
