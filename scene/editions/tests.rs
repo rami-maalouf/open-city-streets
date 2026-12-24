@@ -348,7 +348,8 @@ fn a_car_leaves_the_city_for_the_valley_and_comes_back() {
             g.run(170.);
             let now = ground(&g);
             let moved = (now[0] - before[0]).hypot(now[1] - before[1]);
-            assert!(moved < 12., "a jump from {before:?} to {now:?}");
+            // eleven steps of the simulation at the speed of the car, and a metre more.
+            assert!(moved < 1. + now[7] * 11. / 60., "a jump from {before:?} to {now:?}");
             before = now;
         }
         assert!((before[1] - seam) * sign > 50., "stopped at {before:?}");
