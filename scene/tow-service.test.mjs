@@ -162,7 +162,7 @@ test("the city clears a call that nobody takes, and the next one starts at anoth
   expect([flow.guests.length, crowd.guests.length]).toEqual([0, 0]);
   // no streetcar and no car is stuck.
   until(() => rail.fleet.every(({ jam }) => !jam), 60);
-}, 20000);
+});
 
 test("a race takes the streets back at once", () => {
   const { until, flow, crowd, tow, pose } = city();
