@@ -119,7 +119,7 @@ const samples = `
     if ((z = beside(depth, 0, -1).r) < near) { near = z; to = vec2(0., -1.); }
     #endif
     highp vec4 place = vec4(here + (to - frame.zw) * texel, near, 1.);
-    highp vec3 was = (back * place).xyw, small = (copied * place).xyw;
+    highp vec3 was = (back * place).xyw, small = (copied * place).xyw, moved;
     highp float w = (unlens * place).w;
     uvec4 riders = ridersAt(here, 0);
     // the box that it moves with, and whether that or the road here is dark because of a car.
@@ -131,11 +131,11 @@ const samples = `
       bool mine = within(at);
       // the darkness that a car makes on the road goes with the car.
       if (!mine && (dark || !darkens(at, riders[i]))) continue;
-      small = ride(row, 3, place);
+      moved = ride(row, 3, place);
       dark = true;
       if (mine) {
         // a thing that has just been bent does not look like itself in the last picture.
-        was = (riders[i] & 2u) > 0u ? vec3(0.) : small;
+        was = (riders[i] & 2u) > 0u ? vec3(0.) : moved;
         // but not from its own seat, where the wheel turns before the eye.
         car = (riders[i] & 3u) == 1u && w < .5;
         on = row;
@@ -149,7 +149,8 @@ const samples = `
     if (listed(riders.x) && (int(riders.x >> 2) != on || listed(riders.y))) {
       ivec2 corner = ivec2(floor(then * frame.xy + shiftBefore - .5));
       highp float z = 1.;
-      for (int i = 0; i < 4; i++) z = min(z, texelFetch(depthBefore, corner + ivec2(i & 1, i >> 1), 0).r);
+      // a step wider than the four samples around it, because the filter of the past reads that far.
+      for (int i = 0; i < 4; i++) z = min(z, texelFetch(depthBefore, corner + ivec2(i & 1, i >> 1) * 3 - 1, 0).r);
       // one part of its distance, as w is.
       highp float close = (1. - z) / ends.x + z / ends.y;
       if (close * was.z > 1.03 * w) {
@@ -158,22 +159,17 @@ const samples = `
         for (int i = 0; i < ${most} && listed(riders[i]); i++) {
           int row = int(riders[i] >> 2);
           if (!within(ride(row, 6, before) / close)) continue;
-          highp vec3 moved = ride(row, 3, vec4(place.xy, z, 1.));
-          hidden = row != on && length((moved.xy / moved.z - then) * frame.xy) > 1.;
+          highp vec3 gone = ride(row, 3, vec4(place.xy, z, 1.));
+          hidden = row != on && length((gone.xy / gone.z - then) * frame.xy) > 1.;
           break;
         }
         if (hidden) was.z = 0.;
       }
     }
-    // the road that a car has just left was dark only under the car. the copy that knows the darkness may be one
-    // picture older than the last one.
-    vec2 seen = vec2(1., 0.);
-    if (small.z > 0.) {
-      small.xy /= small.z;
-      if (dark) small.xy = place.xy + age * (small.xy - place.xy);
-      seen = textureLod(corners, small.xy, 0.).rg;
-    }
-    float open = dark ? seen.r : mix(seen.r, 1., seen.g);
+    // what the street makes dark stands where the street is, and what a car makes dark goes with the car. the copy that
+    // knows both may be one picture older than the last one.
+    float open = small.z > 0. && on < 0 ? textureLod(corners, small.xy / small.z, 0.).r : 1.;
+    if (dark && moved.z > 0.) open = max(open + textureLod(corners, place.xy + age * (moved.xy / moved.z - place.xy), 0.).g - 1., 0.);
     #ifdef ALOFT
     float jitter = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
     highp vec3 places[5];
@@ -343,9 +339,10 @@ const develop = `
   }`;
 
 // the small pass writes three pictures at once. bright is the last picture and how far away
-// each thing stands: its smaller and smaller copies make the glow, and wet roads mirror it.
-// glare is the glow, and what the eye is used to. corners is how much of the sky and of the
-// street a place sees, and whether a thing that moves makes it dark. the glow comes from the copies of the time before, which are ready.
+// each thing stands: its smaller and smaller copies make the glow, and wet roads mirror it. the distance of a thing that
+// moves is less than nought, so that paint does not take the lamps of its own car for a piece of the road beside it.
+// glare is the glow, and what the eye is used to. corners is how much of the sky and of the street a place sees: first
+// what stands still leaves of it, and then what moves. the glow comes from the copies of the time before, which are ready.
 const small = `
   layout(location = 0) out vec4 bright;
   layout(location = 1) out vec4 glare;
@@ -361,28 +358,35 @@ const small = `
   varying highp float met;
   ${squeeze}
   ${boxes}
-  highp float reach(ivec2 p) {
-    highp float z = texelFetch(depth, clamp(p, ivec2(0), ivec2(frame.xy) - 1), 0).r;
-    return ends.x * ends.y / (ends.y - z * (ends.y - ends.x));
-  }
+  highp float deep(ivec2 p) { return texelFetch(depth, clamp(p, ivec2(0), ivec2(frame.xy) - 1), 0).r; }
+  highp float far(highp float z) { return ends.x * ends.y / (ends.y - z * (ends.y - ends.x)); }
+  highp float reach(ivec2 p) { return far(deep(p)); }
+  highp vec4 spot(ivec2 p, highp float z) { return vec4((vec2(p) + .5 - frame.zw) / frame.xy, z, 1.); }
   vec3 place(vec2 p, float d) { return vec3((p / frame.xy * 2. - 1. + lens.zw) * lens.xy * d, d); }
-  float open(ivec2 mid, float d) {
-    if (d > 160.) return 1.;
+  // what the street leaves of the light of a place, and what the things that move leave of it. on such a thing
+  // everything counts as its own. riders are the things near the road around a car.
+  vec2 open(ivec2 mid, float d, bool own, uvec4 riders) {
+    if (d > 160.) return vec2(1.);
     vec2 here = vec2(mid) + .5;
     vec3 p = place(here, d);
     vec3 e = place(here + vec2(2., 0.), reach(mid + ivec2(2, 0))) - p, w = p - place(here - vec2(2., 0.), reach(mid - ivec2(2, 0)));
     vec3 n = place(here + vec2(0., 2.), reach(mid + ivec2(0, 2))) - p, s = p - place(here - vec2(0., 2.), reach(mid - ivec2(0, 2)));
     vec3 face = normalize(cross(abs(e.z) < abs(w.z) ? e : w, abs(n.z) < abs(s.z) ? n : s));
     if (dot(face, p) > 0.) face = -face;
-    float phase = noise(gl_FragCoord.xy + 5.588238 * turn), size = clamp(.5 * frame.y / (lens.y * d) * .9, 3., 60.), dark = 0.;
+    float phase = noise(gl_FragCoord.xy + 5.588238 * turn), size = clamp(.5 * frame.y / (lens.y * d) * .9, 3., 60.);
+    vec2 dark = vec2(0.);
     vec2 arm = vec2(cos(phase * 6.2832), sin(phase * 6.2832));
     for (int i = 0; i < 8; i++) {
       float r = (float(i) + phase) / 8.;
       arm = mat2(-.737394, .675463, -.675463, -.737394) * arm;
       ivec2 q = mid + ivec2(arm * (r * r * size + 1.5));
-      vec3 v = place(vec2(q) + .5, reach(q)) - p;
-      float l2 = dot(v, v), up = dot(v, face);
-      dark += max(0., up - .012 * d * .1 - .02) / (l2 + .06) * max(0., 1. - l2 / 1.4);
+      highp float z = deep(q), away = far(z);
+      vec3 v = place(vec2(q) + .5, away) - p;
+      float l2 = dot(v, v), up = dot(v, face), less = max(0., up - .012 * d * .1 - .02) / (l2 + .06) * max(0., 1. - l2 / 1.4);
+      bool moves = own;
+      // the wheels stand a little below the box of a car.
+      if (less > 0.) for (int k = 0; k < ${most} && !moves && listed(riders[k]); k++) moves = within(ride(int(riders[k] >> 2), 0, spot(q, z)) * away * vec3(1., .9, 1.));
+      dark += moves ? vec2(0., less) : vec2(less, 0.);
     }
     return clamp(1. - dark * .42, 0., 1.);
   }
@@ -395,6 +399,18 @@ const small = `
     return s.y * (s.x * textureLod(last, o.xy, l).rgb + u.x * textureLod(last, o.zy, l).rgb)
       + u.y * (s.x * textureLod(last, o.xw, l).rgb + u.x * textureLod(last, o.zw, l).rgb);
   }
+  // a few looks around in each picture add up, as long as the same thing stood there. now is what this picture says.
+  vec2 kept(highp vec3 then, highp float away, float slack, vec2 now) {
+    vec2 sum = vec2(0.);
+    float known = 0.;
+    for (int i = 0; i < 4; i++) {
+      vec2 p = then.xy / then.z + (vec2(i & 1, i >> 1) * 1.5 - .75) / vec2(textureSize(last, 0));
+      float same = step(abs(textureLod(last, p, 0.).a - away), slack * abs(away));
+      sum += same * textureLod(lastCorners, p, 0.).rg;
+      known += same;
+    }
+    return mix(now, sum / max(known, 1.), .85 * min(known, 1.));
+  }
   void main() {
     vec2 texel = 1. / vec2(textureSize(picture, 0));
     vec3 c = vec3(0.);
@@ -404,35 +420,27 @@ const small = `
     }
     ivec2 mid = ivec2(at * frame.xy + frame.zw);
     highp float d = reach(mid);
-    bright = vec4(min(c / max(1. - peak(c), .0025), vec3(40.)), min(d, 60000.));
     vec2 was = turned.xy / turned.z;
     glare = vec4(.5 * textureLod(last, was, 0.).rgb + .25 * wide(was, 1) + .125 * wide(was, 2) + .0625 * (wide(was, 3) + wide(was, 4)), met);
-    // a few looks around in each picture add up, as long as the same thing stood there.
-    highp vec4 place = vec4((vec2(mid) + .5 - frame.zw) / frame.xy, texelFetch(depth, mid, 0).r, 1.);
-    highp vec3 then = (older * place).xyw;
+    highp vec4 place = spot(mid, deep(mid));
+    highp vec3 then = (older * place).xyw, moved = vec3(0.);
     // a car takes its darkness with it. two pictures lie between two copies.
     uvec4 riders = ridersAt(place.xy, 0);
-    float dark = 0.;
-    for (int i = 0; i < ${most} && listed(riders[i]); i++) {
+    bool own = false, near = false;
+    for (int i = 0; i < ${most} && !own && listed(riders[i]); i++) {
       int row = int(riders[i] >> 2);
       highp vec3 inside = ride(row, 0, place) * d;
-      if (within(inside) || darkens(inside, riders[i])) {
-        highp vec3 was = ride(row, 3, place);
-        then = vec3(2. * was.xy / was.z - place.xy, 1.) * (2. * was.z - 1.);
-        dark = 1.;
-        break;
-      }
+      own = within(inside);
+      if (!own && (near || !darkens(inside, riders[i]))) continue;
+      moved = ride(row, 3, place);
+      near = true;
     }
-    highp float away = d * then.z;
-    float sum = 0., known = 0.;
-    for (int i = 0; i < 4; i++) {
-      vec2 p = then.xy / then.z + (vec2(i & 1, i >> 1) * 1.5 - .75) / vec2(textureSize(last, 0));
-      vec2 then = textureLod(lastCorners, p, 0.).rg;
-      float same = step(abs(textureLod(last, p, 0.).a - away), .06 * away) * step(abs(then.g - dark), .5);
-      sum += same * then.r;
-      known += same;
-    }
-    corners = vec4(mix(open(mid, d), sum / max(known, 1.), .85 * min(known, 1.)), dark, 0., 1.);
+    if (near) moved = vec3(2. * moved.xy / moved.z - place.xy, 1.) * (2. * moved.z - 1.);
+    float side = own ? -1. : 1.;
+    bright = vec4(min(c / max(1. - peak(c), .0025), vec3(40.)), side * min(d, 60000.));
+    // a kerb that goes by under a car lifts its shadow a little, and that is still the same shadow.
+    vec2 looks = open(mid, d, own, near ? riders : uvec4(${nobody}u));
+    corners = vec4(own ? 1. : kept(then, d * then.z, .06, looks).r, near ? kept(moved, side * d * moved.z, own ? .06 : .15, looks).g : 1., 0., 1.);
   }`;
 // how bright the view is, for the eye. a mean of logarithms, so that one lamp or a piece of
 // sky does not blind it. the road ahead counts most. the alpha of the glow remembers it.
