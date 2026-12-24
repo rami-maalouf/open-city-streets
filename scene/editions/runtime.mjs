@@ -6,6 +6,8 @@ import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-optio
 export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 const root = resolve(import.meta.dir, "../..");
+// the code of the deck, also the part that lies in a folder of its own.
+export const code = async () => (await readdir(join(root, "deck"), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
 
 export async function checkRuntime(site, city) {
   const deck = join(root, "deck");
@@ -17,8 +19,7 @@ export async function checkRuntime(site, city) {
     if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
       throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
   }
-  const code = (await readdir(deck)).filter((name) => /\.(js|css)$/.test(name));
-  for (const name of [...code, ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
+  for (const name of [...(await code()), ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)]) {
     const folder = city && name === "location.js" ? join(root, "scene", city) : deck;
     const output = Bun.file(join(site, "deck", name));
     const source = Bun.file(join(folder, name));
