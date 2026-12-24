@@ -3,6 +3,7 @@ import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
 import { light } from "./air.js";
 import { smooth } from "./time.js";
+import { addLayer } from "./layers.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
 
@@ -191,7 +192,7 @@ function surfaceKind(node) {
   }
 }
 
-function coat(shader, kind) {
+export function coat(shader, kind) {
   const flags = {
     path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
@@ -218,6 +219,18 @@ function coat(shader, kind) {
     ).replace("void main() {", "#include <seen>\nvoid main() {");
 }
 
+// the numbers of a surface that has the shader and stays dry.
+export const noWeather = {
+  ...light,
+  trackOrigin: { value: [0, 0] },
+  trackSpan: { value: 1 },
+  trackMap: { value: null },
+  weatherTime: { value: 0 },
+  snow: { value: 0 },
+  rain: { value: 0 },
+  falling: { value: 0 },
+};
+
 export function createWeather(scene, renderer, city) {
   const compact = renderer.domElement.clientWidth < 700;
   const tracks = snowTracks(city.life, compact ? 512 : 768);
@@ -240,16 +253,7 @@ export function createWeather(scene, renderer, city) {
     const m = node.material;
     const kind = surfaceKind(node);
     if (!kind || saved.has(m)) return;
-    const key = m.customProgramCacheKey() + "-" + kind;
-    const { onBeforeCompile, customProgramCacheKey } = m;
-    saved.set(m, { onBeforeCompile, customProgramCacheKey });
-    m.customProgramCacheKey = () => key;
-    m.onBeforeCompile = (shader, context) => {
-      onBeforeCompile.call(m, shader, context);
-      Object.assign(shader.uniforms, uniforms);
-      coat(shader, kind);
-    };
-    m.needsUpdate = true;
+    saved.set(m, addLayer(m, kind, uniforms, (shader) => coat(shader, kind)));
   }
   city.dress(prepare);
   // the rest of the scene, once it is there.
@@ -308,10 +312,7 @@ export function createWeather(scene, renderer, city) {
   function dispose() {
     stopClouds();
     light.overcast.value = light.wetness.value = light.snowfall.value = 0;
-    for (const [material, hooks] of saved) {
-      Object.assign(material, hooks);
-      material.needsUpdate = true;
-    }
+    for (const remove of saved.values()) remove();
     scene.remove(particles);
     particles.geometry.dispose();
     particles.material.dispose();

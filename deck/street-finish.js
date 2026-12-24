@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackSize } from "./street-map.js";
-import { lookCode, roadLook, scanCode, scans, walkLook } from "./street-look.js";
+import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
 import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
@@ -78,8 +78,9 @@ const street = {
   streetScans: { value: null },
 };
 
-// a material may read sixteen pictures, so four of them become one. read(name) brings one.
-export async function streetPictures(renderer, read) {
+// a material may read sixteen pictures, so four of them become one. read(name) brings one, and
+// send says when the card takes it.
+export async function streetPictures(renderer, read, send) {
   const images = await Promise.all(scans.map((name) => read("street-" + name.toLowerCase())));
   const [{ width, height }] = images, stack = new T.DataArrayTexture(null, width, height, images.length);
   Object.assign(stack, {
@@ -88,13 +89,13 @@ export async function streetPictures(renderer, read) {
   });
   stack.source.dataReady = false;
   renderer.initTexture(stack);
-  images.forEach((image, layer) => {
+  await Promise.all(images.map((image, layer) => send(width * height * 4, () => {
     // the smaller copies of all four are made once, with the last one.
     stack.generateMipmaps = layer === images.length - 1;
     renderer.copyTextureToTexture(Object.assign(new T.Texture(), { image }), stack, null, new T.Vector3(0, 0, layer));
     if (scans[layer] === "Wear") keep(image);
     image.close();
-  });
+  })));
   street.streetScans.value = stack;
 }
 
@@ -172,6 +173,11 @@ function groundShader(shader, code, at) {
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
 // a road on a mesh that knows its own measures.
 export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
+// what a mirror on a car shows of the street below it.
+export function mirrorStreet(shader) {
+  Object.assign(shader.uniforms, street);
+  return streetCode + mirrorLook(city());
+}
 // around the core one mesh holds the roads, and in the colours of its vertices the walls,
 // the gravel and the rails beside them. without red a vertex belongs to a road, with its
 // deck as half steps of blue, and with green to the pavement, which ends where another
