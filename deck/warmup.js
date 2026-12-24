@@ -153,6 +153,8 @@ export function createWarmup(renderer, scene, signal, changed) {
     if (!dots.has(map)) {
       const dot = map.clone();
       dot.setSize(1, 1);
+      // a surface that reads the map before anything is drawn into it would give its depth the old size.
+      renderer.initRenderTarget(dot);
       dots.set(map, dot);
     }
     return dots.get(map);

@@ -7,7 +7,7 @@ import { createWarmup } from "../deck/warmup.js";
 // a graphics card that notes what it gets. it is busy until busy is false, and a shader is
 // translated once translated is true.
 function card() {
-  const seen = { compiled: [], drawn: [], pictures: [], busy: false, translated: true };
+  const seen = { compiled: [], drawn: [], pictures: [], targets: [], busy: false, translated: true };
   const programs = new Map();
   const gl = {
     SIGNALED: 1,
@@ -23,6 +23,7 @@ function card() {
     getRenderTarget: () => null,
     setRenderTarget() {},
     initTexture: (picture) => seen.pictures.push(picture),
+    initRenderTarget: ({ width, height }) => seen.targets.push([width, height]),
     properties: { get: (material) => ({ programs: programs.get(material) }) },
     compile(shown, eye, scene = shown) {
       const lights = [];
@@ -61,7 +62,7 @@ function stand(...objects) {
 }
 
 test("the shade of the city stays while the card builds the shader of another shade", async () => {
-  const { scene, warmup, renderer, picture } = stand(box("tower")), sun = scene.children.at(-1), map = new T.WebGLRenderTarget(8, 8);
+  const { scene, seen, warmup, renderer, picture } = stand(box("tower")), sun = scene.children.at(-1), map = new T.WebGLRenderTarget(8, 8);
   sun.shadow.map = map;
   const used = [];
   // three.js draws the shade once and puts the wish back.
@@ -74,6 +75,8 @@ test("the shade of the city stays while the card builds the shader of another sh
   await warmup.add([Object.assign(box("house"), { castShadow: true })]);
   expect(used.length).toBeGreaterThan(0);
   for (const other of used) expect([other === map, other.width]).toEqual([false, 1]);
+  // the card made it before a surface could read it, once and in its small size.
+  expect(seen.targets).toEqual([[1, 1]]);
   expect(sun.shadow.map).toBe(map);
   expect(renderer.shadowMap.needsUpdate).toBeFalsy();
 });
