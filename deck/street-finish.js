@@ -185,13 +185,26 @@ function groundShader(shader, code, at) {
 // the hills have a whole one, and there green is one and the metres above the road. their lamps are in
 // a picture of a square, with the height of a lamp in blue.
 export const lampSquare = 1536;
+// an airfield lies beyond the map of the streets. its asphalt and its lines have the colour of their mesh.
+const airfieldLook = `
+  uniform float around;
+  Look airfieldAt(vec3 colour, vec2 ground, bool line) {
+    float stones = scan(WORN, ground / 2.3).b * 2.;
+    vec3 wear = scan(WEAR, ground / (line ? 9.7 : 7.3)), years = scan(WEAR, ground.yx / 61.);
+    float grey = smoothstep(.45, .9, wear.g), hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * grey;
+    colour = line ? mix(vec3(.13, .126, .118), colour, .12 + .88 * smoothstep(.18, .62, hold))
+      : colour * stones * stones * (.7 + .6 * years.b) * (1. - .35 * grey) * (1. - .6 * wear.r * years.g);
+    return soaked(Look(colour, line ? .62 : .77, 0., vec2(0.), 0.), line ? .19 : .32, 0.);
+  }
+`, onAirfield = "if (around > 1.) look = airfieldAt(diffuseColor.rgb, spot.xz, around > 2.);\n    else";
 const road = (numbers) => (shader) => {
-  if (!place.regional) return groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
-  const { flags: { tone }, steep } = city();
   Object.assign(shader.uniforms, numbers);
-  groundShader(shader, `uniform float around, lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
+  if (!place.regional)
+    return groundShader(shader, airfieldLook + roadLook(city()), onAirfield + " look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+  const { flags: { tone }, steep } = city();
+  groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
     vec3 own = around * vColor.rgb;
-    if (own.r > .001) look = Look(own, .9, 0., vec2(0.), 0.);
+    ${onAirfield} if (own.r > .001) look = Look(own, .9, 0., vec2(0.), 0.);
     else {
       Street street = streetAt(spot.xz, around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0);
       if (own.g > .5 && street.kerb < .05)
@@ -208,11 +221,15 @@ const road = (numbers) => (shader) => {
         totalEmissiveRadiance += diffuseColor.rgb * (pools.r * vec3(1.50, .78, .28) + pools.g * vec3(1.26, 1.07, .80)) * reach * lampDusk;
       }`);
 };
+// around: nought in the district, one on a mesh around it, two for the asphalt of an airfield, three for its lines.
 const numbersOf = (around) => ({
   around: { value: around }, lampDusk: { value: 0 }, lampField: { value: null }, lampOrigin: { value: new T.Vector2() },
 });
 export const asphalt = road(numbersOf(0));
 export const aroundCore = numbersOf(1), regionRoad = road(aroundCore);
+// what an airport takes from the street. the card knows this shader from the start.
+const tar = road(numbersOf(2)), marking = road(numbersOf(3));
+export const airside = { asphalt: tar, white: marking, yellow: marking };
 // a road on a mesh that knows its own measures.
 export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
 // what a mirror on a car shows of the street below it.
@@ -226,28 +243,18 @@ export function paving(shader, yards) {
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 
-// what does not belong to a road and has the colour of its mesh: the lines of parking bays, paths and the
-// expressway, and the asphalt of a runway. one shader draws both, so an airport brings no new one.
-const plainGround = (tarred) => (shader) => {
-  Object.assign(shader.uniforms, street, { tarred: { value: tarred } });
+// the lines that do not belong to a road: parking bays, paths, the expressway.
+export function roadPaint(shader) {
+  Object.assign(shader.uniforms, street);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nuniform float tarred;\n" + scanCode)
+    .replace("#include <common>", "#include <common>\n" + scanCode)
     .replace("#include <map_fragment>", `
       vec2 ground = ${worldPoint}.xz;
       float stones = scan(WORN, ground / 2.3).b * 2.;
-      vec3 wear = scan(WEAR, ground / (tarred > 0. ? 7.3 : 9.7));
-      float grey = smoothstep(.45, .9, wear.g);
-      if (tarred > 0.) {
-        vec3 years = scan(WEAR, ground.yx / 61.);
-        diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * grey) * (1. - .6 * wear.r * years.g);
-      } else {
-        float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * grey;
-        diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));
-      }`);
-};
-export const roadPaint = plainGround(0);
-// what an airport takes from the street.
-export const airside = { asphalt: plainGround(1), white: roadPaint, yellow: roadPaint };
+      vec3 wear = scan(WEAR, ground / 9.7);
+      float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * smoothstep(.45, .9, wear.g);
+      diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
+}
 
 // continuous shifts in the age of the finish break up the repeating scans.
 export const variation = `

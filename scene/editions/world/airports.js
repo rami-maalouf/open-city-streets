@@ -29,13 +29,12 @@ function pavement(scene, group, site) {
     const material = new THREE.MeshStandardMaterial({
       name,
       color: colour,
-      map: source?.map ?? null,
       roughness: 0.77,
+      ...(airside[name] ? { onBeforeCompile: airside[name], vertexColors: true } : { map: source?.map ?? null }),
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -Math.round(y * 100),
     });
-    if (airside[name]) material.onBeforeCompile = airside[name];
     const batch = layer(group, material, y, 15);
     layers.push(batch);
     return batch;

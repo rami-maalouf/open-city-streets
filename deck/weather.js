@@ -138,12 +138,10 @@ const finish = `
       #ifdef LAWN_SNOW
         cover *= 1.-.42*wheels.g;
       #endif
-      #ifdef PAINT_SNOW
+      #ifdef WHEEL_SNOW
       // an airfield is swept, and no wheel leaves a track there.
       if (swept>0.) cover *= clamp(.13+lumps*.46,.02,.42);
       else {
-      #endif
-      #ifdef WHEEL_SNOW
         float tracks = max(wheels.r,wheels.g);
         if(weatherWorld.y>.09) tracks=0.;
         float compressed = smoothstep(.0,1.,tracks+clamp(tracks*4.,0.,1.)*(lumps*.39+.037+grit*.25));
@@ -153,8 +151,6 @@ const finish = `
           cover *= .36;
         #endif
         roughnessFactor = mix(roughnessFactor,.29,compressed);
-      #endif
-      #ifdef PAINT_SNOW
       }
       #endif
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.87,.94,1.)*level,cover);
@@ -164,23 +160,23 @@ const finish = `
       // a film of water comes first and goes first.
       float damp = smoothstep(.35,.9,up) * min(1.,rain*1.8);
       #ifdef PAINT_SNOW
-        vec2 soaked = mix(vec2(.19,.3),vec2(.32,.38),swept);
+        diffuseColor.rgb *= 1.-.19*damp;
+        roughnessFactor = mix(roughnessFactor,.3,damp);
       #else
-        const vec2 soaked = vec2(.32,.38);
+        diffuseColor.rgb *= 1.-.32*damp;
+        roughnessFactor = mix(roughnessFactor,.38,damp);
       #endif
-      diffuseColor.rgb *= 1.-soaked.x*damp;
-      roughnessFactor = mix(roughnessFactor,soaked.y,damp);
     }
   }
 `;
 
-// the asphalt and the lines of an airfield. they run the shader of the paint on a street.
+// the asphalt and the lines of an airfield. they run the shader of the roads.
 const isAirfield = ({ name, polygonOffset }) => polygonOffset && ["asphalt", "white", "yellow"].includes(name);
 
 function surfaceKind(node) {
   const material = node.material;
   if (!material?.isMeshStandardMaterial) return;
-  if (isAirfield(material)) return "paint";
+  if (isAirfield(material)) return "road";
   switch (material.name) {
     case "asphalt":
       return "road";
@@ -207,8 +203,8 @@ export function coat(shader, kind) {
   const flags = {
     path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
-    road: "#define WET\n#define STREET\n#define WHEEL_SNOW",
-    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW\nuniform float swept;",
+    road: "#define WET\n#define STREET\n#define WHEEL_SNOW\nuniform float swept;",
+    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW\nconst float swept = 0.;",
     cap: "",
   };
   shader.fragmentShader =
@@ -266,7 +262,7 @@ export function createWeather(scene, renderer, city) {
     const m = node.material;
     const kind = surfaceKind(node);
     if (!kind || saved.has(m)) return;
-    const numbers = kind === "paint" ? { ...uniforms, swept: { value: +isAirfield(m) } } : uniforms;
+    const numbers = kind === "road" ? { ...uniforms, swept: { value: +isAirfield(m) } } : uniforms;
     saved.set(m, addLayer(m, kind, numbers, (shader) => coat(shader, kind)));
   }
   city.dress(prepare);
