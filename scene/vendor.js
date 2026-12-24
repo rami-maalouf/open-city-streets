@@ -40,6 +40,7 @@ export {
   NormalBlending,
   Object3D,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   Points,
   Quaternion,

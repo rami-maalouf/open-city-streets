@@ -35,7 +35,6 @@ export async function geography(city, root, source, place) {
   assert.equal(heights.length, (cells + 1) ** 2);
   await copyFile(file("world.json.gz"), join(root, "deck/world.json.gz"));
   await copyFile(lebanon ? local("lebanon-color.webp") : file("world.webp"), join(root, "deck/world.webp"));
-  if (lebanon) await copyFile(local("beirut-color.webp"), join(root, "deck/beirut-color.webp"));
   const runwayPairs = {};
   const scenicApproaches = [];
   // use the same wing and body dimensions for roof collisions as for the rendered jet.

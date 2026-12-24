@@ -2,6 +2,7 @@ import { place } from "./location.js";
 import { activityAt } from "./activity-profile.js";
 import { createRoadLife } from "./road-life.js";
 import { createTerrain, terrainHeight as height } from "./terrain.js";
+import { createLand } from "./land.js";
 import { roadIndex, createRoads } from "./roads.js";
 import { createAirports } from "./airports.js";
 import { createTransitLines } from "./transit-lines.js";
@@ -58,10 +59,21 @@ export async function loadWorld(signal) {
   });
   const runways = airports.flatMap((site) => site.runways);
   async function mount(context) {
-    const { scene, view, signal, focus, schedule, reset, available } = context;
-    const terrain = await createTerrain(scene, profile);
+    const { scene, city, view, signal, focus, schedule, reset, available } = context;
     const roads = roadIndex(data, height);
-    const scenery = await place.scenery?.({ scene, signal, data, roads, height, terrain });
+    // the water of the land also fills the harbours of the city.
+    if (place.land && city.has("lake")) city.surface("lake").visible = false;
+    const streets = scene.getObjectByName("city");
+    const terrain = place.land
+      ? await createLand({
+          ...place.land,
+          scene,
+          renderer: context.renderer,
+          profile,
+          streets: roads.within,
+          runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
+        })
+      : await createTerrain(scene, profile);
     const highways = await place.highways?.({ scene, data, height, roads, signal });
     roads.highways = highways;
     const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees });
@@ -128,7 +140,6 @@ export async function loadWorld(signal) {
         fields(pose, dt, hour, flight, liveCount);
         if (!pose.room) {
           landscape.update(p, flight, context.conditions.kind);
-          scenery?.update(p, flight, hour, context.conditions.kind);
           highways?.update?.(p, flight, context.conditions.kind, hour);
           neighborhoods?.update(p, flight, hour);
         }
@@ -141,6 +152,8 @@ export async function loadWorld(signal) {
       light(camera, hour, flight) {
         const { lights } = sunlight(hour);
         terrain.update(camera);
+        // from afar a house is less than a pixel, and the land below it has the colour of the city.
+        streets.visible = roads.gap(camera.position.x, camera.position.z) < 16000;
         streetLights.update(camera, lights);
         aerial.update(flight, lights);
       },
@@ -149,7 +162,6 @@ export async function loadWorld(signal) {
         highways?.dispose?.();
         streetLights.dispose();
         aerial.dispose();
-        scenery?.dispose();
         terrain.dispose();
       },
     };

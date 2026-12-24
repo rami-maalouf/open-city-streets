@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy>=2", "rasterio>=1.4", "pillow>=11", "scipy>=1.15"]
 # ///
-"""build the shared flight/road elevation grid, aerial texture and distant front ranges."""
+"""build the elevation grid that cars and planes share, and the picture of the atlas."""
 
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +15,7 @@ from coordinates import BOUNDS, EAST, LAT, LON, SOUTH
 from PIL import Image
 from rasterio.merge import merge
 from rasterio.windows import Window, from_bounds
-from scipy.ndimage import gaussian_filter, grey_opening, map_coordinates, maximum_filter
+from scipy.ndimage import gaussian_filter, grey_opening, map_coordinates
 
 ROOT = Path(__file__).parent
 CACHE = Path(sys.argv[1])
@@ -45,40 +45,23 @@ def grid(dem, transform, x, z):
 def elevation():
     with ThreadPoolExecutor(4) as pool:
         tiles = list(
-            pool.map(download, [(y, x) for y in (50, 51) for x in range(114, 118)])
+            pool.map(download, [(y, x) for y in (50, 51) for x in range(114, 116)])
         )
     raster, transform = merge(tiles, indexes=[1])
     dem = raster[0]
     n, e, s, w = BOUNDS
     # remove trees, roofs and radar spikes, then sample at the shared 48 m vertices.
-    bare = grey_opening(dem[:, -5000:], size=(7, 9))
-    bare = gaussian_filter(bare, (1.25, 1.5))
-    local = transform * rasterio.Affine.translation(dem.shape[1] - bare.shape[1], 0)
-    city = grid(bare, local, np.linspace(n, s, 1025)[:, None], np.linspace(w, e, 1025))
+    bare = gaussian_filter(grey_opening(dem, size=(7, 9)), (1.25, 1.5))
+    city = grid(bare, transform, np.linspace(n, s, 1025)[:, None], np.linspace(w, e, 1025))
     assert 900 < city.min() < 1050 and 1200 < city.max() < 1600
     # regional simulation levels the downtown and runway surfaces at zero.
     print("city heights", city.min(), city.max(), flush=True)
     np.rint(city - 1040).astype("<i2").tofile(ROOT / "world.bin")
 
-    # a separate relief mesh begins outside the simulation. retain narrow crests
-    # from the original radar data, even when a summit falls between samples.
-    ridge = maximum_filter(dem, size=(5, 9))
-    x = np.arange(-104000, 104001, 200)
-    z = np.arange(180000, -68001, -250)[:, None]
-    # behind the street map, retain the rolling farmland right up to its edge.
-    relief = grid(dem, transform, x, z)
-    relief += (grid(ridge, transform, x, z) - relief) * np.clip(
-        (z - 38000) / 20000, 0, 0.68
-    )
-    assert 3250 < relief.max() < 4000 and relief.min() > 700
-    print("rockies", relief.shape, relief.min(), relief.max())
-    np.rint(relief).astype("<u2").tofile(ROOT.parent / "deck" / "rockies.bin")
 
-
-def reflectance(tile, wide=False):
+def reflectance(tile):
     y, x = tile
-    prefix = "horizon" if wide else "composite"
-    dest = CACHE / f"{prefix}-N{y}W{x}.tif"
+    dest = CACHE / f"composite-N{y}W{x}.tif"
     if dest.exists():
         return dest
     n, e, s, w = BOUNDS
@@ -91,14 +74,10 @@ def reflectance(tile, wide=False):
         rasterio.open(url) as src,
     ):
         bounds = (
-            src.bounds
-            if wide
-            else (
-                max(-x, LON - w / EAST),
-                max(y, LAT - s / SOUTH),
-                min(1 - x, LON - e / EAST),
-                min(y + 1, LAT - n / SOUTH),
-            )
+            max(-x, LON - w / EAST),
+            max(y, LAT - s / SOUTH),
+            min(1 - x, LON - e / EAST),
+            min(y + 1, LAT - n / SOUTH),
         )
         crop = from_bounds(*bounds, src.transform)
         window = Window(
@@ -107,14 +86,8 @@ def reflectance(tile, wide=False):
             int(crop.width) + 2,
             int(crop.height) + 2,
         ).intersection(Window(0, 0, src.width, src.height))
-        if wide:
-            # use the source cloud-optimized tiff's fourfold overview.
-            window = Window(0, 0, src.width, src.height)
-            data = src.read(out_shape=(4, 3000, 3000))
-            transform = src.transform * rasterio.Affine.scale(4)
-        else:
-            data = src.read(window=window)
-            transform = src.window_transform(window)
+        data = src.read(window=window)
+        transform = src.window_transform(window)
         with rasterio.open(
             dest.with_suffix(".part"),
             "w",
@@ -131,18 +104,13 @@ def reflectance(tile, wide=False):
     return dest
 
 
-def imagery(wide=False):
+def imagery():
     with ThreadPoolExecutor(4) as pool:
         tiles = list(
-            pool.map(
-                lambda tile: reflectance(tile, wide),
-                [(y, x) for y in (50, 51) for x in range(114, 117 if wide else 116)],
-            )
+            pool.map(reflectance, [(y, x) for y in (50, 51) for x in range(114, 116)])
         )
     image, transform = merge(tiles)
     n, e, s, w = BOUNDS
-    if wide:
-        n, e, s, w = -100000, -68000, 100000, 132000
     half = (s - n) / 8192
     x = np.linspace(n + half, s - half, 4096)[:, None]
     z = np.linspace(w - half, e + half, 4096)
@@ -158,12 +126,10 @@ def imagery(wide=False):
     rgb += green[:, :, None] * [-10, 13, -9]
     rgb += ([32, 104, 119] - rgb) * water[:, :, None]
     rgb = np.clip(rgb, 0, 255).astype("uint8")
-    dest = ROOT / ("foothills.webp" if wide else "world.webp")
-    Image.fromarray(rgb).save(dest, quality=78 if wide else 88, method=5)
+    Image.fromarray(rgb).save(ROOT / "world.webp", quality=88, method=5)
     print("rgb", rgb.mean(axis=(0, 1)), "water", water.mean())
 
 
 if __name__ == "__main__":
     elevation()
     imagery()
-    imagery(wide=True)

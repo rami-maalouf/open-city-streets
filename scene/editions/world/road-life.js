@@ -332,7 +332,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
       if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
-      // in the foothills the highway verge has spruce stands and open shoulders.
+      // in the foothills the highway has open shoulders.
       if (calgary && s.z > 11500 && /Trans-Canada Highway|Highway 1A/.test(s.name)) continue;
       const { dx, dz, width } = s;
       const yaw = Math.atan2(-dx, -dz);
@@ -409,7 +409,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             pz = b - dx * side * 1.6;
           const slope = height(px + dx, pz + dz) - height(px - dx, pz - dz);
           put(pools, px, height(px, pz) + 0.154, pz, h, 1, h * 1.55, yaw, null, Math.atan2(slope, 2));
-        } else if (width < 14 || dubai) {
+        } else if (dubai || (width < 14 && !place.land)) {
+          // the land grows its own trees where the satellite sees them.
           const h = (dubai ? 6.2 : 3.9) + (seed % 17) * 0.109;
           put(posts, x, y + h * 0.5, z, 0.31, h, 0.31, 0, 0x79624a);
           const scale = dubai ? 1 : 1.7 + (seed % 11) * 0.07;

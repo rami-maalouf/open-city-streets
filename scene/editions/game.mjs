@@ -69,11 +69,17 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
-  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb"]) {
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
   }
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);
+  // the tiles of the land and the scans that lie on them. start clean, so nothing of an older cut stays.
+  for (const [from, name] of [[source("land"), "land"], [join(import.meta.dir, "world/earth"), "earth"]]) {
+    await rm(join(root, "deck", name), { recursive: true, force: true });
+    if (await Bun.file(join(from, name === "land" ? "far.bin" : "rock.webp")).exists())
+      await cp(from, join(root, "deck", name), { recursive: true });
+  }
   for (const name of ["location.js", "courses.js", "signs.js"]) await copy(source(name), "deck/" + name);
   // a city may supply a raised road simulation. the renderer and rust read
   // the same sampled cross sections so the tyres stay on the visible deck.
@@ -92,17 +98,16 @@ export async function stageGame(repo, root, city) {
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
     join(import.meta.dir, "activity/README.md"),
+    join(import.meta.dir, "land-sources.md"),
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];
-  if (city === "calgary") {
-    credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
-    await copy(source("region/foothills.webp"), "deck/foothills.webp");
-  }
+  if (city === "calgary") credits.push(source("region/terrain-sources.md"), source("landmark-sources.md"));
   if (city === "beirut") {
     credits.push(join(import.meta.dir, "../lebanon/README-sources.md"));
     // remove obsolete flight artwork and the old two-scene mode from the build cache.
     for (const name of [
+      "beirut-color.webp",
       "beirut-houses.bin",
       "cedar.js",
       "chart.js",
