@@ -20,6 +20,7 @@ export {
   Data3DTexture,
   DataArrayTexture,
   DataTexture,
+  DataUtils,
   DirectionalLight,
   DoubleSide,
   Raycaster,
@@ -84,8 +85,10 @@ export {
   LinearSRGBColorSpace,
   NoToneMapping,
   UnsignedByteType,
-  DataUtils,
   UniformsUtils,
+  LessDepth,
+  ShadowMaterial,
+  SrcAlphaFactor,
 } from "three";
 export { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";

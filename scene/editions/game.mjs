@@ -60,6 +60,7 @@ export async function stageGame(repo, root, city) {
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
   await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
+  await cp(join(repo, "deck/people"), join(root, "deck/people"), { recursive: true });
   // incremental city builds must drop assets that have left the roster.
   const packs = join(root, "deck/characters");
   await mkdir(packs, { recursive: true });

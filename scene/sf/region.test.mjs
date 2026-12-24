@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { campus } from "./deck/campus.js";
 import { oakland } from "./deck/oakland.js";
+import { cableTracks } from "./deck/cable-lines.js";
 
 const binary = (path) => Bun.file(import.meta.dir + "/" + path);
 const world = JSON.parse(
@@ -178,6 +179,23 @@ test("hill streets keep the seven painted houses, the block alignments and conne
     segments,
     homes,
   );
+});
+
+test("the cables run below their streets, in one line where the street has one direction", () => {
+  const tracks = cableTracks(world.roads), streets = new Map(world.roads.map((road) => [road[0], []]));
+  for (const [name, , , , p] of world.roads) for (let k = 0; k < p.length - 2; k += 2) streets.get(name).push([p[k], p[k + 1], p[k + 2] - p[k], p[k + 3] - p[k + 1]]);
+  const off = (name, [x, z]) => Math.min(...streets.get(name).map(([a, b, dx, dz]) => {
+    const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a - t * dx, z - b - t * dz);
+  }));
+  // hyde street falls to the bay with two tracks, and jackson street climbs with one.
+  const near = (x, z, name) => tracks.flatMap(([, points]) => points).filter((p) => Math.hypot(p[0] - x, p[1] - z) < 90 && off(name, p) < 1.9).map((p) => off(name, p));
+  const hyde = near(-960, 2004, "Hyde Street"), jackson = near(-120, 1500, "Jackson Street");
+  expect(hyde.length).toBeGreaterThan(3);
+  expect(Math.min(...hyde)).toBeGreaterThan(1.6);
+  expect(jackson.length).toBeGreaterThan(1);
+  expect(Math.max(...jackson)).toBeLessThan(0.1);
+  expect(tracks.every(([kind, points]) => kind === "cable" && points.length > 1)).toBe(true);
 });
 
 test("east bay atlas starts follow their pinned roads and clear the collision footprints", () => {
