@@ -72,18 +72,19 @@ const mirrors = `
   // the road with its lines and its kerb, and where the last picture shows the same piece of
   // it, with every repair.
   vec3 roadAt(highp vec3 spot, vec3 shine) {
-    vec3 road = streetTone(spot.xz, spot.y > 5. ? 1 : 0) * shine;
+    vec4 seen = vec4(0.);
+    float sure = 0.;
     highp vec4 p = lastLens * vec4(spot, 1.);
     if (p.w > .2) {
       highp vec2 uv = p.xy / p.w * .5 + .5, size = vec2(textureSize(lastPicture, 0));
       vec2 margin = smoothstep(vec2(0.), vec2(.04), min(uv, 1. - uv));
-      float sure = margin.x * margin.y;
+      sure = margin.x * margin.y;
       if (sure > 0.) {
-        vec4 seen = textureLod(lastPicture, uv, max(0., log2(length(fwidth(uv) * size))));
-        road = mix(road, seen.rgb, sure * smoothstep(.09, .03, abs(seen.a / p.w - 1.)));
+        seen = textureLod(lastPicture, uv, max(0., log2(length(fwidth(uv) * size))));
+        sure *= smoothstep(.09, .03, abs(seen.a / p.w - 1.));
       }
     }
-    return road;
+    return sure == 1. ? seen.rgb : mix(streetTone(spot.xz, spot.y > 5. ? 1 : 0) * shine, seen.rgb, sure);
   }
 
   // what stands around the street: walls below their real roofs, and the sky above them.
@@ -144,8 +145,8 @@ const lights = `
   #ifdef USE_CLEARCOAT
     clearcoatSpecularDirect *= seen;
     look = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix);
-    // what stands ahead of the car shows on its roof and its windows as it is.
-    vec4 ahead = seenAlong(herePoint, look, .05);
+    // what stands ahead of the car shows on its roof and its windows as it is. nothing is closer than two metres.
+    vec4 ahead = seenAlong(herePoint, look, .02, 2., 12);
     vec3 there = vec3(0.);
     if (carIndoors) there = strips(herePoint, look);
     else if (ahead.a < 1.) {

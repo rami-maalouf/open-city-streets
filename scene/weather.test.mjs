@@ -222,7 +222,10 @@ test("changing weather leaves the lamps to the clock, composes with streetlamps 
     weather.dispose();
     expect([light.overcast.value, light.wetness.value, light.snowfall.value]).toEqual([0, 0, 0]);
     expect(scene.getObjectByName("precipitation")).toBeUndefined();
-    expect(road.onBeforeCompile).toBe(lamp);
+    // the lamp of the road stays, the snow is gone.
+    const after = { uniforms: {}, vertexShader: "", fragmentShader: "#include <normal_fragment_maps>" };
+    road.onBeforeCompile(after);
+    expect(after).toEqual({ uniforms: { lamp: { value: 1 } }, vertexShader: "", fragmentShader: "#include <normal_fragment_maps>" });
     road.dispose();
     street.geometry.dispose();
   });

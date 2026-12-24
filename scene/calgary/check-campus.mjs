@@ -73,7 +73,8 @@ try {
             return walking === 1 && a < -3400 && b < 4686;
           },
           null,
-          { timeout: 35000 },
+          // the walk is 70 m long and takes 38 seconds.
+          { timeout: 70000 },
         );
       } finally {
         await page.keyboard.up("w");

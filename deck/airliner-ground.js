@@ -36,7 +36,7 @@ export const beneath = `
   uniform vec4 flyerWing;
   float across(float at, float far) { return at / sqrt(at * at + far * far); }
   highp vec3 fromFlyer(highp vec3 spot) {
-    highp vec4 at = flyerLens * vec4(spot * 2. - 1., 1.);
+    highp vec4 at = flyerLens * vec4(spot, 1.);
     return at.xyz / at.w;
   }
   // whether a place on the screen lies in the shadow or close below. the sky is too far away.

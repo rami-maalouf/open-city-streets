@@ -76,7 +76,7 @@ const exhaust = {
   sedan: [0.421, 0.242, 2.404],
 };
 
-export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
+export function tyreEffects(scene, camera, texture = canvasMap) {
   const random = randomStream(262);
   // the left half of the picture is haze and the right half water.
   const mist = mistBatch(texture(256, 128, (ctx) => {
@@ -107,8 +107,6 @@ export function tyreEffects(scene, camera, renderer, texture = canvasMap) {
   const group = new T.Group();
   group.add(marks, mist);
   scene.add(group);
-  // compile the two variants while loading, before the first handbrake turn.
-  renderer?.compileAsync(group, camera, scene);
   const previous = [new T.Vector3(), new T.Vector3()];
   const point = new T.Vector3(), stamp = new T.Object3D(), shade = new T.Color();
   const right = new T.Vector3(), up = new T.Vector3();

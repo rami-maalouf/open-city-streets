@@ -14,6 +14,7 @@ import * as T from "./three.js";
 import { light } from "./air.js";
 import { cityView, rangeList, rangeMesh } from "./blocks.js";
 import { cellNumber, cellOf, cellSize } from "./cells.js";
+import { addLayer } from "./layers.js";
 import { sameRepeat, shareNormalUv } from "./lean.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
@@ -277,13 +278,7 @@ export function createDaylight(renderer, city, changed) {
         if (!material.isMeshStandardMaterial || attached.has(material) || !sameRepeat(material) ||
           ["asphalt", "white", "yellow"].includes(material.name)) continue;
         attached.add(material);
-        const { onBeforeCompile } = material, key = material.customProgramCacheKey() + "-uv";
-        material.customProgramCacheKey = () => key;
-        material.onBeforeCompile = (shader, context) => {
-          onBeforeCompile.call(material, shader, context);
-          shareNormalUv(shader, "vMapUv");
-        };
-        material.needsUpdate = true;
+        addLayer(material, "uv", {}, (shader) => shareNormalUv(shader, "vMapUv"));
       }
     });
   }
