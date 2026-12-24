@@ -27,6 +27,8 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
       await Promise.all(shared.map((file) => stage("../deck", file)));
       await stage("editions/world", "activity-profile.js");
       for (const file of ["location.js", "signs.js", "courses.js"]) await stage(city, file);
+      const own = await readdir(join(scene, city, "deck"));
+      for (const file of own.filter((name) => name.endsWith(".js"))) await stage(city + "/deck", file);
       const { place } = await import(join(dir, "location.js"));
       const { activityAt } = await import(join(dir, "activity-profile.js"));
       const { demand } = await import(join(dir, "traffic-flow.js"));

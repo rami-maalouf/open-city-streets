@@ -570,7 +570,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
   if (citySigns) {
     // the other cities build on these.
     for (const make of [...packs.values()]) make();
-    citySigns(settings);
+    citySigns(settings, rock);
     if (settings.shopfront) shopWindows(settings.shopfront, canvasMap);
   } else {
     later(["nathanLights", "nathanPool"], () => nathanPhillipsMaterials(sign));
