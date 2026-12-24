@@ -121,6 +121,8 @@ try {
       if (!car) return;
       const { x, y, z } = car.position;
       Object.assign(log, { scene, renderer });
+      // the mirrors draw the scene too, with cameras of their own.
+      if (Math.abs(camera.aspect * innerHeight - innerWidth) < 9) log.camera = camera;
       const last = log.frames.at(-1),
         now = performance.now();
       if (last?.x === x && last.z === z) return;
@@ -135,15 +137,19 @@ try {
       frame.now = performance.now();
     };
     // everything that stands beside the road: the houses, the lamps, the crowns of the trees, and the squares with
-    // the rails, the fences, the signs and the masts.
+    // the rails, the fences, the signs and the masts. the game also keeps some crowns ready beside the picture, and
+    // which ones depends on the way the car came. only those in the picture count.
     log.standing = () => {
       const places = new Set(),
-        { x, z } = log.frames.at(-1);
+        { x, z } = log.frames.at(-1),
+        e = log.camera.matrixWorld.elements,
+        wide = Math.cos(Math.atan(1 / log.camera.projectionMatrix.elements[0]));
+      const seen = (a, b) => -(a * e[8] + b * e[10]) > wide * Math.hypot(a, b) * Math.hypot(e[8], e[10]);
       scene: log.scene.traverse((mesh) => {
         if (!mesh.visible || !mesh.geometry) return;
         const { spot, position } = mesh.geometry.attributes;
         for (let k = 0; spot && k < mesh.geometry.instanceCount; k++)
-          if (Math.hypot(spot.getX(k) - x, spot.getZ(k) - z) < 160) places.add(`tree ${spot.getX(k).toFixed(1)} ${spot.getZ(k).toFixed(1)}`);
+          if (Math.hypot(spot.getX(k) - x, spot.getZ(k) - z) < 160 && seen(spot.getX(k) - e[12], spot.getZ(k) - e[14])) places.add(`tree ${spot.getX(k).toFixed(1)} ${spot.getZ(k).toFixed(1)}`);
         if (mesh.parent?.parent?.name === "roadside" && position.count > 4) {
           let sum = 0;
           for (let k = 0; k < position.array.length; k++) sum = (sum * 31 + Math.round(position.array[k] * 100)) | 0;
@@ -152,7 +158,7 @@ try {
         if (!mesh.isInstancedMesh) return;
         const m = mesh.instanceMatrix.array;
         for (let k = 12; k < mesh.count * 16; k += 16)
-          if (Math.hypot(m[k] - x, m[k + 2] - z) < 160) places.add(`${m[k].toFixed(1)} ${m[k + 2].toFixed(1)}`);
+          if (Math.hypot(m[k] - x, m[k + 2] - z) < 160) places.add(`${mesh.name || mesh.parent?.name || "thing"} ${m[k].toFixed(1)} ${m[k + 2].toFixed(1)}`);
       });
       return [...places];
     };
@@ -180,7 +186,7 @@ try {
       if (step > steepest[0]) steepest = [step, sign * (b.z - edge)];
       if (b.now - a.now > longest[0]) longest = [b.now - a.now, sign * (b.z - edge)];
     }
-    console.log(way, "over the edge:", frames.length, "frames, the longest", longest[0].toFixed(0), "ms at", longest[1].toFixed(0), "m, the largest step", steepest[0].toFixed(3), "m at", steepest[1]?.toFixed(0), "m");
+    console.log(way, "over the edge:", frames.length, "frames, the longest", longest[0].toFixed(0), "ms at", longest[1].toFixed(0), "m, the largest step", steepest[0].toFixed(3), "m" + (steepest.length > 1 ? ` at ${steepest[1].toFixed(0)} m` : ""));
     assert.ok(steepest[0] < 0.03, `the road jumps by ${steepest[0]} m`);
     // near hills grow as the car comes closer. the ten metres over the edge must not change more than the ten metres
     // before them and behind them.
@@ -197,6 +203,7 @@ try {
   const session = await page.context().newCDPSession(page);
   const stops = [...Array(15).keys()].map((k) => 11000 + 6000 * k).filter((z) => z < end),
     seen = new Map(),
+    gone = [],
     laps = [];
   let things = 0,
     kept = 0;
@@ -223,7 +230,8 @@ try {
             first = seen.get(key),
             stayed = first.filter((p) => now.has(p)).length / Math.max(1, first.length);
           kept += first.filter((p) => now.has(p)).length;
-          assert.ok(stayed > 0.85, `${key}: only ${Math.round(100 * stayed)}% of ${first.length} things stand where they stood`);
+          gone.push(...first.filter((p) => !now.has(p)).map((p) => `${key}: ${p}`));
+          assert.ok(stayed > 0.95, `${key}: only ${Math.round(100 * stayed)}% of ${first.length} things stand where they stood`);
         }
         await session.send("HeapProfiler.collectGarbage");
         const used = await page.evaluate(() => ({ heap: performance.memory.usedJSHeapSize / 1e6, ...ride.renderer.info.memory }));
@@ -233,6 +241,7 @@ try {
     console.log("lap", lap + 1, "at most", most.heap.toFixed(0), "MB,", most.geometries, "geometries,", most.textures, "textures");
   }
   console.log(kept, "of", things, "things beside the road stand where they stood on the first lap");
+  if (gone.length) console.log("  not there:", gone.slice(0, 12).join(", "));
   for (const key in laps[0]) assert.ok(laps[1][key] < laps[0][key] * 1.06 + 4, `${key} grows from lap to lap`);
   assert.deepEqual(errors, []);
 } finally {
