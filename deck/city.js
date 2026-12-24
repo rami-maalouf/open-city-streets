@@ -57,6 +57,7 @@ let early = attempt();
 function mount(world) {
   const opening = early ?? attempt(), { events, scene, arrival } = opening, { signal } = events;
   early = null;
+  opening.awake?.();
   const view = document.createElement("div");
   view.className = "road-view";
   world.dataset.city = place.key;
