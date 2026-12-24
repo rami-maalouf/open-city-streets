@@ -4,6 +4,7 @@ import * as T from "./three.js";
 import { createShell, eased, foil, steps } from "./airliner-shell.js";
 import { finishes } from "./airliner-skin.js";
 import { regions } from "./airliner-paint.js";
+import { whole } from "./pace.js";
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -23,7 +24,9 @@ function ribs(rows, from, to, step) {
   return marks.slice(1).flatMap((x, i) => steps(Math.max(1, Math.ceil((x - marks[i]) / step)), marks[i], x).slice(i ? 1 : 0));
 }
 
-export function buildAircraft(spec, jet) {
+export const buildAircraft = (spec, jet) => whole(aircraftParts(spec, jet));
+// the same in short steps, see pace.js.
+export function* aircraftParts(spec, jet) {
   const shell = createShell(finishes, regions);
   const joints = [{ kind: "body" }];
   const joint = (kind, at, more) => joints.push({ kind, at, ...more }) - 1;
@@ -379,12 +382,15 @@ export function buildAircraft(spec, jet) {
   const around = 48, split = Math.min(4, spec.body.length - 2);
   shell.hull(spec.body, "body", { around, dense: 2, to: split });
   for (const side of [-1, 1]) {
+    yield;
     wing(side);
+    yield;
     tail(side);
-    if (jet) for (const pod of spec.engines ?? [spec.engine]) jetEngine(side, pod);
+    if (jet) for (const pod of spec.engines ?? [spec.engine]) yield jetEngine(side, pod);
     else propEngine(side);
   }
   fin();
+  yield;
   if (spec.fence) fences();
   if (!jet) {
     // the fairing that carries the wing, the ridge ahead of the fin and the body on top of it.
@@ -396,12 +402,15 @@ export function buildAircraft(spec, jet) {
     shell.hull([[front - 3.9, 0.02, y + 0.6, y + 0.78, y + 0.4], [front - 2.2, 0.07, y + 0.6, y + 0.98, y + 0.2], [front - 0.9, 0.12, y + 0.6, y + 1.28, y + 0.2], [front + 0.4, 0.18, y + 0.7, y + 1.75, y + 0.2], [front + 1.8, 0.24, y + 0.9, y + 2.45, y + 0.2]], "white", { around: 14, dense: 2 });
   }
   details();
+  yield;
   shell.section("back");
   shell.hull(spec.body, "body", { around, dense: 2, from: split });
   const [end, r, y] = spec.body.at(-1);
   shell.turned([0, y, end], [0, y, end + 1], [[0, r], [0.4 * r, 0.8 * r], [0.4 * r, 0.8 * r], [0.1 * r, 0.7 * r], [0, 0.001]], "soot", { around: 18 });
   shell.section("gear");
+  yield;
   gear();
+  yield;
   return { joints, ...shell.geometry(["body", "back", "gear"]) };
 
   // the plates across the wing tips of the a380.

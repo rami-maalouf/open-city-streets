@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { roadway } from "./street-finish.js";
+import { createGrowth } from "./pace.js";
 import { numberOf } from "./street-map.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -87,7 +88,7 @@ function gantries() {
 
 // field order matches region/motorways.py and the physics module. every group
 // of subdivisions has equal length along one edge of the regional road graph.
-function network(buffer) {
+function* network(buffer) {
   const header = new Uint32Array(buffer, 0, 8);
   if (header[0] !== 0x31425844) throw new Error("Unknown Dubai road profile");
   const rows = new Float32Array(buffer, 32, header[1] * stride);
@@ -97,6 +98,7 @@ function network(buffer) {
   const phase = new Float64Array(header[1]);
   let distance = 0;
   for (let i = 0; i < rows.length; i += stride) {
+    if (i % (stride * 1000) === 0) yield;
     const r = rows[i + 8],
       k = rows[i + 9];
     if (!edges.has(r)) {
@@ -125,7 +127,8 @@ function network(buffer) {
   return { chunks, rows, phase, rise, lights, clear: poleClearance(buffer), replaces: (r) => edges.has(r) };
 }
 
-function meshTile(chunk, profile, height, materials, data, roads) {
+// a tile grows piece by piece, so that it never holds up a frame.
+function* meshTile(chunk, profile, height, materials, data, roads) {
   const { rows: list, phase } = profile;
   const group = new T.Group();
   const surfaces = materials.map(() => ({ points: [], uv: [], colors: [], indices: [], lamps: [] }));
@@ -166,6 +169,7 @@ function meshTile(chunk, profile, height, materials, data, roads) {
   }
 
   for (const i of chunk.segments) {
+    yield;
     const x = list[i],
       z = list[i + 1],
       u = list[i + 2],
@@ -377,10 +381,10 @@ function overRoad(roads, data, x, z, rise) {
   return false;
 }
 
-export async function motorways({ scene, data, height, roads, signal }) {
+export async function motorways({ scene, data, height, roads, signal, pace }) {
   const response = await fetch(new URL("./motorways.bin", import.meta.url), { signal });
   if (!response.ok) throw new Error("Dubai motorway data missing");
-  const profile = network(await response.arrayBuffer());
+  const profile = await pace.walk(network(await response.arrayBuffer()));
   const signs = gantries();
   const materials = [
     new T.MeshStandardMaterial({ side: T.DoubleSide }),
@@ -433,7 +437,8 @@ export async function motorways({ scene, data, height, roads, signal }) {
     pose.roadPitch = Math.atan2(height(pose.x + dx, pose.z + dz) - height(pose.x - dx, pose.z - dz), 4);
     return true;
   }
-  const loaded = new Map();
+  const loaded = new Map(), tend = createGrowth();
+  let busy = false;
   function drop(id, tile) {
     tile.removeFromParent();
     for (const mesh of tile.children) mesh.geometry.dispose();
@@ -448,24 +453,29 @@ export async function motorways({ scene, data, height, roads, signal }) {
       const { a, b } = profile.chunks.get(id);
       if (range < 0 || Math.max(Math.abs(a - i), Math.abs(b - j)) > range + 1) drop(id, tile);
     }
-    const start = performance.now();
+    // the nearest first. the tile below the player stands at once.
+    const deadline = performance.now() + 3;
+    busy = true;
     for (let n = 0; n <= range; n++) {
       for (let a = i - n; a <= i + n; a++)
         for (let b = j - n; b <= j + n; b++) {
           const id = key(a, b),
             chunk = profile.chunks.get(id);
           if (!chunk || loaded.has(id)) continue;
-          const tile = meshTile(chunk, profile, height, materials, data, roads);
+          const end = n || scene.early ? deadline : Infinity;
+          const tile = tend(id, () => meshTile(chunk, profile, height, materials, data, roads), end);
+          if (!tile) return;
           loaded.set(id, tile);
           scene.add(tile);
-          if (n > 0 && performance.now() - start > 3) return;
+          if (performance.now() > end) return;
         }
     }
+    busy = false;
   }
   function dispose() {
     for (const [id, tile] of loaded) drop(id, tile);
     for (const m of materials) m.dispose();
     signs.dispose();
   }
-  return { update, dispose, arrival, position, rise: profile.rise, replaces: profile.replaces };
+  return { update, busy: () => busy, dispose, arrival, position, rise: profile.rise, replaces: profile.replaces };
 }

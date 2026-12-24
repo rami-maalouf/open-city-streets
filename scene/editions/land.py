@@ -261,7 +261,7 @@ class Land:
         # a cut takes minutes, so the old tiles stay in place until the new ones are complete.
         self.place = SCENE / name / "land"
         self.out = SCENE / name / "land.part"
-        survey = json.loads(gzip.open(deck / "world.json.gz").read())
+        survey = json.loads(gzip.open(SCENE / name / "region/world.json.gz").read())
         self.houses = np.empty((0, 6))
         if extract:
             self.houses = footprints(extract, city, np.array([b[:2] for b in survey["buildings"]]))

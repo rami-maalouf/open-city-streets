@@ -12,7 +12,7 @@ const size = 120;
 const cell = (x) => Math.floor(x / size);
 const key = (i, j) => i * 4096 + j;
 
-export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
+export async function neighborhoods({ scene, data, height, maps, schedule, trees, pace }) {
   const links = data.hills.links.concat(data.eastBay.links);
   const material = houseMaterial(maps),
     boards = streetSigns(),
@@ -26,7 +26,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
     ([name, , , , p]) =>
       name === "Lombard Street" && p[0] === -887.5 && p[1] === 1993.3 && p.at(-1) === 1848.5,
   );
-  const switchbacks = lombard({ road: data.roads.at(winding), height });
+  const switchbacks = await pace.walk(lombard({ road: data.roads.at(winding), height }));
   scene.add(switchbacks);
   function tile(x, z) {
     const i = cell(x),
@@ -47,13 +47,17 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
       });
     return tiles.get(id);
   }
+  await pace.rest();
   for (const h of data.hills.homes) tile(h[0], h[1]).houses.push(h);
+  await pace.rest();
   for (const lot of data.eastBay.lots) {
     // six-value envelopes belong to the hand-built landmarks.
     if (lot[6]) tile(lot[0], lot[1]).lots.push(lot);
   }
   for (const [x, z] of data.eastBay.trees) tile(x, z).trees.push([x, z]);
+  await pace.rest();
   const landscape = parks(data.eastBay, tile, size, height);
+  await pace.rest();
   const degree = new Map();
   for (const [r, k] of links) {
     residential.add(r * 65536 + k);
@@ -63,6 +67,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
       degree.set(id, (degree.get(id) ?? 0) + 1);
     }
   }
+  await pace.rest();
   const corner = (x, z) => degree.get(x + "," + z) > 2;
   for (const [r, k] of links) {
     const [name, width, , , p] = data.roads.at(r);
@@ -78,6 +83,8 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
     paved.add(r * 65536 + k);
     tile((a + c) / 2, (b + d) / 2).streets.push([a, b, c, d, width / 2, corner(a, b), corner(c, d), name]);
   }
+  await pace.rest();
+  const tracks = cableTracks(data.roads);
   // how much of the left and of the right wall of a house stands free, and whether a street passes there.
   function beside([x, z, width, depth, , angle]) {
     const c = Math.cos(angle),
@@ -167,8 +174,10 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
     }
     mesh.traverse((part) => part.geometry?.dispose());
   }
+  let busy = false;
   function stream(p, flight) {
     const pending = [];
+    busy = false;
     for (const block of tiles.values()) {
       const distance = Math.hypot(p.x - block.x, p.z - block.z);
       const high = !flight && distance < (block.near ? 335 : 272);
@@ -209,6 +218,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
         if (kind === "near" && block.far) block.far.visible = false;
       }
       if (performance.now() > deadline) {
+        busy = true;
         schedule();
         break;
       }
@@ -216,7 +226,8 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
   }
   return {
     drawMap: landscape.drawMap,
-    tracks: cableTracks(data.roads),
+    tracks,
+    busy: () => busy,
     paves: (r, k) => paved.has(r * 65536 + k),
     groundOf: (r) => (r === winding ? "brick" : undefined),
     trafficSpeed: (r) => (r === winding ? 2.55 : undefined),

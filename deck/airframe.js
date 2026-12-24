@@ -7,13 +7,14 @@ import { airlineFor } from "./airlines.js";
 import { aircraftShape } from "./airliner-shapes.js";
 import { flyer, flyerFrom } from "./airliner-ground.js";
 import { createLamps, lampsOf, switches } from "./airliner-lamps.js";
-import { liveryPaint } from "./airliner-paint.js";
+import { liverySteps } from "./airliner-paint.js";
 import { mist } from "./mist.js";
 import { follow } from "./motion.js";
-import { buildAircraft } from "./airliner-parts.js";
+import { aircraftParts } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
 import { depthMaterial, jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
 import { createThreads, createWake } from "./airliner-wake.js";
+import { whole } from "./pace.js";
 import { createPropellerDisc } from "./propeller-disc.js";
 
 const tau = 2 * Math.PI;
@@ -25,9 +26,9 @@ const reachOf = (spec) => Math.hypot(spec.length, spec.span, spec.height) / 2 + 
 
 // all aircraft of a type share their points and what each point sees of the sky.
 const types = new Map();
-function typeOf({ type, jet }) {
+function* typeSteps({ type, jet }) {
   if (!types.has(type)) {
-    const spec = aircraftShape(type), built = buildAircraft(spec, jet);
+    const spec = aircraftShape(type), built = yield* aircraftParts(spec, jet);
     built.geometry.computeBoundingBox();
     built.geometry.computeBoundingSphere();
     // the wings bend and the wheels move, so leave them some room.
@@ -36,11 +37,12 @@ function typeOf({ type, jet }) {
   }
   return types.get(type);
 }
+const typeOf = (profile) => whole(typeSteps(profile));
 
 // the parked aircraft of an airline wears the same picture as the one that you fly.
 const liveries = new Map();
-function dress(profile, spec) {
-  if (!liveries.has(profile)) liveries.set(profile, liveryPaint(profile, spec));
+function* dressSteps(profile, spec) {
+  if (!liveries.has(profile)) liveries.set(profile, yield* liverySteps(profile, spec));
   const material = skinMaterial(skinUniforms(liveries.get(profile), spec, profile.jet));
   const { joints, bend, shadeCentre } = material.uniforms;
   for (let i = 0; i < jointCount; i++) for (let k = 0; k < 3; k++) joints.value[i * 12 + k * 5] = 1;
@@ -82,7 +84,7 @@ function shadeOf(renderer) {
 
 function build(profile) {
   const type = typeOf(profile), { spec, joints, ranges, geometry } = type, { jet } = profile;
-  const mesh = part(type, dress(profile, spec), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;
+  const mesh = part(type, whole(dressSteps(profile, spec)), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;
   mesh.name = profile.name + " " + profile.model;
   // vapour leaves the wing at its outermost point, or at the outer end of the flaps.
   const { position } = geometry.attributes, [out] = spec.flaps.at(-1).slice(1), row = spec.wing.find(([x]) => x >= out);
@@ -314,9 +316,15 @@ const blades07 = 0.7 * 4.11 * Math.PI;
 
 // the other aircraft: nothing moves on them but the gear, which can go.
 const clothes = new Map();
-export function createTrafficAircraft(jet, airport) {
-  const profile = airlineFor(airport, jet), type = typeOf(profile);
-  if (!clothes.has(profile)) clothes.set(profile, dress(profile, type.spec));
+export const createTrafficAircraft = (jet, airport) => whole(trafficAircraft(jet, airport));
+// the same in short steps, see pace.js.
+export function* trafficAircraft(jet, airport) {
+  const profile = airlineFor(airport, jet), type = yield* typeSteps(profile);
+  yield;
+  if (!clothes.has(profile)) {
+    clothes.set(profile, yield* dressSteps(profile, type.spec));
+    yield;
+  }
   const plane = part(type, clothes.get(profile), ["body", "back"]), gear = part(type, clothes.get(profile), ["gear"]);
   plane.name = profile.name + " " + profile.model;
   gear.name = "gear";

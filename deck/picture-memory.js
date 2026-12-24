@@ -19,6 +19,41 @@ export function complete(renderer, map, level = 0) {
   renderer.state.unbindTexture();
 }
 
+// a large drawing of the page in bands: how many bytes each has and what sends it. the last one makes the
+// smaller copies. nothing for a small drawing, and for one that the page cannot read quickly. to send it
+// at once would stop the page for two milliseconds with each megabyte.
+export function bandsOf(renderer, map, most = 1e6) {
+  const { image, version, generateMipmaps } = map, { width, height } = image, { source } = map;
+  if (!map.isCanvasTexture || map.flipY || map.premultiplyAlpha || 4 * width * height < 2 * most) return null;
+  if (renderer.properties.get(map).__version === version) return null;
+  const page = image.getContext("2d");
+  if (!page?.getContextAttributes().willReadFrequently) return null;
+  const rows = Math.max(1, Math.floor(most / (4 * width))), bands = [];
+  for (let top = 0; top < height; top += rows) {
+    const tall = Math.min(rows, height - top);
+    bands.push({
+      bytes: 4 * width * tall,
+      run() {
+        // three.js sets the memory aside, and leaves the content to the bands.
+        if (!top) {
+          source.dataReady = false;
+          renderer.initTexture(map);
+          map.generateMipmaps = false;
+        }
+        const { data } = page.getImageData(0, top, width, tall);
+        renderer.copyTextureToTexture(new T.DataTexture(data, width, tall), map, null, new T.Vector2(0, top));
+        if (top + tall < height) return;
+        source.dataReady = true;
+        map.generateMipmaps = generateMipmaps;
+        // whoever drew on it meanwhile gets it sent once more.
+        if (map.version !== version) map.needsUpdate = true;
+        else if (generateMipmaps) complete(renderer, map);
+      },
+    });
+  }
+  return bands;
+}
+
 // send a large picture in bands, so that no frame waits for all of it. send(bytes, run) says when the card
 // takes the next one, see warmup.js. the picture on the page is gone afterwards.
 export async function sendInBands(renderer, send, map, image, most = 1e6) {

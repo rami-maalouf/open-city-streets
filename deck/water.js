@@ -6,8 +6,9 @@ import { light } from "./air.js";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // a square of wind waves that repeats. red and green hold the slope and blue its square, so
-// the coarser copies still know how rough the water is where its waves are too small to see.
-function waves(size = 256) {
+// the coarser copies still know how rough the water is where its waves are too small to see. it comes
+// in short steps, see pace.js.
+function* waves(size = 256) {
   const south = new Float32Array(size * size),
     west = new Float32Array(size * size);
   let seed = 11;
@@ -32,6 +33,7 @@ function waves(size = 256) {
         [x, y] = [x * c - y * s, x * s + y * c];
       }
     }
+    yield;
   }
   const scale = Math.sqrt((2 * size * size) / south.reduce((sum, v, k) => sum + v * v + west[k] * west[k], 0));
   const pixels = new Uint8Array(size * size * 4);
@@ -53,8 +55,8 @@ export const sea = {
   chop: { value: 1 },
   surf: { value: 0.5 },
 };
-export function openWater({ chop, surf }) {
-  sea.waveMap.value ??= waves();
+export function* openWater({ chop, surf }) {
+  sea.waveMap.value ??= yield* waves();
   sea.chop.value = chop;
   sea.surf.value = surf;
 }

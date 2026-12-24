@@ -2,7 +2,7 @@ import { airlineFor } from "./airlines.js";
 import { aircraftShape } from "./airliner-shapes.js";
 import * as THREE from "./three.js";
 import { axis, equipment, layer } from "./airport-geometry.js";
-import { createTrafficAircraft } from "./airframe.js";
+import { trafficAircraft } from "./airframe.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { sunlight } from "./time.js";
 import { airside } from "./street-finish.js";
@@ -191,7 +191,7 @@ function runway(line, parts, paint, labels) {
 
 // reserve the route from the access point to the gate and both runway approaches.
 // the concourse is representative architecture anchored to the game apron.
-function concourse(site, lines, aircraft, parts, paint, labels, roads) {
+function* concourse(site, lines, aircraft, parts, paint, labels, roads) {
   const line = lines[0],
     p = line.point,
     angle = line.angle;
@@ -261,7 +261,7 @@ function concourse(site, lines, aircraft, parts, paint, labels, roads) {
     box(p(s - 5, 119), 5, 20, 3.2, 3.4, 0xd2d6da, angle);
     box(p(s - 5, 119), 5.1, 20.1, 1.22, 3.55, 0x355065, angle);
     box(p(s - 5, 111), 2.2, 1.6, 4.4, 1.64, 0x757d7d, angle);
-    aircraft(parking(s), angle - Math.PI / 2);
+    yield* aircraft(parking(s), angle - Math.PI / 2);
   }
   const mast = p(stand - 48, 148);
   box(mast, 22, 6, 22, 6, 0xa5a9aa, angle);
@@ -272,33 +272,40 @@ function concourse(site, lines, aircraft, parts, paint, labels, roads) {
   light(mast, 45.9, 0xff2020, 0.73);
 }
 
-function createSite(scene, site, roads) {
+// an airport comes in short steps, see pace.js.
+function* createSite(scene, site, roads) {
   const group = new THREE.Group();
   group.name = site.id + " airfield";
   const lines = site.runways.map(stripAxes);
   const parts = equipment(group);
   const paint = pavement(scene, group, site);
   const labels = markings(group, lines, site);
-  for (const strip of lines) runway(strip, parts, paint, labels);
-  const planeAt = ([x, z], angle) => {
-    const plane = createTrafficAircraft(true, site.id);
+  for (const strip of lines) {
+    yield;
+    runway(strip, parts, paint, labels);
+  }
+  function* planeAt([x, z], angle) {
+    yield;
+    const plane = yield* trafficAircraft(true, site.id);
     plane.position.set(x, 0.078, z);
     plane.rotation.y = angle;
     plane.userData.airfieldTraffic = true;
     group.add(plane);
     return plane;
-  };
+  }
   const gate = site.gate ?? lines[0].point(100, 60);
-  concourse(site, lines, planeAt, parts, paint, labels, roads);
-  const parked = planeAt(gate, lines[0].angle);
+  yield* concourse(site, lines, planeAt, parts, paint, labels, roads);
+  const parked = yield* planeAt(gate, lines[0].angle);
   parked.name = site.id + " boarding";
   const arrival = lines[1] ?? lines[0];
-  const traffic = planeAt(arrival.a, arrival.angle);
+  const traffic = yield* planeAt(arrival.a, arrival.angle);
   const gear = traffic.getObjectByName("gear");
+  yield;
   labels.finish();
+  yield;
   paint.finish();
+  yield;
   const lighting = parts.finish();
-  scene.add(group);
   function animate(player, seconds, dark, flight, live) {
     parked.visible = !flight;
     lighting(dark);
@@ -334,33 +341,53 @@ function createSite(scene, site, roads) {
   return { group, animate, dispose };
 }
 
-export function createAirports({ scene, data, signal }) {
-  const sites = new Map();
+export function createAirports({ scene, data, signal, schedule, prepare }) {
+  const sites = new Map(), growing = new Map();
   let seconds = 0;
+  // it grows between the pictures while it is far away, and stands there once the card has what it needs.
+  // somebody who comes out of the sky beside it waits for all of it.
+  function grow(airport, away) {
+    const { id } = airport, urgent = away < 2500 && !scene.early;
+    if (!growing.has(id)) growing.set(id, { steps: createSite(scene, airport, data.roads) });
+    const at = growing.get(id), end = urgent ? Infinity : performance.now() + 2;
+    while (!at.view && performance.now() < end) {
+      const { done, value } = at.steps.next();
+      if (!done) continue;
+      at.view = value;
+      prepare(value.group).then(() => (at.ready = true));
+    }
+    if (!at.view || !(at.ready || urgent)) {
+      schedule();
+      return null;
+    }
+    growing.delete(id);
+    sites.set(id, at.view);
+    scene.add(at.view.group);
+    return at.view;
+  }
   signal?.addEventListener(
     "abort",
     () => {
       for (const site of sites.values()) site.dispose();
       sites.clear();
+      growing.clear();
     },
     { once: true },
   );
-  return function update(pose, dt, hour, flight, liveCount) {
+  function update(pose, dt, hour, flight, liveCount) {
     if (signal?.aborted) return;
     const player = flight && typeof flight === "object" ? flight : pose;
     if (!player) return;
     seconds += Math.max(0, dt);
     const dark = sunlight(hour).lights;
     for (const airport of data.airports) {
-      const near = Math.hypot(player.x - airport.access[0], player.z - airport.access[1]) < 11600;
-      let view = sites.get(airport.id);
-      if (near && !view) {
-        view = createSite(scene, airport, data.roads);
-        sites.set(airport.id, view);
-      }
+      const away = Math.hypot(player.x - airport.access[0], player.z - airport.access[1]), near = away < 11600;
+      const view = sites.get(airport.id) ?? (near ? grow(airport, away) : null);
       if (!view) continue;
       view.group.visible = near;
       if (near) view.animate(player, seconds, dark, flight, liveCount > 0);
     }
-  };
+  }
+  // busy says that an airport is on its way.
+  return Object.assign(update, { busy: () => growing.size > 0 });
 }

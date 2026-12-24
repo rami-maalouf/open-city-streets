@@ -288,8 +288,8 @@ function layers(size, options, count = 1, depth = shelves) {
 
 // `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
 // `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
-  openWater(water);
+export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, pace, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
+  await pace.walk(openWater(water));
   const chart = loadChart();
   await loadHeights(profile);
   const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);

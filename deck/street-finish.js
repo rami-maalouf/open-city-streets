@@ -24,8 +24,12 @@ function pictured(table, { texels, across, down, layers }) {
   const index = picture(table.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
   const rows = picture(table.rows, across, down, T.RGBAFormat, T.FloatType);
   const corner = new T.Vector2(1e6, 1e6), { side } = table;
-  let queue = [], parts = null, urgent = 0;
-  const renew = () => corner.set(1e6, 1e6);
+  let queue = [], parts = null, urgent = 0, again = false;
+  // more pieces may have come to every cell.
+  function renew() {
+    for (const cell of squareOf(corner, side)) table.doubt(...cell);
+    again = true;
+  }
   function send(layer) {
     if (layer < 0) return;
     index.addLayerUpdate(layer);
@@ -36,13 +40,14 @@ function pictured(table, { texels, across, down, layers }) {
   // a cell whose file is still on its way has its turn when that arrives.
   function follow(has, rowsOf, touch, x, z) {
     const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
-    if (i !== corner.x || j !== corner.y) {
+    if (again || i !== corner.x || j !== corner.y) {
+      again = false;
       for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
       corner.set(i, j);
       const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
-      queue = squareOf(corner, side).filter((cell) => !table.holds(...cell)).sort((a, b) => far(a) - far(b));
+      queue = squareOf(corner, side).filter((cell) => table.wants(...cell)).sort((a, b) => far(a) - far(b));
       parts = null;
-      urgent = table.holds(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
+      urgent = table.shows(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
     }
     const start = performance.now();
     while (queue.length && (urgent > 0 || performance.now() - start < 2)) {
@@ -50,7 +55,12 @@ function pictured(table, { texels, across, down, layers }) {
         const next = queue.findIndex((cell) => has(...cell));
         if (next < 0) return false;
         queue.unshift(...queue.splice(next, 1));
-        parts = table.fill(...queue[0], rowsOf(...queue[0]), touch);
+        const cell = queue[0], list = rowsOf(...cell), weight = [...list, ...(lines.get(cell.join()) ?? [])].flat().reduce((sum, number) => sum + number, 0);
+        if (table.keeps(...cell, weight)) {
+          queue.shift();
+          continue;
+        }
+        parts = table.fill(...cell, list, touch, weight);
       }
       const { done, value: layer } = parts.next();
       if (!done) continue;
@@ -97,10 +107,8 @@ let region = null, lines = new Map();
 export function regionStreets(rowsOf, tracks = []) {
   region = rowsOf;
   lines = byCell(trackRows(tracks, city().tracks), 0);
-  for (const [table, { corner, renew }, { side }] of [[map, streetTable, streetSize], [rails, trackTable, trackSize]]) {
-    for (const [a, b] of squareOf(corner, side)) table.remove(a, b);
-    renew();
-  }
+  streetTable.renew();
+  trackTable.renew();
 }
 export const kinds = (height) => kindOf(city(), height);
 

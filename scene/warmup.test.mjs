@@ -92,6 +92,17 @@ test("the card gets the next shaders once it is done with the last ones", async 
   expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
 });
 
+test("the card also builds the shader of a mesh that is still empty", async () => {
+  const road = box("road"), numbers = (list) => new T.Float32BufferAttribute(list, 3);
+  road.geometry = new T.BufferGeometry().setAttribute("position", numbers([])).setAttribute("color", numbers([]));
+  const { seen, warmup, picture } = stand(road);
+  warmup.ready();
+  await picture();
+  const { attributes } = seen.last.find(({ name }) => name === "road").geometry;
+  expect(Object.values(attributes).map(({ count, array }) => [count, array.length])).toEqual([[3, 9], [3, 9]]);
+  expect(road.geometry.attributes.position.count).toBe(0);
+});
+
 test("pictures travel between the shaders, and never more than the card has room for", async () => {
   const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
   warmup.ready();

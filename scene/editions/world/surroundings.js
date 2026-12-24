@@ -44,25 +44,33 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
     const waiting = new T.Group();
     const stage = {
       userData: {},
+      // while nobody sees it, nothing has to stand there at once.
+      get early() {
+        return !here;
+      },
       getObjectByName: (name) => scene.getObjectByName(name),
       add: (...parts) => void (here ? scene : waiting).add(...parts),
     };
-    const region = await world.mount({ ...context, scene: stage, pace, dock });
+    const drawn = (root) => {
+      const list = [];
+      root.traverse((node) => node.material && list.push(node));
+      return list;
+    };
+    const region = await world.mount({ ...context, scene: stage, pace, dock, prepare: (root) => prepare(drawn(root)) });
     dress(waiting);
     // also what stands around the player, until nothing new comes.
-    for (let still = 0; still < 3;) {
+    for (let still = 0; still < 3 || region.busy();) {
       const { length } = waiting.children;
       look(region);
       still = waiting.children.length === length ? still + 1 : 0;
       await pace.rest();
     }
     const kinds = new Map();
-    waiting.traverse((node) => {
-      if (!node.material) return;
+    for (const node of drawn(waiting)) {
       const known = [node.material].flat()[0];
       if (!kinds.has(known)) kinds.set(known, []);
       kinds.get(known).push(node);
-    });
+    }
     const ready = [];
     for (const parts of kinds.values()) {
       ready.push(prepare(parts));

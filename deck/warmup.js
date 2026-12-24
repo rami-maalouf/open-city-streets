@@ -10,6 +10,7 @@
 // the files that still arrive. in the running game the last picture stays while the card builds
 // what is new in the scene, and the page goes on.
 import * as T from "./three.js";
+import { bandsOf } from "./picture-memory.js";
 import { plain as format } from "./picture.js";
 import { share } from "./shader-families.js";
 
@@ -26,11 +27,18 @@ function copy(original, changes) {
   original.addEventListener("dispose", nothing);
   return Object.assign(Object.create(Object.getPrototypeOf(original), Object.getOwnPropertyDescriptors(original)), changes);
 }
+// the card builds nothing for a draw of nothing, so an empty mesh borrows a triangle.
+function corners({ index, attributes }) {
+  if ((index ?? attributes.position)?.count) return {};
+  const borrow = (numbers) =>
+    Object.assign(numbers.clone(), { array: new numbers.array.constructor(3 * numbers.itemSize), count: 3 });
+  return { index: null, attributes: Object.fromEntries(Object.entries(attributes).map(([name, numbers]) => [name, borrow(numbers)])) };
+}
 // one triangle of an object, wherever that is and whether it shows or not.
 function standIn(object) {
   const drawRange = { start: 0, count: Array.isArray(object.material) ? Infinity : 3 };
   return copy(object, {
-    geometry: copy(object.geometry, { drawRange, instanceCount: 1 }),
+    geometry: copy(object.geometry, { drawRange, instanceCount: 1, ...corners(object.geometry) }),
     visible: true, frustumCulled: false, children: [], count: 1, boundingSphere: point,
     onBeforeRender: nothing, onAfterRender: nothing, onBeforeShadow: plainShade, onAfterShadow: nothing,
   });
@@ -111,19 +119,22 @@ export function createWarmup(renderer, scene, signal, changed) {
       return kinds.get(kind);
     });
   }
-  // the pictures of a surface travel to the card before its shader, as jobs of their own.
+  // the pictures of a surface travel to the card before its shader, as jobs of their own. the code of a
+  // surface may bring more of them. the last band of a large drawing waits for the others.
   const travels = new WeakMap();
   function picturesOf(material) {
-    const list = [];
-    for (const map of Object.values(material)) {
+    const list = [], brought = Object.values(renderer.properties.get(material).uniforms ?? {}).flatMap(({ value }) => value);
+    const unseen = (map) => map?.isTexture && renderer.properties.get(map).__version === undefined;
+    for (const map of new Set([...Object.values(material), ...brought.filter(unseen)])) {
       if (!map?.isTexture || !map.version || !map.image?.width) continue;
       if (travels.get(map)?.version !== map.version) {
-        const { width, height, depth = 1 } = map.image;
-        travels.set(map, newJob({
-          version: map.version, bytes: width * height * depth * 4, materials: [], run: () => renderer.initTexture(map),
-        }));
+        const { width, height, depth = 1 } = map.image, materials = [];
+        const bands = bandsOf(renderer, map) ?? [{ bytes: width * height * depth * 4, run: () => renderer.initTexture(map) }];
+        const jobs = bands.map((band) => newJob({ ...band, materials }));
+        jobs.at(-1).pictures = jobs.slice(0, -1);
+        travels.set(map, { version: map.version, jobs });
       }
-      list.push(travels.get(map));
+      list.push(...travels.get(map).jobs);
     }
     return list;
   }
@@ -173,11 +184,11 @@ export function createWarmup(renderer, scene, signal, changed) {
       const fresh = new Set(), hurry = asked || !open, most = hurry ? 6 : 1, space = hurry ? room : room / 8;
       let bytes = 0;
       for (const job of jobs) {
+        if (job.pictures?.some((picture) => !picture.built && !batch.includes(picture))) continue;
         if (job.bytes) {
           if (bytes && bytes + job.bytes > space) continue;
           bytes += job.bytes;
         } else {
-          if (job.pictures?.some((picture) => !picture.built && !batch.includes(picture))) continue;
           const list = programs(job.materials);
           if (fresh.size >= most || !list.every((program) => program.isReady())) continue;
           for (const program of list) if (!built.has(program)) fresh.add(program);
@@ -232,10 +243,7 @@ export function createWarmup(renderer, scene, signal, changed) {
   function announce(objects) {
     share([...new Set(objects.flatMap(({ material }) => material))]);
     const needed = [...new Set(objects.flatMap(jobsOf))], list = needed.filter((job) => !job.queued);
-    for (const job of list) {
-      job.queued = true;
-      job.pictures = job.materials.flatMap(picturesOf);
-    }
+    for (const job of list) job.queued = true;
     if (list.length) {
       // the renderer would also compile what is hidden below them. it reads the lights from the
       // scene, and must not count them a second time.
@@ -248,6 +256,7 @@ export function createWarmup(renderer, scene, signal, changed) {
       if (shades.length) compile(shades);
       scene.fog = fog;
       accept(list.flatMap(({ materials }) => materials));
+      for (const job of list) job.pictures = job.materials.flatMap(picturesOf);
       const pictures = [...new Set(list.flatMap((job) => job.pictures))].filter((picture) => !picture.queued);
       for (const picture of pictures) picture.queued = true;
       queue([...pictures, ...list]);

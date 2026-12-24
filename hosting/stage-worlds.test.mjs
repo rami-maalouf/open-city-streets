@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { characterAssets, checkRuntime, code, fleet } from "../scene/editions/runtime.mjs";
@@ -9,8 +9,10 @@ import { regions } from "./worlds.js";
 
 const runtime = await code();
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
-// each city brings these modules itself, see scene/editions/game.mjs.
+// each city brings these modules itself, and more in a folder, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
+const extras = async (id) =>
+  (await readdir(join(import.meta.dir, "../scene", id, "deck"))).filter((name) => name.endsWith(".js"));
 // each test writes five whole games. a busy disk needs more than the usual five seconds for that.
 setDefaultTimeout(60000);
 let folder;
@@ -30,10 +32,11 @@ beforeEach(async () => {
       await fixture(build, name, build);
     }
     for (const name of engine) await fixture(build, name, "");
-    const assets = [];
-    for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
-      const path = own.includes(name) ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    const assets = [], home = new Map(runtime.map((name) => [name, "../deck"]));
+    for (const name of own) home.set(name, "../scene/" + id);
+    for (const name of await extras(id)) home.set(name, "../scene/" + id + "/deck");
+    for (const name of new Set([...home.keys(), "city/index.json", "region.bin", "world.bin", "world.webp", "map-sources.txt"])) {
+      const value = home.has(name) ? Bun.file(join(import.meta.dir, home.get(name), name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }

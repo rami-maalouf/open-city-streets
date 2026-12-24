@@ -3,6 +3,7 @@
 import * as T from "./three.js";
 import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
+import { createGrowth, whole } from "./pace.js";
 import { depth, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
@@ -229,7 +230,8 @@ export function createRoads(scene, data, height, index, maps) {
   const buildings = new Map(),
     streets = new Map();
   let route;
-  function ribbons(chunk, trail) {
+  // the roads of a chunk grow piece by piece, so that they never hold up a frame.
+  function* ribbons(chunk, trail) {
     const refs = chunk?.refs;
     const points = [],
       shades = [];
@@ -337,6 +339,7 @@ export function createRoads(scene, data, height, index, maps) {
           continue;
         if (index.highways?.replaces?.(r, k) || index.neighborhoods?.replaces(r, k)) continue;
         segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
+        yield;
       }
     }
     const geo = new T.BufferGeometry();
@@ -345,7 +348,8 @@ export function createRoads(scene, data, height, index, maps) {
     geo.computeVertexNormals();
     const mesh = new T.Mesh(geo, trail ? paint : asphalt);
     mesh.receiveShadow = true;
-    scene.add(mesh);
+    // the district may hold all roads of a chunk.
+    if (points.length) scene.add(mesh);
     return mesh;
   }
   function onRoute(points) {
@@ -354,7 +358,20 @@ export function createRoads(scene, data, height, index, maps) {
       route.geometry.dispose();
       route = null;
     }
-    if (points?.length > 1) route = ribbons(null, points);
+    if (points?.length > 1) route = whole(ribbons(null, points));
+  }
+  function* houses(chunk) {
+    const mesh = raise(chunk.blocks, trades(chunk));
+    scene.add(mesh);
+    return mesh;
+  }
+  const tend = createGrowth();
+  let busy = false;
+  // true if there is time left for the next one.
+  function grow(build, chunk, cache, id, end) {
+    const mesh = tend(build.name + id, () => build(chunk), end);
+    if (mesh) cache.set(id, mesh);
+    return mesh && performance.now() < end;
   }
   function update(p, flight, weather) {
     const snow =
@@ -383,7 +400,9 @@ export function createRoads(scene, data, height, index, maps) {
           cache.delete(id);
         }
       }
+    // the nearest first. the chunk below the player stands at once.
     const deadline = performance.now() + 3;
+    busy = true;
     for (let n = 0; n <= radius; n++)
       for (let a = i - n; a <= i + n; a++)
         for (let b = j - n; b <= j + n; b++) {
@@ -391,16 +410,11 @@ export function createRoads(scene, data, height, index, maps) {
           const id = key(a, b),
             chunk = chunks.get(id);
           if (!chunk) continue;
-          if (n <= roadRange && !streets.has(id) && chunk.refs.length) {
-            streets.set(id, ribbons(chunk));
-          }
-          if (chunk.blocks.length && !buildings.has(id)) {
-            const houses = raise(chunk.blocks, trades(chunk));
-            scene.add(houses);
-            buildings.set(id, houses);
-          }
-          if (n > 0 && performance.now() > deadline) return;
+          const end = n || scene.early ? deadline : Infinity;
+          if (n <= roadRange && chunk.refs.length && !streets.has(id) && !grow(ribbons, chunk, streets, id, end)) return;
+          if (chunk.blocks.length && !buildings.has(id) && !grow(houses, chunk, buildings, id, end)) return;
         }
+    busy = false;
   }
-  return { update, onRoute, asphalt };
+  return { update, onRoute, asphalt, busy: () => busy };
 }

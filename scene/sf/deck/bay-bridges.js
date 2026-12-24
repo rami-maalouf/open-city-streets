@@ -287,7 +287,7 @@ function architecture(gold, bay, lanes) {
   }
 }
 
-export async function bridges({ scene, data, height, signal, roads }) {
+export async function bridges({ scene, data, height, signal, roads, pace }) {
   const response = await fetch(new URL("bridges.bin", import.meta.url), { signal });
   if (!response.ok) throw Error("Missing bay bridge profiles");
   const bytes = new Float32Array(await response.arrayBuffer());
@@ -315,16 +315,18 @@ export async function bridges({ scene, data, height, signal, roads }) {
     for (const s of field) {
       const batch = id <= 2 ? gold : id === 4 && s.a.z > -740 ? lip : bay;
       chainage = roadway(batch, s, chainage);
+      await pace.rest();
     }
   }
   let lake;
   const sites = construction(scene, "Landmarks of the bay");
   bayLandmarks(sites, height);
-  sites.finish();
+  await pace.rest();
   architecture(gold, bay, lanes);
-  lip.finish();
-  gold.finish();
-  bay.finish();
+  for (const part of [sites, lip, gold, bay]) {
+    await pace.rest();
+    part.finish();
+  }
   function rise(r, k, t, x, z) {
     const span = sections.get(r * 65536 + k);
     if (!span) return;

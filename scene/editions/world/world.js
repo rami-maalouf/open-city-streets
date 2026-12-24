@@ -60,7 +60,7 @@ export async function loadWorld(signal, pace) {
     await pace.rest();
     const roads = roadIndex(data, height, chunks);
     const streets = scene.getObjectByName("city");
-    const ground = { scene, renderer, profile: data };
+    const ground = { scene, renderer, profile: data, pace };
     const terrain = place.land
       ? await createLand({
           ...place.land,
@@ -68,7 +68,7 @@ export async function loadWorld(signal, pace) {
           streets: roads.within,
           runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
         })
-      : await createTerrain({ ...ground, send, pace });
+      : await createTerrain({ ...ground, send });
     // the maps show a picture of the land. it may come last.
     const chart = { image: null };
     terrain.chart.then((image) => (chart.image = image), () => {});
@@ -117,10 +117,10 @@ export async function loadWorld(signal, pace) {
     const fields = createAirports(options);
     const atlas = createAtlas(options);
     await pace.rest();
-    const transit = createTransitLines({
+    const transit = await pace.walk(createTransitLines({
       ...options,
       available: () => !view.classList.contains("event-map") && available(),
-    });
+    }));
     const boarding = terminal(options);
     const inset = miniMap(view, data, chart, roads);
     const outside = (p) => p && !p.room && roads.gap(p.x, p.z) >= 0;
@@ -132,6 +132,8 @@ export async function loadWorld(signal, pace) {
     return {
       runways,
       outside,
+      // true while something around the player is still on its way.
+      busy: () => [landscape, highways, neighborhoods, fields].some((part) => part?.busy?.()),
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
       clearRoute: atlas.clear,

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { Roads, readSurvey } from "./editions/world/region-survey.js";
 import { packedStreets } from "./packed.mjs";
 
 const targets = {
@@ -32,11 +33,10 @@ const targets = {
 // verify the expected road and direction from the served survey, independently
 // of the game's nearest-road, lane-selection and collision code.
 async function countryData(base) {
-  const response = await fetch(base + "deck/world.json.gz");
+  const response = await fetch(base + "deck/region.bin");
   assert.ok(response.ok, response.url);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const json = bytes[0] === 31 && bytes[1] === 139 ? Bun.gunzipSync(bytes) : bytes;
-  return JSON.parse(new TextDecoder().decode(json));
+  const { columns, rest } = readSurvey(Bun.gunzipSync(new Uint8Array(await response.arrayBuffer())));
+  return { roads: new Roads(columns), bounds: JSON.parse(Object.fromEntries(rest).bounds) };
 }
 
 async function survey(base, [name, x, z], regional) {
