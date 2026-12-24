@@ -25,7 +25,8 @@ function aim(uniforms, towards, reach) {
   }
 }
 
-export function createShade(renderer) {
+// pose is the function of the shader that puts the parts of a model where they are now.
+export function createShade(renderer, pose = vertexPose) {
   const able = renderer.isWebGLRenderer &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
   if (!able) return { cast() {}, open() {} };
@@ -45,7 +46,7 @@ export function createShade(renderer) {
     uniforms,
     side: T.DoubleSide,
     vertexShader: `
-      ${vertexPose}
+      ${pose}
       uniform mat3 shadeFrame;
       uniform vec3 shadeCentre;
       varying float near;
@@ -61,7 +62,7 @@ export function createShade(renderer) {
   // the same points for a picture of this kind.
   function copy(geometry, kind, material, [start, count] = [0, Infinity]) {
     const own = new T.BufferGeometry();
-    for (const name of ["position", "normal", "sheet", "trait"]) own.setAttribute(name, geometry.attributes[name]);
+    for (const [name, list] of Object.entries(geometry.attributes)) own.setAttribute(name, list);
     if (kind === T.Mesh) own.setIndex(geometry.index);
     own.setDrawRange(start, count);
     const object = new kind(own, material);
@@ -71,11 +72,11 @@ export function createShade(renderer) {
   const known = new WeakMap();
 
   // the picture from the sun, whose direction is given in the frame of the aircraft.
-  function cast(mesh, towards, reach, ...range) {
+  function cast(mesh, towards, reach, start = 0, count = Infinity) {
     const { uniforms } = mesh.material;
     if (!known.has(mesh)) known.set(mesh, copy(mesh.geometry, T.Mesh, outline(uniforms)));
     aim(uniforms, towards, reach);
-    known.get(mesh).geometry.setDrawRange(...range);
+    known.get(mesh).geometry.setDrawRange(start, count);
     draw(known.get(mesh), picture);
     uniforms.shade.value = picture.texture;
   }

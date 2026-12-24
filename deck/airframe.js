@@ -14,6 +14,7 @@ import { buildAircraft } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
 import { depthMaterial, jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
 import { createThreads, createWake } from "./airliner-wake.js";
+import { smokeBuoy } from "./crosswind.js";
 import { createPropellerDisc } from "./propeller-disc.js";
 
 const tau = 2 * Math.PI;
@@ -153,7 +154,7 @@ function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
 }
 
 export function makeAirframe(scene, parent = scene, renderer) {
-  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads();
+  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads(), buoy = smokeBuoy(wake);
   parent.add(plane, wake.mesh, threads);
   const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3(), wingEnds = [new T.Vector3(), new T.Vector3()];
   let active, time = 0, extension = 1, wasAirborne = false, moved = "";
@@ -186,10 +187,11 @@ export function makeAirframe(scene, parent = scene, renderer) {
     }
     const { spec, mesh, uniforms, ranges, state: now, lamps, disc } = active;
     time += dt;
-    plane.visible = mesh.visible = true;
+    plane.visible = true;
+    // the captain sees no part of the skin. the flight deck is a room of its own.
+    mesh.visible = !inside;
     extension += clamp(target - extension, -dt * 0.44, dt * 0.52);
-    // only the radome lies ahead of the captain's windshield.
-    mesh.show("body", inside ? "body" : extension > 0.02 ? "gear" : "back");
+    mesh.show("body", extension > 0.02 ? "gear" : "back");
 
     const airborne = state === 2 || state === 3, sink = pose.verticalSpeed ?? 0, load = pose.gLoad ?? 1;
     // the legs hang down in the air. the ground pushes them in, and the body sinks and rises again.
@@ -294,6 +296,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
           : { drag: 2.2, life: 0.7 + Math.random() * 0.5, from: 0.25, to: 2.2, strength: 0.3 * wet });
       }
     }
+    buoy(pose, dt);
     wake.update(dt);
     // damp air shows its threads behind every slow wing, dry air only in a hard pull.
     const moist = clamp(light.wetness.value + 0.75 * light.overcast.value + Number(mist.mistFar.value > 0)), work = load * ((jet ? 74 : 64) / Math.max(speed, 30)) ** 2;

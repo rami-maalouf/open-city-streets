@@ -414,6 +414,8 @@ Blender writes its model to `target/city.glb`, which stays out of the repository
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
+The [flight deck](deck/airliner-cockpit.js) is one model with its own light. To rebuild `deck/cockpit.glb` and `deck/cockpit-light.webp`, run `uv run scene/cockpit/build.py` with Blender 5.3. It takes about six minutes, or half a minute with `--draft`.
+
 Exact Racing shares the same road cars. Its `tools/motors/garage.mjs` copies the three full meshes from this project. Run `bun tools/motors/specs.mjs --city` in Exact Racing to update this project's [chassis](logic/src/road_data.rs), tyre forces, gearbox, [speed planning data](deck/vehicle-data.js) and [chase view](deck/chase.js). Append `--check` to compare the shared files. The city [guide](deck/racing-line.js) estimates a clear route using the selected car's acceleration, grip, weather, damage and changes in elevation. It has no connection to the driver's steering controls.
 
 A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.

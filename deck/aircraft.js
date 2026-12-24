@@ -1,7 +1,7 @@
 import { place } from "./location.js";
 import * as T from "./three.js";
 import { makeAirframe } from "./airframe.js";
-import { cockpit } from "./airliner-cockpit.js";
+import { cockpit, pilot } from "./airliner-cockpit.js";
 import { createPassengerWindow } from "./passenger-window.js";
 import { mobile } from "./mobile.js";
 export { createTrafficAircraft } from "./airframe.js";
@@ -12,7 +12,7 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const pearsonTerminal = [-4500, 17752, 35];
 export function createAircraft(scene, camera, view, parent, renderer) {
   const airframe = makeAirframe(scene, parent, renderer);
-  let panel = mobile ? null : cockpit(airframe.plane),
+  let panel = mobile ? null : cockpit(airframe.plane, renderer),
     passenger;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const seat = new T.Vector3(),
@@ -106,7 +106,7 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     lastSpeed = speed;
     lag = damp(lag, reduced.matches ? 0 : clamp(acceleration * 0.011, -0.045, 0.045), 3, dt);
     const spec = airframe.update(pose, dt, inside);
-    if (inside) panel ??= cockpit(airframe.plane);
+    if (inside) panel ??= cockpit(airframe.plane, renderer);
     panel?.(inside, pose, dt, spec);
     if (cabin !== "window") passenger?.hide();
     if (cabin === "window") {
@@ -133,13 +133,13 @@ export function createAircraft(scene, camera, view, parent, renderer) {
       headZ = damp(headZ, targetHeadZ, 10, dt);
       seat
         .set(
-          -0.49,
+          pilot.x,
           spec.center + (spec.cockpitHeight ?? 0.723) + headY,
           -spec.length / 2 + spec.cockpit + headZ,
         )
         .applyQuaternion(airframe.plane.quaternion);
       camera.position.copy(airframe.plane.position).add(seat);
-      look.rotation.set(viewPitch - 0.076, -viewYaw, 0, "YXZ");
+      look.rotation.set(viewPitch - pilot.down, -viewYaw, 0, "YXZ");
       camera.quaternion.copy(airframe.plane.quaternion).multiply(look.quaternion);
       camera.near = 0.22;
       camera.fov = 71 + portrait * 19;
