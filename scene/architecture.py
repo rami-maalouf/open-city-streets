@@ -115,7 +115,7 @@ class Look:
         self.roof = "flat" if high > 22 else style.get("roof", "flat")
         colours = (reflect(pick.choice(style[k])) for k in ("walls", "trims", "accents", "roofs"))
         self.wall, self.trim, self.accent, self.cover = colours
-        if (known := styles.fact(key)[7]) and "glass" not in style.get("made", ()):
+        if (known := styles.fact(key, high)[7]) and "glass" not in style.get("made", ()):
             self.wall = reflect(known)
         self.name = styles.names.index(name)
         # the seed of its dice. a part with shops may have one of its own, see scene/shops.py.
