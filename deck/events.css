@@ -602,9 +602,9 @@
     left: 166px;
   }
 }
-.road-view .replay[hidden],
 .road-view[data-replay]
-  :is(.racing, .tools .daylight, .tools .look, .tools .sound, .tach, .atlas, .road-help, .notice, .transit),
+  :is(.racing, .tools .daylight, .tools .look, .tach, .atlas, .road-help, .notice, .transit, .flight-deck),
+.road-view[data-replay="race"] .tools .sound,
 [data-testid="world"]:has(.road-view[data-replay])
   :is([data-action], [data-testid="dashboard"], [data-testid="restart"]) {
   display: none !important;
@@ -767,5 +767,72 @@
 @media (max-height: 660px) {
   .line-mode {
     margin-bottom: 8px;
+  }
+}
+/* after a landing: the way to the window seat. */
+.road-view .watch-landing {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 146px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 17px;
+  border-radius: 24px;
+  background: #72f6d2 !important;
+  color: #0b2435;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.road-view .watch-landing[hidden] {
+  display: none !important;
+}
+/* the bar of this replay stays away from the wheels: they are what the film is about. */
+@media (min-width: 801px) {
+  .road-view[data-replay="landing"] .replay {
+    left: auto;
+    right: 20px;
+    width: clamp(410px, 40vw, 480px);
+    transform: none;
+  }
+}
+.replay .end-replay {
+  white-space: nowrap;
+}
+.road-view[data-film] :is(.replay, .tools) {
+  transition: opacity 0.35s;
+}
+.road-view[data-film="rest"] :is(.replay, .tools) {
+  opacity: 0;
+  pointer-events: none;
+}
+.watch-landing svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+.watch-landing b {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #0b243526;
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .watch-landing b {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .road-view .watch-landing {
+    bottom: 270px;
+  }
+}
+@media (max-height: 520px) {
+  .road-view .watch-landing {
+    bottom: 104px;
   }
 }

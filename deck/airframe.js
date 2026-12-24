@@ -69,13 +69,22 @@ function part(type, material, sections) {
   };
   mesh.show = (...names) => (sections = names);
   mesh.onBeforeRender = (renderer, scene, camera) => {
-    material.uniforms.openness.value = type.openness ??= shadeOf(renderer).open(geometry, ranges.far, material.uniforms, reachOf(type.spec));
+    material.uniforms.openness.value = type.openness ??= measureOpenness(renderer, type, material.uniforms);
     const { height } = renderer.getRenderTarget() ?? renderer.domElement;
     const far = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(here.setFromMatrixPosition(mesh.matrixWorld));
     choose((camera.projectionMatrix.elements[5] * height) / 2 / far > 28 ? "near " : "far ");
   };
   mesh.onBeforeShadow = () => choose("far ");
   return mesh;
+}
+// how much sky and ground each point of the skin sees. the spoilers stand up for it, so that
+// their lower side and the wing below them have light when they open after the touchdown.
+function measureOpenness(renderer, { geometry, ranges, joints, spec }, uniforms) {
+  const table = uniforms.joints.value, kept = table.slice();
+  for (const [i, { kind, at, axis }] of joints.entries()) if (kind === "spoiler") store(table, i, turned(new T.Matrix4(), at, axis, -0.6));
+  const openness = shadeOf(renderer).open(geometry, ranges.far, uniforms, reachOf(spec));
+  table.set(kept);
+  return openness;
 }
 const shades = new WeakMap();
 function shadeOf(renderer) {
@@ -153,16 +162,22 @@ function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
     else if (kind === "door") turned(m, at, axisZ, joint.turn * (1 - smooth(0, 0.3, extension)));
     // a propeller at speed is the disc. its blades shrink away until it slows down.
     else if (kind === "propeller" || kind === "fan") turned(m, at, axisZ, -state.turn);
-    const e = m.elements;
-    for (let k = 0; k < 3; k++) for (let n = 0; n < 4; n++) table[i * 12 + k * 4 + n] = e[n * 4 + k];
+    store(table, i, m);
   }
+}
+// the shader reads three rows of each matrix.
+function store(table, i, { elements: e }) {
+  for (let k = 0; k < 3; k++) for (let n = 0; n < 4; n++) table[i * 12 + k * 4 + n] = e[n * 4 + k];
 }
 
 export function makeAirframe(scene, parent = scene, renderer) {
   const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads(), buoy = smokeBuoy(wake);
+  plane.name = "player-aircraft";
   parent.add(plane, wake.mesh, threads);
   const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3(), wingEnds = [new T.Vector3(), new T.Vector3()];
-  let active, time = 0, extension = 1, wasAirborne = false, moved = "";
+  let active, time = 0, extension = 1, wasAirborne = false, moved = "", jumped = true, fall = 0;
+  // where the parts stand, for the sounds. contact is the sink rate in the frame of the touchdown.
+  const parts = { gear: 1, flap: 0, spoiler: 0, contact: 0, nose: 0, jumped: true };
   function hide() {
     if (active) active.mesh.visible = false;
     wake.mesh.visible = threads.visible = false;
@@ -173,6 +188,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
   function update(pose, dt, inside) {
     const { x, y, z, heading, bank, pitch, state, speed, throttle, jet, airline: profile } = pose;
     const target = pose.gear == null ? clamp((65 - y) / 24) : clamp(+pose.gear);
+    const fresh = jumped || active?.profile !== profile;
     if (active?.profile !== profile) {
       hide();
       if (!models.has(profile)) {
@@ -180,8 +196,6 @@ export function makeAirframe(scene, parent = scene, renderer) {
         plane.add(models.get(profile).mesh);
       }
       active = models.get(profile);
-      extension = target;
-      wasAirborne = state === 2 || state === 3;
       moved = "";
       const { spec, uniforms } = active, middle = spec.wing[Math.floor(spec.wing.length / 2)];
       flyer.flyerThere.value = 1;
@@ -191,6 +205,11 @@ export function makeAirframe(scene, parent = scene, renderer) {
       flyer.flyerWing.value.set(spec.span / 2, (middle[1] + middle[2]) / 2, (middle[2] - middle[1]) / 2, middle[3]);
     }
     const { spec, mesh, uniforms, ranges, state: now, lamps, disc } = active;
+    jumped = false;
+    if (fresh) {
+      extension = target;
+      wasAirborne = state === 2 || state === 3;
+    }
     time += dt;
     plane.visible = true;
     // the captain sees no part of the skin. the flight deck is a room of its own.
@@ -202,7 +221,9 @@ export function makeAirframe(scene, parent = scene, renderer) {
     // the legs hang down in the air. the ground pushes them in, and the body sinks and rises again.
     const touched = wasAirborne && !airborne;
     wasAirborne = airborne;
-    if (touched) now.dipSpeed = clamp(sink, -3, -0.7);
+    // on the runway the simulation has no sink rate any more, so the last one in the air counts.
+    if (airborne) fall = sink;
+    if (touched) now.dipSpeed = clamp(fall, -3, -0.7);
     now.dipSpeed += (-62 * now.dip - 8.5 * now.dipSpeed) * dt;
     now.dip = clamp(now.dip + now.dipSpeed * dt, -0.22, 0.1);
     const hang = spec.radius * 0.55, drop = { main: -Math.min(hang, y) - now.dip, nose: -Math.min(hang * 0.7, y) - now.dip };
@@ -220,14 +241,16 @@ export function makeAirframe(scene, parent = scene, renderer) {
     now.elevator = damp(now.elevator, pose.elevator ?? 0, 14, dt);
     now.rudder = damp(now.rudder, pose.rudder ?? 0, 12, dt);
     const flap = extension * (0.2 + 0.38 * clamp(-sink * 0.24)) * (state === 4 && speed < 12 ? 0 : 1);
-    now.flap += clamp(flap - now.flap, -0.13 * dt, 0.13 * dt);
-    now.spoiler = damp(now.spoiler, state === 4 && speed > 14 ? 1 : 0, 6, dt);
+    const dump = state === 4 && speed > 14 ? 1 : 0;
+    now.flap = fresh ? flap : now.flap + clamp(flap - now.flap, -0.13 * dt, 0.13 * dt);
+    now.spoiler = fresh ? dump : damp(now.spoiler, dump, 6, dt);
+    Object.assign(parts, { gear: extension, flap: now.flap, spoiler: now.spoiler, contact: touched ? Math.max(0.1, -fall) : 0, nose: airborne ? 1 : Math.max(0, pitch), jumped: fresh });
     // wheels take up the speed of the ground in a moment and keep turning after the take-off.
     now.spin = damp(now.spin, airborne ? 0 : speed, airborne ? 0.25 : 9, dt);
     now.wheel = (now.wheel - now.spin * dt) % (tau * 1000);
     // the wings carry the aircraft: a spring that load, gusts and the touchdown pull.
     const lift = clamp((speed - 20) / 45) * (airborne ? load : 0.45) - 0.12;
-    now.bendSpeed += ((spec.flex * lift - now.bend) * 90 - 5.5 * now.bendSpeed + (touched ? sink * 3 / Math.max(dt, 0.004) : 0)) * Math.min(dt, 0.03);
+    now.bendSpeed += ((spec.flex * lift - now.bend) * 90 - 5.5 * now.bendSpeed + (touched ? fall * 3 / Math.max(dt, 0.004) : 0)) * Math.min(dt, 0.03);
     now.bend = clamp(now.bend + now.bendSpeed * Math.min(dt, 0.03), -spec.flex, spec.flex * 2.4);
     uniforms.bend.value[2] = now.bend;
 
@@ -255,11 +278,12 @@ export function makeAirframe(scene, parent = scene, renderer) {
     lamps[switches.strobe] = airborne || speed > 20 ? Number(flash < 0.05 || (flash > 0.12 && flash < 0.16)) : 0;
     lamps[switches.landing] = lamps[switches.taxi] = landing;
 
-    // the red flash runs over the roof, and two lamps under the tailplane light the fin.
-    const table = uniforms.lamps.value;
-    table[3] = 5 * lamps[switches.beacon];
+    // the red flash runs over the roof, and two lamps under the tailplane light the fin. by day
+    // the sun is far stronger than the flash.
+    const table = uniforms.lamps.value, red = ((1 + 15 * light.lamplight.value ** 2) / (16 + 160 * light.sunlight.value.r)) * lamps[switches.beacon];
+    table[3] = 5 * red;
     table[7] = table[11] = 2.2 * light.lamplight.value;
-    uniforms.glow.value[9] = 24 * lamps[switches.beacon];
+    uniforms.glow.value[9] = 24 * red;
     if (mist.mistFar.value > 0) for (const [i, { at, colour, by, size }] of active.glows.entries()) {
       const { x, y, z } = lampPlace.set(...at).applyMatrix4(plane.matrix), dark = light.lamplight.value;
       mist.mistLamps.value.set([x, y, z, lamps[switches[by]] * size * (by === "landing" ? dark : 7 - 4 * dark)], i * 4);
@@ -268,6 +292,9 @@ export function makeAirframe(scene, parent = scene, renderer) {
 
     towards.copy(light.sun.value).applyQuaternion(plane.quaternion.clone().invert());
     if (towards.y < -0.05 && light.sun.value.y < -0.05) towards.negate();
+    // the bright top of the wing throws light up at the panels that stand on it.
+    const { sunlight, skyAbove } = light, high = 0.24 * Math.max(0, towards.y);
+    for (const [k, c] of ["r", "g", "b"].entries()) uniforms.glow.value[12 + k] = now.spoiler * (high * sunlight.value[c] + 0.15 * skyAbove.value[c]);
     // the shadow on its own skin needs a new picture only when something has moved.
     const key = [now.aileron, now.elevator, now.rudder, now.flap, now.spoiler, now.bend * 4, extension, drop.main].map((v) => Math.round(v * 24)).join();
     if (key !== moved || lastSun.distanceToSquared(towards) > 1.2e-5) {
@@ -315,7 +342,9 @@ export function makeAirframe(scene, parent = scene, renderer) {
     threads.follow(wingEnds, airborne ? smooth(least, least + 0.5, work) : 0, dt);
     return spec;
   }
-  return { plane, update, hide };
+  // after a jump in time every part stands at once where it belongs.
+  const settle = () => void (jumped = true);
+  return { plane, update, hide, settle, parts };
 }
 // the speed of a blade at seven tenths of its length, for one turn a second.
 const blades07 = 0.7 * 4.11 * Math.PI;

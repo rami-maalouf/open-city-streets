@@ -5,7 +5,8 @@ import * as T from "./three.js";
 import { vertexPose, shadeRead } from "./airliner-skin.js";
 import { mobile } from "./mobile.js";
 
-const size = mobile ? 512 : 1024;
+// two centimetres of skin for each point: a passenger sees these shadows from close by.
+const size = mobile ? 1024 : 2048;
 
 const target = (width, height, format, mipmaps) => new T.WebGLRenderTarget(width, height, {
   type: T.HalfFloatType,

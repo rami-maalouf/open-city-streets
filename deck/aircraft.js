@@ -110,8 +110,8 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     panel?.(inside, pose, dt, spec);
     if (cabin !== "window") passenger?.hide();
     if (cabin === "window") {
-      passenger ??= createPassengerWindow(camera, view);
-      passenger(airframe.plane, spec, pose, dt, viewYaw, viewPitch, zoomScale);
+      passenger ??= createPassengerWindow(camera, airframe.plane);
+      passenger(spec, pose, dt, viewYaw, viewPitch, zoomScale);
     } else if (terminal && mode === "tower" && !glance) {
       // from the apron, frame terminal 1 or the island gates against the waterfront.
       orbit += dt * 0.078;
@@ -238,6 +238,11 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     rearView,
     hide,
     reset,
+    settle() {
+      pan = lastSpeed = undefined;
+      airframe.settle();
+    },
+    parts: airframe.parts,
     get cabinView() {
       return cabinView();
     },

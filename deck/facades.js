@@ -7,7 +7,7 @@
 // what stands out of the wall is a real box near the player, and only its picture beyond.
 import { light } from "./air.js";
 import { cellDistance } from "./cells.js";
-import { partStarts, wallParts } from "./facade-parts.js";
+import { partStarts, shopsOf, wallParts } from "./facade-parts.js";
 import { mirror } from "./glass.js";
 import { cellHere, nowhere } from "./held-cells.js";
 import { mobile } from "./mobile.js";
@@ -315,10 +315,11 @@ const wallShared = `
     vec3 c = textureLod(facadeInside, vec3(at.x, (at.y + float(room >> 2 & 1)) * .5, room / 8 * 4 + (room & 3)), log2(max(1., pixel * 512. / box.x))).rgb;
     return c * c;
   }
-  // the goods stand close behind the glass, one window beside the other. see scene/modules/goods.py.
-  vec4 goodsBehind(vec3 spot, vec3 way, vec2 size, int what, float pixel) {
+  // the goods stand close behind the glass, one window beside the other, and none behind the
+  // door. see scene/modules/goods.py.
+  vec4 goodsBehind(vec3 spot, vec3 way, vec2 size, vec2 door, int what, float pixel) {
     vec2 at = spot.xy + way.xy * .5 / max(.04, way.z);
-    if (at.x < 0. || at.x > size.x || at.y < 0. || at.y > 2.97) return vec4(0.);
+    if (at.x < 0. || at.x > size.x || at.y < 0. || at.y > 2.97 || at.x > door.x - .06 && at.x < door.y + .06) return vec4(0.);
     vec4 c = textureLod(facadeInside, vec3(at.x / size.x * max(1., floor(size.x / 2.9)), at.y / 3., 8 + what), log2(max(1., pixel * 160.)));
     return vec4(c.rgb * c.rgb, c.a);
   }
@@ -508,14 +509,24 @@ const wallLooks = `
   float grime = wallAge.x * (runs * .5 + patches * .3 + .35 * smoothstep(1.2, 0., high) + .25 * (1. - wallSky));
   vec3 accent = shop ? shopBoard(luck.y) : wallAccent.rgb, trim = shop ? shopFrame(accent, luck.y) : wallTrim.rgb;
   float bare = max(0., 1. - dot(mask, vec4(1.)));
-  vec3 paint = wallTone.rgb * grain * bare + trim * mix(1., grain.g, bricks ? .08 : .4) * mask.r + accent * mask.g + vec3(.055, .052, .05) * mask.a;
+  // the board of a shop as shares of its height, and its door in metres. a pale front has a dark
+  // door and a dark front a bright one, so the way in shows from across the street.
+  vec2 board = vec2(0.), door = vec2(0.);
+  vec3 steel = vec3(.055, .052, .05);
+  if (shop && which >= 0) {
+    vec4 front = booked(BAYS + which, 6);
+    board = front.xy;
+    door = front.zw * size.x;
+    if (paneSpot.x > door.x && paneSpot.x < door.y && paneSpot.y < 2.31) steel = trim = dot(trim, vec3(.3, .6, .1)) > .12 ? luck.z < .5 ? vec3(.085, .034, .016) : vec3(.022, .026, .03)
+      : luck.z < .4 ? vec3(.44, .44, .43) : luck.z < .7 ? vec3(.34, .155, .06) : vec3(.46, .42, .33);
+  }
+  vec3 paint = wallTone.rgb * grain * bare + trim * mix(1., grain.g, bricks ? 0. : .4) * mask.r + accent * mask.g + steel * mask.a;
   paint *= 1. - min(grime, .75) * vec3(.55, .61, .68);
   if (wallSpot.z < -.5) paint = roofing(int(-wallSpot.z) - 1, wallSpot.xy + 99., wallTone.rgb, seed, pixel);
   vec3 behind = vec3(0.);
   if (shop && mask.g > .5 && which >= 0) {
-    vec2 board = booked(BAYS + which, 6).xy;
     vec2 on = (fract(at) - vec2(.5, (board.x + board.y) * .5)) * size;
-    float ink = letters(on, vec2(size.x - .3, (board.y - board.x) * size.y), name, stepX, stepY);
+    float ink = letters(on, vec2(size.x - .5, (board.y - board.x) * size.y * 1.14), name, stepX, stepY);
     vec3 colour = inkOn(accent, luck.y);
     paint = mix(paint, colour, ink);
     // some names are tubes and boxes of light, the others stand in the light of a lamp.
@@ -525,25 +536,28 @@ const wallLooks = `
   // the glass, and what stands behind it.
   float pane = mask.b, written = 0.;
   vec3 writing = vec3(.7);
-  if (shop && pixel < .03 && which >= 0) {
-    // near the door: its steel handle, a plate against kicks, the number over it, the hours, and a sign beside it.
-    vec2 door = booked(BAYS + which, 6).zw * size.x, on = vec2(paneSpot.x - (door.x + door.y) * .5, paneSpot.y);
-    if (door.y > 0.) {
-      vec2 bar = vec2(.02, .36) - abs(vec2(paneSpot.x - door.x - .17, on.y - 1.16));
-      vec2 plate = vec2((door.y - door.x) * .5 - .13, .13) - abs(on - vec2(0., .27));
-      float handle = clamp(min(bar.x, bar.y) / pixel + .5, 0., 1.), kick = clamp(min(plate.x, plate.y) / pixel + .5, 0., 1.);
-      paint = mix(paint, vec3(.24), kick);
-      paint = mix(paint, vec3(.16 + .5 * smoothstep(0., .02, bar.x)), handle);
-      pane *= 1. - max(kick, handle);
-      float hour = floor(on.y / .036);
-      written = step(abs(on.y - 1.62), .15) * step(.5, fract(on.y / .036)) * step(abs(on.x), .06 + .05 * fract(hour * .618));
-      written = max(written, letters(on - vec2(0., 2.58), vec2(1.44, .18), NOTES + 4 + (name & 3), stepX, stepY));
-      vec2 sign = vec2(paneSpot.x - (door.x > size.x - door.y ? door.x - .6 : door.y + .6), on.y - 1.7), rim = vec2(.4, .15) - abs(sign);
-      float card = clamp(min(rim.x, rim.y) / pixel + .5, 0., 1.) * step(.25, luck.x), ink = letters(sign, vec2(2.1, .2), NOTES + (name + bay & 3), stepX, stepY);
-      if (card > written) {
-        written = card;
-        writing = mix(luck.x < .6 ? vec3(.02) : vec3(.34, .02, .02), vec3(.75, .72, .66), ink);
-      }
+  if (door.y > 0. && pixel < .03) {
+    // near the door: the pull, a plate against kicks, the number over it, the hours, and a sign beside it.
+    vec2 on = vec2(paneSpot.x - (door.x + door.y) * .5, paneSpot.y);
+    float leaf = (door.y - door.x) * .5;
+    bool twin = leaf > .62;
+    // the pull is a tube on two arms. it stands five centimetres before the glass, one on each leaf.
+    vec2 grip = on - rayWay.xy / max(.15, rayWay.z) * .05;
+    float side = twin ? abs(grip.x) - .16 : grip.x + leaf - .2, rest = twin ? abs(on.x) - .16 : on.x + leaf - .2;
+    float tube = min(.02 - abs(side), .42 - abs(grip.y - 1.16)), arm = .026 - length(vec2(rest, abs(on.y - 1.16) - .33));
+    vec2 plate = vec2(leaf - .13, .13) - abs(on - vec2(0., .27));
+    float handle = clamp(max(tube, arm) / pixel + .5, 0., 1.), kick = clamp(min(plate.x, plate.y) / pixel + .5, 0., 1.);
+    paint = mix(paint, vec3(.24), kick);
+    paint = mix(paint, vec3(.2 + .62 * smoothstep(1.1, .1, abs(side / .02 + .3))), handle);
+    pane *= 1. - max(kick, handle);
+    float line = floor((1.76 - on.y) / .056);
+    if (line >= 0. && line < 4.) written = letters(vec2(on.x - (twin ? leaf * .5 : 0.), on.y - 1.76 + (line + .5) * .056), vec2(.42, .052), NOTES + 8 + int(line), stepX, stepY);
+    written = max(written, letters(on - vec2(0., 2.58), vec2(1.44, .18), NOTES + 4 + (name & 3), stepX, stepY));
+    vec2 sign = vec2(paneSpot.x - (door.x > size.x - door.y ? door.x - .6 : door.y + .6), on.y - 1.7), rim = vec2(.56, .13) - abs(sign);
+    float card = clamp(min(rim.x, rim.y) / pixel + .5, 0., 1.) * step(.25, luck.x), ink = letters(sign, vec2(1.3, .155), NOTES + (name + bay & 3), stepX, stepY);
+    if (card > written) {
+      written = card;
+      writing = mix(luck.x < .6 ? vec3(.02) : vec3(.34, .02, .02), vec3(.75, .72, .66), ink);
     }
   }
   if (pane > .01) {
@@ -569,7 +583,7 @@ const wallLooks = `
         inside = roomBehind(spot, rayWay * vec3(-1., 1., 1.), box, room, pixel);
       } else inside = roomBehind(spot, rayWay, box, room, pixel);
       inside = mix(vec3(.36, .30, .24), inside, clear);
-      if (shop) goods = mix(goods, goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, trade & 15, pixel), clear);
+      if (shop) goods = mix(goods, goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, door, trade & 15, pixel), clear);
       // curtains and blinds. a shop has none.
       if (!open) {
         vec2 share = paneSpot.xy / size;
@@ -593,7 +607,8 @@ const wallLooks = `
 const wallNormal = `
   {
     vec2 relief = vec2(0.);
-    float bumps = painted ? 0. : (1. - smoothstep(.012, .04, pixel)) * (1. - pane);
+    // the frames of windows and shops are smooth, whatever the wall is made of.
+    float bumps = painted ? 0. : (1. - smoothstep(.012, .04, pixel)) * bare;
     if (bumps > 0.) relief = bumps * (bricks ? .8 * (textureGrad(coatBrickNormal, plane / 1.25, stepX / 1.25, stepY / 1.25).xy * 2. - 1.)
       : .45 * (textureGrad(coatPlainNormal, plane / 3.4, stepX / 3.4, stepY / 3.4).xy * 2. - 1.));
     vec3 turned = wallAlong * (wallTurn.x + relief.x) + vec3(0., wallTurn.y + relief.y, 0.) + wallOut * wallTurn.z;
@@ -757,7 +772,7 @@ const partMain = `
   vec3 partGlow = abs(partCoat) > 1.5 && finish == 3. && partOut.y < -.5 ? mix(vec3(skyAbove.g), skyAbove, .5) * .13 : vec3(0.);
   if (partSign.x > 0. && isFront > .5) {
     vec2 stepX = dFdx(partAt.zw), stepY = dFdy(partAt.zw);
-    float die = partSign.z, ink = letters(partAt.zw - partSign.xy * .5, partSign.xy - vec2(.18, .16), nameOf(int(partSign.w + .5), die), stepX, stepY);
+    float die = partSign.z, ink = letters(partAt.zw - partSign.xy * .5, vec2(partSign.x - .5, partSign.y), nameOf(int(partSign.w + .5), die), stepX, stepY);
     vec3 colour = inkOn(partAccent.rgb, die);
     diffuseColor.rgb = mix(diffuseColor.rgb, colour, ink);
     partGlow = mix(partAccent.rgb * .3, colour * mix(.5, 2.2, step(.4, die)), ink) * lamplight;
@@ -926,13 +941,29 @@ export function facadeDetail(city, maps) {
   parts.mesh.name = "facade-parts";
   rails.mesh.name = "facade-rails";
   city.join(parts.mesh, rails.mesh);
-  const files = new Map(), last = new T.Vector3(Infinity);
+  const files = new Map(), last = new T.Vector3(Infinity), waiting = new Set();
   city.watch((file, here) => {
     if (!file.walls?.length) return;
-    if (here) files.set(file, { numbers: new Uint32Array(file.walls.buffer), made: new Map() });
-    else files.delete(file);
+    if (here) {
+      files.set(file, { numbers: new Uint32Array(file.walls.buffer), made: new Map() });
+      waiting.add(file);
+    } else {
+      files.delete(file);
+      if (!waiting.delete(file)) city.lamps.shine(file);
+    }
     last.x = Infinity;
   });
+  // the shops of one cell light the pavement in front of them.
+  function shine(file) {
+    const { walls } = file, { numbers } = files.get(file), panes = [];
+    for (let i = 0; i < walls.length; i += 7) {
+      for (const { x, z, u, v, power, cool } of shopsOf(walls.subarray(i, i + 6), numbers[i + 6], rows, list)) {
+        if (power) panes.push(x, z, u, v, power, cool);
+      }
+    }
+    city.lamps.shine(file, Float32Array.from(panes));
+    waiting.delete(file);
+  }
   function gather(eye, range) {
     parts.count = rails.count = 0;
     for (const [{ x, z, walls }, { numbers, made }] of files) {
@@ -954,6 +985,11 @@ export function facadeDetail(city, maps) {
   }
   return {
     update(eye) {
+      // one cell in a picture, so that none of them waits for it.
+      for (const file of waiting) {
+        shine(file);
+        break;
+      }
       if (last.distanceToSquared(eye) < 36) return;
       last.copy(eye);
       // a street with too many of them shows them from less far away.

@@ -30,6 +30,7 @@ import { hidePicture } from "./hidden-picture.js";
 import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
+import { createLandingFilm } from "./landing-film.js";
 import { practise } from "./crosswind.js";
 import { createPedestrians } from "./pedestrians.js";
 import { createRaccoons } from "./raccoons.js";
@@ -107,6 +108,26 @@ function mount(world) {
     // whether the scene is another one since the last picture.
     fresh = true;
   const instruments = createInstruments(view, signal);
+  // while the film of the landing runs, the picture takes its aircraft from there.
+  let cut = false;
+  const film = createLandingFilm(view, {
+    focus,
+    schedule,
+    setMode,
+    mode: () => driveMode,
+    flight: () => flight,
+    show(parked) {
+      flight = parked;
+      sound.update(flight, true);
+      readPose();
+    },
+    settle() {
+      cut = true;
+      airRig?.settle();
+      renderer.shadowMap.needsUpdate = true;
+    },
+    hush: (on) => sound.setPaused(on),
+  });
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -197,7 +218,7 @@ function mount(world) {
       online: Boolean(online),
       flight: Boolean(flight),
       location: boat ? boat.name : flight ? flight.airline.model : transit.active ? "Transit" : el(".street").textContent,
-      canRestart: !boat && !transit.active && !races.replay.active && !races.open && !garage?.open && !pose.room,
+      canRestart: !boat && !transit.active && !film.active && !races.replay.active && !races.open && !garage?.open && !pose.room,
     }),
   });
   quickMenu(world, view, {
@@ -266,6 +287,12 @@ function mount(world) {
 
     const dt = lastTime ? Math.min(0.05, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
     lastTime = now;
+    const shot = film.frame(now);
+    if (shot) {
+      flight = shot.pose;
+      sound.update(flight, cut);
+      cut = false;
+    }
     if (pose.walking && !boat && !flight && !transit.active && !races.replay.active) {
       foot ??= startWalking();
     } else if (foot) {
@@ -313,9 +340,14 @@ function mount(world) {
       airfield(flight, dt, hour);
       airTraffic(flight, dt, liveAir(flight, dt, conditions.planes));
     }
-    const animating = !transit.active && rig.update(subject, dt, foot ? walkers.greeting : null);
+    const animating = !transit.active && rig.update(subject, shot ? shot.elapsed : dt, foot ? walkers.greeting : null);
     sight.copy(camera.position);
-    if (flight) sound.flightView(rig.cabinView);
+    if (flight) {
+      sound.flightView(rig.cabinView);
+      sound.parts(airRig.parts, flight);
+    }
+    const seated = String(Boolean(flight) && rig.cabinView === "window");
+    if (view.dataset.passenger !== seated) view.dataset.passenger = seated;
     if (view.dataset.camera !== rig.mode) {
       view.dataset.camera = rig.mode;
       label(
@@ -444,6 +476,10 @@ function mount(world) {
   }
   function readFlight(raw, wind) {
     if (!ready || raw === lastFlight) return false;
+    if (film.active) {
+      if (raw) return false;
+      film.close();
+    }
     const previous = flight;
     let relocated = false;
     flight = flightPose(raw, regional?.runways, previous, wind);
@@ -496,6 +532,7 @@ function mount(world) {
       world.dataset.airport = flight.airport;
       instruments(flight);
     }
+    film.capture(flight, gameTime() / 1000);
     sound.update(flight || pose, relocated);
     schedule();
     return true;
@@ -719,6 +756,7 @@ function mount(world) {
         return boat.key(e);
       }
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !ready) return;
+      if (film.active) return film.key(e);
       if (launch && e.code === "KeyU") return launch(e.shiftKey ? "ferry" : "ski");
       if (["KeyM", "KeyR", "KeyV", "KeyB", "KeyO", "KeyK"].includes(e.code)) clock.close();
       if (sound.radio.key(e)) return;
@@ -772,6 +810,7 @@ function mount(world) {
       }
       if (e.code === "KeyN" && map.ariaExpanded !== "true") clock.next();
       if (e.code === "KeyB" && flight && !place.regional) practise();
+      if (e.code === "KeyJ" && flight) film.watch();
       if (e.code === "KeyB" && !flight && place.rail) transit.toggle();
       if (e.code === "KeyT") look.click();
       if (e.code === "KeyI" && !flight && !pose.walking && !transit.active) {

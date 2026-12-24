@@ -51,24 +51,24 @@ async function camera(page, mode) {
 }
 async function passenger(page, name) {
   await camera(page, "window");
-  const trim = page.locator(".passenger-window");
-  assert.ok(await trim.isVisible());
+  const seat = page.locator('.road-view[data-passenger="true"]');
+  await seat.waitFor({ timeout: 2000 });
   await shot(page, name);
   await page.keyboard.down("q");
-  await trim.waitFor({ state: "hidden", timeout: 2000 });
+  await seat.waitFor({ state: "detached", timeout: 2000 });
   await page.keyboard.up("q");
-  await trim.waitFor({ state: "visible", timeout: 2000 });
+  await seat.waitFor({ timeout: 2000 });
   await page.mouse.move(670, 300);
   await page.mouse.down();
   await page.mouse.move(810, 380, { steps: 5 });
   await page.mouse.up();
   await camera(page, "free");
-  assert.ok(await trim.isVisible());
+  assert.equal(await seat.count(), 1);
   await page.keyboard.press("Escape");
   await camera(page, "window");
   await page.keyboard.press("c");
   await camera(page, "chase");
-  assert.ok(await trim.isHidden());
+  assert.equal(await seat.count(), 0);
 }
 async function perf(page) {
   return await page.evaluate(async () => {
@@ -299,6 +299,17 @@ try {
     await key.up("Space");
     await shot(page, "landed");
     console.log("Landed", await pose(page));
+    // the replay from the window seat changes nothing about the parked aircraft, whatever the keys ask for.
+    const parked = await page.getByTestId("flight").textContent();
+    await page.getByRole("button", { name: "Watch the landing" }).click();
+    await camera(page, "window");
+    for (const code of ["l", "x", "w", "g"]) await key.press(code);
+    await page.waitForTimeout(2500);
+    await shot(page, "landing-film");
+    assert.match(await page.locator(".replay strong").innerText(), /Dash 8-400 at YTZ/);
+    await key.press("Escape");
+    await camera(page, "chase");
+    assert.equal(await page.getByTestId("flight").textContent(), parked);
     await key.press("x");
     await phase(page, 0);
     await page.getByTestId("approach").click();
@@ -377,11 +388,11 @@ try {
     await camera(phone, "cinematic");
     await phone.locator(".camera").tap();
     await camera(phone, "window");
-    assert.ok(await phone.locator(".passenger-window").isVisible());
+    assert.equal(await phone.locator('.road-view[data-passenger="true"]').count(), 1);
     await shot(phone, "mobile-window");
     await phone.getByTestId("approach").tap();
     await camera(phone, "chase");
-    assert.ok(await phone.locator(".passenger-window").isHidden());
+    assert.equal(await phone.locator('.road-view[data-passenger="true"]').count(), 0);
     await phone.setViewportSize({ width: 844, height: 390 });
     await phone.waitForTimeout(600);
     await shot(phone, "landscape");
