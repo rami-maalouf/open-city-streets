@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cityFiles, rehouse, rooflinesOf, wallsOf } from "../deck/cell-file.js";
 import { rowPage } from "../deck/cells.js";
-import { bays, dice, partStarts, readBuilding, wallParts } from "../deck/facade-parts.js";
+import { bays, dice, partStarts, readBuilding, shopsOf, wallParts } from "../deck/facade-parts.js";
+import toronto from "../deck/facades.json";
+import packed from "../deck/city/index.json";
 import { shape, writeModel } from "./pack/model.mjs";
 import { openCell } from "./pack/read.mjs";
 import { packScenery } from "./pack/scenery.mjs";
@@ -109,6 +111,37 @@ test("shops take two bays each and leave the middle one to the door", () => {
   const seen = [], wall = { ...readBuilding(Uint32Array.from(rows.flat()), 1), count: 7, kind: front, street: 1 };
   bays(book, wall, -1, (module, first, many) => seen.push([module, first, many]));
   expect(seen).toEqual([[2, 0, 2], [3, 2, 1], [2, 4, 2], [3, 6, 1], [3, 3, 1]]);
+});
+
+test("a shop knows its place, its name and its lamps", () => {
+  const list = Uint32Array.from(rows.flat()), wall = [10, 20, 15, 0, 0, 14.4], code = (number(front, 5) << 16 | 1) >>> 0;
+  const shops = shopsOf(wall, code, list, { ...book, modules: book.modules.map((m, i) => ({ ...m, room: i === 2 ? "shop" : undefined })), streets: [{}, { ...book.streets[1], names: [4, 9] }] });
+  expect(shops.map(({ x, z, u, v }) => [x, z, u, v])).toEqual([[10, 20, 6, 0], [19, 20, 6, 0]]);
+  for (const { name, power, cool } of shops) {
+    expect(name >= 4 && name < 13).toBe(true);
+    expect(power === 0 || (power >= 0.5 && power <= 1.1)).toBe(true);
+    expect([0, 1]).toContain(cool);
+  }
+  // the yard has no shops, and neither has a wall that begins above the street.
+  expect(shopsOf(wall, (number(rear, 5) << 16 | 1) >>> 0, list, toronto)).toEqual([]);
+  expect(shopsOf([10, 20, 15, 0, 7.2, 14.4], code, list, toronto)).toEqual([]);
+});
+
+test("no two neighbours downtown have the same name", async () => {
+  const shops = [];
+  for (const file of cityFiles(packed)) {
+    if (file.kind !== "base" || Math.hypot(file.x + 0.5, file.z + 0.5) > 2.2) continue;
+    const { cell, metres } = await openCell(new URL("../deck/city", import.meta.url).pathname, file);
+    const walls = wallsOf(cell, metres), numbers = new Uint32Array(walls.buffer);
+    for (let i = 0; i < walls.length; i += 7) shops.push(...shopsOf(walls.subarray(i, i + 6), numbers[i + 6], cell.rows, toronto));
+  }
+  expect(shops.length).toBeGreaterThan(400);
+  let alike = 0;
+  shops.forEach((a, i) => shops.slice(i + 1).forEach((b) => {
+    if (a.name === b.name && Math.hypot(a.x + a.u / 2 - b.x - b.u / 2, a.z + a.v / 2 - b.z - b.v / 2) < 30) alike++;
+  }));
+  // only a market hall with more than twenty shops of its own cannot keep all of them apart.
+  expect(alike / shops.length).toBeLessThan(0.03);
 });
 
 test("the dice are fair and the same on every machine", () => {

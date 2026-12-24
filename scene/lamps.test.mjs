@@ -92,6 +92,18 @@ test("a lamp that falls, a cell that comes and one that leaves change the light 
   expect(field.version).toBe(version);
 });
 
+test("the shops of a file light the pavement until the file leaves", () => {
+  const { lamps, field, news } = night([[0, 0, street]]), here = { x: 0, y: 1, z: 0 }, file = { x: 0, z: 0 };
+  lamps.update(1, "", here);
+  news();
+  field.shine(file, Float32Array.from([4, 9, 6, 0, 0.8, 1]));
+  lamps.update(1, "", here);
+  expect([news(), field.shops().length]).toEqual([[0, 1, 2, 3], 1]);
+  field.shine(file);
+  lamps.update(1, "", here);
+  expect([news(), field.shops().length]).toEqual([[0, 1, 2, 3], 0]);
+});
+
 test("the lamps around the player shine when a city has more than there is room for", () => {
   const cells = Array.from({ length: 12 }, (_, i) => [i, 0, Array.from({ length: 500 }, (_, k) => [i * 512 + k, 9.56, 0, kinds.warm, k])]);
   const { lamps, halo } = night(cells);

@@ -59,6 +59,7 @@ cans = ["Quincaillerie | عدة وخرضوات"]
 [names.notes]
 open = ["مفتوح", "OUVERT", "مفتوح | OPEN", "Bienvenue | أهلا"]
 numbers = ["١٢", "٤٧", "٣٠٥", "٨٨"]
+hours = ["LUN - VEN  9 - 19", "SAMEDI  9 - 15", "DIMANCHE FERMÉ", "الأحد مغلق"]
 
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
