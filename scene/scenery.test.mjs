@@ -4,7 +4,7 @@ import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../de
 import { bounds, cityFiles, drawable, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
-import { limit, reach, roomFor } from "../deck/scenery.js";
+import { limit, pictureFirst, reach, roomFor } from "../deck/scenery.js";
 import { createStream } from "../deck/stream.js";
 import { OrthographicCamera, PerspectiveCamera, Vector3 } from "../deck/three.js";
 import { encodeCell } from "./pack/encode.mjs";
@@ -196,6 +196,26 @@ test("every number of a cell reaches its own page of the graphics memory", () =>
       expect(buffers[i].data[(list[Math.floor(v / page)] * page + v % page) * width + k]).toBe(bits[v * width + k]);
     }
   });
+});
+
+test("a picture that waits gets its own streets first, from near to far, and asks for nothing more", () => {
+  const files = [-3, -2, -1, 0, 1, 2, 3].flatMap((x) => [-3, -2, -1, 0, 1, 2, 3].flatMap((z) =>
+    ["base", "detail", "life"].map((kind) => ({ kind, x, z, top: 12 }))));
+  // the player looks north, along lower x.
+  const at = { x: 256, z: 256, heading: -Math.PI / 2 }, rate = reach(at, "desktop"), first = pictureFirst(at, rate);
+  const wanted = (rate) => files.filter((file) => rate(file, false) <= 0);
+  expect(new Set(wanted(first))).toEqual(new Set(wanted(rate)));
+  const order = wanted(first).filter(({ kind }) => kind === "base").sort((a, b) => first(a) - first(b));
+  const shown = order.filter((file) => first(file) < -5e4);
+  expect(shown.map(({ x, z }) => [x, z])[0]).toEqual([0, 0]);
+  expect(shown.some(({ x, z }) => x === -3 && z === 0)).toBe(true);
+  expect(shown.some(({ x }) => x > 0)).toBe(false);
+  // the fine work of this street comes before the houses of the next one.
+  expect(first({ kind: "detail", x: 0, z: 0 })).toBeLessThan(first({ kind: "base", x: -2, z: 0, top: 12 }));
+  // the walls behind the player come too, because their shadow may fall into the view.
+  const back = { x: 400, z: 256, heading: -Math.PI / 2 }, turned = pictureFirst(back, reach(back, "desktop"));
+  expect(turned({ kind: "base", x: 1, z: 0, top: 12 })).toBeLessThan(-5e4);
+  expect(turned({ kind: "detail", x: 1, z: 0 })).toBeGreaterThan(-5e4);
 });
 
 test("the ground sees as far as the haze lets it, and a plane sees every tower it has room for", () => {

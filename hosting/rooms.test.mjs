@@ -59,14 +59,14 @@ beforeAll(async () => {
     cwd: dir, env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
     stdout: "ignore", stderr: "inherit",
   });
-  // cold worker startup can take longer than 15 seconds on an external drive.
-  for (let i = 0; i < 450 && worker.exitCode === null; i++) {
+  // the first start of a fresh copy of the packages took longer than 45 seconds on a busy machine.
+  for (let i = 0; i < 1150 && worker.exitCode === null; i++) {
     const ready = await fetch(base + "/ready").catch(() => null);
     if (ready && await ready.text() === "ready") return;
     await Bun.sleep(100);
   }
   throw Error("local rooms worker did not start");
-}, 50000);
+}, 120000);
 
 afterEach(() => {
   for (const socket of sockets) socket.close();

@@ -384,6 +384,14 @@ On a first visit the graphics card has to build every shader, one after the othe
 - Ask the card for nothing while it builds. An answer comes only after everything before it is done, and the first draw with a shader is such a question. The warm-up asks once, when the shaders are there. A large picture is a question too, because the page waits until the card has room for it, so send it with `warmup.send`. The pictures of a material and the shaders of its shade go ahead by themselves. Something that stops the page anyway, for example opening the sound, belongs into `warmup.aside`: it runs while the card is busy. Keep a canvas that is read again in normal memory, and let `createImageBitmap` unpack pictures.
 - Give each picture that is drawn aside the format of the main one, as the [mirrors](deck/mirrors.js) do.
 
+On a slow line the order of the files decides, so everything waits for its turn. The engine, the code and the models whose shaders wait for them go first. Then come [the streets that the first picture shows](deck/scenery.js), from near to far, ten files at a time. [The photographs](deck/photographs.js) of walls and roads arrive at half their size, and the full ones replace them after the start without a new shader. A new photograph needs its half: `uv run scene/photographs.py --half`. The hosted page [names every file of the start](hosting/preload.mjs), so that no file has to be read before the next one is asked for. At 10 Mbit/s this opens the city after 8 seconds instead of 16.
+
+A soft picture of the first view stands behind the word Loading from the first paint, and dissolves into the scene. Take it again when the start of a city looks different. The command needs the running game and writes one picture for a wide screen and one for an upright phone:
+
+```sh
+bun scene/stills.mjs http://127.0.0.1:8765/ deck
+```
+
 ## Rebuilding
 
 To grow Toronto, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms.

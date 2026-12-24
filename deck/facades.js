@@ -27,52 +27,19 @@ function sheet(numbers, wide, format, type, internal) {
   return map;
 }
 
-async function picture(path, signal) {
-  const response = await fetch(new URL(path, import.meta.url), { signal });
-  if (!response.ok) throw Error(`${path} returned ${response.status}`);
-  // the fourth channel is a measurement, not a transparency.
-  return createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+// a texture for pictures of the bays, with one layer for each square of its sheets.
+function layers(photographs, size, ...sheets) {
+  const count = sheets.reduce((sum, { many }) => sum + many, 0);
+  const map = filtered(new T.DataArrayTexture(null, size, size, count));
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  photographs.load(map, ...sheets);
+  return map;
 }
-
 function filtered(map) {
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.anisotropy = mobile ? 4 : 8;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
   return map;
-}
-
-// a texture whose layers are cut from sheets of square pictures, four in a row. loaded comes
-// true when they are in it.
-function layers(size, ...sheets) {
-  const count = sheets.reduce((sum, [, many]) => sum + many, 0);
-  const map = filtered(new T.DataArrayTexture(null, size, size, count));
-  // set the memory aside without a copy of it on the page.
-  map.source.dataReady = false;
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  return { map, load: (renderer, signal, send) => fill(renderer, map, sheets, signal, send) };
-}
-async function fill(renderer, map, sheets, signal, send) {
-  const pictures = await Promise.all(sheets.map(([path]) => picture(path, signal)));
-  if (signal.aborted) return;
-  renderer.initTexture(map);
-  const { width: size, depth: count } = map.image;
-  // the card takes the pictures in this order, and makes the smaller copies of all with the last.
-  const part = new T.Box2(), layer = new T.Vector3(), jobs = [];
-  sheets.forEach(([, many], k) => {
-    const from = new T.Texture(pictures[k]);
-    from.flipY = false;
-    for (let i = 0; i < many; i++) jobs.push(send(size * size * 4, () => {
-      part.min.set((i % 4) * size, Math.floor(i / 4) * size);
-      part.max.copy(part.min).addScalar(size);
-      map.generateMipmaps = layer.z === count - 1;
-      renderer.copyTextureToTexture(from, map, part, layer);
-      layer.z++;
-      if (i === many - 1) pictures[k].close();
-    }));
-  });
-  await Promise.all(jobs);
 }
 
 const rooms = ["", "home", "office", "shop", "lobby"];
@@ -96,30 +63,20 @@ function book({ styles, streets, modules, boards, trades }) {
   return new Float32Array(rows);
 }
 
-// the list is enough to build the shaders. loaded comes true when the pictures are there too.
-export async function loadFacades(renderer, signal, send) {
+// the list is enough to build the shaders. the pictures follow, see deck/photographs.js.
+export async function loadFacades(photographs, signal) {
   const list = await (await fetch(new URL("facades.json", import.meta.url), { signal })).json();
   const { size, modules } = list;
-  const face = layers(size, ["facade-face.webp", modules.length]);
-  const form = layers(size / 2, ["facade-form.webp", modules.length]);
+  const face = layers(photographs, size, { full: "facade-face.webp", many: modules.length });
+  const form = layers(photographs, size / 2, { full: "facade-form.webp", half: "facade-form-half.webp", many: modules.length });
   // two rooms share a layer. the goods of the shops come after them.
-  const inside = layers(512, ["materials/rooms.webp", 8], ["materials/goods.webp", 16]);
-  const names = new T.Texture();
+  const inside = layers(photographs, 512, ...[["rooms.webp", 8], ["goods.webp", 16]].map(([name, many]) =>
+    ({ full: "materials/" + name, half: "materials/mobile/" + name, many })));
+  const names = filtered(new T.Texture());
   names.format = T.RedFormat;
   names.flipY = false;
-  async function write() {
-    const image = await picture("facade-names.webp", signal);
-    await send(image.width * image.height, () => {
-      names.image = image;
-      renderer.initTexture(filtered(names));
-      image.close();
-    });
-  }
-  return {
-    list, face: face.map, form: form.map, inside: inside.map, names,
-    book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F"),
-    loaded: Promise.all([write(), ...[face, form, inside].map(({ load }) => load(renderer, signal, send))]),
-  };
+  photographs.load(names, { full: "facade-names.webp" });
+  return { list, face, form, inside, names, book: sheet(book(list), 8, T.RGBAFormat, T.FloatType, "RGBA32F") };
 }
 
 // what a corner reads about its building. scene/architecture.py packs the row.

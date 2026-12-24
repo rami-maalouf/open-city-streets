@@ -39,6 +39,8 @@ async function check(touch) {
   };
   await page.goto(url, { timeout: 60000 });
   await el(".quick-menu").waitFor({ timeout: 90000 });
+  // the city opens before the simulation has said where the player stands.
+  await el(".loading").waitFor({ state: "detached", timeout: 90000 });
   await world.focus();
   const start = await pose();
   assert.equal(modules.size, 0);
