@@ -38,7 +38,8 @@ export function act(p, dt) {
   if (!p.walk) habits(p);
   // from far away the clip holds the umbrella, and close by the arm does it in any move.
   const name = p.umbrella && p.distance2 > 200 ? (p.walking > 0.4 ? "walkUmbrella" : "shelter")
-    : p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk : p.talk ? converse(p) : p.stand;
+    : p.walking > 2.4 ? "run" : p.walking > 1.25 ? "hurry" : p.walking > 0.4 ? p.walk
+    : p.talk && typeof p.talk === "object" ? converse(p) : p.stand;
   const [first, count, long, reach] = moves[name][kind];
   if (name !== p.move) {
     p.changing = p.move ? 0 : 1;

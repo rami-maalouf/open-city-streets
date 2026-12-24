@@ -99,7 +99,7 @@ const grain = `
       vec2 seed = cell + floor(turn) * .37;
       vec2 d = p - cell - .5 - (vec2(weatherHash(seed + 3.1), weatherHash(seed + 9.7)) - .5) * .5;
       float r = length(d), wave = r - age * .42;
-      slope += d / max(r, .01) * sin(wave * 62.) * smoothstep(.08, 0., abs(wave)) * (1. - age);
+      slope += d / max(r, .01) * sin(wave * 62.) * (1. - smoothstep(0., .08, abs(wave))) * (1. - age);
     }
     return slope;
   }

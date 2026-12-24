@@ -66,8 +66,8 @@ export function createWalking({ scene, renderer, camera, world, view, life, park
     world.removeAttribute("data-greet");
     const [name, line] = reply(lastPose, target, lastHour);
     message.firstElementChild.textContent = name;
-    // someone with a story tells it, step by step.
-    message.lastElementChild.textContent = target.talk?.() ?? line;
+    // someone with a story tells it, step by step. conversation groups store metadata in talk.
+    message.lastElementChild.textContent = (typeof target.talk === "function" ? target.talk() : undefined) ?? line;
     prompt.hidden = true;
     focus();
   }
@@ -82,7 +82,7 @@ export function createWalking({ scene, renderer, camera, world, view, life, park
   function dismiss() {
     if (speaking) {
       recent = speaking;
-      wait = speaking.talk ? 0 : 3;
+      wait = typeof speaking.talk === "function" ? 0 : 3;
       walkers.greet(null);
     }
     target = speaking = null;

@@ -7,7 +7,7 @@ import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
-const runtime = await code();
+const runtime = await code(), worldRuntime = await code("scene/editions/world");
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
@@ -31,9 +31,9 @@ beforeEach(async () => {
     }
     for (const name of engine) await fixture(build, name, "");
     const assets = [];
-    for (const name of new Set([...runtime, ...own, "city/index.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
-      const path = own.includes(name) ? "../scene/" + id : "../deck";
-      const value = runtime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
+    for (const name of new Set([...runtime, ...worldRuntime, ...own, "city/index.json", "facades.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+      const path = own.includes(name) ? "../scene/" + id : worldRuntime.includes(name) ? "../scene/editions/world" : "../deck";
+      const value = runtime.includes(name) || worldRuntime.includes(name) || own.includes(name) ? Bun.file(join(import.meta.dir, path, name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }

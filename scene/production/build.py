@@ -201,7 +201,7 @@ if __name__ == "__main__":
         blender = (
             os.environ.get("BLENDER")
             or shutil.which("blender")
-            or "/Volumes/Exact/tools/blender/Blender.app/Contents/MacOS/Blender"
+            or "blender"
         )
         subprocess.run(
             [
