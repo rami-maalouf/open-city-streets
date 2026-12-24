@@ -47,6 +47,16 @@ const patch = 1.5;
 const looked = { phone: 32, desktop: 72 };
 // milliseconds a jump waits at most for its streets.
 const patience = 2500;
+// files on the way at once while a picture waits. more would only share a slow line, and all of
+// them would come at the end.
+const lanes = 10;
+// metres in which the picture needs what lies beside the player too, and the walls whose shadow may
+// fall into the view. metres from the player back to the camera, and half of the widest view.
+const beside = 60, shade = 250, behind = 12, view = 0.95;
+const matters = ({ kind }, away) => kind === "life" || away < (kind === "base" ? shade : beside);
+// a picture that waits needs everything as near as this, in metres. it waits these milliseconds
+// longer for the houses at the end of the street, which on a slow line may come after it.
+const near = 400, longer = 400;
 const nothing = new T.Sphere(new T.Vector3(), -1);
 const clip = new T.Matrix4(), corner = new T.Vector3();
 
@@ -81,6 +91,21 @@ export function reach({ x, y = 0, z, open }, size) {
   };
 }
 
+// the same for a picture that waits: first the files that it shows, then everything else around it.
+export function pictureFirst({ x, z, heading }, rate) {
+  const sin = Math.sin(heading), cos = Math.cos(heading), size = cellSize;
+  // the two sides of the view, from the camera behind the player, and nothing at its back.
+  const sides = [1, -1].map((side) => [sin * Math.sin(view) + side * cos * Math.cos(view), side * sin * Math.cos(view) - cos * Math.sin(view)]);
+  sides.push([sin, -cos]);
+  const from = [x - sin * behind, z + cos * behind];
+  const shows = (file) => sides.every(([a, b]) =>
+    a * ((file.x + (a > 0)) * size - from[0]) + b * ((file.z + (b > 0)) * size - from[1]) > 0);
+  return (file, held) => {
+    const far = rate(file, held), away = cellDistance(file.x, file.z, x, z);
+    return far <= 0 && (matters(file, away) || shows(file)) ? away - 1e5 : far;
+  };
+}
+
 function unpacker(directory, city, signal) {
   const worker = new Worker(new URL("./stream-worker.js", import.meta.url), { type: "module" });
   worker.postMessage(city);
@@ -98,6 +123,7 @@ function unpacker(directory, city, signal) {
   };
   signal.addEventListener("abort", () => worker.terminate(), { once: true });
   return ({ name, kind, x, z }, pages, stop) => new Promise((resolve, reject) => {
+    if (stop.aborted) return;
     const id = ++last;
     jobs.set(id, { resolve, reject });
     stop.addEventListener("abort", () => jobs.delete(id) && worker.postMessage({ cancel: id }), { once: true });
@@ -139,7 +165,7 @@ export function roomFor(files, size, far = false) {
 // prepare gets the shaders of new meshes ready, and send copies something to the card between two
 // shaders, see warmup.js.
 export function createScenery({ index, directory }, {
-  renderer, scene, surfaces, copies = {}, mobile, signal, prepare, send, changed, arrived,
+  renderer, scene, surfaces, copies = {}, mobile, signal, free = Promise.resolve(), prepare, send, changed, arrived,
 }) {
   const size = mobile ? "phone" : "desktop";
   const arena = createArena(renderer, index.room[size]), { geometry } = arena;
@@ -282,7 +308,8 @@ export function createScenery({ index, directory }, {
   }, signal);
   function open(file, ...where) {
     for (const id of file.surfaces) if (!meshes.has(names[id])) expected.add(names[id]);
-    return unpack(file, ...where);
+    // its shaders can begin at once. the file itself waits until the line is free.
+    return free.then(() => unpack(file, ...where));
   }
   const survey = createSurvey({
     files: all.filter(({ kind }) => kind === "life"), open, life, most: looked[size], signal, changed,
@@ -330,31 +357,33 @@ export function createScenery({ index, directory }, {
     },
   });
 
-  // ask for the files around a place. open says that nothing hides the skyline.
-  function seek({ x, y = 0, z, open = false }) {
+  // ask for the files around a place. open says that nothing hides the skyline, and a picture that
+  // waits needs the heading.
+  function seek({ x, y = 0, z, open = false, heading }) {
     const step = last ? Math.hypot(x - last.x, y - last.y, z - last.z) : Infinity;
     if (step <= stride && open === last.open) return;
     if (live && step > leap && !(open && last.open)) {
       since = performance.now();
       until = since + patience;
-      stream.limit(Infinity);
       setTimeout(changed, patience);
     }
     last = { x, y, z, open };
     cover?.aim(x, z);
-    stream.aim(reach(last, size));
+    if (until) stream.limit(lanes);
+    const rate = reach(last, size);
+    stream.aim(until && !open && heading !== undefined ? pictureFirst({ x, z, heading }, rate) : rate);
     settle();
   }
 
-  // true once nothing is missing that this camera would show.
-  function complete(camera) {
+  // true once nothing is missing that this camera would show, as far as this many metres.
+  function complete(camera, most = Infinity) {
     camera.updateMatrixWorld();
     const sides = sidesOf(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements);
     const { x, z } = camera.position;
     return !stream.missing((file) => {
       const size = file.kind === "far" ? farTile : cellSize, away = cellDistance(file.x, file.z, x, z, size);
-      if (away < 60 || file.kind === "life") return true;
-      if (file.kind === "detail" && away > 260) return false;
+      if (matters(file, away)) return true;
+      if (away > most || (file.kind === "detail" && away > 260)) return false;
       const left = file.x * size, top = file.z * size;
       return sight(sides, [left, -5, top, left + size, file.top, top + size], 0) > 0;
     }).length;
@@ -407,11 +436,14 @@ export function createScenery({ index, directory }, {
       if ([life.work(until ? Infinity : patch), landing, cover?.work()].some(Boolean)) changed();
     },
     // the first picture, and the first one after a jump, wait for what they would show. this
-    // gives the milliseconds so far, and nothing once a frame has everything from its start. a
-    // jump on a slow line does not wait for all of it.
+    // gives the milliseconds so far, and nothing once a frame has everything from its start.
     waiting(camera) {
       if (!until) return 0;
       const now = performance.now();
+      if (until - now > longer && complete(camera, near)) {
+        until = now + longer;
+        setTimeout(changed, longer);
+      }
       if (now >= until || complete(camera)) {
         until = 0;
         live = true;

@@ -3,6 +3,7 @@
 // road costs the same with all of them.
 import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
+import { photograph, wide } from "./photographs.js";
 import { place } from "./location.js";
 import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
@@ -78,24 +79,15 @@ const street = {
   streetScans: { value: null },
 };
 
-// a material may read sixteen pictures, so four of them become one. read(name) brings one, and
-// send says when the card takes it.
-export async function streetPictures(renderer, read, send) {
-  const images = await Promise.all(scans.map((name) => read("street-" + name.toLowerCase())));
-  const [{ width, height }] = images, stack = new T.DataArrayTexture(null, width, height, images.length);
+// a material may read sixteen pictures, so four of them become one, see deck/photographs.js.
+export async function streetPictures(photographs) {
+  const stack = new T.DataArrayTexture(null, wide, wide, scans.length);
   Object.assign(stack, {
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter,
-    generateMipmaps: true, anisotropy: 4, needsUpdate: true,
+    anisotropy: 4,
   });
-  stack.source.dataReady = false;
-  renderer.initTexture(stack);
-  await Promise.all(images.map((image, layer) => send(width * height * 4, () => {
-    // the smaller copies of all four are made once, with the last one.
-    stack.generateMipmaps = layer === images.length - 1;
-    renderer.copyTextureToTexture(Object.assign(new T.Texture(), { image }), stack, null, new T.Vector3(0, 0, layer));
-    if (scans[layer] === "Wear") keep(image);
-    image.close();
-  })));
+  await photographs.load(stack, ...scans.map((name) =>
+    ({ ...photograph(`street-${name.toLowerCase()}.jpg`), seen: name === "Wear" ? keep : null })));
   street.streetScans.value = stack;
 }
 

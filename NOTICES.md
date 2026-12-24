@@ -30,6 +30,17 @@ The following regional notes give the sources, licenses, modifications and requi
 | Calgary | [City](scene/calgary/README-sources.md), [landmarks](scene/calgary/landmark-sources.md), [regional map](scene/calgary/region/README-sources.md), [terrain](scene/calgary/region/terrain-sources.md) |
 | Open City Streets globe | [Natural Earth land and lake data](hosting/ocs/world/land-data/README.md) |
 
+The files `scene/facts.json` and `scene/{nyc,beirut,dubai,sf,calgary}/facts.json` keep in one short row what public surveys say about a building: its year, floors, use, walls and colour. [`facts.py`](scene/facts.py) joins the tags of OpenStreetMap with the registers below, saved on 23 December 2026, so these files are available under the Open Database License too. They hold no owner and no address.
+
+| City | Registers | Terms |
+| --- | --- | --- |
+| Toronto | [Heritage register](https://open.toronto.ca/dataset/heritage-register/), [business improvement areas](https://open.toronto.ca/dataset/business-improvement-areas/), [neighbourhoods](https://open.toronto.ca/dataset/neighbourhoods/) | [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/) |
+| New York | [PLUTO](https://data.cityofnewyork.us/d/64uk-42ks) of the Department of City Planning, [buildings](https://data.cityofnewyork.us/d/5zhs-2jue) of the Office of Technology and Innovation, [facade filings](https://data.cityofnewyork.us/d/xubg-57si), [landmarks](https://data.cityofnewyork.us/d/gpmc-yuvp) of the Landmarks Preservation Commission, [storefronts](https://data.cityofnewyork.us/d/92iy-9c3n) | [NYC Open Data terms of use](https://opendata.cityofnewyork.us/overview/#termsofuse) |
+| San Francisco | [Property tax rolls](https://data.sfgov.org/d/wv5m-vpq2), [tall buildings](https://data.sfgov.org/d/5kya-mfst), [land use](https://data.sfgov.org/d/c5ge-t6pj), [neighborhoods](https://data.sfgov.org/d/gfpk-269f) | [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/) for the first two, [CC0](https://creativecommons.org/publicdomain/zero/1.0/) for the land use, public domain for the neighborhoods |
+| Calgary | [Property assessments](https://data.calgary.ca/d/4bsw-nn7w), [communities](https://data.calgary.ca/d/surr-xmvs), [historic resources](https://data.calgary.ca/d/99yf-6c5u), [buildings](https://data.calgary.ca/d/uc4c-6kbd), [business licences](https://data.calgary.ca/d/vdjc-pybd) | [Open Government Licence - City of Calgary](https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa) |
+| Beirut | The survey of the [Beirut Urban Lab and CNRS](scene/beirut/README-sources.md) | [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Dubai | None, only the tags of OpenStreetMap | [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+
 If you operate your own deployment, check the terms for the optional live [weather](https://open-meteo.com/en/terms) and [aircraft](https://www.adsb.lol/) services separately.
 
 ## Street recordings

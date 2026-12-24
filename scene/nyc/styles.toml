@@ -36,16 +36,16 @@ east = { shops = 0.3, tenement = 5, brownstone = 4, prewar = 3.5, sixties = 3, l
 
 # invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
 [names.shops]
-cafe = ["Marquee Diner", "Stage Door Tavern", "Brass Rail Grill", "Silver Spoon Cafe", "Kebab Express", "Curry Corner", "서울식당 | Seoul Kitchen", "Ramen Yard", "El Sabor Latino", "Sal's Famous Slices", "Rosario's Pizza"]
+cafe = ["Marquee Diner", "Second Act Tavern", "Iron Kettle Grill", "Silver Spoon Cafe", "Kebab Lantern", "Curry Corner", "서울식당 | Seoul Kitchen", "Ramen Yard", "La Cocina Azul", "Big Moon Slices", "Two Ovens Pizza"]
 fruit = ["Green Apple Grocery", "Tenth Avenue Deli", "La Bodega"]
-cans = ["Crosstown Liquors", "Ninth Avenue Wines", "Gotham Hardware", "Shamrock & Son"]
+cans = ["Crosstown Liquors", "Copper Cork Wines", "Gotham Hardware", "Shamrock & Son"]
 dresses = ["Fabric Palace", "Garment Trimmings", "Village Yarn"]
-suits = ["Hudson Cleaners", "Park Row Tailors"]
+suits = ["Blue Hanger Cleaners", "Park Row Tailors"]
 cakes = ["The Bagel Window", "Bella Notte Pastry"]
 bags = ["Luggage & Gifts", "Empire Shoe Repair"]
 radios = ["Skyline Electronics", "Metro Copy & Print", "Midtown Locksmith"]
 books = ["Uptown Books", "Night Owl News", "Theatre Row Posters"]
-care = ["Corner Pharmacy", "Lucky Star Nails", "Broadway Barbers"]
+care = ["Brownstone Pharmacy", "Coral Moon Nails", "Broadway Barbers"]
 plants = ["Orchid Florist"]
 watches = ["Sixth Sense Optical"]
 
@@ -53,6 +53,7 @@ watches = ["Sixth Sense Optical"]
 [names.notes]
 open = ["OPEN", "Open Late", "OPEN 24 HOURS", "WE DELIVER"]
 numbers = ["412", "688", "1530", "257"]
+hours = ["MON - FRI  8 - 10", "SATURDAY  9 - 10", "SUNDAY  10 - 8", "WALK INS WELCOME"]
 
 [streets]
 shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], names = "shops" }

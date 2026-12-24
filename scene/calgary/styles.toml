@@ -33,19 +33,19 @@ homes = { shops = 0.06, house = 9, walkup = 2, strip = 0.8, main = 0.5, condo = 
 
 # invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
 [names.shops]
-cafe = ["Prairie Rose Diner", "Chinook Coffee", "Elbow Room Pub", "Sandstone Kitchen", "Lazy Elk Tavern", "Bison & Barley", "Cowtown Pizza", "Winter Garden Tea"]
-bags = ["Stampede Boots & Hats", "Foothills Outfitters", "Silver Spur Leather", "Glacier Ski & Snow"]
+cafe = ["Prairie Rose Diner", "Chinook Coffee", "Grain Elevator Pub", "Sandstone Kitchen", "Lazy Elk Tavern", "Bison & Barley", "Cowtown Pizza", "Winter Garden Tea"]
+bags = ["High Noon Boots & Hats", "Foothills Outfitters", "Silver Spur Leather", "Glacier Ski & Snow"]
 books = ["Bow River Books", "Red Mile Records"]
 cakes = ["Wild Rose Bakery"]
-care = ["Big Sky Barbers", "Peace Bridge Pharmacy", "Canmore Candle Co"]
-cans = ["Ranchman's Supply", "Lodgepole Hardware"]
+care = ["Big Sky Barbers", "Peace Bridge Pharmacy", "Two Wicks Candles"]
+cans = ["Long Fence Supply", "Lodgepole Hardware"]
 watches = ["Northern Lights Optical"]
 suits = ["Maple Leaf Dry Cleaning", "Eighth Avenue Tailors"]
 dresses = ["Badlands Vintage", "Saddle & Thread"]
 plants = ["Coulee Florist"]
 
 [names.china]
-cafe = ["銀龍酒家 | Silver Dragon", "草原茶餐廳 | Prairie Tea House", "雪山火鍋 | Snow Mountain Hot Pot"]
+cafe = ["玉兔酒家 | Jade Rabbit", "草原茶餐廳 | Prairie Tea House", "雪山火鍋 | Snow Mountain Hot Pot"]
 greens = ["弓河超市 | Bow River Market"]
 cakes = ["福臨餅家 | Fortune Bakery"]
 care = ["回春堂藥行"]
@@ -55,6 +55,7 @@ books = ["華景書局 | Wah King Books"]
 [names.notes]
 open = ["OPEN", "Open Daily", "WELCOME", "OPEN"]
 numbers = ["808", "119", "1420", "235"]
+hours = ["MON - WED  9 - 6", "THU - FRI  9 - 8", "SATURDAY  10 - 6", "SUNDAY  12 - 5"]
 
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], names = "shops" }
