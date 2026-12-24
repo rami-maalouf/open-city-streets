@@ -66,14 +66,16 @@ test("flight lights follow elevated roads and avoid tunnels, dark lanes and the 
     ["Lane", 5.6, 0, false, [0, 60, 380, 60]],
   ];
   const chunk = { i: 0, j: 0, refs: [0, 0, 1, 0, 2, 0], blocks: [[190, 103, 18, 10, 50, 0]] };
-  const index = { chunks: new Map([[0, chunk]]), gap: (x) => x - 76, rise: () => 6 };
+  // the town goes on in the next cell, so the bridge is not in open country.
+  const town = { i: 0, j: 1, refs: [], blocks: Array.from({ length: 7 }, (_, i) => [60 * i, 700, 12, 12, 20, 0]) };
+  const index = { chunks: new Map([[0, chunk], [1, town]]), gap: (x) => x - 76, rise: () => 6 };
   const points = [];
   flightSurvey(
     { roads },
     index,
     (x) => 100 + x / 20,
     (x, z, load) => {
-      load((...args) => points.push(args));
+      load((...args) => args[2] < 560 && points.push(args));
     },
   );
   expect(points.length).toBe(9);

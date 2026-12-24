@@ -20,21 +20,29 @@ export class Roads {
   }
   #make(r) {
     const { names, kinds, name, kind, first, points } = this.columns;
+    if (!(r in kind)) return;
     return [names[name[r]], ...kinds[kind[r]], points.subarray(2 * first[r], 2 * first[r + 1])];
   }
   at(r) {
     return (this.#made[r] ??= this.#make(r));
   }
-  // whoever looks at all of them does not have to keep them.
+  // the country beyond the city brings its roads later, and each one has its number already.
+  add(r, road) {
+    this.#made[r] = road;
+    this.length = Math.max(this.length, r + 1);
+  }
+  // whoever looks at all of them does not have to keep them. there are holes where nobody has been yet.
+  *entries() {
+    for (let r = 0; r < this.length; r++) {
+      const road = this.#made[r] ?? this.#make(r);
+      if (road) yield [r, road];
+    }
+  }
   *[Symbol.iterator]() {
-    for (let r = 0; r < this.length; r++) yield this.#made[r] ?? this.#make(r);
+    for (const [, road] of this.entries()) yield road;
   }
   findIndex(test) {
-    let r = 0;
-    for (const road of this) {
-      if (test(road)) return r;
-      r++;
-    }
+    for (const [r, road] of this.entries()) if (test(road)) return r;
     return -1;
   }
 }
@@ -56,6 +64,18 @@ class Chunk {
     return (this.#blocks ??= Array.from({ length: this.#houses.length / 6 }, (_, n) => [
       ...this.#houses.subarray(6 * n, 6 * n + 6),
     ]));
+  }
+  // more roads and houses in the same square.
+  join(more) {
+    const both = (a, b) => {
+      const all = new a.constructor(a.length + b.length);
+      all.set(a);
+      all.set(b, a.length);
+      return all;
+    };
+    this.refs = both(this.refs, more.refs);
+    this.#houses = both(this.#houses, more.#houses);
+    this.#blocks = undefined;
   }
 }
 
@@ -87,8 +107,7 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
     if (!chunks.has(id)) chunks.set(id, { refs: [], houses: [] });
     return chunks.get(id);
   }
-  let r = 0;
-  for (const [, , , , p] of roads) {
+  for (const [r, [, , , , p]] of roads.entries()) {
     for (let k = 0; k < p.length - 2; k += 2) {
       const x = p[k],
         z = p[k + 1],
@@ -105,7 +124,6 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
         prev = key(i, j);
       }
     }
-    r++;
   }
   const runways = airports.flatMap((site) => site.runways);
   function airside(x, z) {
@@ -135,6 +153,22 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
   const [refs, firstRef] = flat("refs", 2, Uint32Array),
     [houses, firstHouse] = flat("houses", 6, Float64Array);
   return { ids, refs, firstRef, houses, firstHouse };
+}
+
+// more of the country arrives, see strips.js. its roads have their numbers already, and a road that crosses two
+// strips comes with both. it gives back the squares that nobody knew before.
+export function joinSurvey(chunks, { roads, airports, core }, { roads: ways, buildings }, custom) {
+  const fresh = Object.entries(ways).map(([r, road]) => [+r, road]).filter(([r]) => !roads.at(r)), added = [];
+  for (const [r, road] of fresh) roads.add(r, road);
+  const strip = { roads: { entries: () => fresh }, buildings, airports, core };
+  for (const [id, square] of chunkMap(sortChunks(strip, custom))) {
+    if (chunks.has(id)) chunks.get(id).join(square);
+    else {
+      chunks.set(id, square);
+      added.push(square);
+    }
+  }
+  return added;
 }
 
 // small numbers take a single byte, and a negative number lies between two others.

@@ -6,7 +6,7 @@ import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
-import { corners, loadChart, loadHeights, terrainHeight } from "./terrain.js";
+import { charted, corners, loadHeights, terrainHeight } from "./terrain.js";
 import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth, grassReach, straw } from "./land-growth.js";
@@ -37,12 +37,17 @@ const vertexShader = `
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
   void main() {
     vec2 spot = position.xy;
+    float hem = min(position.z, 1.);
     #ifdef BEYOND
       // the mesh begins with its far corner for an eye in the north-west. turn it for the others.
       // an eye beside it sees the columns one behind the other, not the rows.
       vec2 eye = vec2(cameraPosition.x - place.x, place.y - cameraPosition.z) / (place.zw * ${quarter}.);
       if (eye.x > 0. && eye.x < 1.) spot = spot.yx;
       spot = mix(spot, ${quarter}. - spot, step(.5, eye));
+      // such an eye looks at both ends of the columns from the inside, so there the ground has
+      // to cover the hem of either end. the second one lies in the mesh before and after it.
+      bool beside = abs(eye.x - .5) < .5 || abs(eye.y - .5) < .5;
+      if (position.z > 1. && beside != position.z < 2.5) hem = 0.;
     #endif
     vec2 at = spot + tile.yz;
     vec2 old = before.xy + at * .5;
@@ -54,7 +59,7 @@ const vertexShader = `
     world = vec3(place.x + spot.x * place.z, 0., place.y - spot.y * place.w);
     float away = distance(world.xz, cameraPosition.xz);
     // the car stands on the facets, so they are the ground wherever they are near.
-    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - position.z * place.z * 4.;
+    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - hem * place.z * 4.;
     // the earth is round, so the foot of a far mountain lies below the horizon. and a wide lens
     // makes far mountains smaller than the eye of a driver sees them.
     float round = max(0., away - 12000.);
@@ -208,25 +213,25 @@ function patch() {
   for (let k = 0; k < quarter; k++) edge.push([k, quarter]);
   for (let k = quarter; k > 0; k--) edge.push([quarter, k]);
   for (let k = quarter; k > 0; k--) edge.push([k, 0]);
-  const first = points.length / 3;
-  for (const [r, c] of edge) points.push(r, c, 1);
-  const hem = (from, to) => {
+  const hem = (from, to, kind) => {
     for (let k = from; k < to; k++) {
-      const next = (k + 1) % edge.length,
-        [r, c] = edge[k],
-        [s, d] = edge[next];
-      index.push(r * n + c, s * n + d, first + k, s * n + d, first + next, first + k);
+      const [r, c] = edge[k],
+        [s, d] = edge[(k + 1) % edge.length],
+        low = points.length / 3;
+      points.push(r, c, kind, s, d, kind);
+      index.push(r * n + c, s * n + d, low, s * n + d, low + 1, low);
     }
   };
-  hem(quarter, 3 * quarter);
+  hem(quarter, 3 * quarter, 1);
+  hem(3 * quarter, 4 * quarter, 2);
   // the seam runs from the south-west to the north-east, as in the physics.
   for (let r = quarter - 1; r >= 0; r--)
     for (let c = quarter - 1; c >= 0; c--) {
       const a = r * n + c;
       index.push(a + 1, a + n, a + n + 1, a, a + n, a + 1);
     }
-  hem(0, quarter);
-  hem(3 * quarter, 4 * quarter);
+  hem(0, quarter, 1);
+  hem(3 * quarter, 4 * quarter, 3);
   return { position: new T.Float32BufferAttribute(points, 3), index: new T.BufferAttribute(new Uint16Array(index), 1) };
 }
 
@@ -291,11 +296,11 @@ function layers(size, options, count = 1, depth = shelves) {
 
 // `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
 // `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, pace, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
+export async function createLand({ scene, renderer, profile, known, streets, runways, earth: scans, roofs, water, pace, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
   await pace.walk(openWater(water));
-  const chart = loadChart();
   await loadHeights(profile);
-  const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
+  // ground that is still on its way hides nothing.
+  const horizon = createHorizon((x, z) => (charted(z) ? terrainHeight(x, z) : -Infinity), profile.imageBounds, lens);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 4 };
   const paint = layers(full, { ...picture, colorSpace: T.SRGBColorSpace }, 5),
@@ -338,6 +343,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     index,
     busy = 0,
     shown = 0,
+    leaving = 0,
+    hurry = 0,
     frame = 0,
     reach = 0,
     slack = 1,
@@ -352,7 +359,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     end = new T.Plane(),
     view = new T.Matrix4(),
     box = new T.Box3(),
-    eye = new T.Vector3();
+    eye = new T.Vector3(),
+    before = new T.Vector3();
 
   function tileAt(level, i, j) {
     const id = key(level, i, j);
@@ -361,7 +369,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (!index.has(level, i, j)) return null;
       const [x, z] = grid.corner(level, i, j),
         size = grid.size(level);
-      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, born: 0, asked: false };
+      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, share: 0, seen: 0, split: false, open: false, asked: false };
       tiles.set(id, tile);
     }
     return tile;
@@ -378,7 +386,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
 
   const quarterRows = new Float64Array(12);
-  function draw(tile, parent, r, c, now) {
+  function draw(tile, parent, r, c) {
     const [south, east] = tile.half, rows = quarterRows;
     rows[0] = tile.x + r * south;
     rows[1] = tile.z - c * east;
@@ -390,7 +398,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     rows[7] = parent ? parent.layer : 0;
     rows[8] = (tile.i & 1) * quarter;
     rows[9] = (tile.j & 1) * quarter;
-    rows[10] = parent ? Math.min(1, (now - tile.born) / 350) : 1;
+    rows[10] = parent ? tile.share : 1;
     rows[11] = tile.level < 0 ? 1 : 0;
     // the box still holds the quarter. where the view of the car ends, both draw it.
     const crosses = end.intersectsBox(box);
@@ -398,11 +406,24 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(rows);
   }
 
+  // a tile fades in over the one above it, and it fades out again before it goes. far mountains take seconds, so
+  // nobody sees their outline move.
+  function fade(tile, wanted, now) {
+    const pace = 350 + (now < hurry ? 0 : Math.min(2600, away(tile) / 10)),
+      step = Math.min(60, now - tile.seen) / pace;
+    tile.seen = now;
+    // what stands on it goes first.
+    tile.share = Math.max(0, Math.min(1, tile.share + (wanted || tile.open ? step : -step)));
+    return wanted || tile.share > 0;
+  }
+
   function visit(tile, parent, now) {
     tile.used = frame;
+    tile.open = false;
     shown++;
     const { x, z, size, half, level, ranges } = tile;
-    const finer = level > finest && away(tile) < size[0] * reach;
+    // a tile that is split stays so a little longer. else a small change of the reach would split and join it all the time.
+    const finer = (tile.split = level > finest && away(tile) < size[0] * reach * (tile.split ? 1.06 : 1));
     // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
     const r = eye.x > x + half[0] ? 1 : 0,
       c = eye.z < z - half[1] ? 1 : 0;
@@ -410,24 +431,30 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       const a = n & 1 ? 1 - r : r, b = n & 2 ? 1 - c : c;
       const low = ranges[4 * a + 2 * b], high = ranges[4 * a + 2 * b + 1];
       if (!seen(x + a * half[0], z - b * half[1], half, low, high)) continue;
-      const child = finer && tileAt(level - 1, tile.i * 2 + a, tile.j * 2 + b);
-      if (child?.layer >= 0) visit(child, tile, now);
-      else {
-        if (child && !child.asked) wishes.push(child);
+      const i = tile.i * 2 + a, j = tile.j * 2 + b,
+        child = finer ? tileAt(level - 1, i, j) : tiles.get(key(level - 1, i, j));
+      if (child?.layer >= 0 && fade(child, finer, now)) {
+        tile.open = true;
+        if (!finer) leaving++;
+        visit(child, tile, now);
+      } else {
+        if (finer && child && !child.asked) wishes.push(child);
         // the ground hides more of the country than it shows. its pictures still come, for the next hill.
-        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b, now);
+        if (!horizon.hides(x + a * half[0], z - b * half[1], half, high)) draw(tile, parent, a, b);
       }
     }
   }
 
   function ask(tile) {
-    const { level, i, j, size, x, z } = tile;
+    const { level, i, j, size, x, z } = tile, near = level <= 0;
+    // the roads and the heights of the country beyond the city are still on their way.
+    if (near && !known(z - size[1], z)) return;
     tile.asked = true;
     busy++;
     const job = { id: tile.id, level, i, j, corner: [x, z], size };
-    if (level <= 0) {
-      const [row, col] = grid.cell(0, i >> -level, j >> -level);
-      Object.assign(job, { nodes: corners(row, col, index.span), flying }, streets(x, z, size, level < 0));
+    if (near) {
+      const corner = grid.corner(0, i >> -level, j >> -level);
+      Object.assign(job, { nodes: corners(...corner, grid.size(0)), flying }, streets(x, z, size, level < 0));
     }
     worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
   }
@@ -482,7 +509,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
       const { ranges, lush, crowns } = data;
-      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, born: now });
+      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
       arrived.shift();
     }
   }
@@ -492,7 +519,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     worker.onmessage = ({ data }) => {
       if (data.survey) {
         index = survey(data.survey);
-        grid = landGrid(profile, index);
+        grid = landGrid(profile.grid, index);
         pixel.value = grid.size(0)[0] / side;
         // the world goes on to the edge of the land, so nothing near has to melt into the sky.
         scene.userData.horizon = grid.size(top)[0] / 2;
@@ -521,10 +548,13 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     moveWater(now);
     const root = tiles.get(key(top, 0, 0));
     wishes = [];
-    shown = 0;
+    shown = leaving = 0;
     if (root?.layer >= 0) {
       camera.updateMatrixWorld();
+      before.copy(eye);
       eye.setFromMatrixPosition(camera.matrixWorld);
+      // in a new place everything is wanted at once.
+      if (eye.distanceTo(before) > 60) hurry = now + 4000;
       const height = eye.y - terrainHeight(eye.x, eye.z);
       flying = height > 60;
       close.value = height < scanned ? scanned : 0;
@@ -547,7 +577,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       const pixels = renderer.domElement.height;
       reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
       visit(root, null, now);
-      slack = Math.min(1, slack + 0.0002);
+      // look closer again when there is room for it.
+      if (shown + busy + arrived.length < 0.88 * shelves) slack = Math.min(1, slack + 0.0002);
     }
     near.done();
     beyond.done();
@@ -559,7 +590,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
       if (coming >= jobs) break;
       // everything on the card is in view: look at the land a little less closely.
       if (shown + coming >= shelves) {
-        slack = Math.max(0.5, slack * 0.97);
+        // what is leaving makes room in a moment.
+        if (shown - leaving + coming >= shelves) slack = Math.max(0.5, slack * 0.97);
         break;
       }
       ask(tile);
@@ -578,5 +610,5 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     }
     for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
-  return { group, chart, update, dispose };
+  return { group, update, dispose };
 }

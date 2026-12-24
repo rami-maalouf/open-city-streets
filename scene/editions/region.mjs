@@ -1,11 +1,12 @@
 // stage each city's geography separately. the web renderer and exact collision
 // simulation consume the same elevation raster, airport order and footprints.
-import { readFile, writeFile, copyFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
 import { packSurvey } from "./region-survey.mjs";
+import { cutStrips } from "./strips.mjs";
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -20,12 +21,16 @@ export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
   const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
-  const world = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
-  const { bounds, airports, buildings, hills, eastBay, campus } = world;
+  const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
+  const { bounds, valley, airports, buildings, hills, eastBay, campus } = survey;
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
-  const [north, east, south, west] = imageBounds;
+  // the heights of the city are metres. a valley that its roads lead into lies west of them, in larger cells of
+  // decimetres.
+  const grids = [{ bounds: valley ? [...bounds.slice(0, 3), valley.bounds[1]] : imageBounds, cells: [cells, cells], metre: 1 }];
+  if (valley) grids.push({ ...valley, metre: 0.1 });
+  const [north, east, south, west] = grids[0].bounds;
   const dx = (south - north) / cells,
     dz = (west - east) / cells;
   const local = (name) => join(import.meta.dir, "../lebanon", name);
@@ -34,6 +39,24 @@ export async function geography(city, root, source, place) {
   );
   assert.equal(heights.length, (cells + 1) ** 2);
   await copyFile(lebanon ? local("lebanon-color.webp") : file("world.webp"), join(root, "deck/world.webp"));
+  // the pictures under the chart, each with the land that it shows.
+  const pictures = [["world.webp", grids[0].bounds]];
+  const profile = { imageBounds, grid: grids[0], pictures };
+  await rm(join(root, "deck/valley"), { recursive: true, force: true });
+  const valleyHeights = valley ? new Int16Array(await Bun.file(file("valley.bin")).arrayBuffer()) : new Int16Array(0);
+  // what the page gets at once. the country in the valley comes in strips.
+  let own = survey;
+  if (valley) {
+    const roadside = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("roadside.json.gz")).bytes())));
+    const { strips, lines, profile: rows, ...city } = cutStrips(survey, valleyHeights, roadside);
+    await mkdir(join(root, "deck/valley"));
+    await copyFile(file("valley.webp"), join(root, "deck/valley/chart.webp"));
+    pictures.push(["valley/chart.webp", valley.bounds]);
+    profile.strips = rows;
+    await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
+    own = { ...survey, ...city, lines };
+    delete own.valley;
+  }
   const runwayPairs = {};
   const scenicApproaches = [];
   // use the same wing and body dimensions for roof collisions as for the rendered jet.
@@ -82,11 +105,15 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
+  const all = new Int16Array(heights.length + valleyHeights.length);
+  all.set(heights);
+  all.set(valleyHeights, heights.length);
+  assert.equal(all.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
   await write("deck/world.bin", heights);
-  await write("logic/src/terrain.bin", heights);
-  const profile = { imageBounds, cells, gates, core, runwayPairs };
+  await write("logic/src/terrain.bin", all);
+  Object.assign(profile, { gates, core, runwayPairs });
   await write("deck/region-profile.json", JSON.stringify(profile));
-  await write("deck/region.bin", Bun.gzipSync(packSurvey({ ...world, ...profile }, place.customBuilding), { level: 9 }));
+  await write("deck/region.bin", Bun.gzipSync(packSurvey({ ...own, ...profile }, place.customBuilding), { level: 9 }));
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;
@@ -123,9 +150,16 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
   }
   const offsets = new Uint32Array(rows * cols + 1);
   for (let i = 0; i < offsets.length - 1; i++) offsets[i + 1] = offsets[i] + (groups.get(i)?.length || 0);
-  const blocks = new Float32Array(offsets.at(-1) * 6);
-  for (const [key, list] of groups)
-    for (const [i, b] of list.entries()) blocks.set(b, 6 * (offsets[key] + i));
+  // a house is six small numbers: decimetres from the corner of its square, three sizes, and its angle.
+  const blocks = new Int16Array(offsets.at(-1) * 6);
+  for (const [key, list] of groups) {
+    const corner = [bounds[0] + size * Math.floor(key / cols), bounds[1] + size * (key % cols), 0, 0, 0];
+    for (const [i, b] of list.entries()) {
+      const small = b.map((n, k) => Math.round(k < 5 ? 10 * (n - corner[k]) : 1e4 * Math.atan2(Math.sin(n), Math.cos(n))));
+      assert.ok(small.every((n) => Math.abs(n) < 32768), "a house does not fit: " + b);
+      blocks.set(small, 6 * (offsets[key] + i));
+    }
+  }
   await write("logic/src/blocks.bin", blocks);
   await write("logic/src/cells.bin", offsets);
   await write(
@@ -133,8 +167,8 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
     `// generated from the regional survey. see map-sources.txt for attribution.
 pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
-const RASTER: [f32;4] = ${floats([north, west, dx, dz])};
-const CELLS: usize = ${cells};
+// each grid of heights: its corner in the north-west, the size of a cell, its cells, and its unit.
+pub const GRIDS: &[([f32;4], [usize;2], f32)] = &[${grids.map(({ bounds: [n, e, s, w], cells: [rows, cols], metre }) => `(${floats([n, w, (s - n) / rows, (w - e) / cols])},[${rows},${cols}],${fixed(metre)})`)}];
 const TILE: f32 = ${fixed(size)};
 const COLS: usize = ${cols};
 ` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),

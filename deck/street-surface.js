@@ -152,7 +152,7 @@ const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
   const half = row[at + 5], code = row[at + 7], lanes = (code >> 4) & 15;
   const laneWide = laneOf(2 * half, lanes, code & marks.highway), paved = (laneWide * lanes) / 2;
-  return { half, lanes, laneWide, paved, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
+  return { half, lanes, laneWide, paved, highway: code & marks.highway, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
 };
 // a work at the kerb counts the two sides of the road, a wide one its lanes.
 const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
@@ -161,7 +161,9 @@ const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius
 // road and across it. the middle of a junction belongs to several roads and has none.
 // work() in the shader below throws the same dice.
 const box = { s: 0, d: 0, long: 0, wide: 0, roll: 0 }, junction = 5.5;
-function placeOf({ every, share, long, wide, radius, kerb }, k, road, stretch, lane) {
+function placeOf({ ground, every, share, long, wide, radius, kerb }, k, road, stretch, lane) {
+  // no pipe lies below a highway, and nobody leaves a hole in it.
+  if (road.highway && (radius || (ground !== "seal" && ground !== "patch"))) return null;
   const roll = dice(road.number + k * 0x100000, stretch * 16 + (wide || radius ? lane : 15));
   if (roll >>> 24 >= share * 256) return null;
   box.roll = roll;

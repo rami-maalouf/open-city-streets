@@ -1,8 +1,16 @@
 # Calgary and the foothills
 
-The regional map covers a 49.152 km square. Its origin is 51.047° N, 114.064° W. Local X increases southward at 111,200 metres per degree and Z increases westward at 70,000 metres per degree. The shared street graph includes central Calgary, Springbank, Chestermere and the roads around CrossIron Mills. The game simplifies grades, interchanges and driving restrictions.
+The regional map covers 49.152 km from north to south and 122.88 km from the prairie in the east to Canmore in the west. Its origin is 51.047° N, 114.064° W. Local X increases southward at 111,200 metres per degree and Z increases westward at 70,000 metres per degree. The shared street graph includes central Calgary, Springbank, Chestermere, the roads around CrossIron Mills and the Trans-Canada Highway through the Bow valley. West of the city, only the towns have all their streets. The game simplifies grades, interchanges and driving restrictions.
 
-In the atlas, select **Rockies · Trans-Canada Highway** for a westbound start on the crest near Springbank. **Foothills · Highway 1A** starts northwest of Calgary on the road toward Cochrane. Both choices face west in **Fly over**. **Scotsman’s Hill**, **Crescent Heights**, **Calgary Zoo** and **Nose Hill Park** look toward downtown from the air. See the [terrain and mountain sources](terrain-sources.md) for the limits of flight and scenery.
+In the atlas, select **Rockies · Trans-Canada Highway** for a westbound start on the crest near Springbank. **Foothills · Highway 1A** starts northwest of Calgary on the road toward Cochrane. **Scott Lake Hill** starts on the highest point of the highway, with the front ranges ahead. All three face west in **Fly over**. **Scotsman’s Hill**, **Crescent Heights**, **Calgary Zoo** and **Nose Hill Park** look toward downtown from the air. See the [terrain and mountain sources](terrain-sources.md) for the limits of flight and scenery.
+
+## The highway to Canmore
+
+The city ends 25 km west of downtown. The 74 km behind that line are cut into eight strips across the highway. A strip holds its roads, houses, heights and roadside. The game loads it when a player comes within 14 km, looks at it on the map or wants to go there.
+
+OpenStreetMap says which road crosses above another one, but not how high. The builder sets a bridge 6.2 m above the road or the railway that it crosses. The roads that lead to it climb over 230 m on the highway and over 130 m elsewhere. A bridge over water is level with its banks. The bridge for animals east of Lac des Arcs is missing, and the highway keeps its level there.
+
+Guard rails, cable barriers, concrete barriers, power lines, speed limits, exit numbers and the places on the signs come from OpenStreetMap. The fence of the right of way is mapped only in places, so it runs along the whole road at one distance. Nobody has mapped the green signs. They stand where Alberta usually sets them before an exit. The shoulders, the columns of the bridges and the lamps are illustrative.
 
 ## University of Calgary
 
@@ -14,8 +22,9 @@ The scene models exteriors. The signs, façades, station span, trees added to ma
 
 ## Map sources
 
-- Roads, stops and rail alignments come from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via [Geofabrik Alberta](https://download.geofabrik.de/north-america/canada/alberta.html), 13 December 2026. The derived regional database in `world.json.gz` is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- Roads, stops, rail alignments and what stands beside the highway to Canmore come from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via [Geofabrik Alberta](https://download.geofabrik.de/north-america/canada/alberta.html), 13 December 2026. The derived regional databases in `world.json.gz` and `roadside.json.gz` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Contains information licensed under the [Open Government Licence – City of Calgary](https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa). The City of Calgary’s [3D Buildings – Citywide](https://data.calgary.ca/Base-Maps/3D-Buildings-Citywide/cchr-krqg) geodatabase from January 2023 supplies the regional footprints and heights. Outside downtown and the main campus, each retained building uses an oriented rectangle around the roof and walls, inset by five percent, with the measured roof-to-ground height. The builder excludes the detailed downtown district, invalid samples and boxes that overlap a road or shoulder. It keeps tall structures and samples the rest more sparsely in the suburbs. The game draws and collides with the same simplified volumes.
+- The City survey ends at the city limits. The houses of Cochrane, Bragg Creek, Morley, Exshaw and Canmore are the building outlines of the same Alberta extract, reduced to boxes. Their heights are estimates.
 - The [CTrain network](https://www.calgarytransit.com/content/dam/transit/rider-information/CTrain%20Map-Dec2025.pdf) follows the [Red Line](https://www.openstreetmap.org/relation/2653243) and [Blue Line](https://www.openstreetmap.org/relation/1924533). The game combines nearby platforms, uses one track alignment per service and simulates departure times.
 - The [OurAirports public domain runway table](https://ourairports.com/data/) supplies the three active runway pairs at [Calgary International](https://ourairports.com/airports/CYYC/runways.html). The initial departure uses runway 29. Springbank Airport is a road destination. This scenery is for gameplay only.
 - The WestJet Boeing 737-800 uses locally drawn markings based on [C-FUJR at YYC in November 2018](https://commons.wikimedia.org/wiki/File:WestJetBoeing737-800C-FUJR_YYCNovember2018.jpg). The game does not include the photograph.
@@ -34,4 +43,6 @@ curl -fLsS -o "$cache/runways.csv" https://davidmegginson.github.io/ourairports-
 uv run scene/calgary/region/extract.py "$cache/alberta.osm.pbf" "$cache"
 uv run scene/calgary/region/build.py "$cache"
 uv run scene/calgary/region/check.py
+uv run scene/calgary/region/raster.py "$cache"
+uv run scene/calgary/region/roadside.py "$cache/alberta.osm.pbf"
 ```
