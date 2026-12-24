@@ -24,8 +24,8 @@ const beds = { concrete: [0.35, 1050], setts: [1.6, 230, 0.11], brick: [0.9, 380
 // seconds between a knock and its sound: about as long as its picture takes to the screen.
 const lead = 0.025;
 
-function render({ tones, slap: [top, loud, fade] }, rate) {
-  const samples = new Float32Array(Math.ceil(0.4 * rate)), low = 1 - Math.exp((-2 * Math.PI * top) / rate);
+export function strikeSound({ tones, slap: [top, loud, fade] }, rate, seconds = 0.4) {
+  const samples = new Float32Array(Math.ceil(seconds * rate)), low = 1 - Math.exp((-2 * Math.PI * top) / rate);
   let soft = 0, peak = 0;
   for (let i = 0; i < samples.length; i++) {
     const t = i / rate;
@@ -69,7 +69,7 @@ export function wheelAudio(audio, output, noise) {
   const buffers = {};
   function bufferOf(name) {
     if (!buffers[name]) {
-      const samples = render(voices[name], audio.sampleRate);
+      const samples = strikeSound(voices[name], audio.sampleRate);
       buffers[name] = audio.createBuffer(1, samples.length, audio.sampleRate);
       buffers[name].copyToChannel(samples, 0);
     }

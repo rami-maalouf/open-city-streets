@@ -288,12 +288,18 @@ export function buildAircraft(spec, jet) {
     const long = top - r, neck = r + 0.36 * long, thick = r * (nose ? 0.17 : 0.2);
     const [inner, outer] = (nose ? spec.noseTyre : spec.mainTyre) ?? [r * 0.27, r * (jet ? 0.92 : 0.97)];
     shell.turned([x, top, z], [x, neck, z], [[0, thick * 1.5], [long * 0.24, thick * 1.35], [long * 0.34, thick], [top - neck - 0.03, thick], [top - neck - 0.03, thick * 1.12], [top - neck, thick * 1.12], [top - neck, thick * 0.6]], "strut", { joint: upper, around: 10 });
-    shell.strut([x, neck + 0.02, z], [x, r, z], thick * 0.66, "metal", { joint: lower, around: 8 });
-    if (strutTo) for (const k of from) shell.strut([x + k * 0.05, strutAt ?? neck + 0.03, z - 0.02], [x + k * strutTo[0], strutTo[1], z + strutTo[2]], thick * (strutAt ? 0.32 : 0.5), "strut", { joint: upper, around: 6 });
+    // the inner tube reaches far into the outer one, so that no gap opens while the wheels hang in the air.
+    shell.strut([x, Math.min(top - 0.1, neck + 0.62 * r), z], [x, r, z], thick * 0.66, "metal", { joint: lower, around: 8 });
+    // a brace holds the leg to the body: one end moves with the leg, and the other one stays.
+    if (strutTo) for (const k of from) {
+      const a = [x + k * 0.05, strutAt ?? neck + 0.03, z - 0.02], b = [x + k * strutTo[0], strutTo[1], z + strutTo[2]];
+      const joined = (...p) => (Math.hypot(...p.map((v, i) => v - a[i])) < Math.hypot(...p.map((v, i) => v - b[i])) ? upper : 0);
+      shell.strut(a, b, thick * (strutAt ? 0.32 : 0.5), "strut", { joint: joined, around: 6 });
+    }
     // the scissors behind the leg keep the wheels straight.
     const knee = z + thick * 3.4;
     shell.strut([x, neck + 0.06, z + thick * 0.7], [x, mix(r, neck, 0.55), knee], thick * 0.3, "strut", { joint: upper, around: 5, end: thick * 0.22, far: false });
-    shell.strut([x, mix(r, neck, 0.55), knee], [x, r + 0.04, z + thick * 0.6], thick * 0.22, "strut", { joint: lower, around: 5, end: thick * 0.3, far: false });
+    shell.strut([x, mix(r, neck, 0.55), knee], [x, r + 0.04, z + thick * 0.6], thick * 0.22, "strut", { joint: (_, y) => (y > mix(r, neck, 0.3) ? upper : lower), around: 5, end: thick * 0.3, far: false });
     if (bogie.length > 1) shell.strut([x, r, z + bogie[0]], [x, r, z + bogie.at(-1)], r * 0.17, "strut", { joint: lower, around: 8 });
     for (const offset of bogie) {
       const axle = joint("wheel", [x, r, z + offset], { parent: lower, r });

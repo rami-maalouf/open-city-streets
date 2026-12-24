@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { partsMix } from "../deck/airframe-audio.js";
 import { flightMix } from "../deck/flight-audio.js";
 
 const plane = { jet: false, speed: 60, throttle: 0.8, verticalSpeed: -1, gear: 1, state: 2 };
@@ -31,13 +32,35 @@ test("the cabin softens the engine and the passenger seat favours it over the wi
   expect(window.pitch).toBe(chase.pitch);
 });
 
-test("manual and gradual gear changes sound once, never on a fresh approach", () => {
-  const up = { ...plane, gear: 0 };
-  expect(flightMix(up, undefined, plane).gearMoved).toBe(true);
-  expect(flightMix(plane, undefined, up).gearMoved).toBe(true);
-  const gear = [0, 0.2, 0.48, 0.5, 0.7, 1].map((gear) => ({ ...plane, gear }));
-  expect(gear.filter((p, i) => flightMix(p, undefined, gear[i - 1]).gearMoved)).toHaveLength(1);
-  expect(flightMix(up).gearMoved).toBe(false);
+// what each frame of the moving parts sounds like, for a list of changes.
+const heard = (frames) => {
+  const rest = { gear: 0, flap: 0, spoiler: 0, contact: 0, nose: 1, jumped: false }, all = frames.map((part) => ({ ...rest, ...part }));
+  return all.map((parts, i) => partsMix(parts, all[i - 1]));
+};
+const frames = (list, key) => list.flatMap((mix, i) => (mix[key] ? [i] : []));
+
+test("the gear leaves its hooks once, pumps while it moves and locks once, up and down", () => {
+  for (const way of [[0, 0, 0.02, 0.4, 0.98, 1, 1], [1, 1, 0.98, 0.4, 0.02, 0, 0]]) {
+    const mix = heard(way.map((gear) => ({ gear })));
+    expect(frames(mix, "release")).toEqual([2]);
+    expect(frames(mix, "lock")).toEqual([5]);
+    expect(frames(mix, "pump")).toEqual([2, 3, 4, 5]);
+  }
+});
+
+test("the main wheels, the nose wheel and the spoilers each sound in the frame that moves them", () => {
+  const mix = heard([
+    { nose: 1 }, { nose: 0.078, contact: 1.4 }, { nose: 0.05, spoiler: 0.05 }, { nose: 0.02, spoiler: 0.3 }, { nose: 0.004, spoiler: 0.9 }, { nose: 0, spoiler: 1 },
+  ]);
+  expect(frames(mix, "contact")).toEqual([1]);
+  expect(frames(mix, "spoilers")).toEqual([3]);
+  expect(frames(mix, "nose")).toEqual([4]);
+});
+
+test("a jump in time and an aircraft at rest are silent", () => {
+  const silent = { pump: 0, motor: 0, release: false, lock: false, contact: 0, nose: false, spoilers: false };
+  expect(heard([{ gear: 0 }, { gear: 1, contact: 2, jumped: true }])[1]).toEqual(silent);
+  expect(heard([{ gear: 1, flap: 0.2 }, { gear: 1, flap: 0.2 }])[1]).toEqual(silent);
 });
 
 test("touchdown uses the last descent rate and never repeats during rollout or a crash", () => {
