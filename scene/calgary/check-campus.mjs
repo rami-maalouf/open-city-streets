@@ -37,7 +37,7 @@ async function select(name) {
   await page.locator(".journey-pick select").selectOption({ label: name });
 }
 try {
-  await page.goto("http://127.0.0.1:8815/");
+  await page.goto(process.env.CALGARY_URL ?? "http://127.0.0.1:8815/");
   await page.locator(".journey-open").waitFor({ state: "attached", timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
   const main = "University of Calgary";
