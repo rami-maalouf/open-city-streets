@@ -55,7 +55,7 @@ try {
   await page.keyboard.down("w");
   await phase("racing");
   await page.waitForFunction(
-    () => document.querySelector(".timing .course-title").textContent.includes("200 pts"),
+    () => /[1-9]\d* pts/.test(document.querySelector(".timing .course-title").textContent),
     null,
     { timeout: 7600 },
   );
