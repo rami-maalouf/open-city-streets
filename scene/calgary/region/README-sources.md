@@ -8,7 +8,7 @@ In the atlas, select **Rockies · Trans-Canada Highway** for a westbound start o
 
 The city ends 25 km west of downtown. The 74 km behind that line are cut into eight strips across the highway. A strip holds its roads, houses, heights and roadside. The game loads it when a player comes within 14 km, looks at it on the map or wants to go there.
 
-OpenStreetMap says which road crosses above another one, but not how high. The builder sets a bridge 6.2 m above the road or the railway that it crosses. The roads that lead to it climb over 230 m on the highway and over 130 m elsewhere. A bridge over water is level with its banks. The bridge for animals near Dead Man’s Flats is missing, and the highway keeps its level there.
+OpenStreetMap says which road crosses above another one, but not how high. The builder sets a bridge 6.2 m above the road or the railway that it crosses. The roads that lead to it climb over 230 m on the highway and over 130 m elsewhere. A bridge over water is level with its banks. The bridge for animals east of Lac des Arcs is missing, and the highway keeps its level there.
 
 Guard rails, cable barriers, concrete barriers, power lines, speed limits, exit numbers and the places on the signs come from OpenStreetMap. The fence of the right of way is mapped only in places, so it runs along the whole road at one distance. Nobody has mapped the green signs. They stand where Alberta usually sets them before an exit. The shoulders, the columns of the bridges and the lamps are illustrative.
 

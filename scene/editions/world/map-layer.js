@@ -1,4 +1,5 @@
 import { isFreeway } from "./roads.js";
+import { unnamed } from "./street-name.js";
 
 // the road index uses 560 m cells. keep a margin for segments sampled on
 // either side of a cell boundary, then draw each intersecting way just once.
@@ -12,7 +13,6 @@ function visibleRoads(index, top, right, bottom, left) {
   return Array.from(ids);
 }
 
-const generic = /^(local (road|street)|access road|main road|airport access|ramp|interchange|unnamed road)$/i;
 function streetNames(ctx, labels, { w, h, X, Y, scale, pins = [] }) {
   // reserve the actual destination labels before placing streets and buildings.
   const occupied = pins.map(({ start, end, y }) => ({
@@ -87,7 +87,7 @@ export function createMapLayer(data, roads, pictures) {
       let a = (z - line[1]) * scale,
         b = (line[0] - x) * scale;
       path.moveTo(a, b);
-      const named = !whole && scale >= 0.27 && name && !generic.test(name);
+      const named = !whole && scale >= 0.27 && name && !unnamed.test(name);
       for (let k = 2; k < line.length; k += 2) {
         const u = (z - line[k + 1]) * scale,
           v = (line[k] - x) * scale;
