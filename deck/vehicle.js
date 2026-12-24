@@ -207,6 +207,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   const ride = remote ? null : createRide(underfoot(), puddles());
   // how far the body leans when the car brakes and turns, and where it is with that.
   const lean = { x: 0, z: 0 }, sprung = new T.Matrix4();
+  let dent = 0;
   let velocity = 0,
     acceleration = 0,
     pitchRate = 0,
@@ -229,6 +230,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     paint.color.set(pose.paint || "#8eacc5");
     if (current.wing) current.wing.visible = !!pose.track;
     current.crumple(pose.damage || 0);
+    const bent = Math.abs((pose.damage || 0) - dent) > 0.02;
+    dent = pose.damage || 0;
     const speed = walking ? 0 : pose.speed;
     const delta = (speed - velocity) / Math.max(dt, 1 / 120);
     velocity = speed;
@@ -288,7 +291,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     // the picture has to know how the body shakes on its springs too, or it breaks into dots on a
     // rough road. the cabin that the driver sees is inside the same box.
     sprung.makeRotationFromEuler(body.rotation).setPosition(0, body.position.y, 0).premultiply(car.matrix);
-    follow(car, sprung, [0, 0.95, 0], [1.15, 0.92, 2.6]);
+    follow(car, sprung, [0, 0.97, 0], [1.15, 0.92, 2.6], bent, car.matrix);
     const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
     const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;

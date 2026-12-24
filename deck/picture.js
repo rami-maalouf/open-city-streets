@@ -12,7 +12,7 @@ import { beneath, flyer, flyerFrom } from "./airliner-ground.js";
 import { cloudRays } from "./clouds.js";
 import { mobile } from "./mobile.js";
 import { findMist, mist, mistTo } from "./mist.js";
-import { across, capacity, down, most, moving, rows, spread } from "./motion.js";
+import { across, capacity, down, most, moving, nobody, rows, shade, spread } from "./motion.js";
 
 // the scene has this share of the width and height of the screen. every picture looks at
 // another point between its samples, and `rounds` of them fill the gaps.
@@ -29,16 +29,22 @@ const squeeze = `
 // the boxes that a place on the screen may show, and what the picture knows of each: see motion.js. place is where a
 // sample is on the screen and in the depth, and w is one part of its distance in metres.
 const boxes = `
-  uniform highp sampler2D rides, tileRiders;
-  vec4 ridersAt(highp vec2 at) { return texelFetch(tileRiders, clamp(ivec2(at * vec2(${across}., ${down}.)), ivec2(0), ivec2(${across - 1}, ${down - 1})), 0); }
+  uniform highp sampler2D rides;
+  uniform highp usampler2D tileRiders;
+  // the nearest box, which is mostly the own car, fills much of the screen. plain numbers cost less than a texture.
+  uniform int nearest;
+  uniform highp vec4 nearestRides[${rows}];
+  uvec4 ridersAt(highp vec2 at, int table) {
+    return texelFetch(tileRiders, clamp(ivec2(at * vec2(${across}., ${down}.)), ivec2(0), ivec2(${across - 1}, ${down - 1})) + ivec2(0, table * ${down}), 0);
+  }
   highp vec3 ride(int row, int from, highp vec4 place) {
+    if (row == nearest) return vec3(dot(nearestRides[from], place), dot(nearestRides[from + 1], place), dot(nearestRides[from + 2], place));
     return vec3(dot(texelFetch(rides, ivec2(from, row), 0), place), dot(texelFetch(rides, ivec2(from + 1, row), 0), place), dot(texelFetch(rides, ivec2(from + 2, row), 0), place));
   }
-  // nought in the box and the metres to it outside, but more than its darkness reaches is all the same.
-  bool shaded(int row, highp vec3 at, highp float w) {
-    highp vec4 sides = texelFetch(rides, ivec2(9, row), 0);
-    return length(max(abs(at) / w - 1., 0.) * sides.xyz) < sides.w;
-  }`;
+  bool listed(uint rider) { return rider < ${nobody}u; }
+  bool within(highp vec3 at) { at = abs(at); return max(at.x, max(at.y, at.z)) < 1.; }
+  // the road around a car, which it makes dark.
+  bool darkens(highp vec3 at, uint rider) { return (rider & 1u) > 0u && all(lessThan(vec3(abs(at.x), at.y, abs(at.z)), vec3(${shade.map((v) => v.toFixed(2))}))); }`;
 // the corners of the boxes for a flight: the column of the shadow, the ground below, or the eye.
 const aloftVertex = `
   uniform bool whole;
@@ -66,6 +72,8 @@ const samples = `
   uniform highp vec4 frame;
   // how the samples of the last picture were shifted, and the nearest and the farthest that the lens sees.
   uniform highp vec2 shiftBefore, ends;
+  // how many pictures ago the copy was made.
+  uniform highp float age;
   uniform highp mat4 back, copied, unlens;
   ${boxes}
   #ifdef ALOFT
@@ -113,20 +121,23 @@ const samples = `
     highp vec4 place = vec4(here + (to - frame.zw) * texel, near, 1.);
     highp vec3 was = (back * place).xyw, small = (copied * place).xyw;
     highp float w = (unlens * place).w;
-    vec4 riders = ridersAt(here);
-    // the box that it moves with, and whether it lies in the darkness of one.
+    uvec4 riders = ridersAt(here, 0);
+    // the box that it moves with, and whether that or the road here is dark because of a car.
     int on = -1;
-    bool dark = false;
-    for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
-      int row = int(riders[i]);
-      highp vec3 at = ride(row, 0, place);
-      bool within = max(abs(at.x), max(abs(at.y), abs(at.z))) < w;
+    bool dark = false, car = false;
+    for (int i = 0; i < ${most} && listed(riders[i]); i++) {
+      int row = int(riders[i] >> 2);
+      highp vec3 at = ride(row, 0, place) / w;
+      bool mine = within(at);
       // the darkness that a car makes on the road goes with the car.
-      if (!within && (dark || !shaded(row, at, w))) continue;
+      if (!mine && (dark || !darkens(at, riders[i]))) continue;
       small = ride(row, 3, place);
       dark = true;
-      if (within) {
-        was = small;
+      if (mine) {
+        // a thing that has just been bent does not look like itself in the last picture.
+        was = (riders[i] & 2u) > 0u ? vec3(0.) : small;
+        // but not from its own seat, where the wheel turns before the eye.
+        car = (riders[i] & 3u) == 1u && w < .5;
         on = row;
         break;
       }
@@ -134,8 +145,8 @@ const samples = `
     // where a thing that moves has stood before it in the last picture, that picture shows the thing and not this
     // place. what moves with a box trusts only the same box, and a step of less than a sample hides nothing.
     highp vec2 then = was.xy / was.z;
-    riders = ridersAt(then);
-    if (riders.x >= 0. && was.z > 0.) {
+    riders = was.z > 0. ? ridersAt(then, 1) : uvec4(${nobody}u);
+    if (listed(riders.x) && (int(riders.x >> 2) != on || listed(riders.y))) {
       ivec2 corner = ivec2(floor(then * frame.xy + shiftBefore - .5));
       highp float z = 1.;
       for (int i = 0; i < 4; i++) z = min(z, texelFetch(depthBefore, corner + ivec2(i & 1, i >> 1), 0).r);
@@ -144,10 +155,9 @@ const samples = `
       if (close * was.z > 1.03 * w) {
         highp vec4 before = vec4(then, z, 1.);
         bool hidden = on >= 0;
-        for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
-          int row = int(riders[i]);
-          highp vec3 at = abs(ride(row, 6, before));
-          if (max(at.x, max(at.y, at.z)) > close) continue;
+        for (int i = 0; i < ${most} && listed(riders[i]); i++) {
+          int row = int(riders[i] >> 2);
+          if (!within(ride(row, 6, before) / close)) continue;
           highp vec3 moved = ride(row, 3, vec4(place.xy, z, 1.));
           hidden = row != on && length((moved.xy / moved.z - then) * frame.xy) > 1.;
           break;
@@ -155,8 +165,14 @@ const samples = `
         if (hidden) was.z = 0.;
       }
     }
-    // the road that a car has just left was dark only under the car.
-    vec2 seen = small.z > 0. ? textureLod(corners, small.xy / small.z, 0.).rg : vec2(1., 0.);
+    // the road that a car has just left was dark only under the car. the copy that knows the darkness may be one
+    // picture older than the last one.
+    vec2 seen = vec2(1., 0.);
+    if (small.z > 0.) {
+      small.xy /= small.z;
+      if (dark) small.xy = place.xy + age * (small.xy - place.xy);
+      seen = textureLod(corners, small.xy, 0.).rg;
+    }
     float open = dark ? seen.r : mix(seen.r, 1., seen.g);
     #ifdef ALOFT
     float jitter = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
@@ -199,9 +215,9 @@ const samples = `
       max(apart(c, tame(beside(light, 0, 1), open)), apart(c, tame(beside(light, 0, -1), open))));
     // in some pictures a thin letter falls between the samples. a car does not bend, so what the past knows of the
     // letter is right, as long as something as bright stands a little further away.
-    if (on >= 0 && texelFetch(rides, ivec2(9, on), 0).w > 0.) {
+    if (car) {
       #define further(x, y) most = max(most, apart(c, tame(beside(light, x, y), open)))
-      further(1, 1); further(1, -1); further(-1, 1); further(-1, -1); further(2, 0); further(-2, 0); further(0, 2); further(0, -2);
+      further(2, 0); further(-2, 0); further(0, 2); further(0, -2);
     }
     #endif
     sampled = vec4(c, sqrt(most));
@@ -395,12 +411,12 @@ const small = `
     highp vec4 place = vec4((vec2(mid) + .5 - frame.zw) / frame.xy, texelFetch(depth, mid, 0).r, 1.);
     highp vec3 then = (older * place).xyw;
     // a car takes its darkness with it. two pictures lie between two copies.
-    vec4 riders = ridersAt(place.xy);
+    uvec4 riders = ridersAt(place.xy, 0);
     float dark = 0.;
-    for (int i = 0; i < ${most} && riders[i] >= 0.; i++) {
-      int row = int(riders[i]);
-      highp vec3 inside = ride(row, 0, place);
-      if (max(abs(inside.x), max(abs(inside.y), abs(inside.z))) * d < 1. || shaded(row, inside, 1. / d)) {
+    for (int i = 0; i < ${most} && listed(riders[i]); i++) {
+      int row = int(riders[i] >> 2);
+      highp vec3 inside = ride(row, 0, place) * d;
+      if (within(inside) || darkens(inside, riders[i])) {
         highp vec3 was = ride(row, 3, place);
         then = vec3(2. * was.xy / was.z - place.xy, 1.) * (2. * was.z - 1.);
         dark = 1.;
@@ -513,13 +529,14 @@ export function createPicture(renderer) {
   const between = { value: new T.Matrix4() }, unlens = { value: null }, ends = { value: null };
   // the boxes of the things that move, and the tiles that show them.
   const rides = new T.DataTexture(new Float32Array(capacity * rows * 4), rows, capacity, undefined, 1015);
-  const tileRiders = new T.DataTexture(new Float32Array(across * down * most).fill(-1), across, down, undefined, 1015);
-  const movers = { rides: { value: rides }, tileRiders: { value: tileRiders } };
-  let ridden = false;
+  const tileRiders = new T.DataTexture(new Uint16Array(2 * across * down * most).fill(nobody), across, 2 * down, T.RGBAIntegerFormat, T.UnsignedShortType);
+  // whole numbers cannot come from the empty picture that stands in for a texture without data.
+  rides.needsUpdate = tileRiders.needsUpdate = true;
+  const movers = { nearest: { value: -1 }, nearestRides: { value: new Float32Array(4 * rows) }, rides: { value: rides }, tileRiders: { value: tileRiders } };
 
   const given = {
     ...movers, light: { value: drawn.texture }, corners: { value: null }, depth, depthBefore: { value: null }, frame,
-    shiftBefore: { value: new T.Vector2() }, ends, back: { value: new T.Matrix4() }, copied: between, unlens,
+    shiftBefore: { value: new T.Vector2() }, age: { value: 1 }, ends, back: { value: new T.Matrix4() }, copied: between, unlens,
   };
   const arrange = pass(given, samples, undefined, { glslVersion: "300 es" });
   // a flight needs more of this pass, but only where the shadow of the aircraft and the ground
@@ -675,10 +692,13 @@ export function createPicture(renderer) {
       unlens.value = now.inverse;
       ends.value = now.ends;
       given.shiftBefore.value.set(last.frame[2], last.frame[3]);
+      given.age.value = 2 - k;
       given.back.value.multiplyMatrices(last.lens, now.inverse);
       between.value.multiplyMatrices(copied.lens, now.inverse);
-      if (moving.count || ridden) {
-        ridden = spread(now, last, rides.image.data, tileRiders.image.data);
+      const { nearest, nearestRides } = movers;
+      if (moving.count || nearest.value >= 0) {
+        nearest.value = spread(now, last, rides.image.data, tileRiders.image.data);
+        nearestRides.value.set(rides.image.data.subarray(4 * rows * Math.max(nearest.value, 0)).subarray(0, 4 * rows));
         rides.needsUpdate = tileRiders.needsUpdate = true;
       }
       moving.count = 0;
