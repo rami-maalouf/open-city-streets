@@ -35,30 +35,16 @@ async function toronto(signal) {
   return { region: { ...data, airports }, ...models, createAirfield, createAirTraffic };
 }
 
-function loadingDialog(island) {
-  const dialog = document.createElement("dialog");
-  dialog.className = "aerial-loading";
-  dialog.setAttribute("aria-labelledby", "aerial-heading");
-  dialog.innerHTML = `
-    <h2 id="aerial-heading">${island ? "Crossing to Centre Island" : "Preparing your flight"}</h2>
-    <p role="status">Loading ${island ? "the harbour and islands" : "Toronto and both airports"}…</p>
-    <progress aria-label="Loading scenery"></progress>
-    <footer><button type="button" class="aerial-back">Back to street</button>
-    <button type="button" class="aerial-retry" hidden>Try again</button></footer>`;
-  document.body.append(dialog);
-  dialog.showModal();
-  return dialog;
-}
-
-// all inputs, including a departure link, publish the same flight or island
-// state. keep the street scene intact until the entire destination is ready.
-export function aerialScenery({ signal, pause, attach, resume, leave, releaseChart }) {
-  let region, dialog, request, eviction;
-  let returning = false;
-
-  function release() {
+// the land of toronto and its two airports. a flight and the island bring them.
+export function torontoAir({ attach, releaseChart }) {
+  let region, eviction;
+  const shown = () => Boolean(region?.tiles[0].image);
+  function keep() {
     clearTimeout(eviction);
     eviction = null;
+  }
+  function release() {
+    keep();
     releaseChart();
     // keep the airport layout and hidden meshes for later visits, but drop
     // both gpu copies and the decoded images that back the map.
@@ -67,6 +53,59 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
       map.image = null;
     }
   }
+  return {
+    patience: 20000,
+    words: (why) => why === "island"
+      ? ["Crossing to Centre Island", "Loading the harbour and islands…"]
+      : ["Preparing your flight", "Loading Toronto and both airports…"],
+    here() {
+      keep();
+      return shown();
+    },
+    // allow quick trips back to the runway without a second decode.
+    rest() {
+      if (shown() && !eviction) eviction = setTimeout(release, 15000);
+    },
+    async load(signal) {
+      const [first, west, east] = await Promise.all([region ? null : toronto(signal), tile(0, signal), tile(1, signal)]);
+      signal.throwIfAborted();
+      if (first) {
+        first.region.tiles = [new T.CanvasTexture(west), new T.CanvasTexture(east)];
+        attach(first);
+        region = first.region;
+      } else {
+        for (const [index, image] of [west, east].entries()) {
+          region.tiles[index].image = image;
+          region.tiles[index].needsUpdate = true;
+        }
+      }
+    },
+    dispose: keep,
+  };
+}
+
+function loadingDialog([heading, message]) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "aerial-loading";
+  dialog.setAttribute("aria-labelledby", "aerial-heading");
+  dialog.innerHTML = `
+    <h2 id="aerial-heading">${heading}</h2>
+    <p role="status">${message}</p>
+    <progress aria-label="Loading scenery"></progress>
+    <footer><button type="button" class="aerial-back">Back to street</button>
+    <button type="button" class="aerial-retry" hidden>Try again</button></footer>`;
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+// scenery that the streets do without. all inputs, including a departure link, publish the same
+// flight or island state. keep the street scene intact until the entire destination is ready.
+//
+// scenery loads it, see torontoAir and surroundings.js.
+export function aerialScenery({ signal, pause, scenery, resume, leave }) {
+  let dialog, request, asked;
+  let returning = false;
 
   function close() {
     request?.abort();
@@ -78,9 +117,9 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
   }
 
   function cancel() {
-    returning = true;
+    returning = asked !== "atlas";
     close();
-    leave();
+    leave(asked);
   }
 
   async function load() {
@@ -93,23 +132,10 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     const cancelled = new Promise((_, reject) => {
       attempt.signal.onabort = () => reject(attempt.signal.reason);
     });
-    const timeout = setTimeout(() => attempt.abort(), 20000);
+    const timeout = setTimeout(() => attempt.abort(), scenery.patience);
     try {
-      const assets = Promise.all([
-        region ? null : toronto(attempt.signal), tile(0, attempt.signal), tile(1, attempt.signal),
-      ]);
-      const [first, west, east] = await Promise.race([assets, cancelled]);
+      await Promise.race([scenery.load(attempt.signal), cancelled]);
       attempt.signal.throwIfAborted();
-      if (first) {
-        first.region.tiles = [new T.CanvasTexture(west), new T.CanvasTexture(east)];
-        attach(first);
-        region = first.region;
-      } else {
-        for (const [index, image] of [west, east].entries()) {
-          region.tiles[index].image = image;
-          region.tiles[index].needsUpdate = true;
-        }
-      }
     } catch {
       if (request !== attempt) return;
       attempt.abort();
@@ -129,32 +155,30 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
       clearTimeout(timeout);
     }
     close();
-    resume();
+    resume(asked);
   }
 
   signal.addEventListener("abort", () => {
-    clearTimeout(eviction);
+    scenery.dispose();
     request?.abort();
     request = null;
     dialog?.remove();
   }, { once: true });
 
-  return (flying, island) => {
-    if (!flying && !island) {
+  // why somebody needs it: "flight", "island", "outside" of the district or the "atlas". without a reason the
+  // player is on the street again, and only the atlas is wanted there.
+  return (why) => {
+    if (!why) {
       returning = false;
-      if (dialog) close();
-      // allow quick trips back to the runway without a second decode.
-      if (region?.tiles[0].image && !eviction) eviction = setTimeout(release, 15000);
+      if (dialog && asked !== "atlas") close();
+      scenery.rest();
       return true;
     }
     if (returning || dialog) return false;
-    if (eviction) {
-      clearTimeout(eviction);
-      eviction = null;
-    }
-    if (region?.tiles[0].image) return true;
+    if (scenery.here()) return true;
     pause(true);
-    dialog = loadingDialog(island);
+    asked = why;
+    dialog = loadingDialog(scenery.words(why));
     dialog.querySelector(".aerial-back").onclick = cancel;
     dialog.oncancel = event => {
       event.preventDefault();

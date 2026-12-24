@@ -256,8 +256,8 @@ export function createWeather(scene, renderer, city) {
     saved.set(m, addLayer(m, kind, uniforms, (shader) => coat(shader, kind)));
   }
   city.dress(prepare);
-  // the rest of the scene, once it is there.
-  const dress = () => scene.traverse(prepare);
+  // the rest of the scene, once it is there, or parts that come later.
+  const dress = (parts = scene) => parts.traverse(prepare);
   let airports = false,
     active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.

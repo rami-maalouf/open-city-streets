@@ -381,9 +381,10 @@ function cityLights(scene, renderer, city) {
     if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
   }
   city.dress(add);
-  // the rest of the scene, once it is there.
-  function dress() {
-    scene.traverse(add);
+  // the rest of the scene, once it is there. parts that come later get their light alone.
+  function dress(parts) {
+    (parts ?? scene).traverse(add);
+    if (parts) return;
     player = scene.getObjectByName("player-car");
     lenses = player && playerLenses(player);
     reflections = player && vehicleReflections(city.rooflines, lamps, player);
@@ -481,12 +482,12 @@ export function createTime(scene, renderer, city, changed) {
   };
   city.dress(reach.attach);
   // the player's car stays out, its paint has a light of its own.
-  function reachAll() {
-    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  function reachAll({ children } = scene) {
+    for (const node of children) if (node.name !== "player-car") reach.attach(node);
   }
-  function dress() {
-    lights.dress();
-    reachAll();
+  function dress(parts) {
+    lights.dress(parts);
+    reachAll(parts);
   }
   let airborne = false, stale = true;
   // draw the street shadow map again when a part of the city inside it comes or goes.

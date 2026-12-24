@@ -50,30 +50,8 @@ function streetNames(ctx, labels, { w, h, X, Y, scale, pins = [] }) {
   }
 }
 
-// sharing a decoded texture keeps the first pan from decoding a full webp
-// synchronously on the main thread. the terrain renderer owns the original.
-const textures = new WeakMap();
-function mapTexture(image) {
-  if (!image?.width || !image.height || image.complete === false || typeof createImageBitmap !== "function")
-    return image;
-  if (!textures.has(image)) {
-    textures.set(image, image);
-    const ratio = Math.min(1, 2560 / Math.max(image.width, image.height));
-    createImageBitmap(image, {
-      resizeWidth: Math.round(image.width * ratio),
-      resizeHeight: Math.round(image.height * ratio),
-    }).then(
-      (bitmap) => textures.set(image, bitmap),
-      () => {
-        /* keep the original image */
-      },
-    );
-  }
-  return textures.get(image);
-}
-
-export function createMapLayer(data, roads, image) {
-  mapTexture(image);
+// chart.image is the picture of the land, once it is here.
+export function createMapLayer(data, roads, chart) {
   const [north, east, south, west] = data.bounds;
   const [top, right, bottom, left] = data.imageBounds || data.bounds;
   const extent = Math.max(west - east, south - north);
@@ -95,7 +73,7 @@ export function createMapLayer(data, roads, image) {
     const ids = whole ? null : visibleRoads(roads, x, z - width, x + height, z);
     const count = ids ? ids.length : data.roads.length;
     for (let i = 0; i < count; i++) {
-      const road = data.roads[ids ? ids[i] : i];
+      const road = data.roads.at(ids ? ids[i] : i);
       const size = road[1];
       if (size < minWidth) continue;
       const name = road[0],
@@ -165,8 +143,8 @@ export function createMapLayer(data, roads, image) {
     ctx.save();
     ctx.fillStyle = "#0d2230";
     ctx.fillRect(0, 0, w, h);
-    if (image?.width && image.complete !== false) {
-      ctx.drawImage(mapTexture(image), X(left), Y(top), (left - right) * scale, (bottom - top) * scale);
+    if (chart.image) {
+      ctx.drawImage(chart.image, X(left), Y(top), (left - right) * scale, (bottom - top) * scale);
       ctx.fillStyle = "rgba(6,21,36," + Math.min(0.75, 0.43 + scale * 1.3) + ")";
       ctx.fillRect(0, 0, w, h);
     }

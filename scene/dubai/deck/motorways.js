@@ -214,7 +214,7 @@ function meshTile(chunk, profile, height, materials, data, roads) {
     // ramp centrelines commonly begin inside a through carriageway. let the
     // through lanes carry their own markings until the ramps diverge.
     const merges = link && merging(roads, data, x, z, y, dx, dz, w), under = merges ? -0.03 : 0;
-    const ext = Math.min(0.16 / len, 0.12), number = numberOf([data.roads[list[i + 8]][4]]);
+    const ext = Math.min(0.16 / len, 0.12), number = numberOf([data.roads.at(list[i + 8])[4]]);
     quad(
       0,
       point(-ext, -w, under), point(-ext, w, under), point(1 + ext, w, under), point(1 + ext, -w, under),
@@ -342,7 +342,7 @@ function merging(roads, data, x, z, y, dx, dz, half) {
   for (let i = 0; i < refs.length; i += 2) {
     const r = refs[i],
       k = refs[i + 1],
-      [, width, , , p] = data.roads[r];
+      [, width, , , p] = data.roads.at(r);
     if (width <= 2 * half) continue;
     const a = p[k + 2] - p[k],
       b = p[k + 3] - p[k + 1];
@@ -364,7 +364,7 @@ function overRoad(roads, data, x, z, rise) {
   for (let i = 0; i < refs.length; i += 2) {
     const r = refs[i],
       k = refs[i + 1],
-      [, width, , , p] = data.roads[r];
+      [, width, , , p] = data.roads.at(r);
     const dx = p[k + 2] - p[k],
       dz = p[k + 3] - p[k + 1];
     const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz));
@@ -398,7 +398,7 @@ export async function motorways({ scene, data, height, roads, signal }) {
     ["Hessa · Loop ramp", 10413, 9604, 4409],
     ["D67 · Skyline descent", 4083.6, 4409.7, 37863],
   ].map(([name, x, z, r]) => {
-    const [, width, , , p] = data.roads[r];
+    const [, width, , , p] = data.roads.at(r);
     let best = Infinity,
       point;
     for (let k = 0; k + 3 < p.length; k += 2) {

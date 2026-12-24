@@ -7,7 +7,7 @@ import { townFile } from "./cell-file.js";
 import { openCity } from "./opening.js";
 import { createDirections } from "./directions.js";
 // exact owns the simulation. this camera reads the published local pose in metres.
-import { aerialScenery } from "./aerial-scenery.js";
+import { aerialScenery, torontoAir } from "./aerial-scenery.js";
 import { cityConditions } from "./conditions.js";
 import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
@@ -239,8 +239,11 @@ function mount(world) {
     return waited > 0;
   }
   // the first picture takes the loading screen away.
+  let begin;
+  const begun = new Promise((done) => (begin = done));
   function shown() {
     if (!status.isConnected) return;
+    begin();
     const still = document.createElement("div");
     still.className = "still";
     still.onanimationend = () => still.remove();
@@ -496,6 +499,14 @@ function mount(world) {
     schedule();
     return true;
   }
+  // what the player does that needs more than the streets.
+  function beyond(flying, room, raw) {
+    if (flying) return "flight";
+    if (room === "island") return "island";
+    if (!place.regional || regional || room || !raw) return "";
+    const [x, z] = raw.split(",", 2).map(Number), [north, east, south, west] = bounds;
+    return Math.max(north - x, east - z, x - south, z - west) >= 0 ? "outside" : "";
+  }
   function readPose() {
     // exact reconciles the canvas children when the flight controls mount or unmount.
     // keep the same renderer and its loaded scene through that transition.
@@ -503,10 +514,10 @@ function mount(world) {
     supply?.();
     const rawFlight = world.querySelector("[data-testid=flight]")?.textContent || "";
     const room = world.querySelector("[data-testid=room]")?.textContent || "";
-    if (rawFlight && pendingArrival?.departure) pendingArrival = null;
-    if (ready && ensureScenery && !ensureScenery(!!rawFlight, room === "island")) return;
-    readFlight(rawFlight);
     const raw = world.querySelector("[data-testid=city-pose]")?.textContent;
+    if (rawFlight && pendingArrival?.departure) pendingArrival = null;
+    if (ready && ensureScenery && !ensureScenery(beyond(rawFlight, room, raw))) return;
+    readFlight(rawFlight);
     const nextParked = world.querySelector("[data-testid=parked]")?.textContent || "";
     const nextBroken = world.querySelector("[data-testid=broken]")?.textContent || "";
     const damage = Number(world.querySelector("[data-testid=damage]")?.textContent) || 0;
@@ -926,7 +937,7 @@ function mount(world) {
       schedule();
     };
     heard.changed();
-    const [routes, cars, gt, garden, transitAssets, pace, regionalAssets] = await opening.files;
+    const [routes, cars, gt, garden, transitAssets, pace, region] = await opening.files;
     if (signal.aborted) return;
     if (place.flight && !place.regional) highwaySigns(scene);
     const { life } = city;
@@ -1079,23 +1090,9 @@ function mount(world) {
         liveAir = models.createLiveAir(scene, signal, conditions.notify);
         instruments.setAirports(airports);
       }
-      if (place.regional) {
-        const [region, models] = regionalAssets;
-        setAircraft(models, region.airports);
-        airfield = () => {};
-        regional = await region.mount({
-          scene,
-          renderer,
-          city,
-          view,
-          signal,
-          maps,
-          camera,
-          cars,
-          trees,
-          conditions,
-          focus,
-          schedule,
+      const scenery = place.regional ? region.surroundings({
+        context: {
+          renderer, send: warmup.send, city, view, signal, maps, camera, cars, trees, conditions, focus, schedule,
           read: () => ({ pose, flight }),
           available,
           localArrival,
@@ -1103,29 +1100,58 @@ function mount(world) {
           onOpen() {
             if (map.ariaExpanded === "true") toggleMap(false);
           },
-        });
-      } else {
-        ensureScenery = aerialScenery({
-          signal,
-          pause(paused) {
-            world.toggleAttribute("data-preparing", paused);
-            changePause(paused, "scenery");
-          },
-          attach(models) {
-            flightRegion = models.region;
-            airspace = new T.Object3D();
-            setAircraft(models, flightRegion.airports);
-            airfield = models.createAirfield(scene, airspace, flightRegion, maps, city);
-            airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
-          },
-          releaseChart: drawMap.releaseChart,
-          resume: readPose,
-          leave() {
-            focus();
-            if (world.querySelector("[data-testid=flight]").textContent) tapKey(world, "KeyF");
-            else visitRoom("street");
-          },
-        });
+        },
+        scene,
+        open: () => ready && ensureScenery("atlas") && regional.toggle(),
+        dress(parts) {
+          lighting.dress(parts);
+          weather.dress(parts);
+        },
+        // a flight that begins with the page has no street yet.
+        look(land) {
+          const [x, z] = place.start;
+          land.update(pose ?? { x, z, heading: place.heading, speed: 0 }, 0, clock.update(performance.now()), null, 0);
+        },
+        prepare: warmup.add,
+        arrive(land, models, airports) {
+          setAircraft(models, airports);
+          regional = land;
+          drawMap.explorer.extend(land.map);
+          renderer.shadowMap.needsUpdate = true;
+          schedule();
+        },
+      }) : torontoAir({
+        attach(models) {
+          flightRegion = models.region;
+          airspace = new T.Object3D();
+          setAircraft(models, flightRegion.airports);
+          airfield = models.createAirfield(scene, airspace, flightRegion, maps, city);
+          airTraffic = models.createAirTraffic(airspace, flightRegion.airports);
+        },
+        releaseChart: drawMap.releaseChart,
+      });
+      ensureScenery = aerialScenery({
+        signal,
+        scenery,
+        pause(paused) {
+          world.toggleAttribute("data-preparing", paused);
+          changePause(paused, "scenery");
+        },
+        resume(why) {
+          if (why === "atlas") regional.toggle();
+          readPose();
+        },
+        leave(why) {
+          focus();
+          if (why === "flight") tapKey(world, "KeyF");
+          else if (why === "island") visitRoom("street");
+          else if (why === "outside") world.querySelector("[data-testid=restart]").click();
+        },
+      });
+      if (place.regional) {
+        airfield = () => {};
+        // the land around the city comes once the first picture is there and all photographs are sharp.
+        Promise.all([begun, opening.sharp]).then(scenery.prepare, () => {});
       }
     }
     // counts the trips, so a place that was still loading does not follow a newer one.
@@ -1171,7 +1197,6 @@ function mount(world) {
       schedule,
       available,
       bounds,
-      region: regional?.map,
       localArrival,
       position: () => flight || pose,
       location: drawMap.location,

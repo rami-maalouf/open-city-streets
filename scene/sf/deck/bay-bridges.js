@@ -359,9 +359,9 @@ export async function bridges({ scene, data, height, signal, roads }) {
       k,
       t,
       heading: Math.atan2(b.x - a.x, a.z - b.z),
-      width: data.roads[r][1],
+      width: data.roads.at(r)[1],
       distance: Math.hypot(x - pin.x, z - pin.z),
-      name: data.roads[r][0],
+      name: data.roads.at(r)[0],
       rise: rise(r, k, t, x, z),
     };
   }

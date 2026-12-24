@@ -2,6 +2,7 @@
 // comes twice: half as wide with the start, and in full once the start has all its files. the card
 // has room for the full one from the beginning, and reads the half until the rest is there.
 import { mobile } from "./mobile.js";
+import { complete, reserve } from "./picture-memory.js";
 import * as T from "./three.js";
 
 // a phone keeps the half of a photograph for good.
@@ -12,29 +13,13 @@ export const wide = mobile ? 512 : 1024;
 // free comes true when the line has room for them, and send(bytes, run) says when the card takes
 // the next one, see deck/warmup.js.
 export function createPhotographs(renderer, signal, free, send) {
-  const gl = renderer.getContext(), first = [], later = [];
+  const first = [], later = [];
 
   // the browser takes a picture apart beside the page. its fourth channel can be a measurement.
   async function read(file, priority) {
     const response = await fetch(new URL(file, import.meta.url), { signal, priority });
     if (!response.ok) throw Error(`${file}: ${response.status}`);
     return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  }
-  // the card makes the smaller copies from this level on, and reads nothing above it.
-  function show(map, level) {
-    const target = map.isDataArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
-    renderer.state.bindTexture(target, renderer.properties.get(map).__webglTexture);
-    gl.texParameteri(target, gl.TEXTURE_BASE_LEVEL, level);
-    gl.generateMipmap(target);
-    renderer.state.unbindTexture();
-  }
-  // set the memory of all levels aside, without a copy of it on the page.
-  function make(map, width, height) {
-    if (!map.isDataArrayTexture) map.image = { width, height };
-    map.source.dataReady = false;
-    map.generateMipmaps = map.needsUpdate = true;
-    renderer.initTexture(map);
-    map.generateMipmaps = false;
   }
   // level 1 is half as wide as level 0. the squares of a sheet lie four in a row, and fill the
   // layers of the map one after the other.
@@ -53,10 +38,10 @@ export function createPhotographs(renderer, signal, free, send) {
     let left = squares.length;
     await Promise.all(squares.map(({ from, part, width, height, done }, layer) =>
       send(width * height * (map.format === T.RedFormat ? 1 : 4), () => {
-        if (!map.version) make(map, width << level, height << level);
+        if (!map.version) reserve(renderer, map, width << level, height << level);
         renderer.copyTextureToTexture(from, map, part, new T.Vector3(0, 0, layer), 0, level);
         done?.();
-        if (!--left) show(map, level);
+        if (!--left) complete(renderer, map, level);
       })));
   }
 

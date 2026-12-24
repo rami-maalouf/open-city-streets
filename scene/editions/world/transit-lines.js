@@ -172,7 +172,8 @@ function curb(stop, data, nearest) {
   const co = Math.cos(road.heading),
     si = Math.sin(road.heading);
   const across = (stop.x - road.x) * co + (stop.z - road.z) * si;
-  const side = across > 0 && !data.roads?.[road.r]?.[3] ? 1 : -1;
+  const oneWay = road.r !== undefined && data.roads?.at(road.r)[3];
+  const side = across > 0 && !oneWay ? 1 : -1;
   const offset = ((road.width ?? 7) / 2 + (road.layer ? -0.4 : 0.25)) * side;
   stop.curb = {
     x: road.x + co * offset,

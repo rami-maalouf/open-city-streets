@@ -6,7 +6,7 @@ import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
 import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
-import { corners, loadHeights, terrainHeight } from "./terrain.js";
+import { corners, loadChart, loadHeights, terrainHeight } from "./terrain.js";
 import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
 import { createGrowth, grassReach, straw } from "./land-growth.js";
@@ -290,7 +290,8 @@ function layers(size, options, count = 1, depth = shelves) {
 // `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
 export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
   openWater(water);
-  const { texture } = await loadHeights(profile);
+  const chart = loadChart();
+  await loadHeights(profile);
   const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 4 };
@@ -561,5 +562,5 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     }
     for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
-  return { group, image: texture.image, update, dispose };
+  return { group, chart, update, dispose };
 }

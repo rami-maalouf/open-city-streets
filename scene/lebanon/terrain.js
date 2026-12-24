@@ -1,3 +1,4 @@
+import { sendInBands } from "./picture-memory.js";
 import * as T from "./three.js";
 
 // local x points south, z west. the atlas starts in the northwest.
@@ -91,7 +92,7 @@ function topology(skip) {
 }
 
 async function asset(name) {
-  const response = await fetch(new URL(name, import.meta.url));
+  const response = await fetch(new URL(name, import.meta.url), { priority: "low" });
   if (!response.ok) throw new Error("Unable to load " + name);
   return response;
 }
@@ -105,7 +106,17 @@ const lit = (shader) => {
   );
 };
 
-// the heights that everything stands on, and the chart of the atlas.
+// the picture of the land. the browser takes it apart beside the page, and makes it smaller for the maps.
+const picture = () => asset("world.webp").then((r) => r.blob());
+const forMaps = (blob) => createImageBitmap(blob, { resizeHeight: 2560 });
+export function loadChart() {
+  const chart = picture().then(forMaps);
+  // a map without its picture still shows the roads.
+  chart.catch(() => {});
+  return chart;
+}
+
+// the heights that everything stands on.
 export async function loadHeights(profile) {
   cells = profile?.cells ?? 2048;
   stride = cells + 1;
@@ -115,21 +126,19 @@ export async function loadHeights(profile) {
   span = bounds[2] - north;
   step = span / cells;
   column = (west - bounds[1]) / cells;
-  const [data, texture, border] = await Promise.all([
-    asset(profile ? "world.bin" : "lebanon-height.bin").then((r) => r.arrayBuffer()),
-    new T.TextureLoader().loadAsync(new URL(profile ? "world.webp" : "lebanon-color.webp", import.meta.url).href),
-    profile ? null : asset("lebanon-border.json").then((r) => r.json()),
-  ]);
+  const data = await asset("world.bin").then((r) => r.arrayBuffer());
   if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");
   samples = new Int16Array(data);
   street = false;
-  return { data, texture, border };
+  return data;
 }
 
-export async function createTerrain(scene, profile) {
-  const { data, texture, border } = await loadHeights(profile);
-  texture.colorSpace = T.SRGBColorSpace;
-  texture.anisotropy = 4;
+export async function createTerrain({ scene, profile, renderer, send, pace }) {
+  const heights = loadHeights(profile), blob = await picture(), chart = forMaps(blob), data = await heights;
+  chart.catch(() => {});
+  const image = await createImageBitmap(blob, { imageOrientation: "flipY", colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const texture = Object.assign(new T.Texture(), { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
+  await sendInBands(renderer, send, texture, image);
   const group = new T.Group();
   group.name = "Regional terrain";
   // the atlas already includes slope shading and a satellite-based natural light pass.
@@ -173,10 +182,13 @@ export async function createTerrain(scene, profile) {
   const half = (tile * Math.max(step,column)) / 2;
   const gap = (chunk, x, z) =>
     Math.hypot(Math.max(0, Math.abs(chunk.x - x) - half), Math.max(0, Math.abs(chunk.z - z) - half));
+  function detail(chunk, x, z) {
+    const d = gap(chunk, x, z);
+    return d < 13000 ? 1 : d < 30000 ? 2 : d < 62000 ? 4 : d < 110000 ? 8 : 16;
+  }
   function updateTiles(x, z) {
     for (const chunk of chunks) {
-      const d = gap(chunk, x, z);
-      const skip = d < 13000 ? 1 : d < 30000 ? 2 : d < 62000 ? 4 : d < 110000 ? 8 : 16;
+      const skip = detail(chunk, x, z);
       if (chunk.skip !== skip) rebuild(chunk, skip);
     }
   }
@@ -197,7 +209,10 @@ export async function createTerrain(scene, profile) {
     material.dispose();
     if (samples?.buffer === data) samples = undefined;
   }
-  updateTiles(0, 0);
+  for (const chunk of chunks) {
+    await pace.rest();
+    rebuild(chunk, detail(chunk, 0, 0));
+  }
   scene.add(group);
-  return { group, material, bounds, uv, image: texture.image, border, update, setStreetMode, dispose };
+  return { group, material, bounds, uv, chart, update, setStreetMode, dispose };
 }

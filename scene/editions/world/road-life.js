@@ -164,7 +164,7 @@ function neighborhood(pose, roads, data, clear) {
           k = refs[q + 1],
           id = r * 1000000 + k;
         if (segments.has(id)) continue;
-        const [name, width, layer, one, line] = data.roads[r];
+        const [name, width, layer, one, line] = data.roads.at(r);
         const x = line[k],
           z = line[k + 1],
           u = line[k + 2],

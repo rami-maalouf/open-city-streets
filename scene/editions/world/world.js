@@ -13,34 +13,31 @@ import { journey } from "./drive-controls.js";
 import { createStreetLights } from "./street-lights.js";
 import { createAerialLights } from "./aerial-lights.js";
 import { flightSurvey } from "./lamp-layout.js";
+import { Roads } from "./region-survey.js";
 import { sunlight } from "./time.js";
 
-async function get(name, signal) {
-  const response = await fetch(new URL(name, import.meta.url), { signal });
-  if (!response.ok) throw Error("Missing regional asset " + name);
-  return response;
+// a worker reads the roads and the houses, and the game goes on meanwhile.
+function survey(signal) {
+  const worker = new Worker(new URL("region-worker.js", import.meta.url), { type: "module" });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => (data.error ? reject(Error(data.error)) : resolve(data));
+    worker.onerror = () => reject(Error("the survey of the region did not arrive"));
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    worker.postMessage(new URL("region.bin", import.meta.url).href);
+  }).finally(() => worker.terminate());
 }
 
-async function survey(signal) {
-  const bytes = await (await get("world.json.gz", signal)).blob();
-  const magic = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
-  const json =
-    magic[0] === 31 && magic[1] === 139
-      ? new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip")))
-      : new Response(bytes);
-  return json.json();
-}
-
-export async function loadWorld(signal) {
-  const [data, profile] = await Promise.all([
-    survey(signal),
-    get("region-profile.json", signal).then((r) => r.json()),
-  ]);
-  Object.assign(data, profile);
-  place.activityAt = activityAt;
+// pace cuts the work into steps between the pictures of the running game, see pace.js.
+export async function loadWorld(signal, pace) {
+  const { columns, chunks, rest } = await survey(signal);
+  const data = { roads: new Roads(columns) };
+  for (const [name, text] of rest) {
+    await pace.rest();
+    data[name] = JSON.parse(text);
+  }
   let index = 0;
   const airports = data.airports.map((site, i) => {
-    site.gate = profile.gates[i];
+    site.gate = data.gates[i];
     site.first = index;
     index += site.runways.length;
     return {
@@ -59,26 +56,31 @@ export async function loadWorld(signal) {
   });
   const runways = airports.flatMap((site) => site.runways);
   async function mount(context) {
-    const { scene, city, view, signal, focus, schedule, reset, available } = context;
-    const roads = roadIndex(data, height);
-    // the water of the land also fills the harbours of the city.
-    if (place.land && city.has("lake")) city.surface("lake").visible = false;
+    const { scene, renderer, send, city, view, signal, focus, schedule, reset, available } = context;
+    await pace.rest();
+    const roads = roadIndex(data, height, chunks);
     const streets = scene.getObjectByName("city");
+    const ground = { scene, renderer, profile: data };
     const terrain = place.land
       ? await createLand({
           ...place.land,
-          scene,
-          renderer: context.renderer,
-          profile,
+          ...ground,
           streets: roads.within,
           runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
         })
-      : await createTerrain(scene, profile);
-    const highways = await place.highways?.({ scene, data, height, roads, signal });
+      : await createTerrain({ ...ground, send, pace });
+    // the maps show a picture of the land. it may come last.
+    const chart = { image: null };
+    terrain.chart.then((image) => (chart.image = image), () => {});
+    await pace.rest();
+    const highways = await place.highways?.({ scene, data, height, roads, signal, pace });
     roads.highways = highways;
-    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees });
+    await pace.rest();
+    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, pace });
     roads.neighborhoods = neighborhoods;
+    await pace.rest();
     const landscape = createRoads(scene, data, height, roads, context.maps);
+    await pace.rest();
     const streetLights = createStreetLights({ scene, data, roads, height, asphalt: landscape.asphalt });
     const aerial = createAerialLights(scene, (register) => flightSurvey(data, roads, height, register));
     const travel = (mode, ...args) => {
@@ -95,7 +97,7 @@ export async function loadWorld(signal) {
       focus();
       schedule();
     };
-    const drawBase = createMapLayer(data, roads, terrain.image);
+    const drawBase = createMapLayer(data, roads, chart);
     const pickRoad = (p) => (roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p));
     const options = {
       drawBase,
@@ -107,22 +109,26 @@ export async function loadWorld(signal) {
       nearest: roads.nearest,
       cityKey: place.key,
       arrival: (p) => highways?.arrival?.(p) ?? driveArrival(data, roads, p),
-      image: terrain.image,
       onRoute: landscape.onRoute,
     };
+    await pace.rest();
     const life = createRoadLife({ ...options, roads });
+    await pace.rest();
     const fields = createAirports(options);
     const atlas = createAtlas(options);
+    await pace.rest();
     const transit = createTransitLines({
       ...options,
       available: () => !view.classList.contains("event-map") && available(),
     });
     const boarding = terminal(options);
-    const inset = miniMap(view, data, terrain.image, roads);
+    const inset = miniMap(view, data, chart, roads);
     const outside = (p) => p && !p.room && roads.gap(p.x, p.z) >= 0;
     const credit = view.querySelector('a[href*="openstreetmap"]');
     credit.href = new URL("map-sources.txt", import.meta.url).href;
     credit.textContent = "© OpenStreetMap contributors · Imagery & sources";
+    // the water of the land also fills the harbours of the city.
+    if (place.land && city.has("lake")) city.surface("lake").visible = false;
     return {
       runways,
       outside,
@@ -219,7 +225,7 @@ function runwayCode(data, index) {
   return data.airports.find((s) => index >= s.first && index < s.first + s.runways.length)?.id;
 }
 
-function miniMap(view, data, image, roads) {
+function miniMap(view, data, chart, roads) {
   const canvas = view.querySelector(".atlas canvas"),
     label = view.querySelector(".atlas .street");
   const c = canvas.getContext("2d"),
@@ -241,7 +247,7 @@ function miniMap(view, data, image, roads) {
     c.setTransform(2, 0, 0, 2, 0, 0);
     c.fillStyle = "#112335";
     c.fillRect(0, 0, width, height);
-    c.drawImage(image, x(w), y(n), (w - e) * scale, (s - n) * scale);
+    if (chart.image) c.drawImage(chart.image, x(w), y(n), (w - e) * scale, (s - n) * scale);
     c.fillStyle = "#0b1b2db3";
     c.fillRect(0, 0, width, height);
     c.strokeStyle = "#a8c3d2";
@@ -256,7 +262,7 @@ function miniMap(view, data, image, roads) {
           if (!refs) continue;
           for (let l = 0; l < refs.length; l += 2) {
             const k = refs[l + 1],
-              line = data.roads[refs[l]][4];
+              line = data.roads.at(refs[l])[4];
             c.moveTo(x(line[k + 1]), y(line[k]));
             c.lineTo(x(line[k + 3]), y(line[k + 2]));
           }

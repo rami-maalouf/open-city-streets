@@ -26,7 +26,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
     ([name, , , , p]) =>
       name === "Lombard Street" && p[0] === -887.5 && p[1] === 1993.3 && p.at(-1) === 1848.5,
   );
-  const switchbacks = lombard({ road: data.roads[winding], height });
+  const switchbacks = lombard({ road: data.roads.at(winding), height });
   scene.add(switchbacks);
   function tile(x, z) {
     const i = cell(x),
@@ -57,7 +57,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
   const degree = new Map();
   for (const [r, k] of links) {
     residential.add(r * 65536 + k);
-    const path = data.roads[r][4];
+    const path = data.roads.at(r)[4];
     for (const q of [k, k + 2]) {
       const id = path[q] + "," + path[q + 1];
       degree.set(id, (degree.get(id) ?? 0) + 1);
@@ -65,7 +65,7 @@ export function neighborhoods({ scene, data, height, maps, schedule, trees }) {
   }
   const corner = (x, z) => degree.get(x + "," + z) > 2;
   for (const [r, k] of links) {
-    const [name, width, , , p] = data.roads[r];
+    const [name, width, , , p] = data.roads.at(r);
     const a = p[k],
       b = p[k + 1],
       c = p[k + 2],
