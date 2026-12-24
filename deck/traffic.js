@@ -267,7 +267,7 @@ export function createTraffic(scene, life, cars, services, broken) {
         )
           continue;
       }
-      if (aroundEye(c.x, c.roadY ?? 0, c.z, c.dx, c.dz, 2.6, 1.15)) continue;
+      if (aroundEye(c.x, c.roadY ?? 0, c.z, c.dx, c.dz, 2.8, 1.35)) continue;
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
       const m = models[Number(suv)];

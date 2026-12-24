@@ -529,7 +529,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
-    if (aroundEye(x, y, z, dx, dz, 2.6, 1.15)) return;
+    if (aroundEye(x, y, z, dx, dz, 2.8, 1.35)) return;
     const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
     const f = Math.min(1, 1 / s.length);
     const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
