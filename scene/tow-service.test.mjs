@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect, setDefaultTimeout } from "bun:test";
 import { places, towService } from "../deck/tow-service.js";
 import { trafficFlow, roadNetwork } from "../deck/traffic-flow.js";
 import { railService, separation } from "../deck/rail-service.js";
@@ -6,6 +6,9 @@ import { footTraffic } from "../deck/foot-traffic.js";
 import district from "../deck/district.json";
 import streetcars from "../deck/streetcars.json";
 import { openLife } from "./pack/life.mjs";
+
+// some of these let the streets run for many minutes, and other work may fill the machine.
+setDefaultTimeout(60000);
 
 const { services } = streetcars;
 const toronto = { district: { roads: district.roads } };

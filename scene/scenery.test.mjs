@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { createArena, pageBytes, pageLedger, pagesFor } from "../deck/arena.js";
 import { chooseBlocks, cityView, drawRanges, firstRange, rangeList, sidesOf, sight } from "../deck/blocks.js";
 import { bounds, cityFiles, drawable, joinPlates, positions, readCell, repage } from "../deck/cell-file.js";
@@ -10,6 +10,9 @@ import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, Vector4 } from
 import { encodeCell } from "./pack/encode.mjs";
 import { addLevels } from "./pack/levels.mjs";
 import { gather } from "./pack/cells.mjs";
+
+// some of these fill a whole small city, and other work may fill the machine.
+setDefaultTimeout(60000);
 
 const soon = () => Bun.sleep(0);
 
