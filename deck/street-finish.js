@@ -177,8 +177,42 @@ function groundShader(shader, code, at) {
     .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
       normal = normalize(mix(normal, viewMatrix[1].xyz, look.level) + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
 }
-// an expressway stands on its piers above the streets.
-export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+// every road runs this shader. an expressway stands on its piers above the streets.
+//
+// around the core of a city one mesh holds the roads, and in the colours of its vertices the walls,
+// the gravel and the rails beside them. without red a vertex belongs to a road, with its deck as half
+// steps of blue, and with green to the pavement, which ends where another road crosses. the streets on
+// the hills have a whole one, and there green is one and the metres above the road. their lamps are in
+// a picture of a square, with the height of a lamp in blue.
+export const lampSquare = 1536;
+const road = (numbers) => (shader) => {
+  if (!place.regional) return groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+  const { flags: { tone }, steep } = city();
+  Object.assign(shader.uniforms, numbers);
+  groundShader(shader, `uniform float around, lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
+    vec3 own = around * vColor.rgb;
+    if (own.r > .001) look = Look(own, .9, 0., vec2(0.), 0.);
+    else {
+      Street street = streetAt(spot.xz, around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0);
+      if (own.g > .5 && street.kerb < .05)
+        look = ${steep ? "walkOn(street, vec3(spot.x, own.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
+      else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
+    }`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <color_fragment>", "")
+    .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      if (lampDusk > 0.) {
+        vec3 pools = texture2D(lampField, (spot.xz - lampOrigin) / ${lampSquare}.).rgb;
+        float level = abs(fract(spot.y * .015625 - pools.b) - .5) * 64.;
+        float reach = (1. - smoothstep(360., 620., length(spot - cameraPosition))) * (1. - smoothstep(2.3, 5.5, level));
+        totalEmissiveRadiance += diffuseColor.rgb * (pools.r * vec3(1.50, .78, .28) + pools.g * vec3(1.26, 1.07, .80)) * reach * lampDusk;
+      }`);
+};
+const numbersOf = (around) => ({
+  around: { value: around }, lampDusk: { value: 0 }, lampField: { value: null }, lampOrigin: { value: new T.Vector2() },
+});
+export const asphalt = road(numbersOf(0));
+export const aroundCore = numbersOf(1), regionRoad = road(aroundCore);
 // a road on a mesh that knows its own measures.
 export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
 // what a mirror on a car shows of the street below it.
@@ -186,28 +220,6 @@ export function mirrorStreet(shader) {
   Object.assign(shader.uniforms, street);
   return streetCode + mirrorLook(city());
 }
-// around the core one mesh holds the roads, and in the colours of its vertices the walls,
-// the gravel and the rails beside them. without red a vertex belongs to a road, with its
-// deck as half steps of blue, and with green to the pavement, which ends where another
-// road crosses. the streets on the hills have a whole one, and there green is one and the
-// metres above the road. snow hides them all.
-export const regionRoad = (shader) => {
-  const { flags: { tone }, steep } = city();
-  groundShader(shader, roadLook(city()) + (steep ? walkLook(city()) : ""), `
-    #ifdef USE_COLOR
-      int deck = int(vColor.b * 2. + .5);
-      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.), 0.);
-      else {
-        Street street = streetAt(spot.xz, deck);
-        if (vColor.g > .5 && street.kerb < .05)
-          look = ${steep ? "walkOn(street, vec3(spot.x, vColor.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
-        else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
-      }
-    #else
-      look = Look(diffuse, .9, 0., vec2(0.), 0.);
-    #endif`);
-  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
-};
 // one mesh holds the pavements and, just under street level, what lies between them.
 export function paving(shader, yards) {
   yards?.prepare(shader);

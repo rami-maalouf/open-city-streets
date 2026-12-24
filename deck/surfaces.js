@@ -475,7 +475,7 @@ export function citySurfaces(maps, citySigns, sign, buildings) {
       depthWrite: false,
       envMapIntensity: 1.55,
     },
-    asphalt: { onBeforeCompile: asphalt },
+    asphalt: { onBeforeCompile: asphalt, vertexColors: !!place.regional },
     white: { color: new T.Color(0.66, 0.65, 0.61), roughness: 0.62, onBeforeCompile: roadPaint },
     yellow: { color: new T.Color(0.62, 0.36, 0.045), roughness: 0.62, onBeforeCompile: roadPaint },
     gutter: rock(0.2, 0.2, 0.19),

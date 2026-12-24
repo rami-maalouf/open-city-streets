@@ -81,7 +81,7 @@ export async function loadWorld(signal, pace) {
     await pace.rest();
     const landscape = createRoads(scene, data, height, roads, context.maps);
     await pace.rest();
-    const streetLights = createStreetLights({ scene, data, roads, height, asphalt: landscape.asphalt });
+    const streetLights = createStreetLights({ scene, data, roads, height });
     const aerial = createAerialLights(scene, (register) => flightSurvey(data, roads, height, register));
     const travel = (mode, ...args) => {
       reset();
@@ -147,7 +147,7 @@ export async function loadWorld(signal, pace) {
         context.conditions.observe(p, data.places);
         fields(pose, dt, hour, flight, liveCount);
         if (!pose.room) {
-          landscape.update(p, flight, context.conditions.kind);
+          landscape.update(p, flight);
           highways?.update?.(p, flight, context.conditions.kind, hour);
           neighborhoods?.update(p, flight, hour);
         }

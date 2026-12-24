@@ -218,7 +218,8 @@ export function createRoads(scene, data, height, index, maps) {
     }
     return false;
   };
-  const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
+  // the light and the weather know it by its name.
+  const asphalt = new T.MeshStandardMaterial({ name: "asphalt", vertexColors: true, side: T.DoubleSide });
   asphalt.onBeforeCompile = regionRoad;
   const paint = new T.MeshBasicMaterial({
     color: 0x47ede4,
@@ -230,6 +231,20 @@ export function createRoads(scene, data, height, index, maps) {
   const buildings = new Map(),
     streets = new Map();
   let route;
+  function surface(points, shades) {
+    const geometry = new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    if (shades) geometry.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+    geometry.computeVertexNormals();
+    const mesh = new T.Mesh(geometry, shades ? asphalt : paint);
+    mesh.receiveShadow = true;
+    // the district may hold all roads of a chunk.
+    mesh.visible = points.length > 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  // it stands for both from the start on, so the card has their shaders before the first road comes.
+  surface([], []);
+  surface([]);
   // the roads of a chunk grow piece by piece, so that they never hold up a frame.
   function* ribbons(chunk, trail) {
     const refs = chunk?.refs;
@@ -342,15 +357,7 @@ export function createRoads(scene, data, height, index, maps) {
         yield;
       }
     }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    if (!trail) geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
-    geo.computeVertexNormals();
-    const mesh = new T.Mesh(geo, trail ? paint : asphalt);
-    mesh.receiveShadow = true;
-    // the district may hold all roads of a chunk.
-    if (points.length) scene.add(mesh);
-    return mesh;
+    return surface(points, !trail && shades);
   }
   function onRoute(points) {
     if (route) {
@@ -373,16 +380,7 @@ export function createRoads(scene, data, height, index, maps) {
     if (mesh) cache.set(id, mesh);
     return mesh && performance.now() < end;
   }
-  function update(p, flight, weather) {
-    const snow =
-      weather === "snow" || (place.city === "Beirut" && height(p.x, p.z) > 1880 && weather === "overcast");
-    asphalt.vertexColors = !snow;
-    if (asphalt.userData.snow !== snow) {
-      asphalt.userData.snow = snow;
-      asphalt.color.setHex(snow ? 0xc5cdd3 : 0xffffff);
-      asphalt.needsUpdate = true;
-    }
-    asphalt.roughness = weather === "rain" ? 0.43 : 0.91;
+  function update(p, flight) {
     const i = cell(p.x),
       j = cell(p.z);
     const high = flight && flight.y - height(p.x, p.z) > 850;
@@ -416,5 +414,5 @@ export function createRoads(scene, data, height, index, maps) {
         }
     busy = false;
   }
-  return { update, onRoute, asphalt, busy: () => busy };
+  return { update, onRoute, busy: () => busy };
 }
