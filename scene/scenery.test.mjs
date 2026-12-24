@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createArena, pageBytes, pageLedger, pagesFor } from "../deck/arena.js";
 import { chooseBlocks, cityView, drawRanges, firstRange, rangeList } from "../deck/blocks.js";
-import { bounds, cityFiles, drawable, positions, readCell, repage } from "../deck/cell-file.js";
+import { bounds, cityFiles, drawable, joinPlates, positions, readCell, repage } from "../deck/cell-file.js";
 import { cellDistance, cellSize, cornerPage, vertexPage } from "../deck/cells.js";
 import { MeshoptDecoder } from "../deck/meshopt.js";
 import { limit, reach, roomFor } from "../deck/scenery.js";
@@ -252,6 +252,23 @@ test("from the air the boxes for the houses far away come before everything else
   expect(fly(boxes)).toBeLessThan(fly(below));
   expect(fly({ ...boxes, x: 9 })).toBeGreaterThan(0 - 2e5);
   expect(reach({ x: 10, z: 10 }, "desktop")({ ...boxes, x: 0 })).toBeGreaterThan(0);
+});
+
+test("every street keeps its own name on the shared picture, and all plates become one surface", () => {
+  const streets = ["1 Avenue", "2 Avenue", "3 Avenue", "4 Avenue", "5 Avenue", "Broadway"].map((name) => "nyroad_" + name);
+  const quad = (v) => [v, v + 1, v + 2, v + 2, v + 3, v], corners = [0, 0, 1, 0, 1, 1, 0, 1];
+  const cell = {
+    // the second one has a coarse copy, which shares its corners.
+    parts: [{ name: "steel", counts: [[6]] }, { name: streets[5], counts: [[6], [3]] }, { name: streets[0], counts: [[6], [-1]] }],
+    corners: Uint32Array.from([...quad(0), ...quad(4), 4, 5, 6, ...quad(8)]),
+    uv: Float32Array.from([...corners, ...corners, ...corners]),
+  };
+  joinPlates(cell, streets);
+  expect(cell.parts.map(({ name }) => name)).toEqual(["steel", "plates", "plates"]);
+  // four names in a row, so the sixth is the second of the second row.
+  expect([...cell.uv.slice(0, 8)]).toEqual(corners);
+  expect([...cell.uv.slice(8, 16)]).toEqual([0.25, 0.5, 0.5, 0.5, 0.5, 1, 0.25, 1]);
+  expect([...cell.uv.slice(16)]).toEqual([0, 0, 0.25, 0, 0.25, 0.5, 0, 0.5]);
 });
 
 // pack loose faces like the city, then load the cells into scattered pages.

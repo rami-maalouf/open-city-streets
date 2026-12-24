@@ -3,7 +3,7 @@
 // rest, and the files of the first street are on their way while the engine still wakes up.
 // a view takes the city over as soon as there is a world, see city.js.
 import { flightModels } from "./aerial-scenery.js";
-import { readText, townFile } from "./cell-file.js";
+import { isPlate, readText, townFile } from "./cell-file.js";
 import { readCourses } from "./course-file.js";
 import { facadeDetail } from "./facades.js";
 import { place } from "./location.js";
@@ -86,7 +86,7 @@ export function openCity() {
     const { x, z } = arrival?.road ?? { x: place.start[0], z: place.start[1] };
     city.seek({ x, z });
     // the shaders of the city take longest. they get ready while everything else arrives.
-    surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings);
+    surfaces = citySurfaces(maps, place.citySigns, sign?.map, city.buildings, index.materials.filter(isPlate));
     lighting = createTime(scene, renderer, city, schedule);
     lighting.prepare(warmup.pass);
     const weather = createWeather(scene, renderer, city), detail = facadeDetail(city, maps);
