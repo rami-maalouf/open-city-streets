@@ -136,6 +136,7 @@ function paint(c, { jet, engines, runway }) {
   });
 }
 
+const still = { x: 0, z: 0 };
 export function createDisplays() {
   const map = canvasMap(5 * cell * scale, high * scale, () => {});
   map.premultiplyAlpha = true;
@@ -147,6 +148,8 @@ export function createDisplays() {
     attitude: { value: new T.Vector4() },
     // the runway: how far to the right and ahead in nautical miles, and its bearing from the nose.
     target: { value: new T.Vector3() },
+    // the wind in knots, to the right and ahead.
+    drift: { value: new T.Vector2() },
     engines: { value: 2 },
     jetScale: { value: 0 },
     elapsed: { value: 0 },
@@ -154,7 +157,7 @@ export function createDisplays() {
   let painted = "";
   return {
     uniforms,
-    update({ speed, y, heading, verticalSpeed, pitch, bank, throttle, jet }, dt, { engines, flap, runway }) {
+    update({ speed, y, heading, verticalSpeed, pitch, bank, throttle, jet, wind }, dt, { engines, flap, runway }) {
       const key = [jet, engines, runway.name].join();
       if (key !== painted) {
         paint(map.image.getContext("2d"), { jet, engines, runway: runway.name });
@@ -164,6 +167,8 @@ export function createDisplays() {
       uniforms.going.value.set(speed * 1.94384, y * 3.28084, ((((90 + (heading * 180) / Math.PI) % 360) + 360) % 360), verticalSpeed * 196.85);
       uniforms.attitude.value.set(pitch, bank, throttle, flap);
       uniforms.target.value.set(runway.right / 1852, runway.ahead / 1852, runway.bearing);
+      const s = Math.sin(heading), c = Math.cos(heading), { x, z } = wind ?? still;
+      uniforms.drift.value.set(x * c + z * s, x * s - z * c).multiplyScalar(1.94384);
       uniforms.engines.value = engines;
       uniforms.jetScale.value = Number(jet);
       uniforms.elapsed.value += dt;
@@ -175,6 +180,7 @@ export const displayShader = `
   uniform sampler2D screens;
   uniform vec4 going, attitude;
   uniform vec3 target;
+  uniform vec2 drift;
   uniform float engines, jetScale, elapsed;
   // light of its own: the blue of the sky, the earth, and the green of the numbers.
   const vec3 heaven = vec3(.018, .2, .62), earth = vec3(.17, .065, .012), lime = vec3(.06, .86, .26);
@@ -273,6 +279,13 @@ export const displayShader = `
       // one digit behind the point.
       show = mix(show, lime, number(p, vec2(.80, 1.11), .066, floor(far), 1.) + number(p, vec2(.862, 1.11), .066, floor(fract(far) * 10.), 1.)
         + inside(p - vec2(.812, 1.119), vec2(.005), w));
+      // an arrow that flies with the wind, and its knots.
+      float blows = length(drift);
+      if (blows > .5) {
+        vec2 way = drift / blows, q = p - vec2(.12, 1.09), tip = way * .075, side = vec2(-way.y, way.x) * .03;
+        show = mix(show, vec3(.95), max(stroke(q, -tip, tip, .008, w), max(stroke(q, tip, tip * .4 + side, .008, w), stroke(q, tip, tip * .4 - side, .008, w))));
+        show = mix(show, lime, number(p, vec2(.33, 1.06), .066, blows, 1.));
+      }
     } else if (n == 2) {
       vec4 art = page(2, vec2(at.x, 1. - at.y));
       show = show * (1. - art.a) + art.rgb;

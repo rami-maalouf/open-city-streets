@@ -38,6 +38,7 @@ import { hidePicture } from "./hidden-picture.js";
 import { createRaces } from "./race.js";
 import { mobile } from "./mobile.js";
 import { flightPose, createInstruments } from "./flight-deck.js";
+import { practise } from "./crosswind.js";
 import { createPedestrians } from "./pedestrians.js";
 import { createRaccoons } from "./raccoons.js";
 import { raccoonLife } from "./wildlife.js";
@@ -360,7 +361,8 @@ function mount(world) {
     }
     regional?.light(camera, hour, flight);
     detail?.update(camera.position);
-    const precipitation = weather.update(camera, dt, sky, flight, eye, conditions.wind);
+    const wind = flight?.wind ?? conditions.wind;
+    const precipitation = weather.update(camera, dt, sky, flight, eye, wind);
     if (!flight) {
       const inside = rig.mode === "driver" && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
@@ -371,7 +373,7 @@ function mount(world) {
     // a race waits for its streets too.
     if (!station && held()) return;
     if (laying(eye.x, eye.z)) schedule();
-    if (trees.follow(camera, dt, conditions)) renderer.shadowMap.needsUpdate = true;
+    if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
     if (mobile) parking.detail(camera.position);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
@@ -429,11 +431,11 @@ function mount(world) {
     label(el(".forward"), walking ? "Walk" : "Drive");
     label(el(".turn"), walking ? "Turn" : "Steer");
   }
-  function readFlight(raw) {
+  function readFlight(raw, wind) {
     if (!ready || raw === lastFlight) return false;
     const previous = flight;
     let relocated = false;
-    flight = flightPose(raw, regional?.runways, previous);
+    flight = flightPose(raw, regional?.runways, previous, wind);
     lastFlight = raw;
     if (Boolean(previous) !== Boolean(flight)) {
       drag = null;
@@ -496,7 +498,7 @@ function mount(world) {
     const room = world.querySelector("[data-testid=room]")?.textContent || "";
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
     if (ready && ensureScenery && !ensureScenery(!!rawFlight, room === "island")) return;
-    readFlight(rawFlight);
+    readFlight(rawFlight, world.querySelector("[data-testid=wind]")?.textContent);
     const raw = world.querySelector("[data-testid=city-pose]")?.textContent;
     const nextParked = world.querySelector("[data-testid=parked]")?.textContent || "";
     const nextBroken = world.querySelector("[data-testid=broken]")?.textContent || "";
@@ -750,6 +752,7 @@ function mount(world) {
         return;
       }
       if (e.code === "KeyN" && map.ariaExpanded !== "true") clock.next();
+      if (e.code === "KeyB" && flight && !place.regional) practise();
       if (e.code === "KeyB" && !flight && place.rail) transit.toggle();
       if (e.code === "KeyT") look.click();
       if (e.code === "KeyI" && !flight && !pose.walking && !transit.active) {

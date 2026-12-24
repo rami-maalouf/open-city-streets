@@ -6,6 +6,7 @@ import { airside } from "./street-finish.js";
 import { axis, equipment, layer } from "./airport-geometry.js";
 import { buildTerminals } from "./airport-terminals.js";
 import { mobile } from "./mobile.js";
+import { wind as air } from "./wind.js";
 
 function markingAtlas(names) {
   const random = randomStream(61);
@@ -306,12 +307,15 @@ function wind(group, { box }, points) {
   let time = 0;
   return (dt) => {
     time += dt;
+    // the cloth hangs down in calm air and stands straight in a fresh breeze.
+    const { x: south, y: west } = air.breeze.value, way = Math.atan2(-west, south);
+    const droop = -1.4 * Math.exp(-2.4 * Math.hypot(south, west));
     points.forEach(([x, z], i) => {
       temp.position.set(x, 6.43, z);
       temp.rotation.set(
         0,
-        -0.84 + Math.sin(time * 1.23 + i) * 0.08,
-        -0.16 + Math.sin(time * 3 + i) * 0.049,
+        way + Math.sin(time * 1.23 + i) * 0.08,
+        droop + Math.sin(time * 3 + i) * 0.049,
         "YXZ",
       );
       temp.updateMatrix();

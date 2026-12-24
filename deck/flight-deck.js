@@ -1,4 +1,5 @@
 import { flightAirline } from "./airlines.js";
+import { windButton, windOf } from "./crosswind.js";
 import { approachPrompt, finalApproach, runwayGeometry, runwayTrack } from "./approach.js";
 import { mobile } from "./mobile.js";
 import { place } from "./location.js";
@@ -24,7 +25,7 @@ export function runwayAhead(p) {
   };
 }
 
-export function flightPose(raw, runways, previous) {
+export function flightPose(raw, runways, previous, wind) {
   if (!raw) return null;
   const fields = raw.split(",").map(Number);
   if ((fields.length !== 16 && fields.length !== 20) || !fields.every(Number.isFinite)) return null;
@@ -75,6 +76,7 @@ export function flightPose(raw, runways, previous) {
     airport: runways?.[runway]?.code ?? (type === 1 ? "YYZ" : "YTZ"),
   };
   pose.airline = flightAirline(pose.airport, pose, previous);
+  pose.wind = windOf(wind);
   return pose;
 }
 
@@ -97,6 +99,7 @@ export function createInstruments(view, signal) {
   const speed = createFlightSpeed(box, signal, (rate) => {
     tapKey(view.parentElement, "Digit" + (rates.indexOf(rate) + 1));
   });
+  if (!place.regional) box.querySelector(".flight-time").append(windButton());
   const find = (s) => box.querySelector(s);
   const airspeed = find(".airspeed"),
     altitude = find(".altitude"),

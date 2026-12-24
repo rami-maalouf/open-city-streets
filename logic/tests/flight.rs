@@ -688,13 +688,9 @@ fn calm_practice_is_the_ordinary_approach_and_a_new_flight_has_no_wind() {
         calm.run(20.);
     }
     assert_eq!(flight(&calm)[9], 4.);
-    // the same wind again in the next try, and none in a new flight.
-    let mut windy = practice(2, -1);
-    let wind = published(&windy, "wind");
-    tap(&mut windy, "KeyL");
-    assert_eq!(published(&windy, "wind"), wind);
-    for key in ["KeyX", "KeyY", "KeyP", "KeyF"] {
+    for key in ["KeyL", "KeyX", "KeyY", "KeyP", "KeyF"] {
         let mut g = practice(3, 1);
+        assert!(published(&g, "wind").len() > 4);
         tap(&mut g, key);
         assert_eq!(published(&g, "wind"), "", "{key}");
     }

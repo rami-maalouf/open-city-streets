@@ -550,17 +550,17 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             driver.heading = wh;
             Flight::default()
         }
-        // the landing practice: the same approach in calm air, or with a wind from one side.
-        ("crosswind", &[push]) if [-1., 0., 1.].contains(&push) => {
-            let flight = w.resource::<Flight>();
-            if !flight.active {
-                return false;
-            }
-            let [_, arrival] = preferred_runways(flight.runway);
-            let along = Runway::at(arrival).direction;
+        // the landing practice: the usual approach in calm air, or with a wind from one side.
+        ("crosswind", &[push])
+            if !location::REGIONAL
+                && [-1., 0., 1.].contains(&push)
+                && w.resource::<Flight>().active =>
+        {
+            let runway = base(false);
+            let along = Runway::at(runway).direction;
             Flight {
                 wind: Some(Vec2::new(-along.y, along.x) * (push * CROSSWIND)),
-                ..Flight::final_approach(flight.jet, arrival)
+                ..Flight::final_approach(false, runway)
             }
         }
         _ if !location::REGIONAL => return false,
@@ -666,10 +666,7 @@ pub(super) fn tick(
     } else if input.pressed("relaunch") {
         *flight = Flight::spawn(flight.jet, departure);
     } else if input.pressed("approach") {
-        *flight = Flight {
-            wind: flight.wind,
-            ..Flight::final_approach(flight.jet, arrival)
-        };
+        *flight = Flight::final_approach(flight.jet, arrival);
     } else {
         if flight.phase == Phase::Crashed {
             return true;

@@ -14,6 +14,7 @@ import { buildAircraft } from "./airliner-parts.js";
 import { createShade } from "./airliner-shade.js";
 import { depthMaterial, jointCount, skinMaterial, skinUniforms } from "./airliner-skin.js";
 import { createThreads, createWake } from "./airliner-wake.js";
+import { smokeBuoy } from "./crosswind.js";
 import { createPropellerDisc } from "./propeller-disc.js";
 
 const tau = 2 * Math.PI;
@@ -153,7 +154,7 @@ function moveJoints({ joints, uniforms, state, jet }, extension, drop) {
 }
 
 export function makeAirframe(scene, parent = scene, renderer) {
-  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads();
+  const models = new Map(), plane = new T.Object3D(), shade = shadeOf(renderer), wake = createWake(), threads = createThreads(), buoy = smokeBuoy(wake);
   parent.add(plane, wake.mesh, threads);
   const offset = new T.Vector3(), towards = new T.Vector3(), lastSun = new T.Vector3(), place = new T.Vector3(), speedOf = new T.Vector3(), wingEnds = [new T.Vector3(), new T.Vector3()];
   let active, time = 0, extension = 1, wasAirborne = false, moved = "";
@@ -295,6 +296,7 @@ export function makeAirframe(scene, parent = scene, renderer) {
           : { drag: 2.2, life: 0.7 + Math.random() * 0.5, from: 0.25, to: 2.2, strength: 0.3 * wet });
       }
     }
+    buoy(pose, dt);
     wake.update(dt);
     // damp air shows its threads behind every slow wing, dry air only in a hard pull.
     const moist = clamp(light.wetness.value + 0.75 * light.overcast.value + Number(mist.mistFar.value > 0)), work = load * ((jet ? 74 : 64) / Math.max(speed, 30)) ** 2;
