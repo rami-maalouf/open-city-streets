@@ -43,6 +43,8 @@ export function lampField() {
 // read the pools at a place on the ground: red from the street lamps, green from those of a deck
 // above the street, and in blue how much of the red comes from cooler lamps.
 export const poolsAt = `
+#ifndef POOLS
+#define POOLS
   uniform sampler2D lampPools;
   uniform highp mat4 lampWindows;
   vec3 poolsAt(vec2 place) {
@@ -53,6 +55,9 @@ export const poolsAt = `
     }
     return vec3(0.);
   }
+  // the light that a lamp lays on the ground at its foot.
+  const vec3 warmPool = vec3(1.84,1.09,.42), ledPool = vec3(1.57,1.49,1.22);
+#endif
 `;
 
 function bulbs(geometry, brightness) {
