@@ -305,6 +305,12 @@
     bottom: 91px;
   }
 }
+/* the pedals of a touch screen stand below it. */
+@media (pointer: coarse) {
+  .road-view[data-cabin]:not([data-garage]):has(.atlas[aria-expanded="false"]) .cabin-map {
+    bottom: 146px;
+  }
+}
 .road-view .garage [hidden] {
   display: none !important;
 }
