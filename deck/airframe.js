@@ -83,6 +83,9 @@ function shadeOf(renderer) {
   return shades.get(renderer);
 }
 
+// what a flight draws before its first picture.
+export const prepareAircraft = (renderer) => shadeOf(renderer).prepare();
+
 function build(profile) {
   const type = typeOf(profile), { spec, joints, ranges, geometry } = type, { jet } = profile;
   const mesh = part(type, whole(dressSteps(profile, spec)), ["body", "gear"]), { uniforms } = mesh.material, { min, max } = geometry.boundingBox;

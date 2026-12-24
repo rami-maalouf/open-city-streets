@@ -23,10 +23,10 @@ export function drawn(root) {
 }
 
 export async function flightModels() {
-  const [{ createAircraft }, { createLiveAir }] = await Promise.all([
+  const [{ createAircraft, prepareAircraft }, { createLiveAir }] = await Promise.all([
     import("./aircraft.js"), import("./live-air.js"),
   ]);
-  return { createAircraft, createLiveAir };
+  return { createAircraft, prepareAircraft, createLiveAir };
 }
 
 async function toronto(signal) {

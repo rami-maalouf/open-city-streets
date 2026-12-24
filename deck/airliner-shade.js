@@ -29,8 +29,8 @@ function aim(uniforms, towards, reach) {
 export function createShade(renderer, pose = vertexPose) {
   const able = renderer.isWebGLRenderer &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
-  if (!able) return { cast() {}, open() {} };
-  const picture = target(size, size, T.RGFormat, true), rough = 512;
+  if (!able) return { cast() {}, open() {}, prepare() {} };
+  const picture = target(size, size, T.RGFormat, true), rough = 512, wide = 256;
   const stage = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   function draw(object, into, clear = true) {
     const before = renderer.getRenderTarget(), autoClear = renderer.autoClear;
@@ -59,6 +59,32 @@ export function createShade(renderer, pose = vertexPose) {
       }`,
     fragmentShader: "varying float near;\nvoid main() { gl_FragColor = vec4(near, 1., 0., 1.); }",
   });
+  // it adds up what each vertex sees in the picture near. tall says how many rows the sum has.
+  const count = (uniforms, near, tall) => new T.ShaderMaterial({
+    uniforms: { ...uniforms, shade: { value: near }, from: { value: new T.Vector3() }, tall: { value: tall } },
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    premultipliedAlpha: true,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      ${vertexPose}
+      ${shadeRead}
+      uniform vec3 from;
+      uniform float tall;
+      varying vec4 seen;
+      void main() {
+        vec3 place, face;
+        posed(place, face);
+        float share = max(0., dot(normalize(face), from));
+        float free = share > 0. ? share * ownShade(place, face) : 0.;
+        seen = from.y > 0. ? vec4(free, 0., share, 0.) : vec4(0., free, 0., share);
+        vec2 texel = vec2(gl_VertexID % ${wide}, gl_VertexID / ${wide}) + .5;
+        gl_Position = vec4(texel / vec2(${wide}., tall) * 2. - 1., 0., 1.);
+        gl_PointSize = 1.;
+      }`,
+    fragmentShader: "varying vec4 seen;\nvoid main() { gl_FragColor = seen; }",
+  });
   // the same points for a picture of this kind.
   function copy(geometry, kind, material, [start, count] = [0, Infinity]) {
     const own = new T.BufferGeometry();
@@ -83,33 +109,9 @@ export function createShade(renderer, pose = vertexPose) {
 
   // every vertex owns one texel. add up the sky and the ground that it sees from all sides.
   function open(geometry, range, uniforms, reach) {
-    const count = geometry.attributes.position.count, wide = 256;
-    const sum = target(wide, Math.ceil(count / wide), T.RGBAFormat, false);
+    const sum = target(wide, Math.ceil(geometry.attributes.position.count / wide), T.RGBAFormat, false);
     const near = target(rough, rough, T.RGFormat, false), solid = copy(geometry, T.Mesh, outline(uniforms), range);
-    const points = copy(geometry, T.Points, new T.ShaderMaterial({
-      uniforms: { ...uniforms, shade: { value: near.texture }, from: { value: new T.Vector3() } },
-      depthTest: false,
-      depthWrite: false,
-      transparent: true,
-      premultipliedAlpha: true,
-      blending: T.AdditiveBlending,
-      vertexShader: `
-        ${vertexPose}
-        ${shadeRead}
-        uniform vec3 from;
-        varying vec4 seen;
-        void main() {
-          vec3 place, face;
-          posed(place, face);
-          float share = max(0., dot(normalize(face), from));
-          float free = share > 0. ? share * ownShade(place, face) : 0.;
-          seen = from.y > 0. ? vec4(free, 0., share, 0.) : vec4(0., free, 0., share);
-          vec2 texel = vec2(gl_VertexID % ${wide}, gl_VertexID / ${wide}) + .5;
-          gl_Position = vec4(texel / vec2(${wide}, ${sum.height}) * 2. - 1., 0., 1.);
-          gl_PointSize = 1.;
-        }`,
-      fragmentShader: "varying vec4 seen;\nvoid main() { gl_FragColor = seen; }",
-    }));
+    const points = copy(geometry, T.Points, count(uniforms, near.texture, sum.height));
     const sides = mobile ? 40 : 72, from = points.material.uniforms.from.value, kept = uniforms.shadeFrame.value.slice();
     for (let i = 0; i < sides; i++) {
       const y = 1 - (2 * i + 1) / sides, flat = Math.sqrt(1 - y * y), turn = i * 2.3999632;
@@ -122,5 +124,20 @@ export function createShade(renderer, pose = vertexPose) {
     for (const thing of [near, solid.material, points.material]) thing.dispose();
     return sum.texture;
   }
-  return { cast, open };
+
+  // the card builds both shaders beside the running game. these samples keep them for all types.
+  let samples;
+  async function prepare() {
+    if (samples) return;
+    samples = new T.Scene();
+    const corner = new T.BufferGeometry();
+    for (const name of ["position", "normal"]) corner.setAttribute(name, new T.Float32BufferAttribute(3, 3));
+    samples.add(copy(corner, T.Mesh, outline({})), copy(corner, T.Points, count({}, null, 1)));
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(picture);
+    const built = renderer.compileAsync(samples, camera);
+    renderer.setRenderTarget(before);
+    await built;
+  }
+  return { cast, open, prepare };
 }

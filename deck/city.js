@@ -1134,7 +1134,7 @@ function mount(world) {
           const { airports } = land, group = new T.Object3D();
           airfield = await pace.walk(models.createAirfield({ scene, group, region: land, maps, city, prepare }));
           airTraffic = models.createAirTraffic(group, airports);
-          await prepare(group);
+          await Promise.all([prepare(group), models.prepareAircraft(renderer)]);
           airspace = group;
           setAircraft(models, airports);
         },

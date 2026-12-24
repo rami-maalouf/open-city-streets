@@ -4,7 +4,7 @@ import { makeAirframe } from "./airframe.js";
 import { cockpit, pilot } from "./airliner-cockpit.js";
 import { createPassengerWindow } from "./passenger-window.js";
 import { mobile } from "./mobile.js";
-export { createTrafficAircraft } from "./airframe.js";
+export { createTrafficAircraft, prepareAircraft } from "./airframe.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

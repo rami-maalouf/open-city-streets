@@ -78,7 +78,7 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
       ready.push(prepare(parts));
       await pace.rest();
     }
-    await Promise.all(ready);
+    await Promise.all([...ready, models.prepareAircraft(context.renderer)]);
     signal.throwIfAborted();
     here = true;
     early.abort();
