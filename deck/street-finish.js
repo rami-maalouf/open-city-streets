@@ -4,7 +4,7 @@
 import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
 import { place } from "./location.js";
-import { cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackSize } from "./street-map.js";
+import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
 import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
@@ -62,7 +62,7 @@ function pictured(table, { texels, across, down, layers }) {
     }
     return queue.length > 0;
   }
-  return { index, rows, corner, follow, renew };
+  return { index, rows, corner, follow, send, renew };
 }
 const map = streetMap(), rails = trackMap();
 const streetTable = pictured(map, streetSize), trackTable = pictured(rails, trackSize);
@@ -99,25 +99,33 @@ export async function streetPictures(renderer, read, send) {
   street.streetScans.value = stack;
 }
 
-// the roads around the core of a city arrive later, cell by cell.
-let region = null;
-export function regionStreets(rowsOf) {
+// the roads around the core of a city arrive later, cell by cell, and the tracks on them as
+// a short list.
+let region = null, lines = new Map();
+export function regionStreets(rowsOf, tracks = []) {
   region = rowsOf;
-  for (const [a, b] of squareOf(streetTable.corner, streetSize.side)) map.remove(a, b);
-  streetTable.renew();
+  lines = byCell(trackRows(tracks, city().tracks), 0);
+  for (const [table, { corner, renew }, { side }] of [[map, streetTable, streetSize], [rails, trackTable, trackSize]]) {
+    for (const [a, b] of squareOf(corner, side)) table.remove(a, b);
+    renew();
+  }
 }
-export const kinds = () => kindOf(city());
+export const kinds = (height) => kindOf(city(), height);
 
-// keep the map around the player. the files of the cells bring the pieces, see deck/ways.js.
-export function streets({ has, roads, tracks }) {
-  const works = touch(city());
+// keep the map around the player. the files of the cells bring the pieces, see deck/ways.js,
+// and the trees, which have a hole in their pavement.
+export function streets({ has, roads, tracks }, life) {
+  const works = touch(city()), laid = (i, j) => [...tracks(i, j), ...(lines.get(i + "," + j) ?? [])];
+  const plant = ({ trees }) => trees && map.plant(trees).forEach(streetTable.send);
   const mark = (rows, set, i, j) => {
     works(rows, set);
-    touchTracks(tracks(i, j), set);
+    touchTracks(laid(i, j), set);
+    life.over(i * cellSize - 1, j * cellSize - 1, (i + 1) * cellSize, (j + 1) * cellSize).forEach(plant);
   };
+  life.use({ add: plant });
   const around = (i, j) => [...roads(i, j), ...(region?.(i, j) ?? [])];
   return (x, z) => {
-    const waits = city().tracks && trackTable.follow(has, tracks, null, x, z);
+    const waits = city().tracks && trackTable.follow(has, laid, null, x, z);
     return streetTable.follow(has, around, mark, x, z) || waits;
   };
 }
@@ -153,7 +161,7 @@ export function underShoe(height) {
   const under = underfoot(), out = {};
   return ({ x, z, roadY }) => {
     const name = grounds[under(x, z, out).ground];
-    if (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02) return "grass";
+    if (name === "soil" || (roadY == null && (out.piece < 0 || name === "flags") && height(x, z) < 0.02)) return "grass";
     return metal.has(name) ? "metal" : "stone";
   };
 }
@@ -167,7 +175,7 @@ function groundShader(shader, code, at) {
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = look.rough;")
     .replace("#include <metalnessmap_fragment>", "float metalnessFactor = look.metal;")
     .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-      normal = normalize(normal + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
+      normal = normalize(mix(normal, viewMatrix[1].xyz, look.level) + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
 }
 // an expressway stands on its piers above the streets.
 export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
@@ -181,18 +189,22 @@ export function mirrorStreet(shader) {
 // around the core one mesh holds the roads, and in the colours of its vertices the walls,
 // the gravel and the rails beside them. without red a vertex belongs to a road, with its
 // deck as half steps of blue, and with green to the pavement, which ends where another
-// road crosses. snow hides them all.
+// road crosses. the streets on the hills have a whole one, and there green is one and the
+// metres above the road. snow hides them all.
 export const regionRoad = (shader) => {
-  const { tone } = city().flags;
-  groundShader(shader, roadLook(city()), `
+  const { flags: { tone }, steep } = city();
+  groundShader(shader, roadLook(city()) + (steep ? walkLook(city()) : ""), `
     #ifdef USE_COLOR
       int deck = int(vColor.b * 2. + .5);
-      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.));
-      else if (vColor.g > .5 && streetAt(spot.xz, deck).kerb < .05)
-        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.));
-      else look = roadAt(spot, deck);
+      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.), 0.);
+      else {
+        Street street = streetAt(spot.xz, deck);
+        if (vColor.g > .5 && street.kerb < .05)
+          look = ${steep ? "walkOn(street, vec3(spot.x, vColor.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
+        else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
+      }
     #else
-      look = Look(diffuse, .9, 0., vec2(0.));
+      look = Look(diffuse, .9, 0., vec2(0.), 0.);
     #endif`);
   shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
 };
