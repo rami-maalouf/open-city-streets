@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { packMedia } from "./pack-media.mjs";
+import { namePreloads } from "./preload.mjs";
 import { checkRuntime } from "../scene/editions/runtime.mjs";
 import { packShared } from "./shared-pack.mjs";
 import { stageTrailer } from "./trailer.mjs";
@@ -52,6 +53,8 @@ await stage(join(import.meta.dir, "ocs/public/media/calgary.webp"), "media/calga
 // only the files copied from the launch site may bypass registration.
 const landing = [...files].map(name => "/" + name);
 await tree(game);
+const page = Bun.file(join(assets, "play/index.html"));
+await Bun.write(page, await namePreloads(await page.text(), (name) => Bun.file(join(game, name)).text()));
 for (const file of ["online.js", "online.css", "world-ready.js"]) {
   await stage(join(import.meta.dir, file), file);
 }
