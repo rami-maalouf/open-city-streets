@@ -289,6 +289,9 @@ export function makeAirframe(scene, parent = scene, renderer) {
 
     towards.copy(light.sun.value).applyQuaternion(plane.quaternion.clone().invert());
     if (towards.y < -0.05 && light.sun.value.y < -0.05) towards.negate();
+    // the bright top of the wing throws light up at the panels that stand on it.
+    const { sunlight, skyAbove } = light, high = 0.24 * Math.max(0, towards.y);
+    for (const [k, c] of ["r", "g", "b"].entries()) uniforms.glow.value[12 + k] = now.spoiler * (high * sunlight.value[c] + 0.15 * skyAbove.value[c]);
     // the shadow on its own skin needs a new picture only when something has moved.
     const key = [now.aileron, now.elevator, now.rudder, now.flap, now.spoiler, now.bend * 4, extension, drop.main].map((v) => Math.round(v * 24)).join();
     if (key !== moved || lastSun.distanceToSquared(towards) > 1.2e-5) {

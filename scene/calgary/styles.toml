@@ -31,25 +31,37 @@ china = { shops = 0.8, street = "china", main = 3, strip = 3, slab = 1.5, office
 belt = { shops = 0.35, warehouse = 2, main = 2.5, strip = 3, walkup = 4, slab = 2, condo = 4, office = 1.2, house = 2.5, precast = 0.6, sand = 0.4 }
 homes = { shops = 0.06, house = 9, walkup = 2, strip = 0.8, main = 0.5, condo = 0.4, office = 0.3 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "Prairie Rose Diner", "Stampede Boots & Hats", "Bow River Books", "Chinook Coffee", "Foothills Outfitters", "Elbow Room Pub", "Sandstone Kitchen", "Wild Rose Bakery",
-  "Big Sky Barbers", "Lazy Elk Tavern", "Ranchman's Supply", "Northern Lights Optical", "Glacier Ski & Snow", "Bison & Barley", "Red Mile Records", "Maple Leaf Dry Cleaning",
-  "Badlands Vintage", "Silver Spur Leather", "Mountain Sun Yoga", "Eighth Avenue Tailors", "Coulee Florist", "Beltline Cycle", "Canmore Candle Co", "Cowtown Pizza",
-  "Peace Bridge Pharmacy", "Lodgepole Hardware", "Saddle & Thread", "Winter Garden Tea",
-]
-china = [
-  "銀龍酒家 | Silver Dragon", "草原茶餐廳 | Prairie Tea House", "弓河超市 | Bow River Market", "福臨餅家 | Fortune Bakery", "回春堂藥行", "華景書局 | Wah King Books",
-  "Pho Hoa Binh", "雪山火鍋 | Snow Mountain Hot Pot",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+cafe = ["Prairie Rose Diner", "Chinook Coffee", "Elbow Room Pub", "Sandstone Kitchen", "Lazy Elk Tavern", "Bison & Barley", "Cowtown Pizza", "Winter Garden Tea"]
+bags = ["Stampede Boots & Hats", "Foothills Outfitters", "Silver Spur Leather", "Glacier Ski & Snow"]
+books = ["Bow River Books", "Red Mile Records"]
+cakes = ["Wild Rose Bakery"]
+care = ["Big Sky Barbers", "Peace Bridge Pharmacy", "Canmore Candle Co"]
+cans = ["Ranchman's Supply", "Lodgepole Hardware"]
+watches = ["Northern Lights Optical"]
+suits = ["Maple Leaf Dry Cleaning", "Eighth Avenue Tailors"]
+dresses = ["Badlands Vintage", "Saddle & Thread"]
+plants = ["Coulee Florist"]
+
+[names.china]
+cafe = ["銀龍酒家 | Silver Dragon", "草原茶餐廳 | Prairie Tea House", "雪山火鍋 | Snow Mountain Hot Pot"]
+greens = ["弓河超市 | Bow River Market"]
+cakes = ["福臨餅家 | Fortune Bakery"]
+care = ["回春堂藥行"]
+books = ["華景書局 | Wah King Books"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["OPEN", "Open Daily", "WELCOME", "OPEN"]
+numbers = ["808", "119", "1420", "235"]
 
 [streets]
-shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], goods = ["cafe", "suits", "books", "bags", "cakes", "antiques", "care", "furniture"], names = "shops" }
-china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "cans", "cakes", "watches", "fruit", "care", "suits"], names = "china" }
-avenue = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["romanesque", "romanesque", "booth", "romanesque"], door = "romanesque", hang = ["awning", 0.2], goods = ["suits", "bags", "cafe", "books", "watches", "antiques", "cakes", "furniture"], names = "shops" }
+shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], names = "shops" }
+china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }
+avenue = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["romanesque", "romanesque", "booth", "romanesque"], door = "romanesque", hang = ["awning", 0.2], names = "shops" }
 hall = { wide = ["romanesque", "romanesque", "romanesque", "romanesque"], narrow = ["romanesque", "romanesque", "romanesque", "romanesque"], door = "romanesque", single = true }
-plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "suits", "care", "bags", "cans", "watches", "books", "dresses"], names = "shops" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
 flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "basement", "basement", "basement"], door = "gate", single = true }
 home = { wide = ["veranda", "veranda", "veranda", "veranda"], narrow = ["veranda", "veranda", "veranda", "veranda"], door = "veranda", single = true }

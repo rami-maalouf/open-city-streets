@@ -132,8 +132,9 @@ export function buildAircraft(spec, jet) {
       };
       const base = lift(from, hinge, 0), axis = new T.Vector3(...lift(to, hinge, 0)).sub(new T.Vector3(...base)).normalize().multiplyScalar(side);
       const which = joint("spoiler", base, { axis, side });
-      for (const up of [0.012, 0.002])
-        shell.grid(ribs(rows, from, to, 1.3), steps(3, hinge, end), (x, t) => [...lift(x, t, up), x, t, x / x0, t], "wing", { joint: which, out: [0, up > 0.01 ? 1 : -1, 0] });
+      // the words for the mechanics stand on the top only. the lower side is as plain as the lower side of the wing.
+      for (const top of [true, false])
+        shell.grid(ribs(rows, from, to, 1.3), steps(3, hinge, end), (x, t) => [...lift(x, t, top ? 0.012 : 0.002), x, t, x / x0, top ? t : 0.05], "wing", { joint: which, out: [0, top ? 1 : -1, 0], lamp: top ? 0 : 4 });
     }
     // the rails of the flaps hide in slim bodies under the wing.
     const fairings = spec.fairings ?? spec.flaps.flatMap(([from, to], i) => (to - from < 3 ? [] : i ? [0.18, 0.5, 0.86] : [0.6]).map((s) => {

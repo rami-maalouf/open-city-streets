@@ -55,21 +55,32 @@ function buildRoom(radius, above) {
     const z = k * bay, last = ring(z, frame.at(-1));
     sheet(reveal.map((step) => ring(z, step)), "reveal", true);
     sheet(seal.map((step) => ring(z, step)), "seal", true);
-    // the frame ends in a panel that fills the way to the next window.
-    const panel = [0.3, 0.65, 1].map((share) => last.map(([, y, at]) => {
-      // two panels overlap a little, so that no light comes through between them.
-      const far = Math.min((bay / 2 + 0.002) / Math.abs(at - z), (y > 0 ? 0.36 : 0.7) / Math.abs(y)), s = 1 + (far - 1) * share;
-      return [0.08 + lean(y * s), y * s, z + (at - z) * s];
+    // the frame ends in a panel that fills the way to the next window. two panels overlap by some
+    // centimetres, and the nearest point goes into each corner, so that no light comes through.
+    const half = bay / 2 + 0.02, edge = last.map(([, y, at]) => {
+      const far = Math.min(half / Math.abs(at - z), (y > 0 ? 0.36 : 0.7) / Math.abs(y));
+      return [y * far, z + (at - z) * far];
+    });
+    for (const y of [0.36, -0.7]) for (const at of [z - half, z + half]) {
+      const off = edge.map((point) => Math.hypot(point[0] - y, point[1] - at));
+      edge[off.indexOf(Math.min(...off))] = [y, at];
+    }
+    const panel = [0.3, 0.65, 1].map((share) => last.map(([, y, at], i) => {
+      const up = y + (edge[i][0] - y) * share;
+      return [0.08 + lean(up), up, at + (edge[i][1] - at) * share];
     }));
     sheet([...frame.map((step) => ring(z, step)), ...panel], "wall", true);
-    // behind each joint lies a strip of the same wall, because two curved edges never meet exactly.
-    sheet(Array.from({ length: 23 }, (_, i) => 0.36 - (i / 22) * 1.06).map((y) => [-0.025, 0.025].map((side) => [0.077 + lean(y), y, z - bay / 2 + side])), "wall");
+    // behind each joint lies a strip of the same wall, because two curved edges never meet
+    // exactly. the eye looks along the wall and so it looks far behind an edge.
+    sheet(Array.from({ length: 23 }, (_, i) => 0.36 - (i / 22) * 1.06).map((y) => [-0.07, 0.07].map((side) => [0.074 + lean(y), y, z - bay / 2 + side])), "wall");
   }
   // the bins over the window seat, and what else closes the room. it runs from the tail to the nose.
   const along = (profile, name) => sheet(profile.map(([x, y]) => [1, -0.6, -1.6, -2.8].map((z) => [x, y, z])), name);
   const top = 0.08 + lean(0.36);
   along([[top, 0.36], [top + 0.03, 0.4], [top + 0.14, 0.425], [0.52, 0.44], [0.58, 0.47], [0.6, 0.54], [0.57, 0.75]], "wall");
-  along([[0.57, 0.75], [room, 0.8], [room, -0.9], [0, -0.9], [0, -0.6]], "far");
+  // the floor ends behind the foot of the wall, and that foot stands further out in a wide body.
+  const foot = 0.05 + lean(-0.7);
+  along([[0.57, 0.75], [room, 0.8], [room, -0.9], [foot, -0.9], [foot, -0.64]], "far");
   sheet([-0.9, 0.8].map((y) => [[-0.2, y, -2.7], [room, y, -2.7]]), "far");
   sheet([0.8, -0.9].map((y) => [[-0.2, y, 0.95], [room, y, 0.95]]), "far");
   // the seat in front leans back a little.
