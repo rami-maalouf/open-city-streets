@@ -244,7 +244,7 @@ export function skinMaterial(uniforms) {
         vec3 matte = skin * (1. - metal) * (around + sunlight * max(0., facing) * lit);
 
         // the sky and the ground in the polish of the paint.
-        float level = max(.001, dot(up, eye));
+        float level = clamp(dot(up, eye), .001, 1.);
         vec3 base = mix(vec3(.045), skin, metal);
         vec3 fresnel = base + (max(vec3(1. - rough), base) - base) * pow(1. - level, 5.);
         vec3 ray = reflect(-eye, up);
@@ -258,7 +258,7 @@ export function skinMaterial(uniforms) {
           float peak = max(0., dot(up, middle)), slope = peak * peak * (wide - 1.) + 1.;
           float shadow = .25 / mix(level * facing + .01, 1., alpha * .5 + .1);
           shine += sunlight * lit * facing * min(wide / (slope * slope) * shadow, 60.)
-            * (base + (1. - base) * pow(1. - max(0., dot(middle, sun)), 5.));
+            * (base + (1. - base) * pow(1. - clamp(dot(middle, sun), 0., 1.), 5.));
         }
 
         // a lens that burns, and the lamps of the aircraft on its own skin.
