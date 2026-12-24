@@ -172,6 +172,10 @@ These are recordings by Toronto artists who released them under Creative Commons
 
 The game streams one song at a time. [The catalog](deck/radio-dial.js) holds the stations of all cities, and each build ships only its own songs. Toronto's files are in `deck/radio/` and the others in `scene/<city>/radio/`. To change a song, edit the catalog and run `bun scene/music/songs.mjs` with FFmpeg and yt-dlp installed, then update the credits.
 
+**Hits** plays well-known songs by artists from the city or its region. The game holds no copy of them. They play as official videos in YouTube's own player, on a screen beside the road. The game contacts YouTube only after you choose this station. The video stops when you leave the car, pause, switch tabs or cover the screen. On a phone it also waits while the tuner is open. If YouTube is blocked or offline, the radio returns to your last station.
+
+**My music** plays audio files from your own device. They are not uploaded, and you choose them again on each visit.
+
 For a quieter ride, switch off the radio and leave **Effects** on. You'll hear Toronto street recordings underneath the simulated traffic. Step outside for the full sound of the sidewalk, then press **N** to hear the city settle down at night. Nearby pedestrians influence where you hear voices and footsteps. The driver's seat muffles the street through the windows.
 
 ### Gamepad and phone

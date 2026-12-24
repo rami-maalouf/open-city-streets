@@ -21,7 +21,7 @@ Drive with **W/S**, steer with **A/D**, hold **Space** for the handbrake and dra
 
 **M** opens the detailed district map with twelve events. **R** opens the races menu, including three solo trials. Outside the starting district or in flight, **M** opens the regional atlas. **O** or **Atlas** opens it directly in free roam.
 
-In the car, press **Shift+O** or tap the radio dial to tune the radio. Use **[** and **]** to change stations. In Toronto, **O** opens the radio. Each city has its own stations. Their songs are in `scene/<city>/radio/`, see the [music credits](../../NOTICES.md#car-radio).
+In the car, press **Shift+O** or tap the radio dial to tune the radio. Use **[** and **]** to change stations. In Toronto, **O** opens the radio. Each city has its own stations. Their songs are in `scene/<city>/radio/`, see the [music credits](../../NOTICES.md#car-radio). **Hits** plays official videos by artists of the city or its region in YouTube's player, and **My music** plays files from your device.
 
 Drag either map to pan and pinch, scroll or use **+** and **-** to zoom. On the district map, use the button at the top left to fit the full region. Select a town label to zoom to its streets. Tap a road to preview the arrival, then choose **Teleport** to move the car. An orange pin means there is no suitable road nearby. The crosshair recentres the map on you.
 

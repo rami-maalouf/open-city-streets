@@ -79,6 +79,8 @@ The songs on the car radios are recordings by independent artists. Each rights h
 
 Run `bun scene/music/songs.mjs` with FFmpeg and yt-dlp installed to prepare the files again. The script reads [the catalog](deck/radio-dial.js), checks the license on each source page, and compares each download with [its digest](scene/music/recordings.json).
 
+The **Hits** station uses commercial recordings that belong to their owners. This repository and the game hold none of them. The station shows official uploads in the YouTube embedded player, under the [YouTube Terms of Service](https://www.youtube.com/t/terms). [The catalog](deck/radio-dial.js) stores only the video ID, title, artist and channel. The artists and YouTube do not endorse this game.
+
 ## Street recordings
 
 The three clips under `deck/ambience` use excerpts from these Toronto field recordings released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The [audio preparation script](scene/music/streets.mjs) selects sections of the high-quality MP3 previews, filters and crossfades them, and adjusts their loudness. Run `bun scene/music/streets.mjs` with FFmpeg installed to rebuild them.
