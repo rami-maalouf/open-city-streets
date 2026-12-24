@@ -226,32 +226,28 @@ export function paving(shader, yards) {
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 
-// the lines that do not belong to a road: parking bays, paths, the expressway.
-export function roadPaint(shader) {
-  Object.assign(shader.uniforms, street);
+// what does not belong to a road and has the colour of its mesh: the lines of parking bays, paths and the
+// expressway, and the asphalt of a runway. one shader draws both, so an airport brings no new one.
+const plainGround = (tarred) => (shader) => {
+  Object.assign(shader.uniforms, street, { tarred: { value: tarred } });
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + scanCode)
+    .replace("#include <common>", "#include <common>\nuniform float tarred;\n" + scanCode)
     .replace("#include <map_fragment>", `
       vec2 ground = ${worldPoint}.xz;
       float stones = scan(WORN, ground / 2.3).b * 2.;
-      vec3 wear = scan(WEAR, ground / 9.7);
-      float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * smoothstep(.45, .9, wear.g);
-      diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
-}
-
-// asphalt that belongs to no street, like a runway. its colour is the one of its mesh.
-function tarmac(shader) {
-  Object.assign(shader.uniforms, street);
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + scanCode)
-    .replace("#include <map_fragment>", `
-      vec2 ground = ${worldPoint}.xz;
-      float stones = scan(WORN, ground / 2.3).b * 2.;
-      vec3 wear = scan(WEAR, ground / 7.3), years = scan(WEAR, ground.yx / 61.);
-      diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * smoothstep(.45, .9, wear.g)) * (1. - .6 * wear.r * years.g);`);
-}
+      vec3 wear = scan(WEAR, ground / (tarred > 0. ? 7.3 : 9.7));
+      float grey = smoothstep(.45, .9, wear.g);
+      if (tarred > 0.) {
+        vec3 years = scan(WEAR, ground.yx / 61.);
+        diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * grey) * (1. - .6 * wear.r * years.g);
+      } else {
+        float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * grey;
+        diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));
+      }`);
+};
+export const roadPaint = plainGround(0);
 // what an airport takes from the street.
-export const airside = { asphalt: tarmac, white: roadPaint, yellow: roadPaint };
+export const airside = { asphalt: plainGround(1), white: roadPaint, yellow: roadPaint };
 
 // continuous shifts in the age of the finish break up the repeating scans.
 export const variation = `

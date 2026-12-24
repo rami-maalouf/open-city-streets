@@ -278,7 +278,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     120,
   );
   const crowns = batch(dubai ? palm() : canopy(), leaf, 160);
-  const boards = new T.Mesh(new T.BufferGeometry(), atlas.material);
+  // it has its parts from the start, so the card prepares the shader that the first sign needs.
+  const panels = (points, uv) => {
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  const boards = new T.Mesh(panels([], []), atlas.material);
   boards.frustumCulled = false;
   root.add(boards);
   // a car is its body and the lenses of both ends, which are pieces of the body that shine.
@@ -436,12 +444,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         }
       }
     }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    geometry.computeVertexNormals();
     boards.geometry.dispose();
-    boards.geometry = geometry;
+    boards.geometry = panels(vertices, uv);
     fixed.forEach(upload);
   }
 

@@ -56,7 +56,14 @@ export function surroundings({ context, scene, open, dress, look, prepare, arriv
       root.traverse((node) => node.material && list.push(node));
       return list;
     };
-    const region = await world.mount({ ...context, scene: stage, pace, dock, prepare: (root) => prepare(drawn(root)) });
+    const region = await world.mount({
+      ...context, scene: stage, pace, dock,
+      // what grows later has its light and its weather before the card gets it.
+      prepare(root) {
+        dress(root);
+        return prepare(drawn(root));
+      },
+    });
     dress(waiting);
     // also what stands around the player, until nothing new comes.
     for (let still = 0; still < 3 || region.busy();) {

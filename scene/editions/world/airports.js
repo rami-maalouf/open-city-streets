@@ -27,6 +27,7 @@ function pavement(scene, group, site) {
   function flat(name, colour, y) {
     const source = scene.getObjectByName(name)?.material;
     const material = new THREE.MeshStandardMaterial({
+      name,
       color: colour,
       map: source?.map ?? null,
       roughness: 0.77,
