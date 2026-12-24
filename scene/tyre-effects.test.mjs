@@ -25,9 +25,9 @@ test("only sliding draws dry rubber, with bounded marks and a single mist mesh",
   expect(marks.count).toBe(512);
   expect(mist.visible).toBeTrue();
   expect(mist.geometry.drawRange.count).toBeGreaterThan(0);
-  expect(mist.geometry.drawRange.count).toBeLessThanOrEqual(16 * 6);
+  expect(mist.geometry.drawRange.count).toBeLessThanOrEqual(48 * 6);
   expect(mist.geometry.attributes.position.array.every(Number.isFinite)).toBeTrue();
-  for (let i = 0; i < 60; i++) step({ walking: true });
+  for (let i = 0; i < 90; i++) step({ walking: true });
   expect(mist.visible).toBeFalse();
   expect(marks.count).toBe(512);
   fx.reset();
