@@ -45,9 +45,9 @@ function put(at, { elements: e }, [x, y, z], [w, h, d]) {
 // matrix places the thing in the world, centre and half size are metres of its own. a thing that has just been bent
 // does not look like itself in the last picture any more, so that one has nothing to say about it. a body on springs
 // leans, but its box stands level on the road: the road behind a car that speeds up would lie in a box that leans, and
-// move with the car. it gives back the number of the box, or less than nought when the thing stands.
+// move with the car.
 export function follow(thing, matrix, centre, half, bent = false, stands = matrix) {
-  if (moving.count === capacity) return -1;
+  if (moving.count === capacity) return;
   let seen = last.get(thing);
   if (!seen) last.set(thing, (seen = { frame: -9, now: new Matrix4(), before: new Matrix4(), older: new Matrix4() }));
   if (seen.frame !== moving.frame) {
@@ -58,14 +58,14 @@ export function follow(thing, matrix, centre, half, bent = false, stands = matri
   if (seen.frame < moving.frame - 1) seen.older.copy(seen.before.copy(matrix));
   seen.frame = moving.frame;
   // what stands still moves like the street, and the picture knows that way already.
-  if (!bent && seen.now.equals(seen.before)) return -1;
+  if (!bent && seen.now.equals(seen.before)) return;
+  if (thing.userData?.own) moving.own = moving.count;
   moving.bent[moving.count] = bent;
   moving.things[moving.count] = seen;
   moving.cars[moving.count] = half[0] > 0.8 && half[2] > 1.5;
   const at = 24 * moving.count++;
   put(at, stands, centre, half);
   put(at + 12, stands === matrix ? seen.before : before.copy(matrix).invert().premultiply(seen.before).multiply(stands), centre, half);
-  return moving.count - 1;
 }
 
 // the picture is cut into tiles, and each tile knows the nearest boxes that it may show, so

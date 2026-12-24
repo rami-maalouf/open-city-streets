@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import * as T from "../deck/three.js";
+import { light } from "../deck/air.js";
 import { across, capacity, down, follow, most, moving, nobody, rows, spread } from "../deck/motion.js";
+import { createPicture } from "../deck/picture.js";
 
 // what brings a place in the world onto the screen, from nought to one.
 function lens(x) {
@@ -177,14 +179,13 @@ test("a body that leans on its springs moves whole, but the road behind it stays
 });
 
 test("a place in the box of a car and in the wide box of somebody who has fallen is a part of the car", () => {
-  const camera = lens(0), car = [1, 0.8, 2], fallen = [1.1, 0.9, 1.1], things = [{}, {}], numbers = [];
+  const camera = lens(0), car = [1, 0.8, 2], fallen = [1.1, 0.9, 1.1], things = [{}, {}];
   for (const step of [0, 0.1]) {
     moving.frame++;
     moving.count = 0;
     // the person lies nearer to the camera than the middle of the car, and comes first.
-    numbers.push([[1, 2.5, fallen], [0, 0, car]].map(([x, z, size], i) => follow(things[i], new T.Matrix4().makeTranslation(x, 1, z - step), [0, 0, 0], size)));
+    for (const [i, [x, z, size]] of [[1, 2.5, fallen], [0, 0, car]].entries()) follow(things[i], new T.Matrix4().makeTranslation(x, 1, z - step), [0, 0, 0], size);
   }
-  expect(numbers).toEqual([[-1, -1], [0, 1]]);
   const { nearest, at } = tiles(camera);
   expect(nearest).toBe(0);
   for (const before of [false, true]) expect(at(new T.Vector3(0.6, 1, 1.8).applyMatrix4(camera.lens), before)).toEqual([{ box: 1, dark: true, bent: false }, { box: 0, dark: false, bent: false }]);
@@ -193,20 +194,40 @@ test("a place in the box of a car and in the wide box of somebody who has fallen
 
 test("the own car comes before every other box, also before a nearer car that touches it", () => {
   const camera = lens(0), size = [1, 0.8, 2], things = [{}, {}], spot = new T.Vector3(0.6, 1, 1.95).applyMatrix4(camera.lens);
-  let boxes;
-  for (const step of [0, 0.1]) {
-    moving.frame++;
-    moving.count = 0;
-    // the other car stands behind the own one, nearer to the camera.
-    boxes = [3.9, 0].map((z, i) => follow(things[i], new T.Matrix4().makeTranslation(0, 1, z - step), [0, 0, 0], size));
-  }
   const order = (own) => {
-    moving.own = own;
+    things[1].userData = { own };
+    for (const step of [0, 0.1]) {
+      moving.frame++;
+      moving.count = 0;
+      // the other car stands behind the own one, nearer to the camera.
+      for (const [i, z] of [3.9, 0].entries()) follow(things[i], new T.Matrix4().makeTranslation(0, 1, z - step), [0, 0, 0], size);
+    }
     const { nearest, at } = tiles(camera);
+    moving.count = 0;
+    moving.own = -1;
     return [nearest, ...[false, true].map((before) => at(spot, before).map(({ box }) => box))];
   };
-  expect(order(-1)).toEqual([0, [0, 1], [0, 1]]);
-  expect(order(boxes[1])).toEqual([1, [1, 0], [1, 0]]);
-  moving.own = -1;
-  moving.count = 0;
+  expect(order(false)).toEqual([0, [0, 1], [0, 1]]);
+  expect(order(true)).toEqual([1, [1, 0], [1, 0]]);
+});
+
+test("a picture that gets ready before anything has moved goes on, and tells a wet road how far the cars came since its last copy", () => {
+  // the tests before this one have moved things.
+  moving.things.length = 0;
+  const nothing = () => {}, renderer = { domElement: { width: 64, height: 36 }, setRenderTarget: nothing, setClearColor: nothing, clear: nothing, render: nothing };
+  const picture = createPicture(renderer), scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 16 / 9, 0.1, 2000), own = { userData: { own: true } }, other = {}, went = [];
+  picture.prepare((_, draw) => draw());
+  picture.draw(scene, camera);
+  camera.position.set(0, 3, 12);
+  for (let i = 0; i < 6; i++) {
+    const at = (x, z) => new T.Matrix4().makeTranslation(x, 0, z), size = [[0, 1, 0], [1, 1, 2.5]];
+    follow(other, at(3, -2 * i), ...size);
+    follow(own, at(0, -i), ...size);
+    picture.draw(scene, camera);
+    went.push([light.ownStep.value.z, light.carSteps.value[0].z]);
+    expect(light.carPlaces.value[0].toArray()).toEqual(i ? [3, 0, -2 * i] : [1e6, 1e6, 1e6]);
+    expect([moving.count, moving.own]).toEqual([0, -1]);
+  }
+  // the copy is one picture old, and two in every second frame. the cars start in the second one here.
+  expect(went).toEqual([[0, 0], [-1, -2], [-1, -2], [-2, -4], [-1, -2], [-2, -4]]);
 });

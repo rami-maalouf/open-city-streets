@@ -12,7 +12,7 @@ import { beneath, flyer, flyerFrom } from "./airliner-ground.js";
 import { cloudRays } from "./clouds.js";
 import { mobile } from "./mobile.js";
 import { findMist, mist, mistTo } from "./mist.js";
-import { across, capacity, down, most, moving, nobody, rows, shade, spread } from "./motion.js";
+import { across, capacity, down, follow, most, moving, nobody, rows, shade, spread } from "./motion.js";
 
 // the scene has this share of the width and height of the screen. every picture looks at
 // another point between its samples, and `rounds` of them fill the gaps.
@@ -696,7 +696,7 @@ export function createPicture(renderer) {
     },
     // a first picture of nothing gets all passes ready.
     prepare: (pass) => pass(passes, () => {
-      moving.count = 1;
+      follow({}, new T.Matrix4(), [0, 0, 0], [1, 1, 1], true);
       view.draw(new T.Scene(), new T.PerspectiveCamera());
     }),
     draw(scene, camera, busy = true) {
