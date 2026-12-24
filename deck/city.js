@@ -374,7 +374,7 @@ function mount(world) {
     if (!station && held()) return;
     if (laying(eye.x, eye.z)) schedule();
     if (trees.follow(camera, dt, conditions)) renderer.shadowMap.needsUpdate = true;
-    if (mobile) parking.detail(camera.position);
+    parking.follow(camera);
     const flying = props.update(driver, dt);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
@@ -932,7 +932,7 @@ function mount(world) {
     // are ready for it then.
     const samples = new T.Group();
     samples.visible = false;
-    scene.add(samples.add(parking.samples(), props.samples(city.furniture)));
+    scene.add(samples.add(props.samples(city.furniture)));
     races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
       bay: parking.bay,
@@ -1025,7 +1025,7 @@ function mount(world) {
           if (!canLaunch()) return unload();
           boat = embark(kind, {
             world, view, scene, camera, renderer, picture, airfield, lighting, weather, conditions,
-            city, held, warmup, trees, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
+            city, held, warmup, trees, parking, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
           clock.close();
