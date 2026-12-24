@@ -453,14 +453,21 @@ pub(super) fn wanted(w: &World) -> [String; 3] {
     let journey = w.resource::<Journey>();
     // the player goes on while a journey waits.
     let ground = &driver.ground;
-    let [mut streets, mut roofs, mut land] = [const { Vec::new() }; 3];
-    if flight.active {
-        roofs = ground.roofs_ahead(flight.position, flight.altitude);
-        land = ground.land_ahead(flight.position, Some(flight.altitude));
+    let [mut streets, mut roofs, mut land] = if flight.active {
+        let (p, height) = (flight.position, flight.altitude);
+        [
+            Vec::new(),
+            ground.roofs_ahead(p, height),
+            ground.land_ahead(p, Some(height)),
+        ]
     } else {
-        streets = ground.streets_ahead(driver.position);
-        land = ground.land_ahead(driver.position, None);
-    }
+        let p = driver.position;
+        [
+            ground.streets_ahead(p),
+            Vec::new(),
+            ground.land_ahead(p, None),
+        ]
+    };
     if let Some(goal) = journey.goal {
         if journey.aloft {
             roofs.extend(ground.roofs_ahead(goal, 0.));
@@ -604,9 +611,7 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             f.heading = h;
             f.track_heading = h;
             let ground = &w.resource::<super::Driver>().ground;
-            f.altitude = y
-                .max(location::roof(ground, x, z).max(ground.roof(x, z)) + 250.)
-                .clamp(150., CEILING);
+            f.altitude = y.max(ground.roof(x, z) + 250.).clamp(150., CEILING);
             f.phase = Phase::Airborne;
             f.throttle = 0.86;
             f.speed = f.profile().cruise;
@@ -1313,9 +1318,7 @@ impl Flight {
         let across = Vec2::new(-nose.y, nose.x) * math::cos(self.bank);
         let drop = math::sin(self.bank);
         let hits = |p: Vec2, height: f32| {
-            let floor = ground
-                .roof(p.x, p.y)
-                .max(location::roof(ground, p.x, p.y));
+            let floor = ground.roof(p.x, p.y);
             (floor > 0. && height <= floor) || height < 0.
         };
         if hits(self.position, self.altitude) {

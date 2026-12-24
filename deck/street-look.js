@@ -274,7 +274,7 @@ export function roadLook(city) {
 
     // fine cracks open where a section is old and tired.
     float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
-    float crack = wear.r * tired * ${num(cracks)};
+    float crack = wear.r * tired * ${num(cracks)} * (highway ? .5 : 1.);
     colour *= 1. - .8 * crack;
     colour *= 1. - .5 * joint;
 
@@ -293,7 +293,16 @@ export function roadLook(city) {
     // dust and grit gather where no wheel passes, and dirt in the corner of the kerb.
     float dust = (1. - smoothstep(.1, ${num(sand ?? 1.3)}, street.kerb)) * step(-3., street.kerb);
     colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
-    colour *= 1. - .45 * (1. - smoothstep(.0, .12, street.kerb)) * step(-1., street.kerb);
+    if (!highway) colour *= 1. - .45 * (1. - smoothstep(.0, .12, street.kerb)) * step(-1., street.kerb);
+    // a tyre on the shoulder of a highway runs over grooves, and the driver wakes up.
+    else {
+      float groove = cover(.15 - abs(abs(street.aside) - paved - .42), .3, px.y) * open;
+      if (groove > 0.) {
+        float phase = street.along / .3, dip = stripes(street.along, .3, .17, px.x);
+        colour *= 1. - .3 * groove * dip;
+        lean += street.way * vec2(1., -1.) * groove * near * .16 * sin(phase * 6.2832);
+      }
+    }
 
     ${tracks ? trackLook(tracks, "street.kerb > 0.") : ""}
 

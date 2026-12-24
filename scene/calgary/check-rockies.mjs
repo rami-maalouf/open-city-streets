@@ -33,10 +33,13 @@ async function shot(name) {
   }
 }
 async function travel(name, flight) {
-  if (mobile) {
+  const atlas = page.locator(".journey-open");
+  if (await atlas.isVisible()) await atlas[mobile ? "tap" : "click"]();
+  else {
+    // on the road a phone keeps the atlas in its menu.
     await page.locator(".quick-menu").tap();
     await page.locator('.city-menu [data-item="atlas"]').tap();
-  } else await page.locator(".journey-open").click();
+  }
   const choices = page.locator(".journey-pick select");
   await choices.waitFor({ timeout: 60000 });
   const value = await choices
@@ -63,7 +66,7 @@ async function travel(name, flight) {
   console.log(name, flight ? "flight" : "road", pose.slice(0, 58));
 }
 try {
-  await page.goto("http://127.0.0.1:8815/");
+  await page.goto(process.env.CALGARY_URL ?? "http://127.0.0.1:8815/");
   await page.locator(".journey-open").waitFor({ state: "attached", timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
   await land;

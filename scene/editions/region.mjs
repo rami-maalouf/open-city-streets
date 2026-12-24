@@ -1,13 +1,15 @@
 // stage each city's geography separately. the web renderer and exact collision
 // simulation consume the same elevation raster, airport order and footprints.
-import { readFile, writeFile, copyFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
 import { packSurvey } from "./region-survey.mjs";
-import { regionGround } from "./world/region-ground.js";
-import { Roads, chunkMap, lotsOf, readSurvey, sortChunks } from "./world/region-survey.js";
+import { levelOf, rasterOf } from "./raster.mjs";
+import { cutStrips } from "./strips.mjs";
+import { reach, regionGround } from "./world/region-ground.js";
+import { Roads, chunkMap, joinSurvey, lotsOf, readSurvey, sortChunks, tile } from "./world/region-survey.js";
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -18,11 +20,13 @@ function distance(x, z, [, , a, b, c, d]) {
   return Math.hypot(x - a - t * dx, z - b - t * dz);
 }
 
-// what the page knows of a region, see world/world.js.
-export function landOf(survey, heights) {
+// what the page knows of a region when every strip of it is there, see world/world.js.
+export function landOf(survey, level, strips = [], custom) {
   const { columns, buildings, rest } = readSurvey(survey);
   const data = { ...Object.fromEntries(rest.map(([name, text]) => [name, JSON.parse(text)])), roads: new Roads(columns), buildings };
-  return regionGround(data, heights, chunkMap(sortChunks(data)));
+  const chunks = chunkMap(sortChunks(data));
+  for (const strip of strips) joinSurvey(chunks, data, strip, custom);
+  return regionGround(data, level, chunks);
 }
 
 // the squares one after the other, as logic/src/ground.rs opens them: number, size and bytes.
@@ -40,12 +44,16 @@ export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
   const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
-  const world = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
-  const { bounds, airports, buildings } = world;
+  const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
+  const { bounds, valley, airports } = survey;
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
-  const [north, east, south, west] = imageBounds;
+  // the heights of the city are metres. a valley that its roads lead into lies west of them, in larger cells of
+  // decimetres.
+  const grids = [{ bounds: valley ? [...bounds.slice(0, 3), valley.bounds[1]] : imageBounds, cells: [cells, cells], metre: 1 }];
+  if (valley) grids.push({ ...valley, metre: 0.1, samples: new Int16Array(await Bun.file(file("valley.bin")).arrayBuffer()) });
+  const [north, east, south, west] = grids[0].bounds;
   const dx = (south - north) / cells,
     dz = (west - east) / cells;
   const local = (name) => join(import.meta.dir, "../lebanon", name);
@@ -54,6 +62,24 @@ export async function geography(city, root, source, place) {
   );
   assert.equal(heights.length, (cells + 1) ** 2);
   await copyFile(lebanon ? local("lebanon-color.webp") : file("world.webp"), join(root, "deck/world.webp"));
+  // the pictures under the chart, each with the land that it shows.
+  const pictures = [["world.webp", grids[0].bounds]];
+  const profile = { imageBounds, grid: grids[0], pictures };
+  await rm(join(root, "deck/valley"), { recursive: true, force: true });
+  // what the page gets at once. the country in the valley comes in strips.
+  let own = survey, country = [];
+  if (valley) {
+    const roadside = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("roadside.json.gz")).bytes())));
+    const { strips, lines, profile: rows, ...city } = cutStrips(survey, grids[1].samples, roadside);
+    await mkdir(join(root, "deck/valley"));
+    await copyFile(file("valley.webp"), join(root, "deck/valley/chart.webp"));
+    pictures.push(["valley/chart.webp", valley.bounds]);
+    profile.strips = rows;
+    await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
+    own = { ...survey, ...city, lines };
+    delete own.valley;
+    country = strips;
+  }
   const runwayPairs = {};
   const scenicApproaches = [];
   // use the same wing and body dimensions for roof collisions as for the rendered jet.
@@ -103,29 +129,49 @@ export async function geography(city, root, source, place) {
       heights[k] = Math.round(h * scale);
     }
   await write("deck/world.bin", heights);
-  const profile = { imageBounds, cells, gates, core, runwayPairs };
+  Object.assign(grids[0], { samples: heights });
+  const raster = rasterOf(grids), level = levelOf(grids);
+  // nobody may feel where one grid ends and the next one begins.
+  if (valley) {
+    const [city, country] = grids.map((grid) => levelOf([grid]));
+    for (let x = north; x <= south; x += dx / 4) assert.ok(Math.abs(city(x, west) - country(x, west)) < 0.02, "a step in the land at " + x);
+  }
+  Object.assign(profile, { gates, core, runwayPairs, raster });
   await write("deck/region-profile.json", JSON.stringify(profile));
-  const survey = packSurvey({ ...world, ...profile }, place.customBuilding);
-  await write("deck/region.bin", Bun.gzipSync(survey, { level: 9 }));
+  const packed = packSurvey({ ...own, ...profile }, place.customBuilding);
+  await write("deck/region.bin", Bun.gzipSync(packed, { level: 9 }));
   // the page brings the simulation the land around the player. the program itself has only the squares that touch
   // the streets of the city, and the tests know all of them. flat land without a house needs no square.
-  const land = landOf(survey, heights),
+  const houses = survey.buildings.concat(lotsOf(survey).flat());
+  assert.ok(houses.every(([, , w, d]) => reach(w, d) < tile), "a house is larger than a chunk");
+  assert.ok(!country.some(({ buildings }) => buildings.some((house) => place.customBuilding?.(house))), "a strip has a house with a model of its own");
+  const land = landOf(packed, level, country, place.customBuilding),
     squares = [];
-  for (let i = 0; i < land.count; i++) for (let j = 0; j < land.count; j++) squares.push([i, j, land.square(i, j)]);
+  for (let i = 0; i < land.rows; i++) for (let j = 0; j < land.cols; j++) squares.push([i, j, land.square(i, j)]);
   const near = (i, j, d = 32) => {
-    const [x, z] = [north + i * land.side * dx, west - j * land.side * dz];
-    return x < core[2] + d && x + land.side * dx > core[0] - d && z > core[1] - d && z - land.side * dz < core[3] + d;
+    const [x, z] = [raster.north + i * raster.side * dx, raster.west - j * raster.side * dz];
+    return x < core[2] + d && x + raster.side * dx > core[0] - d && z > core[1] - d && z - raster.side * dz < core[3] + d;
   };
   await write("logic/src/land.bin", shelf(squares.filter(([, , bytes]) => bytes.length)));
   await write("logic/src/land-start.bin", shelf(squares.filter(([i, j]) => near(i, j))));
+  // nothing stands higher than this, and no land is.
+  const most = (list, of) => list.reduce((top, one) => Math.max(top, of(one)), 0);
+  const highest = most(grids, ({ samples, metre }) => metre * most(samples, Number)) + most(houses, (house) => house[4]);
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;
 pub const START: Vec2 = Vec2::new(${place.start.map(fixed).join(", ")});
 pub const HEADING: f32 = ${place.heading.toFixed(8)};
-pub use super::airports::{HIGHEST,LAND_START,SIDE,nearby,roof,square,terrain};
+// the raster of the heights: its corner in the north-west, its steps, how many, their unit, and those of a square.
+pub const RASTER: [f32;4] = ${floats([raster.north, raster.west, dx, dz])};
+pub const CELLS: [usize;2] = ${JSON.stringify(raster.cells)};
+pub const UNIT: f32 = ${fixed(raster.unit)};
+pub const SIDE: usize = ${raster.side};
+pub const HIGHEST: f32 = ${fixed(highest)};
+#[cfg(any(target_arch = "wasm32", test))]
+pub static LAND_START: &[u8] = include_bytes!("land-start.bin");
 #[cfg(not(target_arch = "wasm32"))]
-pub use super::airports::LAND;
+pub static LAND: &[u8] = include_bytes!("land.bin");
 pub const REGIONAL: bool = true;
 pub const FLIGHT: bool = true;
 pub const RUNWAY_PAIRS: &[[u8;2]] = &${JSON.stringify(Object.values(runwayPairs))};
@@ -135,18 +181,15 @@ pub const GATES: &[[f32;2]] = &[${gates.map(floats)}];
 pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
 `,
   );
-  // nothing stands higher than this, and no land is.
-  const tallest = buildings.concat(lotsOf(world).flat()).reduce((most, house) => Math.max(most, house[4]), 0);
-  const highest = heights.reduce((most, height) => Math.max(most, height), 0) + tallest;
   await write(
     "logic/src/airports.rs",
     `// generated from the regional survey. see map-sources.txt for attribution.
 pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
-const RASTER: [f32;4] = ${floats([north, west, dx, dz])};
-const CELLS: usize = ${cells};
-pub const SIDE: usize = ${land.side};
-pub const HIGHEST: f32 = ${fixed(highest)};
-` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),
+// the buildings of these airports are houses of the land.
+pub fn roof(_: f32, _: f32) -> f32 {
+    0.
+}
+`,
   );
 }

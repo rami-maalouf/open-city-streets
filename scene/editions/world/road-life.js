@@ -3,6 +3,8 @@ import { darkens } from "./air.js";
 import { sendCrowd } from "./crowds.js";
 import { aroundEye } from "./motion.js";
 import { splitWheels } from "./wheels.js";
+import { inTown } from "./lamp-layout.js";
+import { openRoad } from "./open-road.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
@@ -56,13 +58,13 @@ function roadSigns(places) {
       c.strokeRect(6, 6, 372, 116);
       c.fillStyle = c.strokeStyle;
       c.font = "bold 38px Arial";
-      c.fillText(name, 224, northAmerica ? 58 : 84, 279);
+      c.fillText(name, 224, calgary ? 67 : northAmerica ? 58 : 84, 279);
       if (!northAmerica) {
         c.font = "bold 32px Arial";
         c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
       } else {
         c.font = "bold 16px Arial";
-        c.fillText(calgary ? "CALGARY" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
+        if (!calgary) c.fillText(sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
       }
       c.beginPath();
       c.moveTo(47, 94);
@@ -145,16 +147,21 @@ function airportClearance(data) {
     ) || strips.some((s) => dist2(s, x, z) < 205 ** 2);
 }
 
+// on a highway in open country the traffic is fast, and a driver sees it from far away.
+const near = 370, distant = 880;
+
 // use the same local segment references as the street renderer. exact shared
 // vertices allow cars to cross short way boundaries without crossing medians.
 function neighborhood(pose, roads, data, clear) {
+  const open = !!place.openRoad?.(pose.street, pose.z), reach = open ? distant : near;
   const graph = new Map(),
     segments = new Map(),
     blocks = [];
   const i = Math.floor(pose.x / 560),
     j = Math.floor(pose.z / 560);
-  for (let a = i - 1; a <= i + 1; a++)
-    for (let b = j - 1; b <= j + 1; b++) {
+  const span = open ? 2 : 1;
+  for (let a = i - span; a <= i + span; a++)
+    for (let b = j - span; b <= j + span; b++) {
       const chunk = roads.chunks.get(a * 4096 + b);
       if (!chunk) continue;
       for (const block of chunk.blocks)
@@ -172,10 +179,10 @@ function neighborhood(pose, roads, data, clear) {
           v = line[k + 3];
         if (
           layer < 0 ||
-          Math.max(x, u) < pose.x - 370 ||
-          Math.min(x, u) > pose.x + 370 ||
-          Math.max(z, v) < pose.z - 370 ||
-          Math.min(z, v) > pose.z + 370
+          Math.max(x, u) < pose.x - reach ||
+          Math.min(x, u) > pose.x + reach ||
+          Math.max(z, v) < pose.z - reach ||
+          Math.min(z, v) > pose.z + reach
         )
           continue;
         const length = Math.hypot(u - x, v - z);
@@ -197,7 +204,8 @@ function neighborhood(pose, roads, data, clear) {
           dz: (v - z) / length,
         };
         s.distance = dist2(s, pose.x, pose.z);
-        if (s.distance > 370 ** 2) continue;
+        s.open = openRoad(data.roads.at(r), z);
+        if (s.distance > (s.open ? reach : near) ** 2) continue;
         segments.set(id, s);
         if (width < 5.1) continue;
         function connect(start, end, dir) {
@@ -213,9 +221,8 @@ function neighborhood(pose, roads, data, clear) {
         if (!one) connect(end, start, -1);
       }
     }
-  const near = [...segments.values()].sort((a, b) => a.distance - b.distance);
   const available = (x, z) => roads.gap(x, z) > 6 && !clear(x, z);
-  return { near, graph, blocks, available };
+  return { near: [...segments.values()].sort((a, b) => a.distance - b.distance), graph, blocks, available, open };
 }
 
 function continuation(lane, graph) {
@@ -246,7 +253,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   const lamps = new T.MeshBasicMaterial({ toneMapped: false });
   const unit = new T.Object3D(),
     color = new T.Color();
-  const capacity = 16;
+  const capacity = place.openRoad ? 40 : 16;
   function batch(geometry, material, n) {
     const mesh = new T.InstancedMesh(geometry, material, n);
     mesh.count = 0;
@@ -346,7 +353,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
       if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
       // in the foothills the highway has open shoulders.
-      if (calgary && s.z > 11500 && /Trans-Canada Highway|Highway 1A/.test(s.name)) continue;
+      if (place.openRoad?.(s.name, s.z)) continue;
       const { dx, dz, width } = s;
       const yaw = Math.atan2(-dx, -dz);
       const start = ((s.id * 13) % 23) + 4;
@@ -408,7 +415,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             continue;
           }
         }
-        if (seed % 3 !== 0 && bulbs.count < 110) {
+        if (seed % 3 !== 0 && bulbs.count < 110 && inTown(roads, x, z)) {
           const h = width > 11 ? 9.4 : 7.2;
           const paint = ny ? 0x505963 : 0x93a1a5;
           put(posts, x, y + h * 0.5, z, 0.157, h, 0.157, 0, paint);
@@ -453,14 +460,17 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     tick = 0;
   const vehicles = [];
   const colours = [0xe1e2e6, 0x314657, 0x65798c, 0xb5b7bd, ny ? 0xffbb23 : 0xf7efda, 0x5d6770, 0xf7fbff];
-  function point(lane, d) {
+  // on a highway one car in four drives in the lane beside the right one, and it is faster.
+  const passes = (id) => id % 4 === 0;
+  function point(lane, d, id) {
     const { s, dir, dx, dz } = lane;
-    const t = dir === 1 ? d : s.length - d;
-    const offset = Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : 1);
+    const t = dir === 1 ? d : s.length - d, lanes = Math.max(1, Math.round((s.width - 1.8) / 3.5));
+    const offset = s.open ? ((lanes - 1) / 2 - (lanes > 1 && passes(id))) * 3.6 : Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : 1);
     return { x: s.x + t * s.dx - dz * offset, z: s.z + t * s.dz + dx * offset, t: t / s.length };
   }
   function cruise(lane, d, id) {
     const s = lane.s;
+    if (s.open) return (passes(id) ? 33 : 29) * (0.95 + 0.02 * (id % 5));
     const pace = s.trafficSpeed ?? (s.width > 13 ? 19 : s.width > 8 ? 13 : 9);
     const factor = 0.88 + 0.05 * (id % 5);
     // brake on the approach so traffic enters tight bends at the target speed.
@@ -471,14 +481,30 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
     return pace * factor;
   }
+  // on a highway the cars are spread over all of the road that a driver sees. a new one comes in at its far end.
+  function fill(pose, target, initial) {
+    const share = target / ((4 * distant) / 62), count = [0, 0];
+    for (const v of vehicles) count[+(v.lane.dz > 0)]++;
+    for (const s of local.near.filter((s) => s.open).sort((a, b) => (Math.imul(a.id + serial, 0x9e3779b1) >>> 8) - (Math.imul(b.id + serial, 0x9e3779b1) >>> 8)))
+      for (let d = (s.id % 47) + 1; d < s.length; d += 62) {
+        const id = serial + 1, p = point(s.forward, d, id), away = Math.hypot(p.x - pose.x, p.z - pose.z), side = +(s.dz > 0);
+        if (count[side] >= target / 2 || away > distant - 20 || away < (initial ? 26 : distant - 260) || !local.available(p.x, p.z)) continue;
+        if (initial && (Math.imul(id * 31 + s.id, 0x7feb352d) >>> 0) / 2 ** 32 > share) continue;
+        if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 36 ** 2)) continue;
+        serial = id;
+        count[side]++;
+        vehicles.push({ ...p, id, lane: s.forward, d, speed: cruise(s.forward, d, id), yaw: Math.atan2(s.dx, s.dz) });
+      }
+  }
   function populate(pose, target, initial) {
+    if (local.open) return fill(pose, Math.min(capacity, Math.round(2.4 * target)), initial);
     for (const s of local.near) {
       if (vehicles.length >= target || s.distance > 245 ** 2) break;
       if (!s.forward) continue;
       for (const lane of [s.forward, s.reverse]) {
         if (!lane) continue;
         for (let d = (s.id % 17) + 1; d < s.length && vehicles.length < target; d += 62) {
-          const p = point(lane, d);
+          const p = point(lane, d, serial + 1);
           const range = (p.x - pose.x) ** 2 + (p.z - pose.z) ** 2;
           if (range < (initial ? 22 : 92) ** 2 || range > 250 ** 2 || !local.available(p.x, p.z)) continue;
           if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 17 ** 2)) continue;
@@ -496,8 +522,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       const x = other.x - v.x,
         z = other.z - v.z;
       const gap = x * dx + z * dz;
-      if (gap > 0 && gap < 32 && Math.abs(z * dx - x * dz) < 2.3)
-        speed = Math.min(speed, Math.max(0, (gap - 6) * 0.8));
+      if (gap > 0 && gap < (local.open ? 72 : 32) && Math.abs(z * dx - x * dz) < 2.3)
+        speed = Math.min(speed, Math.max(0, local.open ? (gap - 9) * 0.52 : (gap - 6) * 0.8));
     };
     brake(pose);
     for (const other of vehicles) if (other !== v) brake(other);
@@ -509,14 +535,14 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       v.lane = continuation(v.lane, local.graph);
       if (!v.lane) return false;
     }
-    const p = point(v.lane, v.d);
+    const p = point(v.lane, v.d, v.id);
     const angle = Math.atan2(v.lane.dx, v.lane.dz) - v.yaw;
     const ease = 1 - Math.exp(-dt * 9);
     v.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * ease;
     v.x += (p.x - v.x) * ease;
     v.z += (p.z - v.z) * ease;
     v.t = p.t;
-    return (v.x - pose.x) ** 2 + (v.z - pose.z) ** 2 < 285 ** 2 && local.available(v.x, v.z);
+    return (v.x - pose.x) ** 2 + (v.z - pose.z) ** 2 < (local.open ? distant : 285) ** 2 && local.available(v.x, v.z);
   }
   function draw(v, dark) {
     const {
@@ -559,7 +585,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     },
     { once: true },
   );
-  return function update(pose, dt, hour, flight, activity) {
+  let stale = false;
+  function update(pose, dt, hour, flight, activity) {
     root.visible =
       !!pose &&
       !signal?.aborted &&
@@ -575,7 +602,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
     const distance = local ? Math.hypot(pose.x - poseX, pose.z - poseZ) : Infinity;
     const initial = distance > 240;
-    if (distance > 65) {
+    if (distance > 65 || stale) {
+      stale = false;
       if (initial) vehicles.length = 0;
       poseX = pose.x;
       poseZ = pose.z;
@@ -590,7 +618,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     atlas.material.emissiveIntensity = 0.1 + dark * (0.42 + 0.2 * (activity?.walking ?? 1));
     tick -= dt;
     if (tick <= 0) {
-      const target = Math.min(capacity, Math.max(0, Math.round(14 * (activity?.traffic ?? 1))));
+      const target = Math.min(16, Math.max(0, Math.round(14 * (activity?.traffic ?? 1))));
       populate(pose, target, initial);
       tick = 0.82;
     }
@@ -605,5 +633,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       draw(v, dark);
     }
     moving.forEach(sendCrowd);
-  };
+  }
+  // more roads have arrived.
+  update.renew = () => (stale = true);
+  return update;
 }

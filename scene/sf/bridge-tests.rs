@@ -123,7 +123,7 @@ fn cross(lane: u8, minimum_distance: f32) {
                 if driver.highway == 0 {
                     let p = driver.position;
                     let ground =
-                        super::super::super::location::terrain(&driver.ground, p.x, p.y);
+                        driver.ground.terrain(p.x, p.y);
                     assert!((ground - height).abs() < 0.35, "exit step on deck {lane}");
                     assert!(driver.signed_speed() > 30., "blocked exit on deck {lane}");
                     eprintln!("deck {lane}: {distance:.0} m, peak {:.1} km/h", peak * 3.6);

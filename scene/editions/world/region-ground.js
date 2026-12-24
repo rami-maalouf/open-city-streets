@@ -2,7 +2,7 @@
 // stand there. it asks for the squares around the player, see logic/src/ground.rs, and the page makes them
 // from what it has anyway. so a larger region needs neither a larger program nor a second download.
 // scene/editions/region.mjs writes the squares of the start and of the tests with the same code.
-import { cell, clearOf, key, lotsOf } from "./region-survey.js";
+import { cell, clearOf, key, lotsOf, tile } from "./region-survey.js";
 
 // the first number that differs decides.
 const inOrder = (a, b) => {
@@ -10,8 +10,8 @@ const inOrder = (a, b) => {
   return part < 0 ? 0 : a[part] - b[part];
 };
 
-// metres around its middle in which a house of this size can touch a car or a wing.
-const reach = (width, depth) => Math.hypot(width, depth) / 2 + 3;
+// metres around its middle in which a house of this size can touch a car or a wing. it is never more than a chunk.
+export const reach = (width, depth) => Math.hypot(width, depth) / 2 + 3;
 
 // the heights of the land lie on a raster. a square takes so many of its steps that it measures 600 m or more.
 export function sideOf(step) {
@@ -21,41 +21,26 @@ export function sideOf(step) {
 }
 
 // chunks are the houses of the survey, see chunkMap. some houses are not in them: lots with a house of their own
-// kind, and houses with a model of their own.
-export function regionGround({ cells, imageBounds, core, airports, modelled = [], ...rest }, heights, chunks) {
-  const [north, east, south, west] = imageBounds, stride = cells + 1;
-  const down = (south - north) / cells, across = (west - east) / cells, side = sideOf(Math.max(down, across));
+// kind, and houses with a model of their own. level() is how high the land is at a place.
+export function regionGround({ raster, core, airports, modelled = [], ...rest }, level, chunks) {
+  const { north, west, step: [down, across], cells: [rows, cols], side, unit } = raster;
   const clear = clearOf(core, airports);
   const others = [...lotsOf(rest), modelled].flat().filter(([x, z]) => clear(x, z));
-  let widest = 0;
-  for (const [, , w, d] of others) widest = Math.max(widest, reach(w, d));
-  for (const { houses } of chunks.values())
-    for (let k = 0; k < houses.length; k += 6) widest = Math.max(widest, reach(houses[k + 2], houses[k + 3]));
-
-  // the seam of a step runs from the south-west to the north-east, as in regional.rs.
-  function level(x, z) {
-    const u = Math.min(cells, Math.max(0, (x - north) / down)), v = Math.min(cells, Math.max(0, (west - z) / across));
-    const r = Math.min(cells - 1, Math.floor(u)), c = Math.min(cells - 1, Math.floor(v)), a = u - r, b = v - c;
-    const at = (i, j) => heights[(r + i) * stride + c + j];
-    return a + b <= 1
-      ? (1 - a - b) * at(0, 0) + a * at(1, 0) + b * at(0, 1)
-      : (a + b - 1) * at(1, 1) + (1 - a) * at(0, 1) + (1 - b) * at(1, 0);
-  }
 
   // every house that reaches into a box, in centimetres and always in the same order. it brings the height of its roof.
   function housesIn(x0, z0, x1, z1) {
     const found = [];
-    const take = (x, z, w, d, h, angle) => {
-      const r = reach(w, d);
+    const take = (list, k) => {
+      const x = list[k], z = list[k + 1], w = list[k + 2], d = list[k + 3], r = reach(w, d);
       if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r)
-        found.push([...[x, z, w, d, level(x, z) + h].map((n) => Math.round(n * 100)), Math.round(angle * 1e4)]);
+        found.push([...[x, z, w, d, level(x, z) + list[k + 4]].map((n) => Math.round(n * 100)), Math.round(list[k + 5] * 1e4)]);
     };
-    for (let i = cell(x0 - widest); i <= cell(x1 + widest); i++)
-      for (let j = cell(z0 - widest); j <= cell(z1 + widest); j++) {
+    for (let i = cell(x0 - tile); i <= cell(x1 + tile); i++)
+      for (let j = cell(z0 - tile); j <= cell(z1 + tile); j++) {
         const houses = chunks.get(key(i, j))?.houses ?? [];
-        for (let k = 0; k < houses.length; k += 6) take(...houses.subarray(k, k + 6));
+        for (let k = 0; k < houses.length; k += 6) take(houses, k);
       }
-    for (const lot of others) take(...lot);
+    for (const lot of others) take(lot, 0);
     return found.sort(inOrder);
   }
 
@@ -71,7 +56,7 @@ export function regionGround({ cells, imageBounds, core, airports, modelled = []
     let last = 0, flat = true;
     for (let r = i * side; r <= (i + 1) * side; r++)
       for (let c = j * side; c <= (j + 1) * side; c++) {
-        const height = heights[r * stride + c];
+        const height = Math.round(level(north + r * down, west - c * across) / unit);
         put(height - last);
         flat &&= !height;
         last = height;
@@ -87,7 +72,9 @@ export function regionGround({ cells, imageBounds, core, airports, modelled = []
     }
     return Uint8Array.from(bytes);
   }
-  return { side, count: cells / side, square };
+  // the lines in the east and in the west between which the country must be here for a square of this column.
+  const needs = (j) => [west - (j + 1) * side * across - tile, west - j * side * across + tile];
+  return { rows: rows / side, cols: cols / side, needs, square };
 }
 
 // a square as the simulation reads it from a message.

@@ -1,5 +1,5 @@
 // bridges and their approaches share the exact same samples as the terrain renderer.
-use super::super::{ground::Ground, location::terrain};
+use super::super::ground::Ground;
 use super::*;
 
 const DATA: &[u8] = include_bytes!("motorways.bin");
@@ -66,7 +66,7 @@ fn find_deck(ground: &Ground, p: Vec2, facing: Vec2, level: u8, arrival: bool) -
             best = score;
             let left = p - tangent * 2.;
             let right = p + tangent * 2.;
-            let height = |p: Vec2| terrain(ground, p.x, p.y);
+            let height = |p: Vec2| ground.terrain(p.x, p.y);
             let slope = (height(right) - height(left)) * 0.25;
             result = Some(Deck {
                 tangent,
@@ -95,7 +95,11 @@ impl Driver {
             return String::new();
         };
         let pitch = math::atan2(deck.grade * self.forward().dot(deck.tangent), 1.);
-        format!("1,{:.3},{:.5}", terrain(&self.ground, p.x, p.y) + deck.rise + 0.12, pitch)
+        format!(
+            "1,{:.3},{:.5}",
+            self.ground.terrain(p.x, p.y) + deck.rise + 0.12,
+            pitch
+        )
     }
 
     pub(super) fn on_highway(&mut self, _: Vec2, dt: f32) -> bool {

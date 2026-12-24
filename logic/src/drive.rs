@@ -173,7 +173,7 @@ impl Driver {
         }
         let a = self.position + self.forward() * 3.;
         let b = self.position - self.forward() * 3.;
-        let height = |p: Vec2| crate::location::terrain(&self.ground, p.x, p.y);
+        let height = |p: Vec2| self.ground.terrain(p.x, p.y);
         let slope = (height(a) - height(b)) / 6.;
         9.81 * slope.clamp(-0.26, 0.26)
     }

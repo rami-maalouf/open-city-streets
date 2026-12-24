@@ -1,21 +1,34 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
+import { levelOf, rasterOf } from "./raster.mjs";
 import { landOf } from "./region.mjs";
 import { packSurvey } from "./region-survey.mjs";
-import { inText, sideOf } from "./world/region-ground.js";
+import { cutStrips } from "./strips.mjs";
+import { planar } from "./world/land-grid.js";
+import { inText } from "./world/region-ground.js";
 import { clearOf, lotsOf } from "./world/region-survey.js";
 
 // these pack whole regions, and other work may fill the machine.
 setDefaultTimeout(60000);
 
 const rasters = { nyc: 512, beirut: 2048, dubai: 512, sf: 1024, calgary: 1024 };
+const file = (city, name) => Bun.file(join(import.meta.dir, "..", city, name));
+const samples = async (...at) => new Int16Array(await file(...at).arrayBuffer());
+
+// the survey and the heights as scene/editions/region.mjs takes them, before the streets make their place.
 async function region(city) {
-  const file = await Bun.file(join(import.meta.dir, "..", city, "region/world.json.gz")).bytes();
-  const data = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(file)));
-  const cells = rasters[city], imageBounds = city === "beirut" ? [-184320, -230400, 184320, 138240] : data.bounds;
-  // hills that no step repeats.
-  const heights = Int16Array.from({ length: (cells + 1) ** 2 }, (_, k) => 200 * Math.sin(k / 37) + 90 * Math.cos(k / 1009));
-  return { data: { ...data, cells, imageBounds, core: [-1500, -1500, 1500, 1500] }, heights };
+  const { valley, ...data } = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await file(city, "region/world.json.gz").bytes())));
+  const cells = rasters[city], beirut = city === "beirut", bounds = beirut ? [-184320, -230400, 184320, 138240] : data.bounds;
+  const grids = [{ bounds: valley ? [...bounds.slice(0, 3), valley.bounds[1]] : bounds, cells: [cells, cells], metre: 1 }];
+  grids[0].samples = beirut ? await samples("lebanon", "lebanon-height.bin") : await samples(city, "region/world.bin");
+  let strips = [], own = data;
+  if (valley) {
+    grids.push({ ...valley, metre: 0.1, samples: await samples(city, "region/valley.bin") });
+    const { strips: country, profile, ...rest } = cutStrips({ ...data, valley }, grids[1].samples);
+    [strips, own] = [country, { ...data, ...rest }];
+  }
+  const raster = rasterOf(grids);
+  return { grids, raster, strips, own: { ...own, raster, core: [-1500, -1500, 1500, 1500] }, level: levelOf(grids) };
 }
 
 // as logic/src/ground.rs reads a square.
@@ -38,43 +51,61 @@ function open(bytes, side) {
 
 for (const city in rasters)
   test(`the simulation gets every height and every house of ${city} from the page`, async () => {
-    const { data, heights } = await region(city), { cells, imageBounds: [north, , south, west] } = data;
-    const custom = data.buildings[Math.floor(data.buildings.length / 2)];
-    const land = landOf(packSurvey(data, (house) => house === custom), heights);
-    const step = (south - north) / cells, across = (west - data.imageBounds[1]) / cells, { side } = land;
-    expect(side).toBe(sideOf(Math.max(step, across)));
-    const clear = clearOf(data.core, data.airports), all = [...data.buildings, ...lotsOf(data).flat()].filter(([x, z]) => clear(x, z));
-    expect(all.length).toBeGreaterThan(20000);
-    const seen = new Map();
+    const { raster, strips, own, level } = await region(city), { north, west, step: [down, across], cells, side, unit } = raster;
+    const custom = own.buildings[own.buildings.length >> 1], isCustom = (house) => house === custom;
+    const land = landOf(packSurvey(own, isCustom), level, strips, isCustom);
+    expect([land.rows * side, land.cols * side]).toEqual(cells);
+    expect(side * Math.max(down, across)).toBeGreaterThanOrEqual(600);
+    const clear = clearOf(own.core, own.airports), seen = new Map();
     let longest = 0;
-    for (let n = 0; n < all.length; n += Math.floor(all.length / 400)) {
-      const [x, z, w, d, , angle] = n ? all[n] : clear(custom[0], custom[1]) ? custom : all[0];
-      const [i, j] = [Math.floor((x - north) / step / side), Math.floor((west - z) / across / side)], id = i + "_" + j;
+    const squareAt = (x, z) => {
+      const [i, j] = [Math.floor((x - north) / down / side), Math.floor((west - z) / across / side)], id = i + "_" + j;
       if (!seen.has(id)) {
         const bytes = land.square(i, j);
         longest = Math.max(longest, inText(bytes).length);
-        seen.set(id, open(bytes, side));
+        // flat land without a house is an empty square.
+        seen.set(id, { i, j, ...(bytes.length ? open(bytes, side) : { heights: new Array((side + 1) ** 2).fill(0), houses: [] }) });
       }
-      const { heights: corners, houses } = seen.get(id);
-      const row = Math.floor(Math.random() * (side + 1)), column = Math.floor(Math.random() * (side + 1));
-      expect(corners[row * (side + 1) + column]).toBe(heights[(i * side + row) * (cells + 1) + j * side + column]);
-      const found = houses.find((h) => h[0] === Math.round(x * 100) && h[1] === Math.round(z * 100) && h[2] === Math.round(w * 100));
-      expect(found?.[3]).toBe(Math.round(d * 100));
-      expect(found[5]).toBe(Math.round(angle * 1e4));
+      return seen.get(id);
+    };
+    const country = strips.flatMap(({ buildings }) => buildings);
+    for (const list of [own.buildings.concat(lotsOf(own).flat()), country]) {
+      const all = list.filter(([x, z]) => clear(x, z));
+      expect(all.length).toBeGreaterThan(list === country ? 0 : 20000);
+      for (let n = 0; n < all.length; n += Math.ceil(all.length / 400)) {
+        const [x, z, w, d, , angle] = n || !clear(custom[0], custom[1]) ? all[n] : custom, { houses } = squareAt(x, z);
+        const found = houses.find((h) => h[0] === Math.round(x * 100) && h[1] === Math.round(z * 100) && h[2] === Math.round(w * 100));
+        expect(found?.[3]).toBe(Math.round(d * 100));
+        expect(found[5]).toBe(Math.round(angle * 1e4));
+      }
+      if (!strips.length) break;
+    }
+    // the planes between the heights of the raster are those of the land.
+    const east = west - cells[1] * across;
+    for (let n = 0; n < 2000; n++) {
+      const x = north + Math.random() * down * cells[0], z = east + Math.random() * (west - east);
+      const { i, j, heights } = squareAt(x, z), u = (x - north) / down - i * side, v = (west - z) / across - j * side;
+      const r = Math.min(side - 1, Math.floor(u)), c = Math.min(side - 1, Math.floor(v)), at = (a, b) => heights[(r + a) * (side + 1) + c + b];
+      expect(unit * planar(u - r, v - c, at(0, 0), at(1, 0), at(0, 1), at(1, 1))).toBeCloseTo(level(x, z), 6);
     }
     // a message to the simulation has room for 64 kb.
     expect(longest).toBeLessThan(60000);
   });
 
+test("the ground has no step where one grid ends and the next one begins", async () => {
+  const { grids } = await region("calgary"), [city, valley] = grids.map((grid) => levelOf([grid])), [north, , south, west] = grids[0].bounds;
+  for (let x = north; x <= south; x += 11) expect(Math.abs(city(x, west) - valley(x, west))).toBeLessThan(0.02);
+});
+
 test("a house stands in every square that it reaches, and flat land without a house is an empty square", () => {
-  const house = [600, -600, 40, 30, 12.5, 0.3], data = {
-    cells: 8, imageBounds: [-2400, -2400, 2400, 2400], core: [-100, -100, 100, 100], airports: [], roads: [], buildings: [house],
-  };
-  const heights = new Int16Array(81), land = landOf(packSurvey(data), heights);
-  expect(land.side).toBe(1);
+  const house = [600, -600, 40, 30, 12.5, 0.3], heights = new Int16Array(81);
+  const grids = [{ bounds: [-2400, -2400, 2400, 2400], cells: [8, 8], metre: 1, samples: heights }], raster = rasterOf(grids);
+  const data = { raster, core: [-100, -100, 100, 100], airports: [], roads: [], buildings: [house] };
+  const land = landOf(packSurvey(data), levelOf(grids));
+  expect(raster.side).toBe(1);
   const full = [];
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (land.square(i, j).length) full.push([i, j]);
   expect(full).toEqual([[4, 4], [4, 5], [5, 4], [5, 5]]);
   heights[5 * 9 + 5] = 40;
-  expect(open(landOf(packSurvey(data), heights).square(4, 4), 1)).toEqual({ heights: [0, 0, 0, 40], houses: [[60000, -60000, 4000, 3000, 5250, 3000]] });
+  expect(open(landOf(packSurvey(data), levelOf(grids)).square(4, 4), 1)).toEqual({ heights: [0, 0, 0, 40], houses: [[60000, -60000, 4000, 3000, 5250, 3000]] });
 });

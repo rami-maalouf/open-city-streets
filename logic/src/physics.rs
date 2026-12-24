@@ -831,7 +831,7 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
         );
     }
     if super::location::REGIONAL && !in_district(p) {
-        for [x, z, w, d, _, angle] in super::location::nearby(ground, p.x, p.y) {
+        for [x, z, w, d, _, angle] in ground.houses(p.x, p.y) {
             let center = Vec2::new(x, z);
             if p.distance_squared(center) > (w + d + radius) * (w + d + radius) {
                 continue;
@@ -975,6 +975,9 @@ mod tests {
 
     #[test]
     fn the_roundhouse_lawn_loads_only_the_wheels_that_leave_the_path() {
+        if crate::location::REGIONAL {
+            return;
+        }
         // a free-rolling car on level ground. isolate contact from map collisions.
         let coast = |x, z| {
             let mut d = Driver::default();

@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 const city = process.argv[2];
-const url = {
+// CALGARY_URL and its like name another address.
+const url = process.env[city?.toUpperCase() + "_URL"] ?? {
   beirut: "http://127.0.0.1:8785/",
   dubai: "http://127.0.0.1:8795/",
   sf: "http://127.0.0.1:8805/",

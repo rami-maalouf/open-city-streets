@@ -29,7 +29,8 @@ export function packSurvey({ roads, buildings, ...rest }, custom) {
     west = 0,
     points = 0;
   for (const road of roads) {
-    const [name, , , , line] = road;
+    const [name, , , , line, ...more] = road;
+    if (more.length) throw Error(name + " has heights of its own, and only a strip can bring them");
     put("name", names.get(name));
     put("kind", kinds.get(kindOf(road)));
     put("count", line.length / 2);

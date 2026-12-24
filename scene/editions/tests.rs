@@ -319,6 +319,33 @@ fn every_assisted_approach_stops_on_its_strip_and_disembarks_at_its_terminal() {
 }
 
 #[test]
+fn a_car_leaves_the_city_for_the_valley_and_comes_back() {
+    if !include_str!("../../app.json").contains("com.exact.calgary-drive") {
+        return;
+    }
+    // here the steps of the land become twice as long.
+    let seam = 25152.;
+    // the two roads of the trans-canada highway.
+    for (x, z, heading, sign) in [(-4640., 24950., 3.14159, 1.), (-4607., 25350., 0., -1.)] {
+        let mut g = game();
+        journey(&mut g, format!("drive,{x},{z},{heading}"));
+        assert!((ground(&g)[1] - seam) * sign < 0.);
+        g.key_down("KeyW");
+        let mut before = ground(&g);
+        for _ in 0..90 {
+            g.run(170.);
+            let now = ground(&g);
+            let moved = (now[0] - before[0]).hypot(now[1] - before[1]);
+            // these are eleven ticks.
+            let most = 0.5 + now[7].max(before[7]) * 11. / 60.;
+            assert!(moved < most, "a jump from {before:?} to {now:?}");
+            before = now;
+        }
+        assert!((before[1] - seam) * sign > 50., "stopped at {before:?}");
+    }
+}
+
+#[test]
 fn regional_flyovers_can_fast_forward_and_new_journeys_start_at_normal_time() {
     let [north, east, south, west] = BOUNDS;
     let mut g = game();
