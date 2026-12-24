@@ -255,7 +255,9 @@ function sheet({ position, index }, material, behind = false) {
     done() {
       for (const column of columns) {
         if (behind) column.array.copyWithin(0, 4 * (room - count));
-        column.needsUpdate = true;
+        column.clearUpdateRanges();
+        column.addUpdateRange(0, 4 * count);
+        column.needsUpdate = count > 0;
       }
       geometry.instanceCount = count;
       mesh.visible = count > 0;
@@ -333,6 +335,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   let grid,
     index,
     busy = 0,
+    shown = 0,
     frame = 0,
     reach = 0,
     slack = 1,
@@ -388,6 +391,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
 
   function visit(tile, parent, now) {
     tile.used = frame;
+    shown++;
     const { x, z, size, level, ranges } = tile;
     const finer = level > finest && away(tile) < size[0] * reach;
     // the nearest quarter first, so that a ridge hides what stands behind it before it is shaded.
@@ -460,11 +464,8 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
         tile = tiles.get(data.id);
       const spot = tile ? layer() : -1;
       if (spot < 0) {
-        // everything on the card is in view: look at the land a little less closely.
-        if (tile) {
-          tile.asked = false;
-          slack = Math.max(0.5, slack * 0.97);
-        }
+        // the view has changed since, and everything on the card is in it.
+        if (tile) tile.asked = false;
         arrived.shift();
         continue;
       }
@@ -511,6 +512,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     moveWater(now);
     const root = tiles.get(key(top, 0, 0));
     wishes = [];
+    shown = 0;
     if (root?.layer >= 0) {
       camera.updateMatrixWorld();
       eye.setFromMatrixPosition(camera.matrixWorld);
@@ -544,10 +546,16 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     const need = (tile) => tile.size[0] / (away(tile) + 200) ** 1.5;
     wishes.sort((a, b) => need(b) - need(a));
     for (const tile of wishes) {
-      if (busy + arrived.length >= jobs) break;
+      const coming = busy + arrived.length;
+      if (coming >= jobs) break;
+      // everything on the card is in view: look at the land a little less closely.
+      if (shown + coming >= shelves) {
+        slack = Math.max(0.5, slack * 0.97);
+        break;
+      }
       ask(tile);
     }
-    if (!wishes.length && root?.layer >= 0) shade();
+    if (!busy && !arrived.length && root?.layer >= 0) shade();
   }
 
   function dispose() {
