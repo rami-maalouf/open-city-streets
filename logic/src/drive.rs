@@ -66,12 +66,12 @@ impl Driver {
         self.rpm = approach(self.rpm, target, 27000. * dt);
     }
 
-    fn drive_force(&mut self, spec: Spec, speed: f32, dt: f32) -> f32 {
+    fn drive_force(&mut self, spec: Spec, speed: f32, held: f32, dt: f32) -> f32 {
         let low = (1. - speed.abs() / spec.gear_limits[1]).max(0.);
         let rise = 0.04 + 0.11 * low;
-        // reserve slip for the turn. cutting all torque at first breakaway
-        // takes away the driver's ability to hold the slide with the pedal.
-        let excess = (self.rear_slip - 0.85).max(0.) * (1. - 3. * self.slide_steer.abs()).max(0.);
+        // cut the torque of a wheel that spins on a straight. a held slide
+        // keeps it, so the pedal can carry the car out of the corner.
+        let excess = (self.rear_slip - 0.85).max(0.) * (1. - held);
         let traction = (1. - 2. * excess).max(0.);
         let pull = spec.engine(speed, self.limit(spec), self.throttle).1;
         self.drive_request = (traction * pull).min(self.drive_request + spec.launch * dt / rise);
@@ -282,7 +282,15 @@ impl Driver {
             let brake = contact
                 .brake_force(speed, pressure)
                 .min((speed.abs() / dt - rolling).max(0.));
-            let engine = self.drive_force(contact, speed, dt);
+            let street = paved && !braking && !turf.contains(&true) && speed > 2.;
+            let held = if street {
+                (3. * self.slide_steer.abs())
+                    .max((across.abs() - 0.15) * 4.)
+                    .clamp(0., 1.)
+            } else {
+                0.
+            };
+            let engine = self.drive_force(contact, speed, held, dt);
             let mut forces =
                 motion.forces(contact, self.rack, engine, brake, self.side_load, |x, y| {
                     let index = 2 * usize::from(x < 0.) + usize::from(y > 0.);
@@ -292,7 +300,7 @@ impl Driver {
                     }
                 });
 
-            if paved && !braking && !turf.contains(&true) && speed > 2. {
+            if street {
                 self.slide(spec, &motion, axis, engine, dt, &mut forces);
             } else {
                 self.slide_steer = 0.;

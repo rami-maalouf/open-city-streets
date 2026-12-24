@@ -1363,6 +1363,23 @@ mod tests {
     }
 
     #[test]
+    fn the_gas_pulls_the_car_out_of_a_hand_brake_slide() {
+        for kmh in [40., 60., 90.] {
+            let mut d = Driver::default();
+            d.velocity = d.forward() * (kmh / 3.6);
+            for _ in 0..30 {
+                d.drive(Vec2::ONE, Brake::Hand, true, 1. / 60.);
+            }
+            let slow = d.velocity.length();
+            for _ in 0..12 {
+                d.drive(Vec2::new(-1., 1.), Brake::Released, true, 1. / 60.);
+            }
+            let out = d.velocity.length();
+            assert!(out > slow - 0.3, "{kmh} km/h, {slow} to {out}");
+        }
+    }
+
+    #[test]
     fn a_bollard_gives_way_before_a_lamp_and_each_falls_once() {
         // some surveys contain no bollards. use a second number with the mass
         // of one, so every city exercises the same impact threshold.
