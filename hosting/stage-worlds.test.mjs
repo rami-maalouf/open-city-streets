@@ -9,7 +9,7 @@ import { regions } from "./worlds.js";
 
 const runtime = await code(), worldRuntime = await code("scene/editions/world");
 runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
-// each city brings these modules itself, see scene/editions/game.mjs.
+// each city brings these modules itself, and more in a folder, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
 // each test writes five whole games. a busy disk needs more than the usual five seconds for that.
 setDefaultTimeout(60000);
@@ -38,7 +38,7 @@ beforeEach(async () => {
       ...own.map(name => [name, "scene/" + id]),
       ...(await code(`scene/${id}/deck`)).map(name => [name, `scene/${id}/deck`]),
     ]);
-    for (const name of new Set([...from.keys(), "city/index.json", "facades.json", "world.json.gz", "world.bin", "world.webp", "map-sources.txt"])) {
+    for (const name of new Set([...from.keys(), "city/index.json", "region.bin", "world.bin", "world.webp", "map-sources.txt"])) {
       const value = from.has(name) ? Bun.file(join(import.meta.dir, "..", from.get(name), name)) : build;
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });

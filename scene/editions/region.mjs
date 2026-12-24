@@ -5,6 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
+import { packSurvey } from "./region-survey.mjs";
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -19,9 +20,8 @@ export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
   const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
-  const { bounds, airports, buildings, hills, eastBay, campus } = JSON.parse(
-    new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())),
-  );
+  const world = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
+  const { bounds, airports, buildings, hills, eastBay, campus } = world;
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
@@ -33,7 +33,6 @@ export async function geography(city, root, source, place) {
     await Bun.file(lebanon ? local("lebanon-height.bin") : file("world.bin")).arrayBuffer(),
   );
   assert.equal(heights.length, (cells + 1) ** 2);
-  await copyFile(file("world.json.gz"), join(root, "deck/world.json.gz"));
   await copyFile(lebanon ? local("lebanon-color.webp") : file("world.webp"), join(root, "deck/world.webp"));
   const runwayPairs = {};
   const scenicApproaches = [];
@@ -85,7 +84,9 @@ export async function geography(city, root, source, place) {
     }
   await write("deck/world.bin", heights);
   await write("logic/src/terrain.bin", heights);
-  await write("deck/region-profile.json", JSON.stringify({ imageBounds, cells, gates, core, runwayPairs }));
+  const profile = { imageBounds, cells, gates, core, runwayPairs };
+  await write("deck/region-profile.json", JSON.stringify(profile));
+  await write("deck/region.bin", Bun.gzipSync(packSurvey({ ...world, ...profile }, place.customBuilding), { level: 9 }));
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;

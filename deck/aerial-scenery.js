@@ -1,5 +1,7 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
+import { createPace } from "./pace.js";
+import { sendInBands } from "./picture-memory.js";
 
 async function asset(name, signal) {
   const response = await fetch(new URL(name, import.meta.url), { signal });
@@ -7,24 +9,24 @@ async function asset(name, signal) {
   return response;
 }
 
+// the browser unpacks it beside the page.
 async function tile(index, signal) {
   const response = await asset(`region-${index}${mobile ? "-mobile" : ""}.webp`, signal);
-  const url = URL.createObjectURL(await response.blob());
-  const image = new Image();
-  try {
-    image.src = url;
-    await image.decode();
-    return image;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  return createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+}
+
+// what the card draws of a group.
+export function drawn(root) {
+  const list = [];
+  root.traverse((node) => node.material && list.push(node));
+  return list;
 }
 
 export async function flightModels() {
-  const [{ createAircraft }, { createLiveAir }] = await Promise.all([
+  const [{ createAircraft, prepareAircraft }, { createLiveAir }] = await Promise.all([
     import("./aircraft.js"), import("./live-air.js"),
   ]);
-  return { createAircraft, createLiveAir };
+  return { createAircraft, prepareAircraft, createLiveAir };
 }
 
 async function toronto(signal) {
@@ -35,13 +37,68 @@ async function toronto(signal) {
   return { region: { ...data, airports }, ...models, createAirfield, createAirTraffic };
 }
 
-function loadingDialog(island, watching) {
+// the land of toronto and its two airports. a flight and the island bring them. send(bytes, run) says when
+// the card takes a part of a picture, attach(models, pace) builds the airports and prepares them, and
+// chart(region, pictures) draws the map of a flight.
+export function torontoAir({ signal, renderer, send, attach, chart, releaseChart }) {
+  const tiles = [0, 1].map(() => Object.assign(new T.Texture(), { flipY: false }));
+  let region, eviction, airports, shown = false;
+  function keep() {
+    clearTimeout(eviction);
+    eviction = null;
+  }
+  function release() {
+    keep();
+    releaseChart();
+    // the airports stay for later visits. the pictures of the land leave the card, and come back in bands.
+    shown = false;
+    for (const map of tiles) {
+      map.dispose();
+      map.image = null;
+      map.version = 0;
+    }
+  }
+  // the airports go on when somebody returns to the street meanwhile. after an error the next try begins again.
+  const build = (models) => (airports ??= attach(models, Object.assign(createPace(signal), { hurry: true })).catch((error) => {
+    airports = undefined;
+    throw error;
+  }));
+  return {
+    patience: 20000,
+    words: (why) => why === "island"
+      ? ["Crossing to Centre Island", "Loading the harbour and islands…"]
+      : why === "arrival" ? ["Walking to the runway", "Loading the island airport…"]
+      : ["Preparing your flight", "Loading Toronto and both airports…"],
+    here() {
+      keep();
+      return shown;
+    },
+    // allow quick trips back to the runway without a second decode.
+    rest() {
+      if (shown && !eviction) eviction = setTimeout(release, 15000);
+    },
+    async load(attempt) {
+      const [models, ...pictures] = await Promise.all([
+        airports ? null : toronto(attempt), tile(0, attempt), tile(1, attempt),
+      ]);
+      attempt.throwIfAborted();
+      if (models) region = { ...models.region, tiles };
+      chart(region, pictures);
+      await Promise.all(pictures.map((picture, i) => sendInBands(renderer, send, tiles[i], picture)));
+      await build(models && { ...models, region });
+      shown = true;
+    },
+    dispose: keep,
+  };
+}
+
+function loadingDialog([heading, message]) {
   const dialog = document.createElement("dialog");
   dialog.className = "aerial-loading";
   dialog.setAttribute("aria-labelledby", "aerial-heading");
   dialog.innerHTML = `
-    <h2 id="aerial-heading">${island ? "Crossing to Centre Island" : watching ? "Walking to the runway" : "Preparing your flight"}</h2>
-    <p role="status">Loading ${island ? "the harbour and islands" : watching ? "the island airport" : "Toronto and both airports"}…</p>
+    <h2 id="aerial-heading">${heading}</h2>
+    <p role="status">${message}</p>
     <progress aria-label="Loading scenery"></progress>
     <footer><button type="button" class="aerial-back">Back to street</button>
     <button type="button" class="aerial-retry" hidden>Try again</button></footer>`;
@@ -50,23 +107,13 @@ function loadingDialog(island, watching) {
   return dialog;
 }
 
-// all inputs, including a departure link, publish the same flight or island
-// state. keep the street scene intact until the entire destination is ready.
-export function aerialScenery({ signal, pause, attach, resume, leave, releaseChart }) {
-  let region, dialog, request, eviction;
+// scenery that the streets do without. all inputs, including a departure link, publish the same
+// flight or island state. keep the street scene intact until the entire destination is ready.
+//
+// scenery loads it, see torontoAir and surroundings.js.
+export function aerialScenery({ signal, pause, scenery, resume, leave }) {
+  let dialog, request, asked;
   let returning = false;
-
-  function release() {
-    clearTimeout(eviction);
-    eviction = null;
-    releaseChart();
-    // keep the airport layout and hidden meshes for later visits, but drop
-    // both gpu copies and the decoded images that back the map.
-    for (const map of region.tiles) {
-      map.dispose();
-      map.image = null;
-    }
-  }
 
   function close() {
     request?.abort();
@@ -78,9 +125,9 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
   }
 
   function cancel() {
-    returning = true;
+    returning = asked !== "atlas";
     close();
-    leave();
+    leave(asked);
   }
 
   async function load() {
@@ -93,23 +140,10 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     const cancelled = new Promise((_, reject) => {
       attempt.signal.onabort = () => reject(attempt.signal.reason);
     });
-    const timeout = setTimeout(() => attempt.abort(), 20000);
+    const timeout = setTimeout(() => attempt.abort(), scenery.patience);
     try {
-      const assets = Promise.all([
-        region ? null : toronto(attempt.signal), tile(0, attempt.signal), tile(1, attempt.signal),
-      ]);
-      const [first, west, east] = await Promise.race([assets, cancelled]);
+      await Promise.race([scenery.load(attempt.signal), cancelled]);
       attempt.signal.throwIfAborted();
-      if (first) {
-        first.region.tiles = [new T.CanvasTexture(west), new T.CanvasTexture(east)];
-        attach(first);
-        region = first.region;
-      } else {
-        for (const [index, image] of [west, east].entries()) {
-          region.tiles[index].image = image;
-          region.tiles[index].needsUpdate = true;
-        }
-      }
     } catch {
       if (request !== attempt) return;
       attempt.abort();
@@ -129,32 +163,30 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
       clearTimeout(timeout);
     }
     close();
-    resume();
+    resume(asked);
   }
 
   signal.addEventListener("abort", () => {
-    clearTimeout(eviction);
+    scenery.dispose();
     request?.abort();
     request = null;
     dialog?.remove();
   }, { once: true });
 
-  return (flying, island, watching) => {
-    if (!flying && !island) {
+  // why somebody needs it: "flight", "arrival" of one to watch, "island", "outside" of the district or the "atlas". without a reason the
+  // player is on the street again, and only the atlas is wanted there.
+  return (why) => {
+    if (!why) {
       returning = false;
-      if (dialog) close();
-      // allow quick trips back to the runway without a second decode.
-      if (region?.tiles[0].image && !eviction) eviction = setTimeout(release, 15000);
+      if (dialog && asked !== "atlas") close();
+      scenery.rest();
       return true;
     }
     if (returning || dialog) return false;
-    if (eviction) {
-      clearTimeout(eviction);
-      eviction = null;
-    }
-    if (region?.tiles[0].image) return true;
+    if (scenery.here()) return true;
     pause(true);
-    dialog = loadingDialog(island, watching);
+    asked = why;
+    dialog = loadingDialog(scenery.words(why));
     dialog.querySelector(".aerial-back").onclick = cancel;
     dialog.oncancel = event => {
       event.preventDefault();

@@ -16,6 +16,7 @@ import {
 import { a380Fence, a380Wing } from "./a380-paint.js";
 import { canvasMap } from "./surfaces.js";
 import { mobile } from "./mobile.js";
+import { whole } from "./pace.js";
 
 // the whole livery is one picture. each part has a place on it: left, top, width, height.
 const size = [4096, 1536];
@@ -36,41 +37,44 @@ export const regions = Object.fromEntries(Object.entries(places).map(([name, [x,
 }));
 regions.tail = regions.wing;
 
-export function liveryPaint(profile, spec) {
+export const liveryPaint = (profile, spec) => whole(liverySteps(profile, spec));
+// the same in short steps, see pace.js.
+export function* liverySteps(profile, spec) {
   const scale = mobile ? 0.5 : 1;
-  return canvasMap(size[0] * scale, size[1] * scale, (c) => {
-    c.scale(scale, scale);
-    c.fillStyle = white;
-    c.fillRect(0, 0, ...size);
-    // each painter keeps the size it was drawn at.
-    const paint = (name, w, h, draw) => {
-      const [x, y, wide, high] = places[name];
-      c.save();
-      c.translate(x, y);
-      c.beginPath();
-      c.rect(0, 0, wide, high);
-      c.clip();
-      c.scale(wide / w, high / h);
-      draw(c, w, h, profile, spec);
-      c.restore();
-    };
-    const { jet, id } = profile;
-    paint("body", 4096, 1024, fuselagePaint);
-    // the crown lies on the upper and on the lower edge. repeat a strip, so it shows no line.
-    const [, top, wide, high] = places.body, at = (y) => [0, y * scale, wide * scale, top * scale];
-    c.drawImage(c.canvas, ...at(high), 0, 0, wide, top);
-    c.drawImage(c.canvas, ...at(top), 0, top + high, wide, top);
-    paint("fin", 768, 640, finPaint);
-    paint("wing", 1536, 512, spec.fence ? a380Wing : wingPaint);
-    paint("blade", 512, 128, bladePaint);
-    if (spec.fence) paint("fence", 512, 256, a380Fence);
-    const plain = (colour) => (c, w, h) => {
-      c.fillStyle = new Color(colour).getStyle();
-      c.fillRect(0, 0, w, h);
-    };
-    paint("pod", 1024, 512, jet && !["mea", "emirates", "skycargo"].includes(id) ? plain(profile.pod) : nacellePaint);
-    paint("tip", 128, 256, ["mea", "southwest", "westjet"].includes(id) ? wingletPaint : plain(profile.tip));
-  });
+  let c;
+  const map = canvasMap(size[0] * scale, size[1] * scale, (context) => (c = context));
+  c.scale(scale, scale);
+  c.fillStyle = white;
+  c.fillRect(0, 0, ...size);
+  // each painter keeps the size it was drawn at.
+  const paint = (name, w, h, draw) => {
+    const [x, y, wide, high] = places[name];
+    c.save();
+    c.translate(x, y);
+    c.beginPath();
+    c.rect(0, 0, wide, high);
+    c.clip();
+    c.scale(wide / w, high / h);
+    draw(c, w, h, profile, spec);
+    c.restore();
+  };
+  const { jet, id } = profile;
+  yield paint("body", 4096, 1024, fuselagePaint);
+  // the crown lies on the upper and on the lower edge. repeat a strip, so it shows no line.
+  const [, top, wide, high] = places.body, at = (y) => [0, y * scale, wide * scale, top * scale];
+  c.drawImage(c.canvas, ...at(high), 0, 0, wide, top);
+  c.drawImage(c.canvas, ...at(top), 0, top + high, wide, top);
+  yield paint("fin", 768, 640, finPaint);
+  yield paint("wing", 1536, 512, spec.fence ? a380Wing : wingPaint);
+  yield paint("blade", 512, 128, bladePaint);
+  if (spec.fence) yield paint("fence", 512, 256, a380Fence);
+  const plain = (colour) => (c, w, h) => {
+    c.fillStyle = new Color(colour).getStyle();
+    c.fillRect(0, 0, w, h);
+  };
+  yield paint("pod", 1024, 512, jet && !["mea", "emirates", "skycargo"].includes(id) ? plain(profile.pod) : nacellePaint);
+  paint("tip", 128, 256, ["mea", "southwest", "westjet"].includes(id) ? wingletPaint : plain(profile.tip));
+  return map;
 }
 
 // glass lets the light of the cabin through. half of the alpha tells the shader where it is.

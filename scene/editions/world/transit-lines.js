@@ -67,7 +67,8 @@ function spatial(lines, radius) {
   };
 }
 
-function services(data) {
+// all of this comes in short steps, see pace.js.
+function* services(data) {
   const bus = data.transit.some(([name]) => /^bus\b/i.test(name));
   const lines = data.transit.map(([name, color, points], i) => ({
     ...trace(points),
@@ -79,9 +80,11 @@ function services(data) {
     offset: 137 * i,
     period: bus ? 600 : 360,
   }));
+  yield;
   const near = spatial(lines, bus ? 160 : 90);
   const stops = [];
   for (const [id, [name, x, z]] of data.stations.entries()) {
+    if (id % 50 === 0) yield;
     const stop = { name, x, z, links: [] };
     const routes = near(stop);
     if (!routes.size) continue;
@@ -97,6 +100,7 @@ function services(data) {
   }
   const active = [];
   for (const line of lines) {
+    yield;
     const sorted = line.stops.sort((a, b) => a.m - b.m);
     const ordered = [];
     for (const candidate of sorted) {
@@ -174,7 +178,8 @@ function curb(stop, data, nearest) {
   const co = Math.cos(road.heading),
     si = Math.sin(road.heading);
   const across = (stop.x - road.x) * co + (stop.z - road.z) * si;
-  const side = across > 0 && !data.roads?.[road.r]?.[3] ? 1 : -1;
+  const oneWay = road.r !== undefined && data.roads?.at(road.r)[3];
+  const side = across > 0 && !oneWay ? 1 : -1;
   const offset = ((road.width ?? 7) / 2 + (road.layer ? -0.4 : 0.25)) * side;
   stop.curb = {
     x: road.x + co * offset,
@@ -185,7 +190,7 @@ function curb(stop, data, nearest) {
   return stop.curb;
 }
 
-function visuals(scene, data, network, height, nearest, signal) {
+function* visuals(scene, data, network, height, nearest, signal) {
   const group = new THREE.Group();
   group.name = "Regional transit";
   scene.add(group);
@@ -194,6 +199,7 @@ function visuals(scene, data, network, height, nearest, signal) {
   const matrix = new THREE.Object3D(),
     color = new THREE.Color();
   const paths = (data.elevated ?? []).map(trace);
+  yield;
   const raised = spatial(paths, 10);
   const tiles = new Map();
   const tint = (ink) => color.set(ink);
@@ -224,6 +230,7 @@ function visuals(scene, data, network, height, nearest, signal) {
   }
   for (const path of paths) {
     for (let i = 1; i < path.points.length; i++) {
+      yield;
       const a = path.points[i - 1],
         b = path.points[i];
       const count = Math.ceil((b.m - a.m) / 30);
@@ -260,6 +267,7 @@ function visuals(scene, data, network, height, nearest, signal) {
     }
   }
   for (const tile of tiles.values()) {
+    yield;
     tile.mesh = batch(tile.parts.length);
     for (const part of tile.parts) box(tile.mesh, ...part);
     tile.parts = null;
@@ -270,7 +278,9 @@ function visuals(scene, data, network, height, nearest, signal) {
     ? batch(3600, new THREE.MeshBasicMaterial({ toneMapped: false }))
     : null;
   const signs = batch(720);
-  let last = { x: Infinity, z: Infinity };
+  yield;
+  // code runs slowly for the first few times, so the lines join one after the other.
+  let last = { x: Infinity, z: Infinity }, joined = 1;
   // the square of 300 m around the view, and for each line the times of a vehicle near it.
   const around = { x: NaN, z: NaN, times: [] };
   function vehicle(line, m, dir, raisedTrack, car, origin) {
@@ -370,10 +380,11 @@ function visuals(scene, data, network, height, nearest, signal) {
     if (x !== around.x || z !== around.z) {
       around.x = x;
       around.z = z;
-      around.times = network.lines.map((line) => timesNear(line, around, 1500 + 213));
+      around.times = [];
     }
-    for (let l = 0; l < network.lines.length; l++) {
-      const line = network.lines[l], times = around.times[l], duration = line.duration + line.dwell;
+    joined = Math.min(2 * joined, network.lines.length);
+    for (let l = 0; l < joined; l++) {
+      const line = network.lines[l], times = (around.times[l] ??= timesNear(line, around, 1500 + 213)), duration = line.duration + line.dwell;
       for (let w = 0; w < times.length; w += 2)
         for (const dir of [1, -1]) {
           const from = dir > 0 ? times[w] : duration - times[w + 1], to = dir > 0 ? times[w + 1] : duration - times[w];
@@ -409,7 +420,7 @@ function visuals(scene, data, network, height, nearest, signal) {
   return update;
 }
 
-export function createTransitLines({
+export function* createTransitLines({
   scene,
   data,
   height,
@@ -420,9 +431,9 @@ export function createTransitLines({
   available = () => true,
 }) {
   if (!data.transit?.length || !data.stations?.length) return () => {};
-  const network = services(data);
+  const network = yield* services(data);
   if (!network.stops.length) return () => {};
-  const render = visuals(scene, data, network, height, nearest, signal);
+  const render = yield* visuals(scene, data, network, height, nearest, signal);
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";
   sheet.href = new URL("transit-lines.css", import.meta.url).href;

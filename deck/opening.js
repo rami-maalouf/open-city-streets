@@ -2,7 +2,6 @@
 // the graphics card builds the shaders one after the other, which takes longer than all the
 // rest, and the files of the first street are on their way while the engine still wakes up.
 // a view takes the city over as soon as there is a world, see city.js.
-import { flightModels } from "./aerial-scenery.js";
 import { isPlate, readText, townFile } from "./cell-file.js";
 import { readCourses } from "./course-file.js";
 import { facadeDetail } from "./facades.js";
@@ -127,15 +126,15 @@ export function openCity() {
     garden,
     place.rail ? transitData(signal) : null,
     place.ghosts ? json("pace.json").catch(() => ({})) : {},
-    place.regional ? Promise.all([import("./world.js").then(({ loadWorld }) => loadWorld(signal)), flightModels()]) : null,
+    place.regional ? import("./surroundings.js") : null,
   ]);
   // the streets around the start have all their files. now the full pictures may come.
-  Promise.all([files, pictures.loaded, streetsLanded]).then(photographs.sharpen, () => {});
+  const sharp = Promise.all([files, pictures.loaded, streetsLanded]).then(photographs.sharpen);
   // whoever waits for them tells the player what went wrong. there may be nobody yet.
-  for (const promise of [streets, files, pictures.loaded]) promise.catch(() => {});
+  for (const promise of [streets, files, pictures.loaded, sharp]) promise.catch(() => {});
   const opening = {
     events, scene, arrival, heard, renderer, picture, warmup, maps, streets, files,
-    pictures: pictures.loaded, arrived: false, awake: engine.arrived,
+    pictures: pictures.loaded, sharp, arrived: false, awake: engine.arrived,
   };
   return opening;
 }

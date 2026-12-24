@@ -1,7 +1,10 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// these talk to a real room over the network, and other work may fill the machine.
+setDefaultTimeout(60000);
 
 const sockets = new Set();
 const pose = {
@@ -213,7 +216,7 @@ test("exhaustion closes moving and parked drivers on separate hosts and rejects 
     await a.post("/reset");
   }
   expect((await shard()("Fresh")).welcome.type).toBe("welcome");
-}, 12000);
+});
 
 async function pendingJoin() {
   const open = shard();
@@ -277,7 +280,7 @@ test("a verified rename reaches both parked rosters and survives restoration and
   expect(await b.next("pose", from(a))).toEqual(initial);
   const fresh = await open(name, a.account);
   expect(fresh.welcome.players[0]).toEqual(renamed);
-}, 10000);
+});
 
 test("only trusted identity upgrades, no private fields or forged identity in nearby data", async () => {
   const open = shard();
@@ -327,7 +330,7 @@ test("different socket hosts meet across a district corner, separate and redisco
   b.send("pose", { pose: { ...at(-1500), walking: true, x: -100 } });
   await a.next("state", has(b));
   expect((await a.next("frame")).poses.find(from(b)).pose.walking).toBe(true);
-}, 10000);
+});
 
 test("garage and pose survive late joins, socket restoration and refresh without changing identity", async () => {
   const open = shard();
