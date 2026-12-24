@@ -32,10 +32,13 @@ async function shot(name) {
   }
 }
 async function travel(name, flight) {
-  if (mobile) {
+  const atlas = page.locator(".journey-open");
+  if (await atlas.isVisible()) await atlas[mobile ? "tap" : "click"]();
+  else {
+    // on the road a phone keeps the atlas in its menu.
     await page.locator(".quick-menu").tap();
     await page.locator('.city-menu [data-item="atlas"]').tap();
-  } else await page.locator(".journey-open").click();
+  }
   const choices = page.locator(".journey-pick select");
   const value = await choices
     .locator("option")

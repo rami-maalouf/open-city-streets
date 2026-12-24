@@ -12,6 +12,8 @@ async function roadNetwork(roads, signal) {
   let vertices = 0,
     arcs = 0;
   for (const r of roads) {
+    // the country beyond the city has holes where nobody has been yet.
+    if (!r) continue;
     vertices += r[4].length / 2;
     arcs += (r[4].length / 2 - 1) * (r[3] ? 1 : 2);
   }
@@ -39,6 +41,7 @@ async function roadNetwork(roads, signal) {
       if (signal.aborted) return;
       deadline = performance.now() + 5;
     }
+    if (!roads[r]) continue;
     const [, , , one, p] = roads[r];
     let prev;
     for (let j = 0; j < p.length; j += 2) {
@@ -176,6 +179,8 @@ export function createAtlas({
   signal,
   travel,
   nearest,
+  along,
+  known,
   read,
   drawBase,
   pickRoad,
@@ -287,6 +292,7 @@ export function createAtlas({
     access,
     route,
     network,
+    joined,
     asked = 0,
     serial = 0,
     loading = false;
@@ -524,7 +530,10 @@ export function createAtlas({
     showGuide("Finding route", target.name);
     status.textContent = "Finding a route to " + target.name;
     try {
-      network ??= roadNetwork(roads, signal);
+      const from = read().pose;
+      if (from) await along(from, destination);
+      if (cancelled()) return;
+      if (joined !== known()) [network, joined] = [roadNetwork(roads, signal), known()];
       const search = await network;
       if (cancelled()) return;
       const { pose, flight } = read();
@@ -553,7 +562,7 @@ export function createAtlas({
     } catch (error) {
       if (cancelled()) return;
       clear();
-      network = null;
+      joined = null;
       showGuide("No route available", target.name);
       console.error("Regional route", error);
     } finally {
@@ -715,6 +724,7 @@ export function createAtlas({
     } else showGuide(prefix + route.name, metres(left) + " to go");
   }
   update.clear = clear;
+  update.paint = paint;
   update.navigate = navigate;
   update.route = () => route;
   update.toggle = toggle;

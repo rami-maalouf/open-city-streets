@@ -1,6 +1,16 @@
 // use the same 560 m cells and coordinate convention as the regional road index.
 const cell = 560;
 const key = (x, z) => 4096 * x + z;
+const houses = (chunk) => (chunk ? chunk.blocks.length + (chunk.homes?.length ?? 0) : 0);
+
+// a town, or a gap in its survey. the open country between towns has no lamps.
+export function inTown(roads, x, z) {
+  const i = Math.floor(x / cell),
+    j = Math.floor(z / cell);
+  let count = 0;
+  for (let n = 0; n < 9 && count < 8; n++) count += houses(roads.chunks.get(key(i + (n % 3) - 1, j + ((n / 3) | 0) - 1)));
+  return count >= 8;
+}
 
 function streetPlan([name, width, , , p]) {
   let seed = 0;
@@ -81,10 +91,11 @@ function obstructions(roads, data, chunk) {
 export function lampLayout(data, roads, height) {
   const plans = new WeakMap();
   return (chunk, emit) => {
-    const { refs, blocks } = chunk;
+    const { refs } = chunk;
     const result = [];
-    const buildings = blocks.length + (chunk.homes?.length ?? 0);
+    const buildings = houses(chunk);
     const builtUp = buildings >= 8 || refs.length >= 150;
+    if (!builtUp && !inTown(roads, (chunk.i + 0.5) * cell, (chunk.j + 0.5) * cell)) return result;
     let blocked;
     for (let n = 0; n < refs.length; n += 2) {
       const r = refs[n],
@@ -149,7 +160,8 @@ export function lampLayout(data, roads, height) {
         for (let attempt = 0; attempt < 2; attempt++, sign *= -1) {
           const nx = sign * (-dz / length),
             nz = sign * (dx / length);
-          const offset = width * 0.5 + 0.39;
+          // where cars are fast, a lamp stands well behind the shoulder.
+          const shoulder = roads.shoulder?.(r, v, sign > 0), offset = width * 0.5 + 0.39 + (shoulder ? 1.6 + shoulder : 0);
           const px = u + nx * offset,
             pz = v + nz * offset;
           if (blocked(px, pz, r, layer)) continue;
@@ -164,9 +176,9 @@ export function lampLayout(data, roads, height) {
   };
 }
 
-export function flightSurvey(data, roads, height, register) {
+export function flightSurvey(data, roads, height, register, chunks = roads.chunks.values()) {
   const layout = lampLayout(data, roads, height);
-  for (const chunk of roads.chunks.values()) {
+  for (const chunk of chunks) {
     register((chunk.i + 0.5) * cell, (chunk.j + 0.5) * cell, (emit) => {
       layout(chunk, emit);
       for (const [x, z, w, d, h, a] of chunk.blocks) {

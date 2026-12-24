@@ -188,7 +188,11 @@ export const regionRoad = (shader) => {
   groundShader(shader, roadLook(city()) + (steep ? walkLook(city()) : ""), `
     #ifdef USE_COLOR
       int deck = int(vColor.b * 2. + .5);
-      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.), 0.);
+      if (vColor.r > .001) {
+        // gravel, earth and concrete are never quite even.
+        float grain = scan(WORN, spot.xz / 1.9).b, patches = scan(WEAR, spot.zx / 11.).b;
+        look = Look(vColor.rgb * (.62 + .5 * grain + .26 * patches), .9, 0., vec2(0.), 0.);
+      }
       else {
         Street street = streetAt(spot.xz, deck);
         if (vColor.g > .5 && street.kerb < .05)

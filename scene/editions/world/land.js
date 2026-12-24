@@ -37,12 +37,17 @@ const vertexShader = `
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
   void main() {
     vec2 spot = position.xy;
+    float hem = min(position.z, 1.);
     #ifdef BEYOND
       // the mesh begins with its far corner for an eye in the north-west. turn it for the others.
       // an eye beside it sees the columns one behind the other, not the rows.
       vec2 eye = vec2(cameraPosition.x - place.x, place.y - cameraPosition.z) / (place.zw * ${quarter}.);
       if (eye.x > 0. && eye.x < 1.) spot = spot.yx;
       spot = mix(spot, ${quarter}. - spot, step(.5, eye));
+      // such an eye looks at both ends of the columns from the inside, so there the ground has
+      // to cover the hem of either end. the second one lies in the mesh before and after it.
+      bool beside = abs(eye.x - .5) < .5 || abs(eye.y - .5) < .5;
+      if (position.z > 1. && beside != position.z < 2.5) hem = 0.;
     #endif
     vec2 at = spot + tile.yz;
     vec2 old = before.xy + at * .5;
@@ -54,7 +59,7 @@ const vertexShader = `
     world = vec3(place.x + spot.x * place.z, 0., place.y - spot.y * place.w);
     float away = distance(world.xz, cameraPosition.xz);
     // the car stands on the facets, so they are the ground wherever they are near.
-    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - position.z * place.z * 4.;
+    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - hem * place.z * 4.;
     // the earth is round, so the foot of a far mountain lies below the horizon. and a wide lens
     // makes far mountains smaller than the eye of a driver sees them.
     float round = max(0., away - 12000.);
@@ -208,25 +213,25 @@ function patch() {
   for (let k = 0; k < quarter; k++) edge.push([k, quarter]);
   for (let k = quarter; k > 0; k--) edge.push([quarter, k]);
   for (let k = quarter; k > 0; k--) edge.push([k, 0]);
-  const first = points.length / 3;
-  for (const [r, c] of edge) points.push(r, c, 1);
-  const hem = (from, to) => {
+  const hem = (from, to, kind) => {
     for (let k = from; k < to; k++) {
-      const next = (k + 1) % edge.length,
-        [r, c] = edge[k],
-        [s, d] = edge[next];
-      index.push(r * n + c, s * n + d, first + k, s * n + d, first + next, first + k);
+      const [r, c] = edge[k],
+        [s, d] = edge[(k + 1) % edge.length],
+        low = points.length / 3;
+      points.push(r, c, kind, s, d, kind);
+      index.push(r * n + c, s * n + d, low, s * n + d, low + 1, low);
     }
   };
-  hem(quarter, 3 * quarter);
+  hem(quarter, 3 * quarter, 1);
+  hem(3 * quarter, 4 * quarter, 2);
   // the seam runs from the south-west to the north-east, as in the physics.
   for (let r = quarter - 1; r >= 0; r--)
     for (let c = quarter - 1; c >= 0; c--) {
       const a = r * n + c;
       index.push(a + 1, a + n, a + n + 1, a, a + n, a + 1);
     }
-  hem(0, quarter);
-  hem(3 * quarter, 4 * quarter);
+  hem(0, quarter, 1);
+  hem(3 * quarter, 4 * quarter, 3);
   return { position: new T.Float32BufferAttribute(points, 3), index: new T.BufferAttribute(new Uint16Array(index), 1) };
 }
 
@@ -291,9 +296,9 @@ function layers(size, options, count = 1, depth = shelves) {
 
 // `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
 // `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
-export async function createLand({ scene, renderer, profile, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
+export async function createLand({ scene, renderer, profile, known, streets, runways, earth: scans, roofs, water, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
   openWater(water);
-  const { texture } = await loadHeights(profile);
+  await loadHeights(profile);
   const horizon = createHorizon(terrainHeight, profile.imageBounds, lens);
   const worker = new Worker(new URL("land-worker.js", import.meta.url), { type: "module" });
   const picture = { minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: mobile ? 2 : 4 };
@@ -420,13 +425,15 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
   }
 
   function ask(tile) {
-    const { level, i, j, size, x, z } = tile;
+    const { level, i, j, size, x, z } = tile, near = level <= 0;
+    // the roads and the heights of the country beyond the city are still on their way.
+    if (near && !known(z - size[1], z)) return;
     tile.asked = true;
     busy++;
     const job = { id: tile.id, level, i, j, corner: [x, z], size };
-    if (level <= 0) {
-      const [row, col] = grid.cell(0, i >> -level, j >> -level);
-      Object.assign(job, { nodes: corners(row, col, index.span), flying }, streets(x, z, size, level < 0));
+    if (near) {
+      const corner = grid.corner(0, i >> -level, j >> -level);
+      Object.assign(job, { nodes: corners(...corner, grid.size(0)), flying }, streets(x, z, size, level < 0));
     }
     worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
   }
@@ -491,7 +498,7 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     worker.onmessage = ({ data }) => {
       if (data.survey) {
         index = survey(data.survey);
-        grid = landGrid(profile, index);
+        grid = landGrid(profile.grid, index);
         pixel.value = grid.size(0)[0] / side;
         // the world goes on to the edge of the land, so nothing near has to melt into the sky.
         scene.userData.horizon = grid.size(top)[0] / 2;
@@ -577,5 +584,5 @@ export async function createLand({ scene, renderer, profile, streets, runways, e
     }
     for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
-  return { group, image: texture.image, update, dispose };
+  return { group, update, dispose };
 }

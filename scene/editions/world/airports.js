@@ -210,8 +210,10 @@ function concourse(site, lines, aircraft, parts, paint, labels, roads) {
   }
   // collect only nearby road segments once, when this airfield enters range.
   const nearby = [];
-  for (const [, , level, , points] of roads) {
-    if (level < 0) continue;
+  for (const road of roads) {
+    // the country beyond the city brings its roads later.
+    if (!road || road[2] < 0) continue;
+    const points = road[4];
     for (let i = 2; i < points.length; i += 2) {
       if (Math.abs(points[i] - gate[0]) > 850 || Math.abs(points[i + 1] - gate[1]) > 850) continue;
       nearby.push(axis([points[i - 2], points[i - 1]], [points[i], points[i + 1]]));

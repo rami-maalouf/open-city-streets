@@ -8,16 +8,20 @@ import { createHorizon } from "./world/land-horizon.js";
 
 const scene = join(import.meta.dir, "..");
 const cities = {
-  beirut: { imageBounds: [-184320, -230400, 184320, 138240], cells: 2048, raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
-  calgary: { imageBounds: [-22000, -24000, 27152, 25152], cells: 1024, raw: "calgary/region/world.bin", hills: [-4500, 19000] },
+  beirut: { bounds: [-184320, -230400, 184320, 138240], cells: [2048, 2048], raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
+  calgary: { bounds: [-22000, -24000, 27152, 25152], cells: [1024, 1024], raw: "calgary/region/world.bin", hills: [-4500, 19000] },
 };
 
-
-for (const [city, { raw, hills, ...profile }] of Object.entries(cities)) {
+for (const [city, { raw, hills, ...heights }] of Object.entries(cities)) {
   const folder = join(scene, city, "land");
   const bytes = await Bun.file(join(folder, "far.bin")).arrayBuffer();
   const index = survey(new Uint8Array(bytes));
-  const grid = landGrid(profile, index);
+  const grid = landGrid(heights, index);
+  // the first physics cell of a tile.
+  const cell = (level, i, j) => {
+    const [x, z] = grid.corner(level, i, j);
+    return [(x - heights.bounds[0]) / grid.step, (heights.bounds[3] - z) / grid.column];
+  };
 
   test(`${city}: every tile that the survey promises lies in its pack, and nothing else does`, async () => {
     const seen = new Set();
@@ -40,12 +44,12 @@ for (const [city, { raw, hills, ...profile }] of Object.entries(cities)) {
   }, 60000);
 
   test(`${city}: the relief stands where the simulation has its mountains`, async () => {
-    const stride = profile.cells + 1,
+    const stride = heights.cells[1] + 1,
       known = new Int16Array(await Bun.file(join(scene, raw)).arrayBuffer());
     const [i, j] = grid.place(0, ...hills).map(Math.floor);
     expect(index.has(0, i, j)).toBe(true);
     const h = await reliefOf(folder, 0, i, j),
-      [r, c] = grid.cell(0, i, j),
+      [r, c] = cell(0, i, j),
       each = relief / index.span;
     const misses = [];
     for (let a = 0; a <= index.span; a++)
@@ -63,9 +67,8 @@ for (const [city, { raw, hills, ...profile }] of Object.entries(cities)) {
       expect(grid.corner(level, i + 1, j + 1)).toEqual([x + south, z - east]);
       const [u, v] = grid.place(level, x + south / 2, z - east / 2);
       expect([u, v].map((n) => +n.toFixed(6))).toEqual([i + 0.5, j + 0.5]);
-      const [r, c] = grid.cell(level, i, j);
-      expect(x).toBeCloseTo(profile.imageBounds[0] + r * grid.step, 4);
-      expect(z).toBeCloseTo(profile.imageBounds[3] - c * grid.column, 4);
+      if (level < 0) continue;
+      for (const n of cell(level, i, j)) expect(n).toBeCloseTo(Math.round(n), 6);
     }
   });
 }
@@ -107,7 +110,7 @@ test("a hill throws its shadow away from the sun, as far as the sun is low", () 
 });
 
 test("what the ground hides cannot be seen, and it hides much of the country", async () => {
-  const [north, east, south, west] = cities.beirut.imageBounds,
+  const [north, east, south, west] = cities.beirut.bounds,
     cells = 2048,
     heights = new Int16Array(await Bun.file(join(scene, cities.beirut.raw)).arrayBuffer());
   const height = (x, z) => {
@@ -126,7 +129,7 @@ test("what the ground hides cannot be seen, and it hides much of the country", a
   const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const [x, z, above] of eyes) {
     const eye = { x, y: height(x, z) + above, z },
-      horizon = createHorizon(height, cities.beirut.imageBounds);
+      horizon = createHorizon(height, cities.beirut.bounds);
     horizon.follow(eye);
     for (let n = 0; n < 1500; n++) {
       const size = 360 * 2 ** Math.floor(4 * luck()),
