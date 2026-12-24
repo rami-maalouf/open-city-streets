@@ -24,9 +24,8 @@ from urllib.error import HTTPError
 from urllib.request import urlretrieve
 
 import numpy as np
-import osmium
 import rasterio
-import shapely
+from footprints import footprints
 from PIL import Image
 from rasterio.enums import Resampling
 from rasterio.windows import Window
@@ -72,6 +71,10 @@ class City:
     season: float = 0
     # the vegetation index from which a plant is still green when the grass around it is dry.
     alive: float = 0.24
+    # how many heights the houses have whose floors nobody counted.
+    spread: int = 3
+    # how much of its blue the shade on a mountain loses.
+    shade: float = 0
 
 
 CITIES = {
@@ -84,7 +87,7 @@ CITIES = {
         51.047, -114.064, 111200, 70000, 64, (56, 96), "calgary/region/world.bin",
         [(50, -114), (50, -115), (50, -116), (51, -114), (51, -115), (51, -116)], (49, -119, 52, -114), 1040,
         [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36)],
-        (0.5, 0.3), 1, 0.42,
+        (0.5, 0.3), 1, 0.42, 2, 1,
     ),
     "dubai": City(
         25.1972, 55.2744, 110780, 100800, 32, (56, 56), "dubai/region/world.bin",
@@ -199,57 +202,28 @@ def sources(cache, tiles, side=None):
     return {kind: [p for (k, *_), p in zip(jobs, paths) if k == kind and p] for kind in ("colour", "cover", "heights")}
 
 
-def footprints(extract, city, known):
-    """the mapped houses that the survey of the game leaves out, as x, z, two sides, a height and an angle."""
-    outlines, floors = [], []
-    source = osmium.FileProcessor(extract, osmium.osm.NODE | osmium.osm.WAY).with_locations("flex_mem")
-    for way in source.with_filter(osmium.filter.KeyFilter("building")):
-        if not way.is_way() or not way.is_closed() or len(way.nodes) < 4 or not way.nodes[0].location.valid():
-            continue
-        if way.tags["building"] in ("no", "construction", "ruins", "military") or "military" in way.tags:
-            continue
-        points = [(n.lat, n.lon) for n in way.nodes if n.location.valid()]
-        if len(points) == len(way.nodes):
-            outlines.append(np.array(points))
-            levels = way.tags.get("building:levels", "")
-            floors.append(int(levels) if levels.isdigit() else 0)
-    points = np.concatenate(outlines)
-    points = np.stack([(city.lat - points[:, 0]) * city.south, (city.lon - points[:, 1]) * city.east], 1)
-    rings = shapely.linearrings(points, indices=np.repeat(np.arange(len(outlines)), [len(o) for o in outlines]))
-    polygons = shapely.polygons(rings)
-    area = shapely.area(polygons)
-    fine = (area > 24) & (area < 40000)
-    area, floors = area[fine], np.array(floors)[fine]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        corners = shapely.get_coordinates(shapely.oriented_envelope(polygons[fine])).reshape(-1, 5, 2)
-    centre = (corners[:, 0] + corners[:, 2]) / 2
-    side = corners[:, 1] - corners[:, 0]
-    sizes = np.linalg.norm(np.diff(corners[:, :3], axis=1), axis=2)
-    # an uneven outline becomes a box of the same area.
-    sizes *= np.minimum(1, np.sqrt(area / np.maximum(1, sizes.prod(1))))[:, None]
-    guess = 2 + (np.abs(centre).sum(1).astype(int) % 3) + (area > 240)
-    height = np.where((floors > 0) & (floors < 80), floors, guess) * 3.2
-    houses = np.column_stack([centre, sizes, height, np.arctan2(side[:, 1], side[:, 0])])
-    new = KDTree(known).query(centre)[0] > 4
-    return houses[new & (sizes.min(1) > 3.5) & (sizes.max(1) < 127)]
-
-
 class Land:
     """everything a worker needs to cut one pack."""
 
     def __init__(self, name, cache, deck, extract):
         self.city = city = CITIES[name]
         profile = json.loads((deck / "region-profile.json").read_text())
-        self.north, self.first, self.south, self.west = profile["imageBounds"]
-        self.grid = profile["cells"]
-        self.step = (self.south - self.north) / self.grid
-        self.column = (self.west - self.first) / self.grid
-        shape = (self.grid + 1, self.grid + 1)
-        self.levelled = np.fromfile(deck / "world.bin", "<i2").reshape(shape).astype(np.float32)
-        raw = np.fromfile(SCENE / city.raw, "<i2").reshape(shape).astype(np.float32)
+        survey = json.loads(gzip.open(SCENE / name / "region/world.json.gz").read())
+        # the ground that the wheels touch: the grid of the city, on which the tiles lie, and the
+        # one of a valley west of it, in decimetres.
+        grids = [(profile["grid"], deck / "world.bin", 1)]
+        if "valley" in survey:
+            grids.append((survey["valley"], SCENE / name / "region/valley.bin", 0.1))
+        self.felt = []
+        for grid, file, metre in grids:
+            (north, east, south, west), (rows, cols) = grid["bounds"], grid["cells"]
+            heights = np.fromfile(file, "<i2").reshape(rows + 1, cols + 1) * np.float32(metre)
+            self.felt.append((heights, north, west, (south - north) / rows, (west - east) / cols))
+        levelled, self.north, self.west, self.step, self.column = self.felt[0]
+        raw = np.fromfile(SCENE / city.raw, "<i2").reshape(levelled.shape).astype(np.float32)
         # how far the staging has lowered the ground: nought under the streets, one in the hills.
         known = np.abs(raw) >= 8
-        scale = np.where(np.abs(raw - self.levelled) <= 1, 1, self.levelled / np.where(known, raw, 1))
+        scale = np.where(np.abs(raw - levelled) <= 1, 1, levelled / np.where(known, raw, 1))
         weight = ndimage.gaussian_filter(known.astype(np.float32), 3)
         filled = ndimage.gaussian_filter(np.where(known, scale, 0), 3) / np.maximum(weight, 1e-4)
         self.scale = np.clip(np.where(known, scale, np.where(weight > 1e-3, filled, 1)), 0, 1)
@@ -261,10 +235,12 @@ class Land:
         # a cut takes minutes, so the old tiles stay in place until the new ones are complete.
         self.place = SCENE / name / "land"
         self.out = SCENE / name / "land.part"
-        survey = json.loads(gzip.open(deck / "world.json.gz").read())
         self.houses = np.empty((0, 6))
         if extract:
-            self.houses = footprints(extract, city, np.array([b[:2] for b in survey["buildings"]]))
+            # the survey of the game has some of them already.
+            houses = footprints(extract, city.lat, city.lon, city.south, city.east, city.spread)
+            known = KDTree([b[:2] for b in survey["buildings"]])
+            self.houses = houses[known.query(houses[:, :2])[0] > 4]
         # how far each of the finest tiles lies from a road, counted in tiles.
         points = np.concatenate([np.reshape(road[4], (-1, 2)) for road in survey["roads"]])
         ahead = [((city.lat - lat) * city.south, (city.lon - lon) * city.east) for lat, lon in city.ahead]
@@ -342,6 +318,9 @@ class Land:
             light *= 1 + self.city.season * grown[..., None] * tint
             # no field is as red then as frost and bare stems make it in the median.
             light[..., 0] = np.minimum(light[..., 0], light[..., 1] * (1.6 - 0.5 * self.city.season))
+            # in the shade of a mountain the satellite sees the blue of the sky on woods and rock.
+            light[..., 0] = np.maximum(light[..., 0], 0.66 * self.city.shade * grown * light[..., 1])
+            light[..., 2] -= self.city.shade * np.maximum(0, light[..., 2] - (1.04 - 0.36 * grown) * light[..., 1])
         light = np.clip(light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0))), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
         cut = slice(MARGIN, side - MARGIN)
@@ -358,17 +337,18 @@ class Land:
         box = self.degrees(x0 - reach * dx, x1 + reach * dx, z0 - reach * dz, z1 + reach * dz)
         heights = self.source(level)["heights"].read(*box, side, side, Resampling.bilinear if level < 1 else Resampling.average)[0]
         heights = ndimage.gaussian_filter(heights - self.city.zero, 0.7)
-        row = (x0 + (np.arange(side) - margin) * dx - self.north) / self.step
-        col = (self.west - z0 - (np.arange(side) - margin) * dz) / self.column
-        place = np.meshgrid(row, col, indexing="ij")
+        x, z = (start + (np.arange(side) - margin) * d for start, d in ((x0, dx), (z0, dz)))
+        place = np.meshgrid((x - self.north) / self.step, (self.west - z) / self.column, indexing="ij")
         heights *= ndimage.map_coordinates(self.scale, place, order=1, mode="nearest")
         # the radar measured roofs, not streets. a town lies on the ground of the game.
         *_, kinds = self.cover(level, i, j, count, 2 * margin)
         built = (kinds == 50).reshape(side - 1, 4, side - 1, 4).mean((1, 3))
         built = np.clip(2 * ndimage.gaussian_filter(np.pad(built, (0, 1), "edge"), 2), 0, 1)
-        felt = ndimage.gaussian_filter(ndimage.map_coordinates(self.levelled, place, order=1, mode="nearest"), 1.5)
-        inside = (place[0] > 0) & (place[0] < self.grid) & (place[1] > 0) & (place[1] < self.grid)
-        heights += (felt - heights) * built * inside
+        for grid, north, west, step, column in self.felt:
+            row, col = (x - north) / step, (west - z) / column
+            felt = ndimage.map_coordinates(grid, np.meshgrid(row, col, indexing="ij"), order=1, mode="nearest")
+            inside = np.outer((row > 0) & (row < grid.shape[0] - 1), (col >= 0) & (col < grid.shape[1] - 1))
+            heights += (ndimage.gaussian_filter(felt, 1.5) - heights) * built * inside
         cut = np.s_[HORIZON:-HORIZON, HORIZON:-HORIZON]
         return heights[cut], opening(heights, dx, abs(dz))[cut]
 
