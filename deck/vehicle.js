@@ -89,48 +89,6 @@ function contactShadow() {
   return patch;
 }
 
-// the folded surface and its fittings move together. work in metres, in the
-// chassis' local frame, so even a repaired car returns to the original vertices.
-function bend(out, x, y, z, level) {
-  const crush = Math.max(0, Math.abs(z) - 1.68) * level;
-  if (!crush) return out.set(x, y, z);
-  const fold = Math.sin(z * 37 + Math.cos(x * 6.5));
-  return out.set(x, y + crush * (0.08 + 0.1 * fold), z - Math.sign(z) * crush * (0.37 + 0.04 * fold));
-}
-
-// copy affected positions only on first impact. the rest of each buffer
-// stays shared, including when a driver joins after the player crashes.
-function crumple(body, tag) {
-  const sections = [];
-  const point = new T.Vector3();
-  let last = 0;
-  return (level) => {
-    if (level === last) return;
-    last = level;
-    bend(tag.position, ...body.userData.plate, level);
-    if (!sections.length) {
-      for (const mesh of body.children) {
-        if (mesh === tag || !mesh.isMesh || mesh.isInstancedMesh) continue;
-        const source = mesh.geometry;
-        if (!source.boundingBox) source.computeBoundingBox();
-        if (source.boundingBox.min.z >= -1.68 && source.boundingBox.max.z <= 1.68) continue;
-        const base = source.attributes.position;
-        const bent = new T.Float32BufferAttribute(base.count * 3, 3);
-        mesh.geometry = new T.BufferGeometry().setIndex(source.index);
-        Object.assign(mesh.geometry.attributes, source.attributes, { position: bent });
-        sections.push([bent, base]);
-      }
-    }
-    for (const [p, base] of sections) {
-      for (let i = 0; i < p.count; i++) {
-        bend(point, base.getX(i), base.getY(i), base.getZ(i), level);
-        p.setXYZ(i, point.x, point.y, point.z);
-      }
-      p.needsUpdate = true;
-    }
-  };
-}
-
 export function createVehicle(scene, cars, camera, gt, { remote = false, renderer } = {}) {
   const models = {};
   const ground = surfaceHeight(scene);
@@ -194,7 +152,6 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       });
     }
     model.root.visible = false;
-    model.crumple = crumple(model.body, tag);
     car.add(model.root);
     models[key] = model;
     return model;
@@ -228,7 +185,6 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     const { body, wheels, paint, lights, radius } = current;
     paint.color.set(pose.paint || "#8eacc5");
     if (current.wing) current.wing.visible = !!pose.track;
-    current.crumple(pose.damage || 0);
     const speed = walking ? 0 : pose.speed;
     const delta = (speed - velocity) / Math.max(dt, 1 / 120);
     velocity = speed;
