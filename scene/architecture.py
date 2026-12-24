@@ -9,6 +9,7 @@ import itertools
 import math
 import random
 from collections import defaultdict
+from functools import cached_property
 
 import numpy as np
 import shapely
@@ -24,9 +25,12 @@ up = Vector((0, 0, 1))
 # wall stands too close to another one for windows.
 front, side, rear, plain = range(4)
 # what covers a roof and the things on it. deck/facades.js paints them.
-field, slope, louvre, iron, timber, pale, dark = range(7)
+field, slope, louvre, iron, timber, pale, dark, dormer = range(8)
 # a wall without bays still counts in steps of three metres, for its grain and its stains.
 blind, stride = 9, 1.2 * 1.11**9
+# the wall of a steep gable over a bay window has boards along its slopes. it has no street of its own.
+# scene/pack/cells.mjs keeps it and its slopes with the fine work, which only shows from nearby.
+boards = 15
 
 
 def point(xy, h=0):
@@ -61,6 +65,10 @@ class Roof:
     def wall(self, p):
         return self.surface(p) if self.ridge else self.high
 
+    @cached_property
+    def hips(self):
+        return hipped(self.part, self.high)
+
     def slopes(self, city):
         if not self.ridge:
             return [self.part]
@@ -84,6 +92,8 @@ def party_walls(roofs):
                 if roof.ridge and (near := roof.away(a)) * (far := roof.away(b)) < -1e-6:
                     ends.insert(1, ends[0].lerp(ends[1], near / (near - far)))
                 for p, q in itertools.pairwise(ends):
+                    if (q - p).length < 0.05:
+                        continue
                     tops = roof.wall(p), roof.wall(q)
                     if other and other.wall(p) + other.wall(q) >= sum(tops):
                         continue
@@ -118,6 +128,7 @@ class Look:
         self.step = min(255, max(20, int((rest / count - 2) / 0.02))) if count > 0 else 55
         self.crown = crown
         self.high = high
+        self.gabled = pick.random() < style.get("gables", 0)
         self.rows = {}
 
     def row(self, table, roof):
@@ -188,6 +199,7 @@ def build(g, city, plots, folder):
     styles = Styles(folder)
     tables = g.tables
     plots = [(key, [r for r in roofs if r.high > r.low]) for key, roofs in plots]
+    straighten([r for _, roofs in plots for r in roofs if not r.low])
     shops = traders(city, plots)
     for key, roofs in plots:
         for roof in roofs:
@@ -209,14 +221,24 @@ def build(g, city, plots, folder):
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
-        if max(tops) < low + 0.05 or length < 0.05:
+        if max(tops) < low + 0.05:
             continue
-        raise_wall(g, look, look.row(tables["buildings"], roof), roof, a, b, low, tops, int(kind), length)
+        row = look.row(tables["buildings"], roof)
+        raise_wall(g, look, row, roof, a, b, low, tops, int(kind), length)
+        if look.gabled and kind == front and low < roof.low + 1 and max(tops) < roof.top + 0.05:
+            raise_gables(g, look, row, roof, a, b)
     for key, roofs in plots:
         for roof in roofs:
             cover_roof(g, city, looks[key], roof, key)
     counts = [int((kinds == k).sum()) for k in range(4)]
     print(len(tables["buildings"]), "buildings,", counts, "walls to the street, the side, the yard and none")
+
+
+def straighten(roofs):
+    """leave out the jogs of a hand's breadth in the survey, alike on both sides of a shared wall."""
+    for roof, part in zip(roofs, shapely.coverage_simplify([r.part for r in roofs], 0.5)):
+        if part.geom_type == "Polygon" and not part.is_empty:
+            roof.part = orient(part)
 
 
 def traders(city, plots):
@@ -251,6 +273,33 @@ def raise_wall(g, look, row, roof, a, b, low, tops, kind, length):
         g.face("wall", [corners[i] for i in keep], [uv[i] for i in keep], (row, pack(plain, look.street, 0, blind)))
 
 
+def raise_gables(g, look, row, roof, a, b):
+    """a gable over each bay window, and its slopes back to the roof behind it."""
+    count, _ = look.bays(front, (b - a).length)
+    along = (b - a).normalized()
+    out = along.cross(up)
+    hips = look.roof == "hip" and not roof.ridge and roof.hips
+    for i in range(count):
+        # the bay window begins on the left, see gable() in scene/modules/america.py.
+        middle = a.lerp(b, (i + 0.327) / count)
+        code = max(0, round(math.log(0.56 * (b - a).length / count / 1.2, 1.11)))
+        half = 0.6 * 1.11**code
+        peak = up * half * 1.7
+        foot, head = middle + up * roof.top, middle + up * roof.top + peak
+        left, right = foot - along * half, foot + along * half
+        # the ridge falls back to the roof behind. it stops before the middle of a small house.
+        deep = min(2.6, 0.45 * math.sqrt(roof.part.area))
+        back = middle - out * deep
+        over = roof.surface(back) if roof.ridge else roof.high + 0.5 * roof.part.exterior.distance(Point(back)) if hips else roof.eaves
+        back.z = min(over, head.z)
+        wall = [left + out * 0.8, right + out * 0.8, head + out * 0.8]
+        g.face("wall", wall, [(0, foot.z), (1, foot.z), (0.5, head.z)], (row, pack(plain, boards, 0, code)))
+        slant, far = (head - left).length, deep + 0.9
+        rim = out * 0.9
+        g.face("roofing", [left + rim, head + rim, back, left], [(0, slant), (0, 0), (far, 0), (0.9, slant)], (row, dormer))
+        g.face("roofing", [head + rim, right + rim, right, back], [(0, 0), (0, slant), (0.9, slant), (far, 0)], (row, dormer))
+
+
 def cover_roof(g, city, look, roof, key):
     row = look.row(g.tables["buildings"], roof)
     ring = roof.part.exterior.coords
@@ -265,8 +314,8 @@ def cover_roof(g, city, look, roof, key):
         uv = [(v.dot(axis) - x, v.dot(across) - y) for v in corners]
         g.face("roofing", corners, uv, (row, kind))
 
-    if look.roof == "hip" and not roof.ridge and (faces := hipped(roof.part, roof.high)):
-        for corners in faces:
+    if look.roof == "hip" and not roof.ridge and roof.hips:
+        for corners in roof.hips:
             lay(slope, corners)
         return
     for piece in roof.slopes(city):

@@ -28,7 +28,7 @@ export function cityTransit(view, scene, renderer, cars, life, assets, controls)
       underground: () => false,
       dispose: () => traffic.dispose(),
       update(pose, dt, flight, hour, camera, walkers, closedRoad) {
-        const moving = walkers.update(pose, dt, flight, hour, closedRoad);
+        const moving = walkers.update(pose, dt, flight, hour, closedRoad, traffic.seconds);
         const driving = traffic.update(pose, dt, flight, hour, walkers.people, [], closedRoad, trafficCamera(camera));
         view.dataset.traffic = String(traffic.count);
         view.dataset.pedestrians = String(walkers.count);
@@ -225,7 +225,7 @@ export function cityTransit(view, scene, renderer, cars, life, assets, controls)
     lastPose = pose;
     if (flight && mode) close();
     const eye = rail.update(pose, dt, flight, hour, traffic, walkers.people, closedRoad);
-    const moving = walkers.update(eye, dt, flight, hour, closedRoad);
+    const moving = walkers.update(eye, dt, flight, hour, closedRoad, traffic.seconds);
     if (rail.focus) {
       rail.cameraView(camera);
       redraw();

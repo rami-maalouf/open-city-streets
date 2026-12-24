@@ -74,13 +74,9 @@ export function cloudPattern(renderer) {
   return { mesh, draw, dispose: () => shape.dispose() };
 }
 
-// what a ray meets on its way through the layer. rgb is light, alpha what it hides.
-export const cloudsAlong = `
-  // how far away a ray reaches a height above or below the eye, over the round earth.
-  highp float heightAlong(highp float rise, highp float up) {
-    return 2. * abs(up) / (abs(rise) + sqrt(max(rise * rise + up * 3.14e-7, 0.)));
-  }
-
+// the form and the light of a cloud at one place of the layer. h is the height in it from
+// nought to one, and level the one of the pattern.
+export const cloudForm = `
   // bumps are volumes: two slices of the pattern for each height. one slice for all heights
   // would hang down from the edge of a cloud like a curtain.
   float bumpsAt(highp vec2 p, highp float high, float size, float level) {
@@ -88,6 +84,30 @@ export const cloudsAlong = `
     float f = z - i;
     vec2 s = textureLod(cloudShape, p / (size * 22.) + i * ${slice}, level).gb;
     return mix(s.x, s.y, f * f * (3. - 2. * f));
+  }
+  // flat below, round above, and thin where it frays.
+  float cloudBody(highp vec2 p, float h, float level, float gathered) {
+    return textureLod(cloudShape, p / 9600., level).r + gathered - .5 * h * h - .2 * (1. - smoothstep(0., .1, h));
+  }
+  float cloudThick(float body, highp vec2 p, highp float high, float level) {
+    return clamp((body - .16 * (1. - bumpsAt(p, high, 190., level)) - .1 * (1. - bumpsAt(p.yx, high, 62., level + 1.))) * 7., 0., 1.);
+  }
+  // light goes on through a thin cloud, and a thick one sends it back.
+  float cloudAhead(float facing) { return .16 + 1.5 * pow(max(0., facing), 9.) + .3 * pow(max(0., facing), 2.); }
+  vec3 cloudLight(highp vec2 p, float h, float level, float gathered, float ahead) {
+    // how much cloud lies towards the sun.
+    float up = h + sun.y * 200. / ${cloudDepth}.;
+    float deep = 420. * clamp((textureLod(cloudShape, (p + sun.xz * 200.) / 9600., level + 1.).r + gathered - .5 * up * up) * 5., 0., 1.) * step(up, 1.);
+    float reach = .72 * exp(-deep * .011) + .28 * exp(-deep * .0022);
+    return cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h);
+  }`;
+
+// what a ray meets on its way through the layer. rgb is light, alpha what it hides.
+export const cloudsAlong = `
+  ${cloudForm}
+  // how far away a ray reaches a height above or below the eye, over the round earth.
+  highp float heightAlong(highp float rise, highp float up) {
+    return 2. * abs(up) / (abs(rise) + sqrt(max(rise * rise + up * 3.14e-7, 0.)));
   }
 
   vec4 cloudsAlong(vec3 ray, highp float eye, int steps, float jitter) {
@@ -102,9 +122,11 @@ export const cloudsAlong = `
       start = heightAlong(ray.y, over);
       end = heightAlong(ray.y, under);
     } else {
-      start = 150.;
+      start = 0.;
       end = heightAlong(ray.y, ray.y > 0. ? over : under);
     }
+    // what is nearer belongs to mist.js.
+    start = max(start, 150.);
     float shown = 1. - smoothstep(38000., 60000., start);
     if (shown <= 0. || end <= start) return vec4(0.);
     end = min(end, start + 5200.);
@@ -116,16 +138,14 @@ export const cloudsAlong = `
     float level = max(log2(start / 16000.), 0.), facing = dot(ray, sun);
     // clouds gather in some parts of the sky and leave others open. this changes slowly.
     float gathered = cloudGathered(cameraPosition.xz + ray.xz * .5 * (start + end));
-    // light goes on through a thin cloud, and a thick one sends it back.
-    float ahead = .16 + 1.5 * pow(max(0., facing), 9.) + .3 * pow(max(0., facing), 2.);
+    float ahead = cloudAhead(facing);
     vec3 sum = vec3(0.);
     float left = 1.;
     for (int i = 0; i < steps && left > .03 && t < end + small; i++) {
       highp vec2 p = cameraPosition.xz + ray.xz * t + cloudDrift;
       highp float high = eye + ray.y * t + t * t * 7.86e-8 - cloudHigh;
       float h = clamp(high / ${cloudDepth}., 0., 1.);
-      // flat below, round above, and thin where it frays.
-      float body = textureLod(cloudShape, p / 9600., level).r + gathered - .5 * h * h - .2 * (1. - smoothstep(0., .1, h));
+      float body = cloudBody(p, h, level, gathered);
       if (body <= 0.) {
         if (close && ++misses > 3) close = false;
         t += close ? small : wide;
@@ -137,13 +157,10 @@ export const cloudsAlong = `
         t = max(t - wide, start) + small * jitter;
         continue;
       }
-      float thick = clamp((body - .16 * (1. - bumpsAt(p, high, 190., level)) - .1 * (1. - bumpsAt(p.yx, high, 62., level + 1.))) * 7., 0., 1.);
+      float thick = cloudThick(body, p, high, level);
       if (thick > 0.) {
-        // how much cloud lies towards the sun.
-        float up = h + sun.y * 200. / ${cloudDepth}.;
-        float deep = 420. * clamp((textureLod(cloudShape, (p + sun.xz * 200.) / 9600., level + 1.).r + gathered - .5 * up * up) * 5., 0., 1.) * step(up, 1.);
-        float reach = .72 * exp(-deep * .011) + .28 * exp(-deep * .0022), gone = 1. - exp(-thick * small * .03);
-        sum += left * gone * (cloudSun * reach * (.55 + ahead) + cloudShade * (.5 + .65 * h));
+        float gone = 1. - exp(-thick * small * .03);
+        sum += left * gone * cloudLight(p, h, level, gathered, ahead);
         left *= 1. - gone;
       }
       t += small;
@@ -226,7 +243,7 @@ export function cloudLayer() {
         if (under > 0.) far = heightAlong(rise = mix(.012, 1., v), under);
         else if (!inside) far = heightAlong(rise = -mix(sqrt(-over * 3.14e-7) + 1e-4, 1., v), over);
         float level = sqrt(max(0., 1. - rise * rise));
-        way = vec3(cos(position.x) * level, rise, sin(position.x) * level) * far;
+        way = vec3(cos(position.x) * level, rise, sin(position.x) * level) * max(far, 150.);
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * way, 1.);
         // the layer lies beyond the last piece of land, but nothing may cut it off.
         gl_Position.z = min(gl_Position.z, gl_Position.w * .999999);

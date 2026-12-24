@@ -1,7 +1,7 @@
 // a car breaks down on the rails of queen street, and the 501 waits behind it. a truck pulls it
 // away when the player calls one, or some minutes later when nobody does.
 import { separation } from "./rail-service.js";
-import { bystander } from "./foot-traffic.js";
+import { bystander } from "./errands.js";
 import { chassis } from "./vehicle-data.js";
 
 // stops with straight rails, no street under the streetcar that waits and room in front of the car.
