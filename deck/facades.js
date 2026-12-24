@@ -44,20 +44,21 @@ function filtered(map) {
 
 const rooms = ["", "home", "office", "shop", "lobby"];
 
-// the styles, the streets, the bays, the boards and the parts as rows of eight times four numbers.
-function book({ styles, streets, modules, boards }) {
+// the styles, the streets, the bays, the boards, the trades and the parts as rows of eight times four numbers.
+function book({ styles, streets, modules, boards, trades }) {
   const rows = [];
   const row = (...numbers) => rows.push(...numbers, ...Array(32 - numbers.length).fill(0));
   for (const s of styles) row(...s.front, s.middle, s.side, s.top, s.coat, s.glass, ...s.hang, s.loose, s.edge, s.base, s.cap, s.bay);
-  for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names, 0, 0, ...s.goods);
+  for (const s of streets) row(...s.wide, ...s.narrow, s.door, s.single, ...s.hang, ...s.names);
   for (const m of modules) {
     row(...(m.open ?? [0, 0, 0, 0]), m.depth ?? 0, m.count ?? 0, m.pitch || 1, m.height, m.rise ?? 0, m.point ?? 0,
       rooms.indexOf(m.room), m.lining ?? 0, ...(m.rail ?? [0, 0, 0, 0, 0, 0]), m.width, 0, ...(m.spot ?? [-1, 0, 0, 0]),
-      ...(m.board ?? [0, 0]), 0, 0, ...(m.stair ?? [0, 0, 0, 0]));
+      ...(m.board ?? [0, 0]), ...(m.door ?? [0, 0]), ...(m.stair ?? [0, 0, 0, 0]));
   }
   for (let i = 0; i < boards.length; i += 8) {
     row(...boards.slice(i, i + 8).flatMap((code) => [...new T.Color("#" + code).toArray(), 0]));
   }
+  for (let i = 0; i < trades.length; i += 32) row(...trades.slice(i, i + 32));
   modules.forEach(({ parts = [] }, i) => parts.forEach((part) => row(...part, i)));
   return new Float32Array(rows);
 }
@@ -91,15 +92,17 @@ const reading = `
 `;
 
 // where the rows of the book begin, and the things that every shader here reads from it.
-function reads({ styles, streets, modules, boards, names }) {
-  const bays = styles.length + streets.length, shops = bays + modules.length;
+function reads({ styles, streets, modules, boards, trades, notes }) {
+  const bays = styles.length + streets.length, shops = bays + modules.length, names = shops + Math.ceil(boards.length / 8);
   return `
   #define STREETS ${styles.length}
   #define BAYS ${bays}
   #define SHOPS ${shops}
   #define SHOP_COUNT ${boards.length}
-  #define PARTS ${shops + Math.ceil(boards.length / 8)}
-  #define NAME_ROWS ${Math.ceil(names / 2)}.
+  #define NAMES ${names}
+  #define NOTES ${notes}
+  #define PARTS ${names + Math.ceil(trades.length / 32)}
+  #define NAME_ROWS ${Math.ceil(trades.length / 2)}.
   uniform highp sampler2D facadeBook;
   vec4 booked(int row, int part) { return texelFetch(facadeBook, ivec2(part, row), 0); }
   // the front of a shop is painted like its board, or it is made of dark metal.
@@ -404,12 +407,18 @@ const wallLooks = `
   vec4 mask = vec4(0.), shape = vec4(.5, .5, 1., 1.);
   vec3 wallTurn = vec3(0., 0., 1.), paneSpot = vec3(0.);
   float wallSun = 1., wallSky = 1., paneRoom = 0.;
+  // the name over a shop, what it sells and the room behind the glass.
+  int name = 0, trade = 0;
   if (which >= 0) {
     vec2 look = at, cell = fract(at), spot = cell * size, gradX = stepX / size, gradY = stepY / size;
     vec4 hole = booked(BAYS + which, 0), deep = booked(BAYS + which, 1), arch = booked(BAYS + which, 2);
     vec4 rail = booked(BAYS + which, 3), place = booked(BAYS + which, 5);
     paneRoom = arch.z;
     shop = paneRoom == 3.;
+    if (shop) {
+      name = nameOf(mixed >> 2, luck.y);
+      trade = int(booked(NAMES + name / 32, name / 4 & 7)[name & 3]);
+    }
     float sunk = 0., lining = 0.;
     if (hangs.x >= 0. && place.x >= 0. && luck.w < hangs.y) {
       // something hangs here: a cooler with its own size, or an awning as wide as the shop.
@@ -506,7 +515,7 @@ const wallLooks = `
   if (shop && mask.g > .5 && which >= 0) {
     vec2 board = booked(BAYS + which, 6).xy;
     vec2 on = (fract(at) - vec2(.5, (board.x + board.y) * .5)) * size;
-    float ink = letters(on, vec2(size.x - .3, (board.y - board.x) * size.y), nameOf(mixed >> 2, luck.y), stepX, stepY);
+    float ink = letters(on, vec2(size.x - .3, (board.y - board.x) * size.y), name, stepX, stepY);
     vec3 colour = inkOn(accent, luck.y);
     paint = mix(paint, colour, ink);
     // some names are tubes and boxes of light, the others stand in the light of a lamp.
@@ -514,7 +523,29 @@ const wallLooks = `
   }
 
   // the glass, and what stands behind it.
-  float pane = mask.b;
+  float pane = mask.b, written = 0.;
+  vec3 writing = vec3(.7);
+  if (shop && pixel < .03 && which >= 0) {
+    // near the door: its steel handle, a plate against kicks, the number over it, the hours, and a sign beside it.
+    vec2 door = booked(BAYS + which, 6).zw * size.x, on = vec2(paneSpot.x - (door.x + door.y) * .5, paneSpot.y);
+    if (door.y > 0.) {
+      vec2 bar = vec2(.02, .36) - abs(vec2(paneSpot.x - door.x - .17, on.y - 1.16));
+      vec2 plate = vec2((door.y - door.x) * .5 - .13, .13) - abs(on - vec2(0., .27));
+      float handle = clamp(min(bar.x, bar.y) / pixel + .5, 0., 1.), kick = clamp(min(plate.x, plate.y) / pixel + .5, 0., 1.);
+      paint = mix(paint, vec3(.24), kick);
+      paint = mix(paint, vec3(.16 + .5 * smoothstep(0., .02, bar.x)), handle);
+      pane *= 1. - max(kick, handle);
+      float hour = floor(on.y / .036);
+      written = step(abs(on.y - 1.62), .15) * step(.5, fract(on.y / .036)) * step(abs(on.x), .06 + .05 * fract(hour * .618));
+      written = max(written, letters(on - vec2(0., 2.58), vec2(1.44, .18), NOTES + 4 + (name & 3), stepX, stepY));
+      vec2 sign = vec2(paneSpot.x - (door.x > size.x - door.y ? door.x - .6 : door.y + .6), on.y - 1.7), rim = vec2(.4, .15) - abs(sign);
+      float card = clamp(min(rim.x, rim.y) / pixel + .5, 0., 1.) * step(.25, luck.x), ink = letters(sign, vec2(2.1, .2), NOTES + (name + bay & 3), stepX, stepY);
+      if (card > written) {
+        written = card;
+        writing = mix(luck.x < .6 ? vec3(.02) : vec3(.34, .02, .02), vec3(.75, .72, .66), ink);
+      }
+    }
+  }
   if (pane > .01) {
     bool open = paneRoom > 2.5, office = paneRoom == 2.;
     // three bays of an office look into the same hall.
@@ -532,13 +563,13 @@ const wallLooks = `
         box.x *= 3.;
       }
       // the rooms of the sheet: six homes, two offices, six shops, two halls.
-      int room = open ? shop ? 8 + int(home.x * 5.99) : 14 + int(home.x * 1.99) : office ? 6 + int(home.x * 1.99) : int(home.x * 5.99);
+      int room = open ? shop ? 8 + (trade >> 4) : 14 + int(home.x * 1.99) : office ? 6 + int(home.x * 1.99) : int(home.x * 5.99);
       if (home.y > .5) {
         spot.x = box.x - spot.x;
         inside = roomBehind(spot, rayWay * vec3(-1., 1., 1.), box, room, pixel);
       } else inside = roomBehind(spot, rayWay, box, room, pixel);
       inside = mix(vec3(.36, .30, .24), inside, clear);
-      if (shop) goods = mix(goods, goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, int(booked(STREETS + (mixed >> 2), luck.z < .5 ? 4 : 5)[int(fract(luck.z * 2.) * 3.99)]), pixel), clear);
+      if (shop) goods = mix(goods, goodsBehind(vec3(paneSpot.xy, .0), rayWay, size, trade & 15, pixel), clear);
       // curtains and blinds. a shop has none.
       if (!open) {
         vec2 share = paneSpot.xy / size;
@@ -553,7 +584,8 @@ const wallLooks = `
     // homes are lit warm, most offices white. by day the lamps of a shop are weak against the street.
     vec3 bulb = mix(vec3(1., .66, .36), vec3(1., .90, .76), step(open ? .3 : office ? .15 : .7, home.z)) * (.5 + .6 * home.y);
     float lamps = on * (open ? max(lamplight * 2.6, .2) : lamplight * 1.7);
-    behind += pane * mix((1. - drawn.x) * inside * (skyAbove * .22 + bulb * lamps) + drawn.x * drawn.y * bulb * lamps * .09, goods.rgb * bulb * lamps * .8, goods.a);
+    paint = mix(paint, writing, written * pane);
+    behind += pane * (1. - written) * mix((1. - drawn.x) * inside * (skyAbove * .22 + bulb * lamps) + drawn.x * drawn.y * bulb * lamps * .09, goods.rgb * bulb * lamps * .8, goods.a);
   }
   diffuseColor.rgb = paint;
 `;
