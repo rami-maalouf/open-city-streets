@@ -256,6 +256,12 @@ export function createWarmup(renderer, scene, signal, changed) {
     timer ??= setTimeout(work);
   }
 
+  function queued(work) {
+    const job = newJob(work);
+    queue([job]);
+    return job.ready;
+  }
+
   // announce these objects, and get the jobs that they wait for. surfaces that are announced
   // together can share a shader.
   function announce(objects) {
@@ -303,11 +309,9 @@ export function createWarmup(renderer, scene, signal, changed) {
     },
     // send a picture to the card between the shaders. the page would stand still if it sent more
     // than the card has room for while that is busy. it resolves once the picture is there.
-    send(bytes, run) {
-      const job = newJob({ run, bytes, materials: [] });
-      queue([job]);
-      return job.ready;
-    },
+    send: (bytes, run) => queued({ run, bytes, materials: [] }),
+    // resolves once the card is through with everything that it got until now.
+    through: () => queued({ run: nothing, materials: [] }),
     // something that stops the page for a while. nobody loses time if the card is busy meanwhile.
     aside(run) {
       asides.push(run);

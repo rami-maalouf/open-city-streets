@@ -262,7 +262,20 @@ function mount(world) {
     else if (!waited && notice.textContent === loadingStreets) label(notice, "");
     return waited > 0;
   }
-  // the first picture takes the loading screen away.
+  // the first picture brings work that the card does only once, and the game would stand still for it. so the
+  // loading screen stays until the card is through.
+  let settled;
+  function settling() {
+    if (settled === undefined) {
+      settled = false;
+      warmup.through().then(() => {
+        settled = true;
+        schedule();
+      });
+    }
+    return !settled;
+  }
+  // the next picture takes the loading screen away.
   let begin;
   const begun = new Promise((done) => (begin = done));
   function shown() {
@@ -467,6 +480,7 @@ function mount(world) {
       if (!warmup.ready()) return;
       picture.draw(scene, camera, busy || fresh);
       fresh = false;
+      if (status.isConnected && settling()) return;
     }
     shown();
     if (flight && !regional && !spotting) drawMap.flight(flight);

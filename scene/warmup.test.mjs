@@ -172,6 +172,19 @@ test("behind a dialog the card gets as much as before the first picture", async 
   expect([slow, quick, seen.drawn.length - before - slow - quick]).toEqual([3, 1, 3]);
 });
 
+test("through waits until the card has done what it got before", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  seen.busy = true;
+  let through = false;
+  const done = warmup.through().then(() => (through = true));
+  await Bun.sleep(30);
+  expect(through).toBe(false);
+  seen.busy = false;
+  await done;
+});
+
 test("the page does its own work while the card is busy", async () => {
   const { seen, warmup, picture } = stand(box("house")), drawn = [];
   seen.translated = false;
