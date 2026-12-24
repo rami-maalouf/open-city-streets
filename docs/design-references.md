@@ -10,7 +10,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 
 | Order | Experiment | Source | Status |
 | --- | --- | --- | --- |
-| 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | Proposed |
+| 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | [In game, `62c8b6f`](#the-wind-on-final) |
 | 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | Proposed |
 | 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
 | 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
@@ -34,6 +34,20 @@ The clip opens under a low cloud ceiling. Around 18 seconds, the glider skims op
 Toronto already has [altitude-dependent weather and clouds](../README.md#flying) and assisted landings. Try a runway windsock and lateral drift driven by the same wind. Start with calm and two opposite steady winds in an optional approach challenge. Keep the ordinary assisted landing available. If the windsock is too small on final, test a nearer cue such as smoke drifting along the waterfront.
 
 **Pass when** reversing the wind reverses both the visible cue and uncorrected drift, calm reproduces the original approach, and a new player can predict the direction of drift before the correction prompt appears. Check from the cockpit on a phone as well as desktop.
+
+### The wind on final
+
+**In game at `62c8b6f`.** Press **B** in a flight. A buoy 200 m in front of runway 08 burns with orange smoke. At the start of the approach the windsock beside the runway is too small to see, so the smoke is the cue and the windsock confirms it later.
+
+![The same moment on final from the cockpit, with the wind from the left and from the right](screenshots/crosswind.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| The wind turns around | Smoke, windsock, leaves and rain point the other way. Ten seconds without steering put the two aircraft 114 m apart, one on each side |
+| Calm air | The practice equals the ordinary approach in every tick of the simulation |
+| The cue comes before the answer | The prompt asks for the wind until 900 m before the runway. Only then it names the side and the key |
+| Phone, held upright | The smoke stands in the middle of the windscreen above the instruments, for both sides |
+| A nose that points into the wind | It lands, then swings onto the line of the runway |
 
 ## AERIS
 
