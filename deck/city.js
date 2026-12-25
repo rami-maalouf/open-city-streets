@@ -360,7 +360,8 @@ function mount(world) {
     }
     regional?.position(driver);
     if (regional) {
-      regional.update(driver, dt, hour, flight, liveAir(flight, dt, conditions.planes));
+      // the land is here before the aircraft.
+      regional.update(driver, dt, hour, flight, liveAir?.(flight, dt, conditions.planes) ?? 0);
     } else if (flight) {
       airfield(flight, dt, hour);
       // nobody else uses the runway while the player stands beside it.
