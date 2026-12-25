@@ -1,26 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { openLife } from "../../pack/life.mjs";
+import { onDeck } from "../../pack/stage.mjs";
 
-// the regional build places shared modules and the selected city in one deck, and a file of the city wins. this brings
-// only the modules that the test loads. the whole deck of five cities is a thousand files, and that took more than
-// thirty seconds on a busy drive.
-const scene = join(import.meta.dir, "../..");
-async function stage(dir, city, names) {
-  const places = [join(scene, city, "deck"), join(scene, city), join(scene, "editions/world"), join(scene, "../deck")];
-  const known = new Set();
-  async function bring(name) {
-    if (known.has(name)) return;
-    known.add(name);
-    const found = await Promise.all(places.map((place) => Bun.file(join(place, name)).exists()));
-    const text = await Bun.file(join(places[found.indexOf(true)], name)).text();
-    await Bun.write(join(dir, name), text);
-    await Promise.all([...text.matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)].map(([, next]) => bring(next)));
-  }
-  await Promise.all(names.map(bring));
-}
 const focus = { x: 0, z: 0, speed: 0, carX: 110, carZ: 110, carHeading: 0, spectating: true };
 const paths = {
   walks: Array.from({ length: 10 }, (_, i) => [
@@ -31,14 +12,10 @@ const paths = {
 };
 
 for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
-  test(city + " applies local activity to traffic and to stable sidewalk occupants", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "city-activity-"));
-    try {
-      await stage(dir, city, ["location.js", "activity-profile.js", "traffic-flow.js", "foot-traffic.js"]);
-      const { place } = await import(join(dir, "location.js"));
-      const { activityAt } = await import(join(dir, "activity-profile.js"));
-      const { demand } = await import(join(dir, "traffic-flow.js"));
-      const { footTraffic } = await import(join(dir, "foot-traffic.js"));
+  const modules = ["location.js", "activity-profile.js", "traffic-flow.js", "foot-traffic.js"];
+  test(city + " applies local activity to traffic and to stable sidewalk occupants", () =>
+    onDeck(city, modules, async (load) => {
+      const [{ place }, { activityAt }, { demand }, { footTraffic }] = await Promise.all(modules.map(load));
       place.activityAt = activityAt;
       const life = openLife({ footways: paths });
       const traffic = demand(life);
@@ -64,8 +41,5 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
       }
       if (city === "dubai") expect(count(20.5)).toBeGreaterThan(count(14.5));
       if (city === "beirut") expect(traffic(0, 0, 8.5)).toBeGreaterThan(traffic(0, 0, 11.5));
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 30_000); // a busy machine needs more than the usual five seconds.
+    }), 30_000); // a busy machine needs more than the usual five seconds.
 }

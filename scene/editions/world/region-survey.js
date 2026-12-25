@@ -246,3 +246,17 @@ export function readSurvey(bytes) {
   }
   return { columns: { names, kinds, name, kind, first, points }, buildings, rest };
 }
+
+// a piece of a road is flat, but the ground has edges, and the wheels feel them. so where one lies below a road,
+// smaller parts follow it: so many along each piece, and as many across it.
+export function partsOf(height, [x, z, u, v], half, pieces) {
+  const long = Math.hypot(u - x, v - z), at = (t, q) => height(x + t * (u - x) - (q * (v - z)) / long, z + t * (v - z) + (q * (u - x)) / long);
+  let most = 0, a = at(0, -half), b = at(0, half);
+  for (let m = 1; m <= pieces; m++) {
+    const end = m / pieces, mid = (m - 0.5) / pieces, c = at(end, half), d = at(end, -half);
+    const off = [at(mid, 0) - (a + c) / 2, at(mid, -half) - (a + d) / 2, at(mid, half) - (b + c) / 2, at(end, 0) - (c + d) / 2];
+    most = Math.max(most, ...off.map(Math.abs));
+    [a, b] = [d, c];
+  }
+  return Math.min(8, Math.max(1, Math.ceil(most / 0.06)));
+}

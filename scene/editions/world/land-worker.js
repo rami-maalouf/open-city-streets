@@ -252,7 +252,8 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   if (level < 0) {
     const inside = ([r, c, w, d]) => Math.max(-r, -c, r - size[0], c - size[1]) < (w + d) / 2;
     // the survey of the game holds the houses at the roads, the tile holds the others. those have
-    // no walls in the game, so they rise only for an eye that looks down on them.
+    // no walls in the game, so they rise only for an eye that looks down on them. a driver sees
+    // their roofs far away, and close to the road their lots are empty.
     const near = Array.from({ length: roofs.length / 6 }, (_, k) => roofs.subarray(6 * k, 6 * k + 6)).filter(inside),
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
@@ -262,7 +263,7 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     // grass is lower than anything else that stands here.
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
-    build(all, strokes, size, colour, { x, y, parts, row, col });
+    build(flying || level > finest ? all : near, strokes, size, colour, { x, y, parts, row, col });
   } else {
     board.putImageData(picture, 0, 0);
     streets(board, size, strokes, asphalt);
@@ -436,11 +437,11 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
         trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096, 1 - ramp(light, 0.03, 0.085)]);
       }
-  // a roof is flat, whatever the slope below it does, and no grass stands on a road.
+  // a roof is flat, whatever the slope below it does, and no grass stands on a road or at a wall in a paved place.
   for (let k = 0; k < marks.length; k += 4)
     if (marks[k] > 20) {
       shape[k] = shape[k + 1] = 128;
-      shape[k + 3] = marks[k];
+      shape[k + 3] = marks[k + 1] > 40 ? 0 : marks[k];
     } else if (marks[k + 1] > 40) shape[k + 3] = 0;
     else if (marks[k + 1] > 12) shape[k + 3] = Math.min(shape[k + 3], 3);
   return trees;

@@ -79,6 +79,7 @@ export async function geography(city, root, source, place) {
     await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
     own = { ...survey, ...city, lines };
     delete own.valley;
+    delete own.models;
     country = strips;
   }
   const runwayPairs = {};
