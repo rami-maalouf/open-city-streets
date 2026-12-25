@@ -9,7 +9,7 @@ import { packSurvey } from "./region-survey.mjs";
 import { levelOf, rasterOf } from "./raster.mjs";
 import { cutStrips } from "./strips.mjs";
 import { reach, regionGround } from "./world/region-ground.js";
-import { Roads, chunkMap, joinSurvey, lotsOf, readSurvey, sortChunks, tile } from "./world/region-survey.js";
+import { Roads, chunkMap, joinSurvey, lotsOf, readSurvey, settle, sortChunks, tile } from "./world/region-survey.js";
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -25,6 +25,7 @@ export function landOf(survey, level, strips = [], custom) {
   const { columns, buildings, rest } = readSurvey(survey);
   const data = { ...Object.fromEntries(rest.map(([name, text]) => [name, JSON.parse(text)])), roads: new Roads(columns), buildings };
   const chunks = chunkMap(sortChunks(data));
+  settle(chunks, lotsOf(data).flat());
   for (const strip of strips) joinSurvey(chunks, data, strip, custom);
   return regionGround(data, level, chunks);
 }
@@ -144,7 +145,6 @@ export async function geography(city, root, source, place) {
   // the streets of the city, and the tests know all of them. flat land without a house needs no square.
   const houses = survey.buildings.concat(lotsOf(survey).flat());
   assert.ok(houses.every(([, , w, d]) => reach(w, d) < tile), "a house is larger than a chunk");
-  assert.ok(!country.some(({ buildings }) => buildings.some((house) => place.customBuilding?.(house))), "a strip has a house with a model of its own");
   const land = landOf(packed, level, country, place.customBuilding),
     squares = [];
   for (let i = 0; i < land.rows; i++) for (let j = 0; j < land.cols; j++) squares.push([i, j, land.square(i, j)]);

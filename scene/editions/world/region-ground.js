@@ -2,7 +2,7 @@
 // stand there. it asks for the squares around the player, see logic/src/ground.rs, and the page makes them
 // from what it has anyway. so a larger region needs neither a larger program nor a second download.
 // scene/editions/region.mjs writes the squares of the start and of the tests with the same code.
-import { cell, clearOf, key, lotsOf, tile } from "./region-survey.js";
+import { cell, clearOf, key, tile } from "./region-survey.js";
 
 // the first number that differs decides.
 const inOrder = (a, b) => {
@@ -20,12 +20,12 @@ export function sideOf(step) {
   return side;
 }
 
-// chunks are the houses of the survey, see chunkMap. some houses are not in them: lots with a house of their own
-// kind, and houses with a model of their own. level() is how high the land is at a place.
-export function regionGround({ raster, core, airports, modelled = [], ...rest }, level, chunks) {
+// chunks are the houses of the survey, see chunkMap and settle. only the houses of the city with a model of their
+// own are not in them. level() is how high the land is at a place.
+export function regionGround({ raster, core, airports, modelled = [] }, level, chunks) {
   const { north, west, step: [down, across], cells: [rows, cols], side, unit } = raster;
   const clear = clearOf(core, airports);
-  const others = [...lotsOf(rest), modelled].flat().filter(([x, z]) => clear(x, z));
+  const others = modelled.filter(([x, z]) => clear(x, z));
 
   // every house that reaches into a box, in centimetres and always in the same order. it brings the height of its roof.
   function housesIn(x0, z0, x1, z1) {
@@ -37,10 +37,11 @@ export function regionGround({ raster, core, airports, modelled = [], ...rest },
     };
     for (let i = cell(x0 - tile); i <= cell(x1 + tile); i++)
       for (let j = cell(z0 - tile); j <= cell(z1 + tile); j++) {
-        const houses = chunks.get(key(i, j))?.houses ?? [];
+        const { houses = [], homes = [] } = chunks.get(key(i, j)) ?? {};
         for (let k = 0; k < houses.length; k += 6) take(houses, k);
+        for (const home of homes) if (clear(home[0], home[1])) take(home, 0);
       }
-    for (const lot of others) take(lot, 0);
+    for (const house of others) take(house, 0);
     return found.sort(inOrder);
   }
 

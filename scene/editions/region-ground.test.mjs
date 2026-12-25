@@ -52,7 +52,9 @@ function open(bytes, side) {
 for (const city in rasters)
   test(`the simulation gets every height and every house of ${city} from the page`, async () => {
     const { raster, strips, own, level } = await region(city), { north, west, step: [down, across], cells, side, unit } = raster;
-    const custom = own.buildings[own.buildings.length >> 1], isCustom = (house) => house === custom;
+    // two houses have a model of their own, one in the city and one in the country, beside those of the survey.
+    const middle = ({ buildings }) => buildings[buildings.length >> 1], custom = middle(own), hotel = strips.length && middle(strips.at(-1));
+    const isCustom = (house) => house === custom || house === hotel || house.length > 6;
     const land = landOf(packSurvey(own, isCustom), level, strips, isCustom);
     expect([land.rows * side, land.cols * side]).toEqual(cells);
     expect(side * Math.max(down, across)).toBeGreaterThanOrEqual(600);
@@ -73,7 +75,8 @@ for (const city in rasters)
       const all = list.filter(([x, z]) => clear(x, z));
       expect(all.length).toBeGreaterThan(list === country ? 0 : 20000);
       for (let n = 0; n < all.length; n += Math.ceil(all.length / 400)) {
-        const [x, z, w, d, , angle] = n || !clear(custom[0], custom[1]) ? all[n] : custom, { houses } = squareAt(x, z);
+        const own = list === country ? hotel : custom;
+        const [x, z, w, d, , angle] = n || !clear(own[0], own[1]) ? all[n] : own, { houses } = squareAt(x, z);
         const found = houses.find((h) => h[0] === Math.round(x * 100) && h[1] === Math.round(z * 100) && h[2] === Math.round(w * 100));
         expect(found?.[3]).toBe(Math.round(d * 100));
         expect(found[5]).toBe(Math.round(angle * 1e4));

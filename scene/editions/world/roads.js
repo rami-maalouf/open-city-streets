@@ -7,7 +7,7 @@ import { createGrowth, whole } from "./pace.js";
 import { depth, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
-import { cell, chunkMap, joinSurvey, key, lotsOf, sortChunks, tile } from "./region-survey.js";
+import { cell, chunkMap, joinSurvey, key, lotsOf, settle, sortChunks, tile } from "./region-survey.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad, shoulders } from "./open-road.js";
 
@@ -25,11 +25,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
   const gap = (x, z) => Math.max(north - x, east - z, x - south, z - west);
   const chunks = chunkMap(sorted),
     slopes = new Map();
-  for (const lots of lotsOf(data))
-    for (const lot of lots) {
-      const chunk = chunks.get(key(cell(lot[0]), cell(lot[1])));
-      (chunk.homes ??= []).push(lot);
-    }
+  settle(chunks, lotsOf(data).flat());
   // the way along a road to each of its points.
   function lengthsOf(r) {
     if (!slopes.has(r)) {

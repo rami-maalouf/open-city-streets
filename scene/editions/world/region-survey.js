@@ -101,6 +101,14 @@ export function chunkMap({ ids, refs, firstRef, houses, firstHouse }) {
 // lots with a house of their own kind. they lie in lists of their own.
 export const lotsOf = ({ hills, eastBay, campus }) => [hills?.homes, eastBay?.lots, campus?.lots].map((lots) => lots ?? []);
 
+// a house that has no row in its chunk stands beside them: on a lot of its own kind, or with a model of its own.
+export function settle(chunks, houses) {
+  for (const house of houses) {
+    const chunk = chunks.get(key(cell(house[0]), cell(house[1])));
+    if (chunk) (chunk.homes ??= []).push(house);
+  }
+}
+
 // whether a house may stand at a place: neither in the district, which has its own, nor on an airfield.
 export function clearOf([north, east, south, west], airports) {
   const runways = airports.flatMap((site) => site.runways);
@@ -147,7 +155,9 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
   for (const lots of lotsOf(rest)) for (const [x, z] of lots) add(cell(x), cell(z));
   for (const house of buildings) {
     const [x, z] = house;
-    if (clear(x, z) && !custom?.(house)) add(cell(x), cell(z)).houses.push(...house);
+    if (!clear(x, z)) continue;
+    const { houses } = add(cell(x), cell(z));
+    if (!custom?.(house)) houses.push(...house);
   }
   const list = [...chunks.values()],
     ids = Int32Array.from(chunks.keys());
@@ -176,6 +186,7 @@ export function joinSurvey(chunks, { roads, airports, core }, { roads: ways, bui
       added.push(square);
     }
   }
+  if (custom) settle(chunks, buildings.filter(custom));
   return added;
 }
 
