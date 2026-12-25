@@ -25,7 +25,7 @@ const words = {
 export function surroundings({ context, scene, open, dress, look, prepare, where, arrive, fly }) {
   const { view, signal } = context;
   const pace = createPace(signal), dock = atlasDock(), early = new AbortController();
-  let here = false, settled = false, aloft = false, land, air;
+  let here = false, settled = false, aloft = false;
 
   // the button is there from the start, and so is its key. the atlas listens to both as soon as it is built,
   // but it hears nothing until everything stands.
@@ -79,7 +79,7 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
       if (!kinds.has(known)) kinds.set(known, []);
       kinds.get(known).push(node);
     }
-    const ready = [];
+    const ready = settled ? [skins(models)] : [];
     for (const parts of kinds.values()) {
       ready.push(prepare(parts));
       await pace.rest();
@@ -94,11 +94,12 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
     return { region, models, airports: world.airports };
   }
   // the shader of the aircraft is the largest of all, and the picture stops for it. so it comes when nobody drives,
-  // and with it the airports around the city, where aircraft stand.
+  // and with it the airports around the city, where aircraft stand. for a flight that somebody waits for, both come
+  // together with the land.
   async function rise({ region, models, airports }) {
     await pace.calm(where);
     settled = true;
-    await models.prepareAircraft(context.renderer);
+    await skins(models);
     do {
       look(region);
       await pace.rest();
@@ -107,15 +108,16 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
     aloft = true;
     fly(models, airports);
   }
-  // after an error the next try begins again.
-  const bringLand = () => (land ??= bring().catch((error) => {
-    land = undefined;
-    throw error;
-  }));
-  const bringAir = () => (air ??= bringLand().then(rise).catch((error) => {
-    air = undefined;
-    throw error;
-  }));
+  // whoever asks again gets the same work. after an error the next try begins again.
+  function once(work) {
+    let running;
+    return (given) => (running ??= work(given).catch((error) => {
+      running = undefined;
+      throw error;
+    }));
+  }
+  const bringLand = once(bring), bringAir = once(() => bringLand().then(rise));
+  const skins = once((models) => models.prepareAircraft(context.renderer));
   const flying = (why) => why === "flight" || why === "arrival";
   return {
     patience: 60000,
@@ -127,6 +129,7 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
     load(attempt, why) {
       const relax = () => (pace.hurry = false);
       pace.hurry = true;
+      settled ||= flying(why);
       attempt.addEventListener("abort", relax, { once: true });
       return (flying(why) ? bringAir() : bringLand()).finally(relax);
     },
