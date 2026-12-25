@@ -1,14 +1,26 @@
 import { expect, test } from "bun:test";
-import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLife } from "../../pack/life.mjs";
 
-// the regional build places shared modules and the selected city in one deck.
+// the regional build places shared modules and the selected city in one deck, and a file of the city wins. this brings
+// only the modules that the test loads. the whole deck of five cities is a thousand files, and that took more than
+// thirty seconds on a busy drive.
 const scene = join(import.meta.dir, "../..");
-const shared = (await readdir(join(scene, "../deck"))).filter(
-  (name) => name.endsWith(".js") && name !== "location.js",
-);
+async function stage(dir, city, names) {
+  const places = [join(scene, city, "deck"), join(scene, city), join(scene, "editions/world"), join(scene, "../deck")];
+  const known = new Set();
+  async function bring(name) {
+    if (known.has(name)) return;
+    known.add(name);
+    const found = await Promise.all(places.map((place) => Bun.file(join(place, name)).exists()));
+    const text = await Bun.file(join(places[found.indexOf(true)], name)).text();
+    await Bun.write(join(dir, name), text);
+    await Promise.all([...text.matchAll(/(?:from|import)\s*\(?\s*"\.\/([\w-]+\.js)"/g)].map(([, next]) => bring(next)));
+  }
+  await Promise.all(names.map(bring));
+}
 const focus = { x: 0, z: 0, speed: 0, carX: 110, carZ: 110, carHeading: 0, spectating: true };
 const paths = {
   walks: Array.from({ length: 10 }, (_, i) => [
@@ -22,13 +34,7 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"]) {
   test(city + " applies local activity to traffic and to stable sidewalk occupants", async () => {
     const dir = await mkdtemp(join(tmpdir(), "city-activity-"));
     try {
-      const stage = (source, name) => copyFile(join(scene, source, name), join(dir, name));
-      // match the build order so new material imports also resolve in the test deck.
-      await Promise.all(shared.map((file) => stage("../deck", file)));
-      await stage("editions/world", "activity-profile.js");
-      for (const file of ["location.js", "signs.js", "courses.js"]) await stage(city, file);
-      const own = await readdir(join(scene, city, "deck"));
-      for (const file of own.filter((name) => name.endsWith(".js"))) await stage(city + "/deck", file);
+      await stage(dir, city, ["location.js", "activity-profile.js", "traffic-flow.js", "foot-traffic.js"]);
       const { place } = await import(join(dir, "location.js"));
       const { activityAt } = await import(join(dir, "activity-profile.js"));
       const { demand } = await import(join(dir, "traffic-flow.js"));
