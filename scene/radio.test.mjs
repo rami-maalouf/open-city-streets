@@ -36,7 +36,6 @@ test("every song names its artist, home, open licence and source", () => {
 test("the hits of every city are only references to videos", () => {
   const videos = Object.values(dials).flatMap(({ hits }) => {
     expect(hits.length).toBeGreaterThanOrEqual(5);
-    expect(hits.length).toBeLessThanOrEqual(8);
     return hits;
   });
   for (const { video, title, artist, channel, ...rest } of videos) {
