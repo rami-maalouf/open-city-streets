@@ -66,16 +66,18 @@ export function survey(way, district, { parking = [], stride = strides.event, le
 export function eventWays(district, options) {
   const directions = streetGraph(district.roads);
   return (entry) => {
-    const way = directions(...eventStops(entry));
+    const way = entry.way ? route(ownWay(entry.way)) : directions(...eventStops(entry));
     return way && survey(way, district, options);
   };
 }
 
-// courses are { id, stops, stride, length }. the text goes into a file for deck/course-file.js.
+const ownWay = ({ name, points }) => points.map((point) => ({ point, name }));
+
+// courses are { id, stops, stride, length }, or a way of their own. the text goes into a file for deck/course-file.js.
 export function driveCourses(courses, district, { parking, height } = {}) {
   const search = streetSearch(district.roads), file = sheet();
-  for (const { id, stops, stride, length } of courses) {
-    const line = search(...stops);
+  for (const { id, stops, stride, length, way } of courses) {
+    const line = way ? ownWay(way) : search(...stops);
     if (!line) throw Error("no way through the stops of " + id);
     // the game reads whole centimetres, so measure along those.
     for (const step of line) step.point = step.point.map(n => Math.round(n * 100) / 100);

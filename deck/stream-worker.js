@@ -23,7 +23,8 @@ function send(result) {
   postMessage(result, [...large]);
 }
 
-async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages }) {
+// births asks for the year of every corner too, and only for that when the cell is here already.
+async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages, births, only }) {
   const control = new AbortController();
   running.set(id, control);
   try {
@@ -42,9 +43,17 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages })
     if (control.signal.aborted) return;
     if (kind === "far") return send({ id, far: readFar(packed, MeshoptDecoder, x, z) });
     const cell = readCell(packed, MeshoptDecoder), metres = positions(cell, x, z);
+    let born;
+    if (births) {
+      const { yearsOf } = await import("./past-worker.js");
+      born = await yearsOf(cell, metres);
+      if (control.signal.aborted) return;
+      if (only) return send({ id, births: born });
+    }
     rehouse(cell, rowPages);
     joinPlates(cell, streets);
     const result = {
+      births: born,
       id, positions: metres, normals: cell.normals, uv: cell.uv, corners: cell.corners, rows: cell.rows,
       box: bounds(cell.parts), parts: drawable(cell.parts, cornerPages),
       copies: copied.length ? copyParts(cell, metres, new Set(copied)) : [],

@@ -14,7 +14,7 @@ const directions = streetGraph(district.roads);
 const events = cityEvents(eventWays(district));
 const life = openLife({ district });
 const arrive = (point) => roadArrival(point, life, district.bounds);
-const { queen, west, port, garden, crown, lastboat, gallery, express, dundas, slide, pickup } =
+const { queen, west, port, garden, crown, lastboat, gallery, express, dundas, slide, pickup, bay } =
   Object.fromEntries(events.map((c) => [c.id, c]));
 
 // the grid is acknowledged at 0 ms. samples after green use simulation ticks.
@@ -47,7 +47,7 @@ function finish(run, seconds = 60, place = 1) {
 
 test("every event has a distinct road grid facing forward and ordered checkpoints up to the finish", () => {
   expect(events.filter((c) => c.type === "race")).toHaveLength(7);
-  expect(events.filter((c) => c.type !== "race")).toHaveLength(9);
+  expect(events.filter((c) => c.type !== "race")).toHaveLength(10);
   expect(new Set(events.map((c) => c.id)).size).toBe(events.length);
   expect(new Set(events.map(({ grid }) => [grid.x, grid.z].join())).size).toBe(events.length);
   for (const { grid, route } of events) {
@@ -317,12 +317,13 @@ test("career stars unlock the city final, retain the best rated run and persist 
   expect(restored.results.get("queen")).toEqual({ stars: 3, ticks: 3000 });
 });
 
-test("all sixteen events can be completed for 48 stars without farming retries", () => {
+test("all seventeen events can be completed for 51 stars without farming retries", () => {
   const profile = career(events, { getItem: () => null, setItem() {} });
   for (const course of events) {
     expect(profile.locked(course)).toBeFalse();
     const run = launch(course);
     if (course.type === "speed") sample(run, 60, 40, { speed: 49 });
+    if (course.type === "time") for (const { year, along } of course.photos) sample(run, 60, along - 15, { year });
     if (course.type === "drift") {
       for (let t = 6; t <= 360; t += 6) sample(run, t, t / 6, { speed: 10, slip: 0.6 });
     }
@@ -330,7 +331,29 @@ test("all sixteen events can be completed for 48 stars without farming retries",
     expect(profile.save(run)).toBe(3);
     expect(profile.save(run)).toBe(0);
   }
-  expect(profile.stars()).toBe(48);
+  expect(profile.stars()).toBe(51);
+});
+
+test("a time run finds a photograph only near its place and in its year, and pays for both without a crash", () => {
+  const [first, second] = bay.photos;
+  const drive = (...steps) => {
+    const run = launch(bay);
+    for (const [along, input] of steps) sample(run, 60, along, input);
+    return finish(run);
+  };
+  const both = [[first.along - 10, { year: 1903 }], [second.along + 5, { year: 1906 }]];
+  expect(drive(...both)).toMatchObject({ found: [1903, 1904], stars: 3 });
+  expect(drive(...both, [600, { year: 1960, impact: 0.6 }])).toMatchObject({ crashed: true, stars: 2 });
+  expect(drive(both[0], [second.along, { year: 1912 }])).toMatchObject({ found: [1903], stars: 1 });
+  // too early on the street, too slow and too fast at the place.
+  expect(drive([first.along, { year: 1890 }], [second.along, { year: 1897 }]).stars).toBe(0);
+  expect(drive([first.along - 60, { year: 1903 }], [second.along, { year: 1950 }])).toMatchObject({ found: [], stars: 0, reason: "No photograph found" });
+  const run = launch(bay);
+  sample(run, 60, 200, { year: 1940 });
+  expect(objective(run, null, 200)).toBe("1903 is 123 km/h · photograph in 140 m");
+  sample(run, 90, first.along, { year: 1903 });
+  expect(objective(run, null, first.along + 1)).toBe("1904 is 122 km/h · photograph in 70 m");
+  expect(objective(run, null, 600)).toBe("1 / 2 photographs · Stop at Old City Hall");
 });
 
 test("a harder rival tier replaces an easier result with the same stars, and an easier one never replaces it", () => {

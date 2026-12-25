@@ -190,7 +190,7 @@ function coursesOf(trials, events, eventStops) {
   const length = Math.max(...Object.values(chassis).map(({ halfLength }) => halfLength));
   return { courses: [
     ...trials.map(({ id, stops }) => ({ id: "trial/" + id, stops, stride: strides.trial, length })),
-    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), stride: strides.event })),
+    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), way: event.way, stride: strides.event })),
   ] };
 }
 

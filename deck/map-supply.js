@@ -12,9 +12,10 @@ const patience = 1000;
 
 // asked(kind) gives the cells that the simulation waits for, "-7_2 -7_1", the nearest first.
 // call what comes back when they may have changed.
-export function supplyMap({ pieces, directory, asked, signal, give = givePiece }) {
-  const kinds = Object.keys(pieces), last = {}, jobs = new Map();
-  const files = new Map(kinds.flatMap((kind) => pieces[kind].map(([x, z, hash]) => [`${kind} ${x} ${z}`, pieceFile(kind, x, z, hash)])));
+// other brings the text of a kind that has no files of its own.
+export function supplyMap({ pieces, directory, asked, signal, give = givePiece, other = {} }) {
+  const kinds = [...Object.keys(pieces), ...Object.keys(other)], last = {}, jobs = new Map();
+  const files = new Map(Object.keys(pieces).flatMap((kind) => pieces[kind].map(([x, z, hash]) => [`${kind} ${x} ${z}`, pieceFile(kind, x, z, hash)])));
 
   async function bring(id) {
     const job = {}, file = files.get(id);
@@ -22,7 +23,8 @@ export function supplyMap({ pieces, directory, asked, signal, give = givePiece }
     for (let wait = patience; ; wait *= 2) {
       try {
         // the lake has neither walls nor roofs, and the simulation must hear that too.
-        const text = file ? await readText(new URL(file, directory), signal) : "";
+        const [kind, x, z] = id.split(" ");
+        const text = other[kind] ? await other[kind](`${x}_${z}`) : file ? await readText(new URL(file, directory), signal) : "";
         if (jobs.get(id) === job) give(`${id} ${text}`);
       } catch (error) {
         if (!signal.aborted) console.warn("the simulation still waits for", file, error);

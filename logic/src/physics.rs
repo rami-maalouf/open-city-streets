@@ -31,6 +31,10 @@ const WALK_SPEED: f32 = 1.8;
 const RUN_SPEED: f32 = 5.6;
 
 const IDLE: f32 = 900.;
+// the present counts to its end, so that the newest tower of the map stands while the car does.
+const PRESENT: f32 = 2027.;
+// toronto became a city in this year. nobody drives further back.
+const FIRST: f32 = 1834.;
 
 #[derive(Clone, Copy, Default, Data)]
 struct Parked {
@@ -256,6 +260,28 @@ impl Driver {
             && body_points(point, heading, spec)
                 .into_iter()
                 .all(|p| self.street_contact(p, spec.half_width, None).is_none())
+    }
+
+    // one kilometre per hour is one year: a car that stands is in the present, and one at 123 km/h
+    // is in 1904. the city needs a moment to follow the speed.
+    pub fn travel(&mut self, through_time: bool, dt: f32) {
+        let year = &mut self.ground.year;
+        if !through_time {
+            *year = 0.;
+            return;
+        }
+        let want = (PRESENT - self.velocity.length() * 3.6).clamp(FIRST, PRESENT);
+        if *year == 0. {
+            *year = PRESENT;
+        }
+        *year += (want - *year) * (dt / (0.22 + dt));
+        if (want - *year).abs() < 0.02 {
+            *year = want;
+        }
+    }
+
+    pub fn year(&self) -> f32 {
+        self.ground.year
     }
 
     pub fn damage(&self) -> f32 {
@@ -521,6 +547,9 @@ impl Driver {
 
     fn street_contact(&self, p: Vec2, radius: f32, ignore: Option<u32>) -> Option<Contact> {
         let mut hit = contact(&self.ground, p, radius, &self.knocked_down);
+        if !self.ground.parked_cars() {
+            return hit;
+        }
         for (id, car) in self.parked_near(p) {
             if Some(id) == ignore {
                 continue;
@@ -844,10 +873,13 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
     let Some(near) = ground.around(p) else {
         return hit;
     };
-    for [x, z, r] in near.obstacles() {
+    let furnished = ground.furnished();
+    // the trees stay in every year. what is thinner is a post of a shelter or a sign.
+    for [x, z, r] in near.obstacles().filter(|o| furnished || o[2] > 0.21) {
         circle(&mut hit, p - Vec2::new(x, z), r + radius);
     }
-    for prop in near.props() {
+    let props = near.props().filter(|_| furnished);
+    for prop in props.chain(ground.old_poles(p)) {
         let mut pole = None;
         circle(&mut pole, p - prop.at, prop.radius + radius);
         if let Some(c) = pole.filter(|_| knocked_down.binary_search(&prop.id).is_err()) {
@@ -863,7 +895,20 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
     for outline in near.walls() {
         footprint(&mut hit, p, radius, outline);
     }
+    for corners in ground.old_houses(p) {
+        let mut wall = None;
+        footprint(&mut wall, p, radius, corners);
+        // no car comes this deep into a wall in one step. the house rose around it, so let it out.
+        if let Some(c) = wall.filter(|c| c.depth < radius + 1.2) {
+            deepest(&mut hit, c);
+        }
+    }
     hit
+}
+
+#[cfg(test)]
+pub(crate) fn touches(ground: &Ground, p: Vec2, radius: f32) -> bool {
+    contact(ground, p, radius, &[]).is_some()
 }
 
 #[cfg(test)]

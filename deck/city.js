@@ -13,7 +13,7 @@ import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
-import { journey, startGrid, setFlightHandling, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
+import { journey, startGrid, setFlightHandling, setPast, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
@@ -148,6 +148,8 @@ function mount(world) {
     }
     return farPlanes?.(here, seconds, dt, conditions.planes);
   }
+  // the old city of a drive through time, once somebody has started one, and the run that is on.
+  let past, openPast, travelling = null, relaunch;
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -201,6 +203,12 @@ function mount(world) {
       resize();
     }
   }
+  // a dialog covers the city while something large gets ready.
+  function prepare(paused) {
+    world.toggleAttribute("data-preparing", paused);
+    warmup.rest(paused);
+    changePause(paused, "scenery");
+  }
   view.addEventListener("drive-solo", () => {
     online = null;
     schedule();
@@ -251,7 +259,7 @@ function mount(world) {
     },
   });
   const conditions = cityConditions(view, { schedule, signal });
-  for (const file of ["conditions", "events", "controllers", "garage", "flight-speed", "map-explorer", "pause", "radio", "hud"]) {
+  for (const file of ["conditions", "events", "controllers", "garage", "flight-speed", "map-explorer", "past", "pause", "radio", "hud"]) {
     const css = document.createElement("link");
     css.rel = "stylesheet";
     css.href = new URL(file + ".css", import.meta.url).href;
@@ -466,6 +474,7 @@ function mount(world) {
     if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
     parking.follow(camera);
     const flying = props.update(driver, dt, camera);
+    const ageing = past?.update(driver, hour, dt, damage);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
     if (view.dataset.flying !== String(props.active)) view.dataset.flying = String(props.active);
@@ -486,6 +495,7 @@ function mount(world) {
       animating ||
       racing ||
       flying ||
+      ageing ||
       inbound?.moving ||
       planes ||
       subject.speed ||
@@ -636,6 +646,7 @@ function mount(world) {
     const nextBroken = tell("broken") || "";
     const damage = Number(tell("damage")) || 0;
     const ticks = Number(tell("ticks")) || 0;
+    const year = Number(tell("year")) || 0;
     // nobody reads the speedometer here, but its number changes as often as the others.
     tell("speed");
     if (
@@ -644,6 +655,7 @@ function mount(world) {
         parked === nextParked &&
         nextBroken === broken &&
         damage === pose?.damage &&
+        year === pose?.year &&
         room === pose?.room &&
         ticks === pose?.ticks)
     )
@@ -708,6 +720,7 @@ function mount(world) {
       room,
       sky: conditions.kind,
       damage,
+      year,
       ...garage?.selection,
       carriageway,
       roadY,
@@ -1043,7 +1056,10 @@ function mount(world) {
     ({ city, lighting, weather, detail } = streetParts);
     // a journey may start before anything shows, and it waits for the streets of its place.
     const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
-    supply = supplyMap({ pieces: index.pieces, directory, asked, signal });
+    supply = supplyMap({
+      pieces: index.pieces, directory, asked, signal,
+      other: { past: (cell) => import("./past.js").then(({ oldGround }) => oldGround(cell)) },
+    });
     supply();
     town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
     const directions = createDirections(new URL(townFile(index, "streets"), directory), signal);
@@ -1072,7 +1088,40 @@ function mount(world) {
     const samples = new T.Group();
     samples.visible = false;
     scene.add(samples.add(props.samples(city.furniture)));
+    openPast = aerialScenery({
+      signal,
+      scenery: {
+        words: () => ["Old Toronto", "Loading the streets of 1903…"],
+        patience: 90000,
+        here: () => !!past,
+        rest() {},
+        dispose: () => past?.dispose(),
+        async load() {
+          const { createPast } = await import("./past.js");
+          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal });
+        },
+      },
+      pause: prepare,
+      resume: () => relaunch(),
+      leave() {
+        openPast();
+        focus();
+      },
+    });
     races = createRaces(view, scene, cars[0], { routes, directions }, {
+      // true when the old city is here. otherwise it loads, and calls again.
+      past(again) {
+        relaunch = again;
+        return openPast("past");
+      },
+      // the run of a drive through time, or nothing for every other drive.
+      travel(course) {
+        if (travelling === course) return;
+        if (!travelling !== !course) setPast(!!course);
+        travelling = course;
+        past?.open(course);
+        schedule();
+      },
       eye: camera.position,
       bay: parking.bay,
       pace,
@@ -1266,11 +1315,7 @@ function mount(world) {
       ensureScenery = aerialScenery({
         signal,
         scenery,
-        pause(paused) {
-          world.toggleAttribute("data-preparing", paused);
-          warmup.rest(paused);
-          changePause(paused, "scenery");
-        },
+        pause: prepare,
         resume(why) {
           if (why === "atlas") regional.toggle(true);
           readPose();

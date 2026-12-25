@@ -1,0 +1,193 @@
+// a drive through time. one kilometre per hour is one year: a car that stands is in the present, and at
+// 123 km/h the street is the one of 1903. a faster one goes on to the first years of the city.
+//
+// the simulation turns the speed into a year and knows which walls stand then, see logic/src/ground.rs.
+// this shows the city of that year. nothing here loads before somebody starts such a run, and all the
+// numbers of it go to the graphics card behind a dialog.
+import * as T from "./three.js";
+import { photoAt } from "./events.js";
+import { oldTown, tower } from "./past-town.js";
+import { ageCorners, ageFilm, ageHeights, ageRows, film, present, year } from "./past-look.js";
+import { say } from "./words.js";
+
+const { sin, cos, min, max, abs } = Math;
+const clamp = (v) => max(0, min(1, v));
+const smooth = (a, b, v) => {
+  const t = clamp((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+// the pictures of the photographers. at is the top of the tower of old city hall and horizon the height of
+// the eye, both in pixels of the file. edge is the part of the file that the picture fills.
+const prints = {
+  1903: {
+    file: "bay-1903.jpg", at: [190.3, 354.5], horizon: 465, edge: [2, 2, 706, 556],
+    title: "Bay Street, about 1903", credit: "Alexander W. Galbraith · City of Toronto Archives, Series 409, Item 61",
+  },
+  1904: {
+    file: "bay-1904.jpg", at: [571, 467], horizon: 635.6, edge: [8, 24, 1034, 790],
+    title: "Bay Street, April 1904, after the Great Fire", credit: "William James · City of Toronto Archives, Fonds 1244, Item 2",
+  },
+};
+async function develop({ file, edge: [x, y, w, h], ...print }, signal) {
+  const response = await fetch(new URL("./past/" + file, import.meta.url), { signal });
+  if (!response.ok) throw Error(file + " returned " + response.status);
+  const picture = await createImageBitmap(await response.blob());
+  const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }), ctx = canvas.getContext("2d");
+  ctx.drawImage(picture, x, y, w, h, 0, 0, w, h);
+  picture.close();
+  // its borders fade into the street.
+  ctx.globalCompositeOperation = "destination-in";
+  for (const [u, v, stops] of [[w, 0, [0, 0.12, 0.88, 1]], [0, h, [0, 0.08, 0.86, 1]]]) {
+    const fade = ctx.createLinearGradient(0, 0, u, v);
+    stops.forEach((at, i) => fade.addColorStop(at, i % 3 ? "#000f" : "#0000"));
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const map = Object.assign(new T.CanvasTexture(canvas), { generateMipmaps: false, minFilter: T.LinearFilter });
+  return { ...print, map, w, h, at: [print.at[0] - x, print.at[1] - y], horizon: print.horizon - y };
+}
+
+// what stands in the streets of today and leaves them: from which year on it is gone, and when it is
+// whole again.
+const leaving = [
+  [/^street-|^lamp-/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars|pedestrians)$/, 1981, 1992],
+];
+const depth = 14;
+
+export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal }) {
+  const plates = Promise.all(Object.entries(prints).map(async ([taken, print]) => [+taken, await develop(print, signal)]));
+  const [town, rows, albums] = await Promise.all([oldTown(signal), city.age(), plates]);
+  signal.throwIfAborted();
+  const pictures = new Map(albums), { geometry } = city;
+  // every wall, roof and tower of today sinks in its own year, also what a new street brings later.
+  city.dress((mesh) => {
+    if (mesh.geometry !== geometry) return;
+    ageCorners(mesh.material);
+    if (mesh.name === "asphalt") mesh.customDepthMaterial = ageCorners(new T.MeshDepthMaterial({ side: T.DoubleSide }));
+  });
+  for (const name of ["facade-parts", "facade-rails"]) ageRows(scene.getObjectByName(name).material, rows);
+  for (const { material } of lighting.heights) ageHeights(material);
+  const ending = picture.age(ageFilm);
+
+  film.print.value = albums[0][1].map;
+  for (const { map } of pictures.values()) renderer.initTexture(map);
+  town.show(present, false);
+  const known = [scene.getObjectByName("city"), scene.getObjectByName("facade-parts"), scene.getObjectByName("facade-rails")];
+  const things = [];
+  for (const root of known) root.traverse((node) => node.isMesh && things.push(node));
+  warmup.pass([ending, ...lighting.heights], () => picture.draw(new T.Scene(), new T.PerspectiveCamera()));
+  await Promise.all([city.join(...town.meshes), warmup.add(things)]);
+  await warmup.through();
+  signal.throwIfAborted();
+
+  const ui = document.createElement("div");
+  ui.className = "past";
+  ui.hidden = true;
+  ui.innerHTML = `<output class="past-year" aria-label="Year"></output>
+    <div class="past-print" role="status"><b></b><span></span></div>`;
+  view.append(ui);
+  const label = ui.querySelector(".past-year"), caption = ui.querySelector(".past-print"), [title, credit] = caption.children;
+
+  let course = null, shaded = 0, measured = 0, stale = false, shown = null, told = null, until = 0;
+  const point = new T.Vector3();
+  const onScreen = (x, y, z) => {
+    point.set(x, y, z).project(camera);
+    return [point.x * 0.5 + 0.5, point.y * 0.5 + 0.5, point.z];
+  };
+
+  // the city moves with the year. its shadows follow twelve times a second, and the wide map of light four times.
+  function move(now, time) {
+    if (abs(year.value - now) > 0.01) {
+      year.value = now;
+      stale = true;
+    }
+    if (!stale || time - shaded < 80) return;
+    shaded = time;
+    renderer.shadowMap.needsUpdate = true;
+    if (time - measured < 250) return;
+    measured = time;
+    lighting.renew();
+    stale = false;
+  }
+  function clear(now) {
+    for (const child of scene.children) for (const [name, gone, whole] of leaving) if (name.test(child.name)) {
+      const y = -depth * (1 - smooth(gone, whole, now));
+      if (child.position.y === y) continue;
+      child.position.y = y;
+      if (!child.matrixAutoUpdate) child.updateMatrix();
+    }
+  }
+  // a photograph hangs in the view so that its tower and its horizon meet those of the street.
+  function hang(photo, dt) {
+    const { flash, share, print, place } = film;
+    if (photo && photo !== shown) {
+      flash.value = 1;
+      print.value = pictures.get(photo.year).map;
+      say(title, pictures.get(photo.year).title);
+      say(credit, pictures.get(photo.year).credit);
+      told = photo.year;
+      until = performance.now() + 5200;
+    }
+    shown = photo;
+    flash.value = max(0, flash.value - dt / 0.38);
+    share.value = clamp(share.value + (photo ? dt / 0.1 : -dt / 0.35));
+    if (told && (abs(year.value - told) > 9 || performance.now() > until)) told = null;
+    caption.classList.toggle("shown", !!told);
+    if (!share.value) return;
+    const { w, h, at: [x, y], horizon } = [...pictures.values()].find(({ map }) => map === print.value);
+    camera.updateMatrixWorld();
+    const [u, v, far] = onScreen(tower.x, tower.y, tower.z), level = onScreen(tower.x, camera.position.y, tower.z)[1];
+    const scale = (v - level) / (horizon - y), wide = scale / camera.aspect;
+    if (far >= 1 || !(scale > 0)) share.value = 0;
+    else place.value.set([u - wide * x, v - scale * (h - y), 1 / (wide * w), 1 / (scale * h)]);
+  }
+
+  return {
+    // start a run, or go back to the present with nothing.
+    open(run) {
+      course = run;
+      ui.hidden = !run;
+      if (!run) town.show(present, false);
+      told = shown = null;
+      Object.assign(film.flash, { value: 0 });
+      Object.assign(film.share, { value: 0 });
+    },
+    // true while the picture still changes. driver is where the car stands, in the street or in a replay.
+    update(driver, hour, dt, broken) {
+      const now = course && driver.year ? driver.year : present;
+      if (!course && year.value === present && !stale) return false;
+      const time = performance.now();
+      move(now, time);
+      clear(now);
+      town.show(now, !!course);
+      if (course) {
+        town.fall(broken);
+        film.day.value = 1 - 0.86 * max(smooth(20.2, 21.8, hour), 1 - smooth(5, 6.4, hour));
+        film.car.value.set([driver.x, driver.z, sin(driver.heading), cos(driver.heading)]);
+        const facing = [sin(driver.heading), -cos(driver.heading)], ahead = [tower.x - driver.x, tower.z - driver.z];
+        const north = facing[0] * ahead[0] + facing[1] * ahead[1] > 0.75 * Math.hypot(...ahead);
+        hang(north ? photoAt(course, driver) : null, dt);
+        // the present counts to its end, see physics.rs.
+        say(label, String(shown?.year ?? Math.round(min(present - 1, now - 0.5))));
+      }
+      return stale || film.flash.value > 0 || film.share.value > 0 || !!told;
+    },
+    dispose: () => ui.remove(),
+  };
+}
+
+// what the simulation needs of the old city, by the cell.
+let ground;
+export async function oldGround(cell) {
+  ground ??= fetch(new URL("./past/ground.json", import.meta.url)).then((response) => {
+    if (!response.ok) throw Error("the old ground returned " + response.status);
+    return response.json();
+  });
+  try {
+    return (await ground)[cell] ?? "";
+  } catch (error) {
+    ground = null;
+    throw error;
+  }
+}

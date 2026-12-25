@@ -240,6 +240,12 @@ function sweeper(renderer, city, changed) {
   return {
     advance,
     prepare,
+    // the drawings of the city from above, for whoever changes how high it is. renew draws all of them again.
+    heights: plan.children,
+    renew() {
+      drawn.fill(-1);
+      late = true;
+    },
     texture: field.texture,
     turn(direction) {
       sun.copy(direction);
@@ -262,7 +268,7 @@ function sweeper(renderer, city, changed) {
 export function createDaylight(renderer, city, changed) {
   const supported = renderer.isWebGLRenderer &&
     ["EXT_color_buffer_float", "EXT_color_buffer_half_float"].some((name) => renderer.extensions.has(name));
-  if (!supported) return { attach() {}, prepare() {}, turn() {}, follow() {}, update() {}, settle() {}, dispose() {} };
+  if (!supported) return { heights: [], renew() {}, attach() {}, prepare() {}, turn() {}, follow() {}, update() {}, settle() {}, dispose() {} };
   const field = sweeper(renderer, city, changed);
   light.reachMap.value = field.texture;
   light.reachSpan.value.set(span, span);
@@ -284,6 +290,8 @@ export function createDaylight(renderer, city, changed) {
   }
   return {
     attach,
+    heights: field.heights,
+    renew: field.renew,
     prepare: field.prepare,
     turn: field.turn,
     follow: field.follow,

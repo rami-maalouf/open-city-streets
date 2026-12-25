@@ -524,5 +524,5 @@ export function createTime(scene, renderer, city, changed) {
     reach.prepare(pass);
     lights.prepare(pass);
   }
-  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, heights: reach.heights, renew: reach.renew, dispose: reach.dispose };
 }

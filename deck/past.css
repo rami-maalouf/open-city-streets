@@ -1,0 +1,85 @@
+.past[hidden] {
+  display: none;
+}
+.past-year {
+  position: absolute;
+  /* above the speed, because that is where the year comes from. */
+  right: 24px;
+  bottom: 108px;
+  color: #fff;
+  font-size: clamp(54px, 7vw, 88px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  text-shadow: 0 2px 18px #0009;
+  pointer-events: none;
+}
+.past-print {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  max-width: min(440px, 56vw);
+  transform: translate(-50%, 8px);
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: #0e1c2cd9;
+  color: #fff;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+.past-print.shown {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.past-print b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.past-print span {
+  display: block;
+  margin-top: 3px;
+  color: #c2d4e3;
+  font-size: 12px;
+}
+/* the map, a list of races, a replay of something else or a result covers the street. */
+.road-view:not([data-replay]):has(.event-picker:not([hidden]), .atlas[aria-expanded="true"], .event-result:not([hidden])) .past {
+  visibility: hidden;
+}
+@media (max-height: 480px) {
+  .past-year {
+    top: 62px;
+    bottom: auto;
+    font-size: 46px;
+  }
+  .past-print {
+    bottom: 84px;
+    padding: 7px 14px;
+  }
+  .past-print b {
+    font-size: 13px;
+  }
+  .past-print span {
+    margin-top: 1px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 510px) {
+  .past-year {
+    top: 124px;
+    bottom: auto;
+    font-size: 50px;
+  }
+  .past-print {
+    bottom: 200px;
+    max-width: 74vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .past-print {
+    transition: none;
+  }
+}

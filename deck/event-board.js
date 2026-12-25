@@ -16,6 +16,7 @@ const symbols = {
   fragile: '<path d="M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7 5l10 5"/>',
   speed: '<path d="M3 18a10 10 0 1 1 18 0M12 15l5-7M6 13h1m5-6v1m5 5h1"/><circle cx="12" cy="15" r="2"/>',
   drift: '<path d="M3 20C2 11 23 14 10 3m0 18c-1-5 20-8 7-18" stroke-dasharray="5 3"/>',
+  time: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l-3 2M9 2h6M5 5 3 7"/>',
   shuttle: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/>',
 };
 const icon = (path) =>
@@ -122,8 +123,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   const facts = (c) =>
     metres(c.route.length) +
     " · " +
-    c.route.gates.length +
-    " gates · " +
+    (c.photos ? c.photos.length + " photographs · " : c.route.gates.length + " gates · ") +
     (c.type === "race"
       ? tiers[tierOf(c)].name.toUpperCase()
       : c.limit
@@ -225,7 +225,7 @@ export function eventBoard(root, scene, state, profile, controls) {
    ${race ? '<div class="tiers" role="radiogroup" aria-label="Rival difficulty">' + tierNames.map((key) => '<button type="button" role="radio" data-tier="' + key + '" aria-checked="' + (key === tierOf(c)) + '">' + tiers[key].name + "</button>").join("") + "</div>" : ""}
    ${race ? '<div class="lineup">' + drivers.map((d) => '<div><i style="background:' + d.color + '"></i><b>' + d.name + "</b><span>" + d.style + "</span></div>").join("") + "</div>" : ""}
    ${record ? '<div class="prior">' + medal(record.stars) + " Best · " + (record.tier && tiers[record.tier] ? tiers[record.tier].name + " · " : "") + clock(record.ticks) + "</div>" : ""}
-   </div><div class="detail-actions"><button type="button" class="play-event" ${locked ? "disabled" : ""}>${locked ? "Earn " + (c.unlock - profile.stars()) + " more stars" : race ? "Race now" : "Start job"}</button>
+   </div><div class="detail-actions"><button type="button" class="play-event" ${locked ? "disabled" : ""}>${locked ? "Earn " + (c.unlock - profile.stars()) + " more stars" : race ? "Race now" : c.photos ? "Start run" : "Start job"}</button>
    <button type="button" class="route-event">Set GPS</button></div>`;
     el(".all-events").onclick = () => {
       filter = 0;
@@ -424,6 +424,12 @@ export function objective(run, field, along, controls) {
       return "Drift " + (Math.floor(run.slide * 10) / 10).toFixed(1) + " / " + c.target + " s";
     case "fragile":
       return "Cargo " + run.cargo + "% · " + passed + " gates";
+    case "time": {
+      const next = c.photos.find((photo) => photo.along > along && !run.found.includes(photo.year));
+      if (!next) return run.found.length + " / " + c.photos.length + " photographs · Stop at " + c.dropoff;
+      // the present counts as nought.
+      return next.year + " is " + (2026 - next.year) + " km/h · photograph in " + Math.round((next.along - along) / 5) * 5 + " m";
+    }
     case "shuttle":
       return (c.stops.includes(c.route.gates[run.passed]) ? "Pickup ahead · " : "") + passed + " gates";
     default:

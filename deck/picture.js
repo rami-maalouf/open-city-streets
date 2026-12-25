@@ -375,6 +375,9 @@ const develop = `
     c = c * .9825 + textureLod(glare, glow, 0.).rgb * (.035 * dim);
     c = sqrt(c * (gain / (dim + gain * peak(c))));
     c = textureLod(table, c * ${(1 - 1 / 32).toFixed(5)} + ${(0.5 / 32).toFixed(6)}, 0.).rgb;
+    #ifdef PAST
+    c = film(c);
+    #endif
     // half a step of grain hides the steps of a slow gradient.
     gl_FragColor = vec4(c + (noise(gl_FragCoord.xy + 5.588238 * turn) - .5) / 255., 1.);
   }`;
@@ -657,6 +660,7 @@ export function createPicture(renderer) {
   const lit = { last: { value: null }, lastGlare: { value: null }, pace: { value: new T.Vector2() } }, soften = pass(lit, halo, measure);
   const glare = { value: null };
   const finish = pass({ picture, glare, table: { value: table.texture }, copied: between, size, turn: turned, lamplight: light.lamplight }, develop, eye);
+  const ending = passes.at(-1);
   const before = { value: null }, beforeFar = { value: null }, beforeLens = { value: new T.Matrix4() }, squares = { value: 0 };
   const march = pass({ ...light, before, beforeFar, beforeLens, fresh: squares }, cloudRays.fragmentShader, cloudRays.vertexShader, { glslVersion: "300 es" });
   const layer = { value: 0 };
@@ -830,6 +834,11 @@ export function createPicture(renderer) {
       if (fresh) make(now, history[k], true);
       picture.value = history[k].texture;
       finish(null);
+    },
+    // the last pass, for a picture that is a film: deck/past-look.js adds its code. it reads how far things are.
+    age(change) {
+      change(ending.material, { depth, back: unlens, frame });
+      return ending;
     },
     dispose() {
       for (const target of targets) target.dispose();

@@ -125,6 +125,8 @@ export function createStream({ files, arena, open, show, hide, changed, signal }
       limit = most;
       request();
     },
+    // the memory of a file that is here.
+    pages: (file) => (held.get(file)?.state === "here" ? held.get(file).pages : null),
     // the files that a view still waits for.
     missing: test => wanted.filter(file => held.get(file)?.state !== "here" && test(file)),
     count: () => ({

@@ -345,6 +345,9 @@ export function roadLook(city) {
           line = max(line, stripe(past + 2.77, .46, px.x) * cover(min(held - from, street.wide - held) - .17, 9., px.y));
       }
     }
+    #ifdef PAST
+    line *= smoothstep(1924., 1938., yearNow);
+    #endif
     if (line > 0.) {
       float hold = .78 + .5 * (years.b - .5) - .3 * bands - .5 * crack + .3 * (flakes - 1.) * near - .35 * smoothstep(.45, .9, wear.g);
       line *= (.12 + .88 * smoothstep(.18, .62, hold)) * (1. - plain);
