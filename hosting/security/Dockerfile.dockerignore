@@ -25,6 +25,8 @@
 !deck/*.css
 !deck/*.glb
 !deck/mobile/*.glb
+!deck/characters/*.glb
+!deck/characters/*.webp
 !deck/people/cast.js
 !deck/district.json
 !deck/city/index.json
