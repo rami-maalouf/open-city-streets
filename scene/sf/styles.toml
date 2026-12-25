@@ -73,6 +73,12 @@ planter = 1
 newsbox = 0.5
 bike = 0.3
 
+[lamps]
+# the streets with lamps of their own, see deck/poles.js.
+dragon = ["Grant Avenue"]
+golden = ["Sutter Street", "Post Street", "Geary Street", "Stockton Street", "Maiden Lane"]
+gold = ["Market Street"]
+
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], names = "shops" }
 china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }

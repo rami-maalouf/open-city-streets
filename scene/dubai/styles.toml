@@ -76,6 +76,10 @@ bin = 0.6
 [barriers]
 stone = 2.2
 
+[lamps]
+# the streets with lamps of their own, see deck/poles.js.
+boulevard = ["Sheikh Mohammed bin Rashid Boulevard", "Burj Khalifa Boulevard"]
+
 [streets]
 shops = { wide = ["bazaar", "bazaar", "bazaar", "bazaar"], narrow = ["booth", "booth", "booth", "booth"], door = "lobby", hang = ["awning", 0.12], names = "shops" }
 souk = { wide = ["souk", "souk", "souk", "souk"], narrow = ["souk", "souk", "souk", "souk"], door = "souk", single = true, names = "shops" }

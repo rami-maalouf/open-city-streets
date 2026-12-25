@@ -5,7 +5,8 @@ import { createLife } from "../../deck/life.js";
 import { carGap, points, readLife, reach, units } from "../../deck/life-file.js";
 import { kinds as fences } from "../../deck/barriers.js";
 import { spots } from "../../deck/furniture.js";
-import { floor, furniture, signalHeads } from "../../deck/props.js";
+import { polesOf } from "../../deck/poles.js";
+import { floor, furniture } from "../../deck/props.js";
 import { brim, layers } from "../../deck/map-streets.js";
 import { habitat } from "./habitat.mjs";
 import { signalDelays } from "./phases.mjs";
@@ -122,10 +123,10 @@ export function write({ tables, names, x: i, z: j }, name, row, places) {
   }
 }
 
-// crowd(x, z) says how busy a pavement is, one is ordinary. counts are the traffic surveys, and
+// key names the city. crowd(x, z) says how busy a pavement is, one is ordinary. counts are the traffic surveys, and
 // viaducts the middle lines of motorways on pillars.
-export function cutLife({ district, footways, planted = {}, raccoons, crowd = () => 1, counts = [], viaducts = [] }) {
-  const cells = new Map();
+export function cutLife({ key = "toronto-drive", district, footways, planted = {}, raccoons, crowd = () => 1, counts = [], viaducts = [] }) {
+  const cells = new Map(), poles = polesOf(key);
   function cell(x, z) {
     const id = cellNumber(x, z);
     if (!cells.has(id)) cells.set(id, sheet(x, z));
@@ -155,13 +156,15 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
   const still = obstacles.filter(([x, z, r]) => r !== 0.99 || !parking.some(([u, v]) => Math.hypot(x - u, z - v) < 1.29));
   for (const [x, z, r] of still) touch("obstacles", x - r, z - r, x + r, z + r, { x, z, r });
   // the simulation knows a prop and a parked car by its number.
-  props.forEach(({ kind, x, z, angle = 0, side = 1, detailed = false, sign = "" }, id) =>
-    own("props", { id, kind: furniture.indexOf(kind), x, z, angle, side, detailed, sign }));
+  // a pole has one of the looks of its city, and a small thing says when it stands in a park.
+  const lookOf = (kind, look) => (poles.kinds.includes(kind) ? poles.number(kind, look) : look === "park");
+  props.forEach(({ kind, x, z, angle = 0, side = 1, look, sign = "" }, id) =>
+    own("props", { id, kind: furniture.indexOf(kind), x, z, angle, side, look: lookOf(kind, look), sign }));
   // where people can sit or wait, and the way that they look. who uses a thing goes when it falls.
-  props.forEach(({ kind, x, z, angle, detailed }, prop) => {
+  props.forEach(({ kind, x, z, angle, look }, prop) => {
     for (const [use, along, y, out] of spots[kind] ?? []) {
       const dx = Math.cos(angle), dz = -Math.sin(angle);
-      own("spots", { x: x + out * dx - along * dz, y: y + floor(detailed), z: z + out * dz + along * dx, dx: -dx, dz: -dz, use, prop });
+      own("spots", { x: x + out * dx - along * dz, y: y + floor(look === "park"), z: z + out * dz + along * dx, dx: -dx, dz: -dz, use, prop });
     }
   });
   parking.forEach(([x, z, angle], id) => own("parking", { id, x, z, angle }));
@@ -198,11 +201,11 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
     write(cell(cellOf(x), cellOf(z)), "paths", { from: first, to: last, density: crowd(x, z) }, [a, b]);
   }
   // a light that falls takes its lamps with it.
-  const heads = props.flatMap((prop, id) => prop.kind === "signal" ? signalHeads(prop).map(head => ({ ...head, prop: id })) : []);
+  const heads = props.flatMap((prop, id) => prop.kind === "signal" ? poles.heads(prop).map(head => ({ ...head, prop: id })) : []);
   const near = (name, row) => touch(name, row.x - reach[name], row.z - reach[name], row.x + reach[name], row.z + reach[name], row);
   signalDelays(roads, heads).forEach((delay, i) => {
-    const { x, y, z, dx, dz, prop } = heads[i];
-    near("signals", { x, y, z, dx, dz, delay, prop });
+    const { x, y, z, dx, dz, flat, prop } = heads[i];
+    near("signals", { x, y, z, dx, dz, flat, delay, prop });
   });
   for (const [x, z, year, rate, morning, evening] of counts) near("counts", { x, z, year, rate, morning, evening });
   return [...cells.values()];

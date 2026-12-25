@@ -10,6 +10,7 @@ import math
 import random
 import re
 import sys
+import tomllib
 from collections import defaultdict
 
 import bpy
@@ -1055,22 +1056,20 @@ def track_clear(p):
     return not tram_tracks.dwithin(Point(p[0], p[1]), 1.95)
 
 
-def lamp(p, angle, side, detailed=False):
+def lamp(p, angle, side, look=None):
     if not city.clear(p, 0.28) or not track_clear(p):
         return
-    city.prop("lamp", p, angle, side, detailed)
+    city.prop("lamp", p, angle, side, look)
 
 
 signal_sites = []
 
 
-def signals(base, angle, street):
+def signals(base, angle, street, width):
     if not city.clear(base, 0.3) or not track_clear(base):
         return
-    detailed = (-245 < base.x < 95 and -60 < base.y < 640) or (
-        abs(base.y - 910) <= 120 and -1785 < base.x < -1230
-    )
-    signal_sites.append((base, angle, street, detailed))
+    # a wide street has more lamps for its drivers.
+    signal_sites.append((base, angle, street, "wide" if width > 11.5 else None))
 
 
 def promenade():
@@ -1100,8 +1099,8 @@ def promenade():
             box("amber", p, 0.11, 0.25, 0.046, bearing(s))
     for s in range(30, 581, 31):
         right = 270 if s == 278 else s
-        lamp(at(right, curb(right) + 1.05), bearing(right), 1, True)
-        lamp(at(s + 7, -18 if s < 346 else -6.1), bearing(s + 7), -1, True)
+        lamp(at(right, curb(right) + 1.05), bearing(right), 1, "banner")
+        lamp(at(s + 7, -18 if s < 346 else -6.1), bearing(s + 7), -1, "banner")
     for s in range(50, 580, 24):
         p = at(s, 4.57, 0.025)
         box("drain", p, 0.57, 0.86, 0.021, bearing(s))
@@ -1402,7 +1401,10 @@ def crossings(name, width, one, line):
             p, angle = pose(line, s)
             angle += turn
             signals(
-                point(p) + radial(angle) * (width / 2 + 1.02), angle, plate(street)
+                point(p) + radial(angle) * (width / 2 + 1.02),
+                angle,
+                plate(street),
+                width,
             )
 
 
@@ -1432,6 +1434,11 @@ def street_end(line, width, s):
 def streets():
     if city.midtown:
         signs.update(dict.fromkeys(name for name, *_ in city.roads))
+    # some streets have lamps of their own, see deck/poles.js
+    table = tomllib.loads((city.tables / "styles.toml").read_text())
+    looks = {
+        name: look for look, names in table.get("lamps", {}).items() for name in names
+    }
     # deck/street-look.js draws the lines, the joints and the kerb on these two
     surface("asphalt", city.asphalt, 0, 8.2)
     surface("path", city.walk, 0.145, 3)
@@ -1448,7 +1455,7 @@ def streets():
             side = 1 if one or (s // 35) % 2 else -1
             p, angle = pose(line, s, side * (width / 2 + 1.08))
             if not city.near_crossing(Point(p), 14):
-                lamp(point(p), angle, side)
+                lamp(point(p), angle, side, looks.get(name))
 
 
 def waterfront():
@@ -1716,8 +1723,8 @@ else:
 
 
 # append after the other props to preserve their ids in saved replays.
-for base, angle, street, detailed in signal_sites:
-    city.prop("signal", base, angle, detailed=detailed, sign=street)
+for base, angle, street, look in signal_sites:
+    city.prop("signal", base, angle, look=look, sign=street)
 
 for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):

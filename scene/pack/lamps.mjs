@@ -1,9 +1,7 @@
 // where the street lamps of a city shine, for deck/lamps.js.
 import { cellOf, cellKey } from "../../deck/cells.js";
 import { kinds } from "../../deck/lamps.js";
-
-// metres from the ground to the bulb of a street lamp, and from its pole. see deck/props.js.
-const height = 9.56, arm = 3.36;
+import { polesOf } from "../../deck/poles.js";
 
 // some blocks have cooler lamps than their neighbours.
 function cool(x, z) {
@@ -12,14 +10,9 @@ function cool(x, z) {
 }
 
 // the lamps of the streets. each knows the number of its pole.
-export function lampLocations(props) {
-  const lamps = [];
-  props.forEach(({ kind, x, z, angle = 0, side }, id) => {
-    if (kind !== "lamp") return;
-    const reach = side === -1 ? arm : -arm, u = x + reach * Math.cos(angle), v = z - reach * Math.sin(angle);
-    lamps.push({ x: u, y: height, z: v, kind: cool(u, v) ? kinds.led : kinds.warm, id });
-  });
-  return lamps;
+export function lampLocations(props, city = "toronto-drive") {
+  return props.flatMap((prop, id) => prop.kind === "lamp" ? polesOf(city).bulbs(prop).map(({ warm, ...at }) =>
+    ({ ...at, kind: !warm && cool(at.x, at.z) ? kinds.led : kinds.warm, id })) : []);
 }
 
 // match the pole spacing and outreach used by scene/gardiner.py. nobody drives into these.
@@ -37,9 +30,9 @@ export function deckLamps(viaducts) {
 }
 
 // all of them by the cell that they stand in.
-export function cityLamps({ props = [] } = {}, viaducts = []) {
+export function cityLamps({ props = [] } = {}, viaducts = [], city) {
   const cells = new Map();
-  for (const lamp of [...lampLocations(props), ...deckLamps(viaducts)]) {
+  for (const lamp of [...lampLocations(props, city), ...deckLamps(viaducts)]) {
     const key = cellKey(cellOf(lamp.x), cellOf(lamp.z));
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(lamp);

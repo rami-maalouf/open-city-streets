@@ -10,8 +10,8 @@ export const place = {
   slogan: "LEBANON",
   district: "Beirut",
   key: "beirut-drive",
-  // the colour of a sign with the name of a street.
-  streetSign: 0x006344,
+  // the colours of a sign with the name of a street: the plate and its letters.
+  streetSign: [0x1d5fae, 0xffffff],
   latitude: 33.8938,
   longitude: 35.5018,
   timeZone: "Asia/Beirut",

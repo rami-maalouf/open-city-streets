@@ -71,7 +71,7 @@ class Paths:
         for step in (0, 1.5, -1.5, 3, -3):
             x, y = q + out * away + along * step
             if self.free(x, y, REACH[kind]):
-                self.city.prop(kind, (x, y), math.atan2(out[1], out[0]) + (rng.uniform(-0.05, 0.05) if kind == "bin" else 0), detailed=True)
+                self.city.prop(kind, (x, y), math.atan2(out[1], out[0]) + (rng.uniform(-0.05, 0.05) if kind == "bin" else 0), look="park")
                 self.pavement.take(x, y, REACH[kind])
                 self.put_[kind].append((x, y))
                 return True

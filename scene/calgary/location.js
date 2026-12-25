@@ -10,8 +10,8 @@ export const place = {
   slogan: "Wild Rose Country",
   district: "Downtown Calgary",
   key: "calgary-drive",
-  // the colour of a sign with the name of a street.
-  streetSign: 0x006344,
+  // the colours of a sign with the name of a street: the plate and its letters.
+  streetSign: [0x1f4f96, 0xffffff],
   latitude: 51.047,
   longitude: -114.064,
   timeZone: "America/Edmonton",

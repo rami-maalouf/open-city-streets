@@ -2,7 +2,8 @@ import { test, expect } from "bun:test";
 import * as T from "../deck/three.js";
 import { demand, trafficFlow, trafficLights } from "../deck/traffic-flow.js";
 import { cellOf } from "../deck/cells.js";
-import { createProps, signalHeads } from "../deck/props.js";
+import { polesOf } from "../deck/poles.js";
+import { createProps } from "../deck/props.js";
 import survey from "../deck/traffic.json";
 import district from "../deck/district.json";
 import { line } from "../deck/life-file.js";
@@ -59,7 +60,7 @@ test("cross traffic shares signal phases, including amber and all-red clearance"
   ];
   // each lamp hangs on a mast beside the road.
   const props = signals.map(({ x, z, dx, dz }) => {
-    const mast = { kind: "signal", x, z, angle: Math.atan2(-dx, -dz) }, [lamp] = signalHeads(mast);
+    const mast = { kind: "signal", x, z, angle: Math.atan2(-dx, -dz) }, [lamp] = polesOf("toronto-drive").heads(mast);
     return { ...mast, x: 2 * x - lamp.x, z: 2 * z - lamp.z };
   });
   const life = openLife({ district: { roads, props } }), lights = trafficLights(life);
@@ -124,7 +125,7 @@ test("toronto has one breakable assembly per signal site and no duplicate solid 
   const fixed = new Set(district.obstacles.map(([x, z]) => [x, z].join()));
   expect(poles.length).toBeGreaterThan(800);
   expect(poles.every(p => !fixed.has([p.x, p.z].join()))).toBeTrue();
-  expect(heads.length).toBe(poles.length + poles.filter(p => p.detailed).length);
+  expect(heads.length).toBe(poles.length + poles.filter(p => p.look === "wide").length);
   expect(new Set(heads.map(({ prop }) => prop)).size).toBe(poles.length);
   expect(heads.every(h => h.y > 4 && h.y < 6 && Math.abs(Math.hypot(h.dx, h.dz) - 1) < 1e-4)).toBeTrue();
   expect(heads.some(h => Math.hypot(h.x - 21.745, h.z + 268.604) < 85)).toBeTrue();
@@ -132,7 +133,7 @@ test("toronto has one breakable assembly per signal site and no duplicate solid 
 
 test("a signal takes both heads and its sign down, releases traffic and resets independently", () => {
   const pole = { kind: "signal", sign: "bremner", x: 0, z: 0, angle: 0 };
-  const { props, scene, life } = signalScene([{ ...pole, detailed: true }, { ...pole, x: 40 }]);
+  const { props, scene, life } = signalScene([{ ...pole, look: "wide" }, { ...pole, x: 40 }]);
   const lights = trafficLights(life, props.broken);
   lights.step(22);
   const stop = () => lights.signal(-6.6, 20, 0, -1);
@@ -141,8 +142,8 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
     scene.getObjectByName(name).getMatrixAt(index, m);
     return m;
   };
-  const mast = () => matrix("street-twin-signal");
-  // the detailed pole and the plain one are two designs. one mesh holds the names of all.
+  const mast = () => matrix("street-wide-signal");
+  // the pole of a wide street and the plain one are two designs. one mesh holds the names of all.
   expect(scene.getObjectByName("street-names").count).toBe(2);
   const sign = (k = 0) => matrix("street-names", k);
   const other = sign(1);

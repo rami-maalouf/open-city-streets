@@ -7,6 +7,7 @@ import { darkens, glows } from "./air.js";
 import { sendCrowd } from "./crowds.js";
 import { aroundEye, follow } from "./motion.js";
 import { place } from "./location.js";
+import { lensGap } from "./poles.js";
 import { canvasMap } from "./surfaces.js";
 import { lampPosition, lensGlow } from "./lenses.js";
 import { sunlight } from "./time.js";
@@ -244,9 +245,11 @@ export function createTraffic(scene, life, cars, services, broken) {
           obj.position.set(x - 0.018 * dx, signals.y[k], z - 0.018 * dz);
           obj.rotation.set(0, Math.atan2(dx, dz), 0);
           obj.updateMatrix();
+          // the mesh looks at the drivers, so its right is their left.
+          const [left, high] = signals.flat[k] ? [lensGap, 0] : [0, lensGap];
           add(signalMesh, color === "green" ? green : off, 0, 0, 0);
-          add(signalMesh, color === "amber" ? amberLight : off, 0, 0.43, 0);
-          add(signalMesh, color === "red" ? red : off, 0, 0.86, 0);
+          add(signalMesh, color === "amber" ? amberLight : off, left, high, 0);
+          add(signalMesh, color === "red" ? red : off, 2 * left, 2 * high, 0);
         }
       }
       sendCrowd(signalMesh);

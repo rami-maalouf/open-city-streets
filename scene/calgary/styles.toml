@@ -68,6 +68,11 @@ planter = 1.2
 newsbox = 0.25
 bike = 0.15
 
+[lamps]
+# the streets with lamps of their own, see deck/poles.js.
+globe = ["8 Avenue SW", "17 Avenue SW", "4 Street SW"]
+red = ["Centre Street S", "2 Avenue SE", "3 Avenue SE"]
+
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.25], names = "shops" }
 china = { wide = ["stall", "corner", "stall", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }

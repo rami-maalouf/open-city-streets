@@ -3,6 +3,7 @@ import { kinds } from "../../deck/barriers.js";
 import { cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, readLife } from "../../deck/life-file.js";
+import { polesOf } from "../../deck/poles.js";
 import { furniture } from "../../deck/props.js";
 import district from "../../deck/district.json";
 import { clip, cutLife, openLife, writeLife } from "./life.mjs";
@@ -21,11 +22,13 @@ test("every tree, parked car and prop is in the cell where it stands, exactly as
     for (let i = 0; i < (t?.count ?? 0); i++) planted.push([t.x[i], t.z[i], ...(names[t.kind[i]] ? [names[t.kind[i]], t.height[i]] : [])]);
     for (let i = 0; i < (c?.count ?? 0); i++) cars[c.id[i]] = [c.x[i], c.z[i], c.angle[i]];
     for (let i = 0; i < (p?.count ?? 0); i++) props[p.id[i]] = {
-      kind: furniture[p.kind[i]], x: p.x[i], z: p.z[i], angle: p.angle[i], side: p.side[i], detailed: !!p.detailed[i],
+      kind: furniture[p.kind[i]], x: p.x[i], z: p.z[i], angle: p.angle[i], side: p.side[i], look: p.look[i],
       ...(names[p.sign[i]] && { sign: names[p.sign[i]] }),
     };
   }
-  expect(props).toEqual(district.props);
+  const poles = polesOf("toronto-drive");
+  expect(props).toEqual(district.props.map((prop) =>
+    ({ ...prop, look: poles.kinds.includes(prop.kind) ? poles.number(prop.kind, prop.look) : +(prop.look === "park") })));
   expect(cars).toEqual(parking);
   expect(planted.sort()).toEqual([...trees].sort());
 });

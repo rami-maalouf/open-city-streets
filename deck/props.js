@@ -6,11 +6,10 @@ import { sendCrowd } from "./crowds.js";
 import { known, smallThings } from "./furniture.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
+import { polesOf } from "./poles.js";
 import { canvasMap, randomStream, streetName } from "./surfaces.js";
 
 const up = new T.Vector3(0, 1, 0);
-const steel = 0x9ba3a7,
-  dark = 0x252b31;
 const gravity = 9.81;
 const tick = 1 / 120;
 
@@ -42,14 +41,16 @@ function bannerTexture() {
   return map;
 }
 
-// the names of the streets around the player share one picture, white letters on the colour of
-// the city. a sign knows its place in it, and only a new name goes to the graphics card. a sign
+// the names of the streets around the player share one picture, with the colours that the signs of
+// the city have. a sign knows its place in it, and only a new name goes to the graphics card. a sign
 // that nobody can read yet is plain, so the picture has room for the names of any part of any city.
 const columns = 2, rows = 16;
 // metres from which a name can be read, and how many signs get theirs in one frame.
 const legible = 260, written = 2;
 function streetSigns(renderer) {
-  const face = new T.PlaneGeometry(2.76, 0.6).translate(0, 5.92, 0.25), places = [];
+  const { x, y, z, wide, high } = polesOf(place.key).sign, places = [];
+  // drivers read it from both sides.
+  const face = T.mergeGeometries([0, Math.PI].map((turn) => new T.PlaneGeometry(wide, high).translate(0, 0, 0.012).rotateY(turn).translate(x, y, z)));
   const height = mobile ? 128 : 192, width = Math.round(height * 4.6);
   let material, map, page, left = 0;
   function open() {
@@ -65,14 +66,14 @@ function streetSigns(renderer) {
     page = document.createElement("canvas");
     page.width = width;
     page.height = height;
-    material = new T.MeshStandardMaterial({ map, color: place.streetSign });
+    material = new T.MeshStandardMaterial({ map, color: place.streetSign[0] });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float slot;")
         .replace("#include <uv_vertex>", `#include <uv_vertex>
           // the corner of the picture is empty.
           vMapUv = slot < 0.0 ? vec2(-1.0) : (vec2(mod(slot, ${columns}.0), floor(slot / ${columns}.0)) + vMapUv) / vec2(${columns}.0, ${rows}.0);`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
-        "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), texture2D(map, vMapUv).r);");
+        `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${new T.Color(place.streetSign[1]).toArray().map((n) => n.toFixed(4))}), texture2D(map, vMapUv).r);`);
     };
   }
   function paint(name, i) {
@@ -120,108 +121,6 @@ function streetSigns(renderer) {
   };
 }
 
-// each design shares a single metal mesh across the district. the signs have
-// separate front and back faces so the lettering reads correctly both ways.
-function prototype(kind, detailed) {
-  const metal = [];
-  const contacts = [];
-  const rods = [];
-  const lenses = [];
-  let centre, panel;
-  const offset = kind === "lamp" ? -0.58 : kind === "signal" ? -2.15 : 0;
-  function add(shape, colour) {
-    const rgb = new T.Color(colour);
-    const colours = new Float32Array(shape.attributes.position.count * 3);
-    for (let i = 0; i < colours.length; i += 3) rgb.toArray(colours, i);
-    metal.push(shape.setAttribute("color", new T.Float32BufferAttribute(colours, 3)));
-  }
-  function tube(x, y, u, v, r, top = r, colour = steel) {
-    const length = Math.hypot(u - x, v - y);
-    rods.push({
-      start: new T.Vector3(x - offset, y - centre, 0),
-      delta: new T.Vector3(u - x, v - y, 0),
-      radius: r,
-    });
-    const shape = new T.CylinderGeometry(top, r, length, detailed ? 10 : 7);
-    shape.rotateZ(Math.atan2(x - u, v - y)).translate((x + u) / 2, (y + v) / 2, 0);
-    add(shape, colour);
-  }
-  function plate(w, h, x, y, gap) {
-    const front = new T.PlaneGeometry(w, h).translate(x, y, gap);
-    const back = new T.PlaneGeometry(w, h).rotateY(Math.PI).translate(x, y, -gap);
-    panel = T.mergeGeometries([front, back]);
-  }
-  // contact spheres use the local centre of mass as their origin.
-  function support(x, y, radius, z = 0) {
-    contacts.push({ local: new T.Vector3(x - offset, y - centre, z), radius });
-  }
-  if (kind === "lamp") {
-    centre = 4.9;
-    tube(0, 0, 0, 9.4, 0.12, 0.07);
-    tube(0, 9.2, -3.32, 9.74, 0.067);
-    add(new T.BoxGeometry(1.15, 0.18, 0.42).translate(-3.36, 9.71, 0), steel);
-    add(new T.BoxGeometry(1, 0.04, 0.38).translate(-3.36, 9.61, 0), 0xf9f5de);
-    if (detailed) {
-      tube(0, 0, 0, 0.48, 0.205, 0.205, dark);
-      tube(0, 8.15, -2.1, 9.64, 0.058);
-      for (const h of [4.55, 6.55]) {
-        tube(0, h, 0.96, h, 0.036, 0.036, dark);
-        support(0.96, h, 0.04);
-      }
-      plate(0.78, 1.98, 0.52, 5.55, 0.001);
-    }
-    support(0, 0.16, detailed ? 0.2 : 0.12);
-    for (const h of [2.4, 4.7, 7]) support(0, h, 0.12 - h * 0.005);
-    support(0, 9.38, 0.075);
-    support(-3.8, 9.7, 0.215);
-    support(-2.9, 9.7, 0.215);
-  } else if (kind === "signal") {
-    centre = 5.05;
-    tube(0, 0, 0, 7.45, 0.145, 0.08);
-    tube(0, detailed ? 7.32 : 7.18, -7.3, 7.1, 0.11, 0.065);
-    if (detailed) tube(0, 6.1, -4.5, 7.18, 0.075);
-    support(0, 0.14, 0.15);
-    for (const h of [2.4, 4.7, 7.4]) support(0, h, 0.12);
-    for (const x of [-2.4, -4.8, -7.3]) support(x, 7.12, 0.11);
-    add(new T.BoxGeometry(2.81, 0.65, 0.065).translate(0, 5.92, 0.207), steel);
-    for (const x of [-1.35, 1.35]) support(x, 5.92, 0.32, 0.2);
-    rods.push({
-      start: new T.Vector3(-1.38 - offset, 5.92 - centre, 0.2),
-      delta: new T.Vector3(2.76, 0, 0),
-      radius: 0.26,
-    });
-    function head(x, y) {
-      add(new T.BoxGeometry(0.74, 1.69, 0.26).translate(x, y, 0.22), dark);
-      add(new T.BoxGeometry(0.43, 1.33, 0.12).translate(x, y, 0.38), 0xffae08);
-      // dark lenses travel with the housing. traffic overlays the powered colours.
-      const face = detailed ? 0.64 : 0.47;
-      for (const dy of [-0.43, 0, 0.43]) {
-        const lens = new T.CylinderGeometry(0.185, 0.185, face - 0.43, detailed ? 10 : 6);
-        add(lens.rotateX(Math.PI / 2).translate(x, y + dy, (face + 0.43) / 2), 0x15181c);
-      }
-      lenses.push(new T.Vector3(x, y - 0.43, face));
-      for (const dy of [-0.55, 0.55]) support(x, y + dy, 0.35, 0.31);
-      rods.push({
-        start: new T.Vector3(x - offset, y - 0.55 - centre, 0.31),
-        delta: new T.Vector3(0, 1.1, 0),
-        radius: 0.35,
-      });
-    }
-    head(-6.6, 6.25);
-    if (detailed) head(0, 4.6);
-  }
-  return {
-    metal: T.mergeGeometries(metal),
-    panel,
-    lenses,
-    contacts,
-    rods,
-    radius: Math.max(...contacts.map(({ local, radius }) => local.length() + radius)),
-    centre,
-    balance: new T.Vector3(offset, centre, 0),
-  };
-}
-
 // the number of each kind in the files of the city. the first two are tall, and a driver sees them
 // from afar. the others are small things of the pavement, see furniture.js.
 export const furniture = [
@@ -230,27 +129,15 @@ export const furniture = [
 ];
 // the height of a pavement, or of the ground in a park.
 export const floor = (park) => (park ? 0.03 : 0.145);
-const special = { lamp: "banner", signal: "twin-signal" };
-export const designOf = (kind, detailed) => (detailed && special[kind]) || (kind === "lamp" || kind === "signal" ? kind : "things");
-
-// the heads of a traffic light, from its place in the street.
-export function signalHeads({ x, z, angle = 0, side, detailed }) {
-  const yaw = angle + (side === -1 ? Math.PI : 0), dx = -Math.sin(yaw), dz = -Math.cos(yaw);
-  const stand = new T.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
-  return prototype("signal", detailed).lenses.map((lens) => {
-    const { x, y, z } = lens.applyMatrix4(stand);
-    return { x, y, z, dx, dz };
-  });
-}
-
 // draw the furniture of the streets around the player. one mesh holds all things of a design, so
 // a full corner costs no more draws than an empty one. in each frame it takes those that the
 // camera can see, and what stands close by from every side, because the mirrors look back.
 const afar = 550, close = 60, shaded = 300;
 const room = 768;
 function street(scene, renderer) {
-  const metal = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.58, roughness: 0.38 });
-  const designs = new Map(), signs = streetSigns(renderer), things = smallThings(scene);
+  // paint and old zinc are dull, so only a little of their light is a mirror.
+  const metal = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.28, roughness: 0.46 });
+  const poles = polesOf(place.key), designs = new Map(), signs = streetSigns(renderer), things = smallThings(scene);
   function crowd(name, geometry, material, count = room) {
     const mesh = new T.InstancedMesh(geometry, material, count);
     mesh.name = "street-" + name;
@@ -266,19 +153,16 @@ function street(scene, renderer) {
     return parts;
   }
   const made = new Map();
-  function design(kind, detailed) {
-    const key = designOf(kind, detailed);
-    if (!made.has(key)) {
-      const model = prototype(kind, detailed);
-      made.set(key, { ...model, key, parts: partsOf(model) });
-    }
-    return made.get(key);
+  function design(kind, look) {
+    const model = poles.model(kind, look);
+    if (!made.has(model)) made.set(model, { ...model, parts: partsOf(model) });
+    return made.get(model);
   }
   // the meshes of a design come with the first thing that needs them. a second set throws the
   // shadows, because these also fall into the picture from things beside it.
   function stock(model) {
     if (!designs.has(model)) {
-      const meshes = model.parts.map((part) => crowd(model.key, ...part)), shades = model.parts.map((part) => crowd(model.key, ...part));
+      const meshes = model.parts.map((part) => crowd(model.name, ...part)), shades = model.parts.map((part) => crowd(model.name, ...part));
       for (const shade of shades) {
         shade.castShadow = true;
         shade.name += "-shadow";
@@ -304,9 +188,9 @@ function street(scene, renderer) {
         mesh.setMatrixAt(mesh.count++, lens.identity());
         group.add(mesh);
       };
-      for (const kind in special) for (const detailed of [false, true]) {
-        const key = designOf(kind, detailed);
-        if (stock.includes(key)) for (const part of design(kind, detailed).parts) one(key, ...part);
+      for (const kind of poles.kinds) for (const look of poles.looks(kind)) {
+        const name = poles.nameOf(kind, look);
+        if (stock.includes(name)) for (const part of design(kind, look).parts) one(name, ...part);
       }
       if (stock.includes("things")) group.add(things.sample());
       if (stock.includes("names")) one("names", ...signs.parts(1));
@@ -317,17 +201,17 @@ function street(scene, renderer) {
       dirty = true;
       const groups = new Map(), small = [];
       for (let i = 0; i < props.count; i++) {
-        const kind = furniture[props.kind[i]], x = props.x[i], z = props.z[i], tall = kind in special;
+        const kind = furniture[props.kind[i]], x = props.x[i], z = props.z[i], tall = poles.kinds.includes(kind);
         if (!tall && !known(kind)) continue;
         // blender's xy ground becomes x,-z. the mast points toward the road. a small thing stands on
-        // the pavement, or with detailed on the ground of a park.
-        const yaw = props.angle[i] + (props.side[i] === -1 ? Math.PI : 0), base = tall ? 0 : floor(props.detailed[i]);
+        // the pavement, or on the ground of a park.
+        const yaw = props.angle[i] + (props.side[i] === -1 ? Math.PI : 0), base = tall ? 0 : floor(props.look[i]);
         const start = new T.Matrix4().makeRotationY(yaw).setPosition(x, base, z), item = { id: props.id[i], kind, x, z, start, at: start.clone() };
         if (!tall) {
           small.push(item);
           continue;
         }
-        const model = design(kind, props.detailed[i]), sign = names[props.sign[i]];
+        const model = design(kind, props.look[i]), sign = names[props.sign[i]];
         if (!groups.has(model)) groups.set(model, { model, items: [], box: new T.Box3() });
         const { items, box } = groups.get(model);
         items.push(Object.assign(item, { design: model, sign: sign && !unnamed.test(sign) ? sign : undefined, slot: -1 }));

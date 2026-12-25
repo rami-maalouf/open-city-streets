@@ -19,7 +19,7 @@ import { cellKey, coverSide } from "../../deck/cells.js";
 import { strides } from "../../deck/course-file.js";
 import { MeshoptDecoder } from "../../deck/meshopt.js";
 import { cityPavement } from "../../deck/pavement.js";
-import { designOf } from "../../deck/props.js";
+import { polesOf } from "../../deck/poles.js";
 import { shortName } from "../../deck/route.js";
 import { budget, roomFor } from "../../deck/scenery.js";
 import { chassis } from "../../deck/vehicle-data.js";
@@ -94,7 +94,7 @@ export async function packScenery(sources, directory, map = {}) {
     kept.add(file);
     return Bun.write(join(directory, file), bytes);
   };
-  const list = [], lamps = cityLamps(map.district, map.viaducts), ways = map.key ? cutWays(map.district, map.key) : new Map();
+  const list = [], lamps = cityLamps(map.district, map.viaducts, map.key), ways = map.key ? cutWays(map.district, map.key) : new Map();
   for (const { x, z, life, ...parts } of [...cells.values()].sort((a, b) => a.x - b.x || a.z - b.z)) {
     const row = [x, z];
     const store = async (kind, { vertices, corners, bytes, hash }, top, ...surfaces) => {
@@ -164,7 +164,8 @@ export async function packScenery(sources, directory, map = {}) {
   }
   for (const file of await readdir(directory)) if (!kept.has(file)) await unlink(join(directory, file));
   // the game prepares the shaders of these before a street brings the first one.
-  const furniture = [...new Set(props.flatMap(({ kind, detailed, sign }) => [designOf(kind, detailed), ...(sign ? ["names"] : [])]))].sort();
+  const poles = polesOf(map.key ?? "toronto-drive");
+  const furniture = [...new Set(props.flatMap(({ kind, look, sign }) => [poles.kinds.includes(kind) ? poles.nameOf(kind, look) : "things", ...(sign ? ["names"] : [])]))].sort();
   const index = { version: 2, kinds: [...shapes, "life"], town, bounds, furniture, materials, cells: list, far, pieces, cover: map.cover && coverSide };
   const files = cityFiles(index);
   index.room = Object.fromEntries(Object.keys(budget).map(size => [size, roomFor(files, size, far.length > 0)]));

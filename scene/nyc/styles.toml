@@ -68,6 +68,10 @@ moped = 0.4
 cart = 0.12
 bike = 0.3
 
+[lamps]
+# the streets with lamps of their own, see deck/poles.js.
+crook = ["5th Avenue", "Madison Avenue", "Broadway"]
+
 [streets]
 shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], names = "shops" }
 plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }

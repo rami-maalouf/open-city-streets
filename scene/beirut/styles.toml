@@ -78,6 +78,10 @@ generator = 0.25
 [barriers]
 stone = 2.1
 
+[lamps]
+# the streets with lamps of their own, see deck/poles.js.
+lantern = ["Avenue de Paris", "Général de Gaulle Avenue", "Paris Avenue"]
+
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 # canvas hangs over some of the shops.

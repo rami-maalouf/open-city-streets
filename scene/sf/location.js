@@ -10,8 +10,8 @@ export const place = {
   slogan: "The Golden State",
   district: "Embarcadero",
   key: "sf-drive",
-  // the colour of a sign with the name of a street.
-  streetSign: 0x006344,
+  // the colours of a sign with the name of a street: the plate and its letters.
+  streetSign: [0x006344, 0xffffff],
   latitude: 37.794,
   longitude: -122.397,
   timeZone: "America/Los_Angeles",

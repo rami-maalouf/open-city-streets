@@ -338,7 +338,8 @@ def tree(p, kind, height):
     planted.append([*local(p), kind, round(height, 2)])
 
 
-def prop(kind, p, angle, side=1, detailed=False, sign=None):
+def prop(kind, p, angle, side=1, look=None, sign=None):
+    """look is one of the designs in deck/poles.js, or for a small thing the place where it stands: a park."""
     x, z = local(p)
     props.append(
         {
@@ -347,7 +348,7 @@ def prop(kind, p, angle, side=1, detailed=False, sign=None):
             "z": z,
             "angle": round(angle, 6),
             "side": side,
-            "detailed": detailed,
+            **({"look": look} if look else {}),
             **({"sign": sign} if sign else {}),
         }
     )
