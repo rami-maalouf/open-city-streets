@@ -3,6 +3,7 @@ import { sunlight } from "./time.js";
 import { sendCrowd } from "./crowds.js";
 import { timesNear } from "./line-times.js";
 import { aroundEye } from "./motion.js";
+import { say } from "./words.js";
 
 const modulo = (n, period) => ((n % period) + period) % period;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -632,7 +633,7 @@ export function* createTransitLines({
     if (distance(last, pose) > 8) {
       near = network.stops.reduce((a, s) => (distance(pose, a) < distance(pose, s) ? a : s));
       last = { x: p.x, z: p.z };
-      el(".metro-near span").textContent = near.name;
+      say(el(".metro-near span"), near.name);
     }
     const showPrompt = distance(near, pose) < 105 && Math.abs(pose.speed || 0) < 4 && available();
     if (nearby.hidden === showPrompt) nearby.hidden = !showPrompt;

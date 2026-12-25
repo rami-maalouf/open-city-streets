@@ -6,6 +6,7 @@ import { eventColor } from "./events.js";
 import { flightChart } from "./flight-deck.js";
 import { shortName as abbreviate } from "./route.js";
 import { ground } from "./map-streets.js";
+import { say } from "./words.js";
 const landmarks = place.landmarks ?? [
   [-209, -357, "CN Tower"],
   [-92, -192, "Rogers Centre"],
@@ -167,8 +168,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       const route = nav.selected.route;
       nav = { ...nav, route, along: 0, goal: route.at(route.length), next: null };
     }
-    const label = street(pose);
-    if (address.textContent !== label) address.textContent = label;
+    say(address, street(pose));
     const dpr = Math.min(2, devicePixelRatio);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);

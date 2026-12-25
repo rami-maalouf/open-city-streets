@@ -18,6 +18,7 @@ import { createAerialLights } from "./aerial-lights.js";
 import { flightSurvey } from "./lamp-layout.js";
 import { Roads } from "./region-survey.js";
 import { sunlight } from "./time.js";
+import { say } from "./words.js";
 
 // how far ahead the country beyond the city has to be there: for a car or a plane, and around the end of a trip.
 const reach = 14000, around = 4000;
@@ -249,7 +250,7 @@ function terminal({ view, signal, data, travel }) {
       }
     }
     if (button.hidden === !!label) button.hidden = !label;
-    if (label && button.textContent !== "J  " + label) button.textContent = "J  " + label;
+    if (label) say(button, "J  " + label);
   };
 }
 function runwayCode(data, index) {
@@ -327,10 +328,7 @@ function miniMap(view, data, pictures, roads) {
     c.lineWidth = 1.3;
     c.strokeStyle = "#123";
     c.stroke();
-    const text = air
-      ? runwayCode(data, p.runway) + " · " + Math.max(0, Math.round(p.y - heightAt(p))) + " m AGL"
-      : p.street;
-    if (label.textContent !== text) label.textContent = text;
+    say(label, air ? runwayCode(data, p.runway) + " · " + Math.max(0, Math.round(p.y - heightAt(p))) + " m AGL" : p.street);
   };
 }
 const heightAt = (p) => height(p.x, p.z);
