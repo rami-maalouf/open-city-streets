@@ -1,3 +1,4 @@
+import { follow, giveWay } from "./give-way.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
 import { sendCrowd } from "./crowds.js";
@@ -519,17 +520,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
   }
   function advance(v, dt, pose) {
-    const { dx, dz } = v.lane;
-    let speed = cruise(v.lane, v.d, v.id);
-    const brake = (other) => {
-      const x = other.x - v.x,
-        z = other.z - v.z;
-      const gap = x * dx + z * dz;
-      if (gap > 0 && gap < (local.open ? 72 : 32) && Math.abs(z * dx - x * dz) < 2.3)
-        speed = Math.min(speed, Math.max(0, local.open ? (gap - 9) * 0.52 : (gap - 6) * 0.8));
-    };
-    brake(pose);
-    for (const other of vehicles) if (other !== v) brake(other);
+    let speed = Math.min(cruise(v.lane, v.d, v.id), follow(v, pose, local.open));
+    // near the end of its piece of road it also looks along the next one, as if it already drove there.
+    const rest = v.lane.s.length - v.d, next = rest < 32 && continuation(v.lane, local.graph);
+    const soon = next && { ...point(next, -rest, v.id), lane: next };
+    for (const other of vehicles) {
+      if (other === v) continue;
+      speed = Math.min(speed, follow(v, other, local.open), soon ? follow(soon, other, local.open) : Infinity);
+      if (other.id < v.id) speed = Math.min(speed, giveWay(v, other));
+    }
     v.braking = speed < v.speed - 0.7;
     v.speed += Math.max(-7 * dt, Math.min(2.5 * dt, speed - v.speed));
     v.d += dt * v.speed;
