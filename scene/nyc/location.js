@@ -42,6 +42,16 @@ export const place = {
   taxis: true,
   flight: true,
   regional: true,
+  // gardens and woods, and roofs of tar, gravel and brick.
+  land: {
+    earth: ["straw", "grass", "rock", "paving"],
+    roofs: [[96, 92, 90], [130, 124, 118], [72, 70, 72], [176, 172, 166], [110, 84, 72]],
+    grass: 0.6,
+    stony: 0,
+    pale: [0.4, 0.4, 0.4],
+    paved: [0.27, 0.265, 0.255],
+    water: { chop: 0.45, surf: 0.3 },
+  },
   utcOffset: -4,
   rail: false,
   ghosts: false,

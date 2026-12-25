@@ -72,6 +72,33 @@ export function planar(a, b, h, s, e, d) {
   return a + b <= 1 ? (1 - a - b) * h + a * s + b * e : (a + b - 1) * d + (1 - a) * e + (1 - b) * s;
 }
 
+// so many cells of a quarter can be drawn as one, in each direction.
+export const merges = [4, 2];
+// how many metres the ground of each quarter lies too high or too low when its cells are merged. `ground` holds two
+// heights for each post, see land-worker.js, and so the answer has two numbers for each merge of each quarter.
+export function flaws(ground) {
+  const out = new Float32Array(4 * merges.length * 2),
+    last = posts - 1;
+  merges.forEach((wide, m) => {
+    for (let r = 0, k = 0; r < posts; r++)
+      for (let c = 0; c < posts; c++) {
+        const a = Math.min(last - wide, r - (r % wide)),
+          b = Math.min(last - wide, c - (c % wide));
+        for (let p = 0; p < 2; p++, k++) {
+          const at = (i, j) => ground[2 * ((a + i * wide) * posts + b + j * wide) + p],
+            flaw = Math.abs(ground[k] - planar((r - a) / wide, (c - b) / wide, at(0, 0), at(1, 0), at(0, 1), at(1, 1)));
+          for (let q = 0; q < 4; q++) {
+            const south = r - (q >> 1) * quarter,
+              west = c - (q & 1) * quarter,
+              spot = 2 * (q * merges.length + m) + p;
+            if (south >= 0 && south <= quarter && west >= 0 && west <= quarter) out[spot] = Math.max(out[spot], flaw);
+          }
+        }
+      }
+  });
+  return out;
+}
+
 // the relief of a tile is a picture of what each sample differs from the plane through
 // three neighbours. this gives metres again.
 export function heights(d, base, unit) {
