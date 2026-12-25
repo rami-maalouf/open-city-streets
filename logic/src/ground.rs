@@ -674,8 +674,8 @@ mod tests {
 
     #[test]
     fn a_drive_on_the_pieces_of_the_page_is_the_drive_through_the_whole_city() {
-        let whole = record(false, YONGE, "pose", &["KeyW"], 900);
-        assert_eq!(record(true, YONGE, "pose", &["KeyW"], 900), whole);
+        let whole = record(false, YONGE, "pose", &["KeyW"], 1100);
+        assert_eq!(record(true, YONGE, "pose", &["KeyW"], 1100), whole);
         // it went through more than one cell.
         let north = |pose: &String| pose.split(',').next().unwrap().parse::<f32>().unwrap();
         assert!(north(&whole[0]) - north(whole.last().unwrap()) > CELL);

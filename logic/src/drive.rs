@@ -69,8 +69,8 @@ impl Driver {
     fn drive_force(&mut self, spec: Spec, speed: f32, held: f32, dt: f32) -> f32 {
         let low = (1. - speed.abs() / spec.gear_limits[1]).max(0.);
         let rise = 0.04 + 0.11 * low;
-        // cut the torque of a wheel that spins on a straight. a held slide
-        // keeps it, so the pedal can carry the car out of the corner.
+        // cut the torque of a wheel that spins. the street rules hold the car
+        // themselves, so the pedal can carry it out of a corner.
         let excess = (self.rear_slip - 0.85).max(0.) * (1. - held);
         let traction = (1. - 2. * excess).max(0.);
         let pull = spec.engine(speed, self.limit(spec), self.throttle).1;
@@ -83,28 +83,57 @@ impl Driver {
             (1., spec.max)
         };
         let governor = ((max - sign * speed) * 2.).clamp(0., 1.);
-        self.drive_request * engagement * sign * governor * (1. - 0.28 * self.motor.damage)
+        let pull = self.motor.street().pull * (1. - 0.28 * self.motor.damage);
+        self.drive_request * engagement * sign * governor * pull
     }
 
-    // a committed turn and a slide follow the street rules from before the
-    // circuit tyres. the path swings round to where the nose points, so a
-    // drift carries the car into the corner. tyres alone would let the nose
-    // fall back onto the old line instead.
-    fn slide(
+    // what slows a rolling car, on every surface. a lift slows it at once.
+    // the brakes need no help.
+    fn drag(&self, spec: Spec, v: f32, gas: f32) -> f32 {
+        if self.brake > 0. {
+            return 0.;
+        }
+        let coast = 1.05 + 0.0017 * v * v;
+        let pulling = spec.resistance(v) + self.motor.street().air * v * v;
+        coast + (pulling - coast) * gas
+    }
+
+    // thrust and brakes on a street. the pedal shares the stick with the
+    // steering, or the car would outrun its own corner.
+    fn thrust(&self, engine: f32, share: f32, brake: Brake, paved: bool) -> f32 {
+        let car = self.motor.street();
+        if self.brake > 0. {
+            let foot = if paved { 13.6 } else { 10. };
+            let force = match brake {
+                Brake::Hand => 8.8,
+                Brake::Service => foot,
+                Brake::Released => foot * share,
+            };
+            return -force * self.brake * car.brakes * self.traction;
+        }
+        engine.min(8.1 * car.torque * self.traction) * share
+    }
+
+    // on a street the car turns, slides, brakes and rolls out by rules of its
+    // own. the path swings round to where the nose points, so a drift carries
+    // the car into the corner, and a lift slows it for the next one. the
+    // circuit tyres take over at walking pace, on grass and in reverse.
+    fn street(
         &mut self,
         spec: Spec,
         motion: &Motion,
         axis: Vec2,
-        engine: f32,
+        drive: f32,
+        paved: bool,
+        blend: f32,
         dt: f32,
         forces: &mut crate::dynamics::Forces,
     ) {
         let v = motion.speed;
         let lock = self.handbrake;
         let fast = (v / 38.).clamp(0., 1.);
-        let pedal = axis.y.max(0.);
-        // gas and steering together share one stick, as a diagonal does.
-        let limit = 1. / (1. + pedal * pedal).sqrt();
+        // a pedal and the steering together share one stick, as a diagonal does.
+        let limit = 1. / (1. + axis.y * axis.y).sqrt();
         let demand = axis.x.clamp(-limit, limit);
         let target = demand * (0.84 + 0.16 * demand.abs());
         self.slide_steer = approach(
@@ -117,21 +146,13 @@ impl Driver {
         let moving = ((v - 7.) / 6.).clamp(0., 1.);
         let turn = ((steer.abs() - 0.23) / 0.47).clamp(0., 1.);
         let catch = ((side * steer - 0.25) / 1.75).clamp(0., 1.);
-        let loose = turn
+        let loose = if paved { turn } else { 0. }
             * turn
             * (3. - 2. * turn)
             * moving
-            * (0.62 + 0.48 * self.throttle * limit)
+            * (0.62 + 0.48 * self.throttle / axis.length().max(1.))
             * (1. - lock)
             * (1. - 0.72 * catch);
-        let blend = (lock * 4.)
-            .max(loose * 5.)
-            .max((side.abs() - 0.15) * 4.)
-            .clamp(0., 1.)
-            * ((v - 2.) / 3.).clamp(0., 1.);
-        if blend == 0. {
-            return;
-        }
 
         // when sliding outwards, stop adding yaw before a sustained turn
         // becomes a spin. leave countersteer and rear lock alone.
@@ -146,18 +167,13 @@ impl Driver {
         let accel = (yaw - self.yaw_rate) * (18. - 7. * lock - 4. * fast + 4. * catch);
 
         // side grip is far above a real tyre here, on purpose. it is what
-        // turns the path. the hand brake takes most of it away.
-        let hold = 18.5 * car.grip * self.traction * (1. - 0.23 * load.abs()) * (1. - 0.72 * lock);
-        let damping = 15. * self.traction * (1. - 0.91 * lock) / (1. + 3.15 * loose);
+        // turns the path. the hand brake takes most of it away, and a sidewalk
+        // about half.
+        let (grip, settle) = if paved { (18.5, 15.) } else { (10.5, 8.) };
+        let hold = grip * car.grip * self.traction * (1. - 0.23 * load.abs()) * (1. - 0.72 * lock);
+        let damping = settle * self.traction * (1. - 0.91 * lock) / (1. + 3.15 * loose);
         // the car turned before its tyres pushed back, once in every tick.
         let corner = ((self.yaw_rate * v * (4. * dt) - side) * damping).clamp(-hold, hold);
-        // a slide costs speed. with the whole engine the car would outrun
-        // its own corner, so the gas shares the stick with the steering.
-        let drive = if self.brake > 0. {
-            -8.8 * car.brakes * self.traction
-        } else {
-            engine.min(7.6 * car.torque * self.traction) * limit - 0.86
-        };
         forces.moment += (accel * spec.inertia / spec.mass - forces.moment) * blend;
         forces.side += (corner - forces.side) * blend;
         forces.forward += (drive - forces.forward) * blend;
@@ -273,26 +289,26 @@ impl Driver {
                 self.rack = (self.rack + correction * skid).clamp(-spec.lock, spec.lock);
             }
             motion.wheel = self.rack;
-            let rolling = contact.resistance(speed).min(speed.abs() / dt);
+            let share = 1. / axis.length().max(1.);
+            let rolling = self
+                .drag(contact, speed, self.throttle * share)
+                .min(speed.abs() / dt);
             let pressure = if handbrake && pace < 2.5 {
                 1.
             } else {
                 pressure
             };
-            let brake = contact
+            let slow = contact
                 .brake_force(speed, pressure)
                 .min((speed.abs() / dt - rolling).max(0.));
-            let street = paved && !braking && !turf.contains(&true) && speed > 2.;
-            let held = if street {
-                (3. * self.slide_steer.abs())
-                    .max((across.abs() - 0.15) * 4.)
-                    .clamp(0., 1.)
-            } else {
+            let street = if turf.contains(&true) {
                 0.
+            } else {
+                ((speed - 2.) / 3.).clamp(0., 1.)
             };
-            let engine = self.drive_force(contact, speed, held, dt);
+            let engine = self.drive_force(contact, speed, street, dt);
             let mut forces =
-                motion.forces(contact, self.rack, engine, brake, self.side_load, |x, y| {
+                motion.forces(contact, self.rack, engine, slow, self.side_load, |x, y| {
                     let index = 2 * usize::from(x < 0.) + usize::from(y > 0.);
                     Surface {
                         grass: if turf[index] { 1. } else { 0. },
@@ -300,8 +316,9 @@ impl Driver {
                     }
                 });
 
-            if street {
-                self.slide(spec, &motion, axis, engine, dt, &mut forces);
+            if street > 0. {
+                let drive = self.thrust(engine, share, brake, paved);
+                self.street(spec, &motion, axis, drive, paved, street, dt, &mut forces);
             } else {
                 self.slide_steer = 0.;
             }

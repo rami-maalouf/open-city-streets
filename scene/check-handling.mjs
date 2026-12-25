@@ -88,7 +88,8 @@ try {
   assert.ok(corner.lag > 0 && corner.lag < 0.16);
   assert.ok(Math.abs(corner.settled) < 0.035);
   assert.ok(Math.abs(corner.roll) < 0.001);
-  assert.ok(handbrake.slip > corner.slip + 0.2);
+  // the tyres of a fast corner at full power speak up too, and a locked wheel still says clearly more.
+  assert.ok(handbrake.slip > corner.slip + 0.15);
 } finally {
   await browser.close();
 }

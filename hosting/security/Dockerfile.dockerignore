@@ -25,6 +25,9 @@
 !deck/*.css
 !deck/*.glb
 !deck/mobile/*.glb
+!deck/characters/*.glb
+!deck/characters/*.webp
+!deck/still*.webp
 !deck/people/cast.js
 !deck/district.json
 !deck/city/index.json
@@ -42,6 +45,8 @@
 !scene/*/location.js
 !scene/*/courses.js
 !scene/*/signs.js
+!scene/*/deck/*.js
+!scene/*/deck/still*.webp
 !hosting/security/browser.sh
 !launch/public/*.js
 !launch/public/*.css
