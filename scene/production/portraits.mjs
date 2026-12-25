@@ -18,6 +18,7 @@ try {
   const portraits = await page.evaluate(async (cars) => {
     const T = await import("/three.js");
     const { carLoader, motor } = await import("/vector.js");
+    const { dressCrew } = await import("/crew.js");
     const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(288, 192);
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -34,13 +35,9 @@ try {
       const asset = await carLoader().loadAsync("/characters/" + id + ".glb");
       const car = motor(asset.scene);
       car.paint.color.set(paint);
+      dressCrew(id, car.body, car.paint);
       scene.add(car.body, ...car.wheels);
-      let top = 0;
-      car.body.traverse((part) => {
-        if (!part.geometry) return;
-        part.geometry.computeBoundingBox();
-        top = Math.max(top, part.geometry.boundingBox.max.y);
-      });
+      const top = new T.Box3().setFromObject(car.body).max.y;
       const centre = top / 2;
       camera.position.set(4.4, centre + 1.44, 5.96);
       camera.lookAt(0, centre, 0.47);

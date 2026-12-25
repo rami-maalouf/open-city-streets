@@ -1,3 +1,4 @@
+import { carId } from "./car-envelope.js";
 import { trialResults } from "./sector-results.js";
 import { place } from "./location.js";
 import { racingGuide } from "./racing-guide.js";
@@ -265,7 +266,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     route = course.route;
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
-    if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose?.vehicle, track: userPose?.track });
+    if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose && carId(userPose) });
     controls.grid(course.grid);
     controls.schedule();
   }
@@ -420,7 +421,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
         if (race.phase === "complete") {
           if (race.record) records.set(race.course.id, race.best);
           setGridHold(true);
-          results.show(race, pose.track ? "track" : pose.vehicle, controls.weather());
+          results.show(race, carId(pose), controls.weather());
         }
       }
     }

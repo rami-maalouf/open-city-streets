@@ -17,7 +17,7 @@ async function openCache() {
 
 async function decode(bytes) {
   const { scene } = await carLoader().parseAsync(bytes, "");
-  for (const name of ["Chassis", "Paint", "Eyes", "Headlight", "Brakelight", "RearL", "RearR", "FrontL", "FrontR"]) {
+  for (const name of ["Chassis", "Paint", "Headlight", "Brakelight", "RearL", "RearR", "FrontL", "FrontR"]) {
     if (!scene.getObjectByName(name)) throw Error("missing character part " + name);
   }
   return scene;

@@ -9,11 +9,16 @@ pub(super) struct Powertrain {
 
 impl Powertrain {
     pub(super) fn car(&self) -> crate::road_data::RoadCar {
+        use crate::crew_data::{BISCUIT, MARLOW, NIGHTJAR, PEPPER};
         use crate::road_data::{G63, GT3, M3, TOURING};
         match self.selection.split(',').next() {
             Some("track") => GT3,
             Some("sedan") => M3,
             Some("trail") => G63,
+            Some("pepper") => PEPPER,
+            Some("marlow") => MARLOW,
+            Some("biscuit") => BISCUIT,
+            Some("nightjar") => NIGHTJAR,
             _ => TOURING,
         }
     }

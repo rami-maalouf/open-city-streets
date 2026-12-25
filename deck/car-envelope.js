@@ -1,10 +1,16 @@
 // the player's car on dry pavement, read from the tables that the racing guide uses.
 // rivals drive this same envelope, so a race is settled by the line and the braking, not by a faster car.
+import { crewChassis } from "./crew-data.js";
 import { chassis } from "./vehicle-data.js";
+
+const cars = { ...chassis, ...crewChassis };
+
+// which car somebody drives: a crew car, the track edition or one of the regular cars.
+export const carId = ({ character, track, vehicle }) => character ?? (track ? "track" : vehicle);
 
 // the garage reports the track edition as `gt` with the track flag set.
 export function vehicleTune(vehicle, track = false) {
-  return chassis[track ? "track" : vehicle] ?? chassis.gt;
+  return cars[track ? "track" : vehicle] ?? cars.gt;
 }
 
 // sample the full-pedal wheel force from the very same gearbox as the

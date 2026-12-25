@@ -131,7 +131,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
     restore = undefined;
     useRoomPaint = false;
     const pose = read();
-    if (mechanical) selectVehicle(vehicle + "," + ++serial);
+    if (mechanical) selectVehicle((character?.id ?? vehicle) + "," + ++serial);
     if (pose) Object.assign(pose, selection(), mechanical ? { damage: 0 } : {});
     try {
       localStorage.setItem(storage, JSON.stringify({ vehicle, paint, owned, character: character?.id }));
@@ -225,11 +225,13 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   );
   // the contract starts in the gt before the first model finishes loading.
   // only a different saved choice needs to change the simulation on startup.
-  if (vehicle !== "gt") selectVehicle(vehicle + ",0");
+  if (restore || vehicle !== "gt") selectVehicle((restore?.id ?? vehicle) + ",0");
   if (restore) {
     packs.load(restore.id, { signal }).then((model) => {
       if (!restore || signal.aborted) return;
       if (model) character = restore;
+      // the download is gone, so the regular car has to drive like itself again.
+      else selectVehicle(vehicle + "," + ++serial);
       restore = undefined;
       const pose = read();
       if (pose) Object.assign(pose, selection());

@@ -26,5 +26,11 @@ export const finishes = [
 
 export const isPaint = hex => finishes.some(([, color]) => color === hex);
 
-// each character borrows an unlocked handling profile and has a fixed livery.
-export const characters = [];
+// the crew cars of exact racing. each has its own body, livery and handling. somebody without
+// the download sees the regular car that is named here, in the same paint.
+export const characters = [
+  { id: "pepper", name: "Pepper", role: "Hill-climb hatch", vehicle: "sedan", paint: "#d42a17" },
+  { id: "marlow", name: "Marlow", role: "Coastal speedster", vehicle: "gt", paint: "#0c7f86" },
+  { id: "biscuit", name: "Biscuit", role: "Tiny kei van", vehicle: "sedan", paint: "#eaa416" },
+  { id: "nightjar", name: "Nightjar", role: "Night coupe", vehicle: "gt", paint: "#25195c" },
+];

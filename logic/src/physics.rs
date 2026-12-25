@@ -1041,11 +1041,15 @@ mod tests {
             ("gt", 3.4, 31.2),
             ("sedan", 3.9, 31.5),
             ("trail", 4.5, 40.9),
+            ("pepper", 3.2, 30.),
+            ("marlow", 3.7, 29.5),
+            ("biscuit", 8.8, 32.5),
+            ("nightjar", 3.4, 28.3),
         ] {
             let mut driver = Driver::default();
             driver.configure(id);
             let mut time = 0.;
-            while driver.signed_speed() < 100. / 3.6 && time < 6. {
+            while driver.signed_speed() < 100. / 3.6 && time < 12. {
                 driver.drive(Vec2::Y, Brake::Released, true, DT);
                 time += DT;
             }
@@ -1070,7 +1074,9 @@ mod tests {
 
     #[test]
     fn rapid_steering_reversals_on_wet_and_dry_pavement_remain_recoverable() {
-        for id in ["gt", "track", "sedan", "trail"] {
+        for id in [
+            "gt", "track", "sedan", "trail", "pepper", "marlow", "biscuit", "nightjar",
+        ] {
             for weather in ["clear", "rain", "snow"] {
                 for pace in [18., 35., 55.] {
                     let mut car = Driver::default();

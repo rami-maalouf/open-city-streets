@@ -29,16 +29,20 @@ The checked-in models were built with Blender 5.3.1 and Exact Racing at `bd934a4
 
 In the garage, orbit both ends of each car. Check the 911's central exhaust, the four M3 pipes and the G 63 side outlets. The rear lamps, plate and wheels should stay attached when driving over a ramp. Check the mirror, the instrument label, the steering wheel and the view past the spare tyre in portrait. Buy the track car in a test profile and reload to confirm ownership, paint and wing visibility.
 
-## Optional character packs
+## Crew cars
 
-The released roster is empty. The garage hides its collection switcher until [vehicle-options.js](../../deck/vehicle-options.js) lists a character. A saved selection that leaves the roster falls back to the regular car and its saved paint. Each pack uses a single compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection can download a model. A restored selection or another driver can use an existing local copy.
+The Characters page of the garage holds four original cars from Exact Racing: Pepper, Marlow, Biscuit and Nightjar. Their bodies come from `tools/motors` in that project and their handling from its `deck/models.js`. [crew.js](../../deck/crew.js) draws the livery, the badges and the roof gear. The crew is on the `feat/crew-skins` branch of Exact Racing, so set `EXACT_RACING` to a checkout of that branch.
 
-For a new pack, add its model module to CHARACTERS in [build.py](build.py), including a separate Eyes mesh for blinking. Register its ID, a free handling profile and a finish in the roster and its exhaust position in [tyre-effects.js](../../deck/tyre-effects.js). Regenerate the model manifest and portraits from the game root before rebuilding every city.
+Each car is one compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection downloads a model. A saved selection or another driver can use an existing local copy. Somebody without the download sees the regular car that [vehicle-options.js](../../deck/vehicle-options.js) names for that character, in the same paint. A saved character that leaves the roster falls back to the regular car and its saved paint.
+
+To add a car, put its ID in CHARACTERS in [build.py](build.py), in the roster, in [powertrain.rs](../../logic/src/powertrain.rs) and in [crew.js](../../deck/crew.js), and its exhaust position in [tyre-effects.js](../../deck/tyre-effects.js). Then regenerate the files from the game root before rebuilding every city.
 
 ```sh
+export EXACT_RACING=../exact-racing-skins
 uv run scene/production/build.py --characters
+bun scene/production/crew.mjs
 bun scene/production/portraits.mjs
-bun test scene/character-packs.test.mjs
+bun test scene/{character-packs,vehicle-model}.test.mjs
 ```
 
-With the empty roster, run `bun scene/check-characters.mjs` against the local Toronto game to check saved garages on desktop and touch.
+With the Toronto game running, `bun scene/check-characters.mjs` selects, drives, reloads and removes the crew on desktop and touch.

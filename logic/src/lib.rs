@@ -1,6 +1,7 @@
 use exact_game::*;
 mod airports;
 mod controller;
+mod crew_data;
 mod district;
 mod dynamics;
 mod flight;

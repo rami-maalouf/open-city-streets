@@ -74,6 +74,10 @@ const exhaust = {
   gt: [0.073, 0.209, 2.304],
   trail: [0.996, 0.304, 0.727],
   sedan: [0.421, 0.242, 2.404],
+  pepper: [0.295, 0.27, 1.841],
+  marlow: [0.369, 0.22, 2.086],
+  biscuit: [0.3, 0.2, 1.56],
+  nightjar: [0.369, 0.2, 2.286],
 };
 
 export function tyreEffects(scene, camera, texture = canvasMap) {

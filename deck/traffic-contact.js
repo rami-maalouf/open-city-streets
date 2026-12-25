@@ -1,3 +1,4 @@
+import { carId, vehicleTune } from "./car-envelope.js";
 import { chassis } from "./vehicle-data.js";
 
 // distance from the centre to the edge of a projection on the given axis.
@@ -19,7 +20,7 @@ export function contact(p, car) {
     cs = Math.cos(angle);
   const a = car.dx * cs - car.dz * sn,
     b = car.dz * cs + car.dx * sn;
-  const player = chassis[p.track ? "track" : p.vehicle] ?? chassis.gt;
+  const player = vehicleTune(carId(p));
   const suv = car.style % 4 === 3;
   const other = suv ? chassis.trail : chassis.sedan;
   let depth = Infinity,

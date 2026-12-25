@@ -10,6 +10,7 @@ import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
 import { packs } from "./character-packs.js";
 import { motor } from "./vector.js";
+import { dressCrew } from "./crew.js";
 import { createRide } from "./ride.js";
 import { puddles, underfoot } from "./street-finish.js";
 
@@ -131,21 +132,25 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       model.root.add(model.shadow);
     }
     if (custom) {
+      const gear = dressCrew(character, model.body, model.paint);
       const eyes = model.body.getObjectByName("Eyes");
-      eyes.geometry.computeBoundingBox();
-      const { min, max } = eyes.geometry.boundingBox;
-      const centre = (min.y + max.y) / 2;
-      let clock = 0;
-      model.blink = (dt) => {
-        clock = (clock + dt) % 4.2;
-        const t = Math.max(0, 1 - Math.abs(clock - 2.9) / 0.105);
-        eyes.scale.y = reducedMotion?.matches ? 1 : 1 - 0.9 * t * t * (3 - 2 * t);
-        eyes.position.y = centre * (1 - eyes.scale.y);
-      };
+      if (eyes) {
+        eyes.geometry.computeBoundingBox();
+        const { min, max } = eyes.geometry.boundingBox;
+        const centre = (min.y + max.y) / 2;
+        let clock = 0;
+        model.blink = (dt) => {
+          clock = (clock + dt) % 4.2;
+          const t = Math.max(0, 1 - Math.abs(clock - 2.9) / 0.105);
+          eyes.scale.y = reducedMotion?.matches ? 1 : 1 - 0.9 * t * t * (3 - 2 * t);
+          eyes.position.y = centre * (1 - eyes.scale.y);
+        };
+      }
       custom.addEventListener("uninstall", () => {
         car.remove(model.root);
         model.paint.dispose();
         model.lights.dispose();
+        gear.traverse((part) => part.geometry?.dispose());
         model.shadow?.geometry.dispose();
         model.shadow?.material.dispose();
         delete models[key];

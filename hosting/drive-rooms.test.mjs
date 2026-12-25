@@ -27,7 +27,8 @@ beforeAll(async () => {
   // only this loopback fixture accepts identity headers directly and can advance deadlines.
   await Bun.write(join(dir, "fixture.mjs"), `
     import { characters } from "./deck/vehicle-options.js";
-    characters.push({ id: "sample", vehicle: "sedan", paint: "#ffca28" });
+    // a livery has a colour of its own, which is not one of the finishes of the garage.
+    characters.push({ id: "sample", vehicle: "sedan", paint: "#d42a18" });
     import { DriveRooms as Relay } from "./hosting/drive-rooms.js";
     import { DriveDistrict as District } from "./hosting/district.js";
     export class DriveDistrict extends District {
@@ -364,7 +365,7 @@ test("garage and pose survive late joins, socket restoration and refresh without
     fresh.send("pose", { pose: next });
     expect((await c.next("pose", from(fresh))).pose).toEqual(next);
   }
-  const sample = { ...car, vehicle: "sedan", character: "sample", paint: "#ffca28" };
+  const sample = { ...car, vehicle: "sedan", character: "sample", paint: "#d42a18" };
   fresh.send("pose", { pose: sample });
   expect((await c.next("pose", from(fresh))).pose).toEqual(sample);
   expect(await fresh.post("/leave")).toBe(204);

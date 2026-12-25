@@ -83,6 +83,14 @@ for (const dir of ["", "mobile/"]) {
           scale() {},
           save() {},
           restore() {},
+          translate() {},
+          moveTo() {},
+          lineTo() {},
+          bezierCurveTo() {},
+          quadraticCurveTo() {},
+          stroke() {},
+          ellipse() {},
+          strokeText() {},
           fillText(text) {
             this.lastText = text;
           },
@@ -206,21 +214,24 @@ for (const dir of ["", "mobile/"]) {
         const choice = { character: id, vehicle, paint: finish };
         drive(blue, choice);
         const fallback = blue.body;
-        expect(fallback.getObjectByName("Eyes")).toBeUndefined();
+        expect(fallback.getObjectByName("crew-gear")).toBeUndefined();
         await packs.load(id, { install: true });
         drive(blue, choice);
         drive(local, choice);
-        const eyes = blue.body.getObjectByName("Eyes");
-        expect(eyes.geometry).toBe(local.body.getObjectByName("Eyes").geometry);
+        expect(blue.body.userData.model).toBe(id);
+        expect(paint(blue).geometry).toBe(paint(local).geometry);
+        expect(paint(blue).material).not.toBe(paint(local).material);
         expect(paint(blue).material.color.getHex()).toBe(parseInt(finish.slice(1), 16));
-        for (let frame = 1; frame < 174; frame++) drive(blue, choice);
-        expect(eyes.scale.y).toBeCloseTo(0.1);
-        expect(local.body.getObjectByName("Eyes").scale.y).toBe(1);
+        // the gear stands on the roof, and nothing of it hangs in the air.
+        const gear = new T.Box3().setFromObject(local.body.getObjectByName("crew-gear"));
+        const roof = new T.Box3().setFromObject(paint(local)).max.y;
+        expect(gear.min.y).toBeLessThan(roof + 0.05);
+        expect(gear.max.y).toBeGreaterThan(roof);
         await packs.remove(id);
         drive(blue, choice);
         drive(local, choice);
         expect(blue.body).toBe(fallback);
-        expect(local.body.getObjectByName("Eyes")).toBeUndefined();
+        expect(local.body.getObjectByName("crew-gear")).toBeUndefined();
       }
     } finally {
       if (previous === undefined) delete globalThis.document;

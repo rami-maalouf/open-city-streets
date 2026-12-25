@@ -30,7 +30,7 @@ function cleanPose(value) {
   if (character !== undefined && (track || !characters.some(c =>
     c.id === character && c.vehicle === vehicle && c.paint === paint))) return;
   if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
-      (track && vehicle !== "gt") || !isPaint(paint))) return;
+      (track && vehicle !== "gt") || !(character || isPaint(paint)))) return;
   return {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
     impact, rpm, gear, throttle, brake, roadY, roadPitch,

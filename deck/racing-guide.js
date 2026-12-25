@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { planRacingLine, guidance } from "./racing-line.js";
+import { carId } from "./car-envelope.js";
 import { surfaceHeight } from "./spatial.js";
 
 export function racingGuide(scene, eye) {
@@ -32,7 +33,7 @@ export function racingGuide(scene, eye) {
   return (route, pose, along, off, mode, weather) => {
     markers.visible = false;
     if (!route || mode === "off" || off > 8 || pose.speed < -.5) return;
-    const vehicle = pose.track ? "track" : pose.vehicle;
+    const vehicle = carId(pose);
     const damage = pose.damage || 0;
     if (route !== lastRoute || weather !== lastWeather || vehicle !== lastVehicle || damage !== lastDamage) {
       plan = planRacingLine(route, { vehicle, weather, damage });

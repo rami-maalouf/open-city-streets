@@ -17,7 +17,21 @@ MOTORS = (
     Path(os.environ.get("EXACT_RACING", ROOT.parent / "exact-racing")) / "tools/motors"
 )
 CARS = ("gt3", "m3", "g63")
-CHARACTERS = ()
+CHARACTERS = ("pepper", "marlow", "biscuit", "nightjar")
+
+
+def load(name):
+    if name not in CHARACTERS:
+        return importlib.import_module(name)
+    # the crew is designed in exact racing. wrap its models like the modules of this folder.
+    from types import SimpleNamespace
+
+    from cars import models
+
+    spec = models[name]
+    return SimpleNamespace(
+        __name__=name, spec=spec, build=lambda parts, spec, mobile: spec.build(parts, mobile)
+    )
 
 
 def traffic_mesh(car):
@@ -54,15 +68,13 @@ def traffic_mesh(car):
 
 def assemble(car, mobile, draft):
     import bpy
-    from build import SURFACES, blender, make_part, node, place, shadow
+    from build import blender, make_part, node, place, shadow
     from finishes import wheel as build_wheel
     from geometry import Parts
     from wheels import make_wheel
 
     spec = car.spec
-    character = car.__name__ in CHARACTERS
-    if character:
-        SURFACES["Eyes"] = (0.22, 0.08, 0.4)
+    if car.__name__ in CHARACTERS:
         build_wheel = make_wheel
     bpy.ops.wm.read_factory_settings(use_empty=True)
     chassis = node("Chassis")
@@ -165,7 +177,7 @@ def build():
     if args.studio:
         for model in (args.only,) if args.only else CARS:
             studio_files(
-                importlib.import_module(model),
+                load(model),
                 args.out or ROOT / "artifacts/motors",
                 args.draft,
             )
@@ -173,7 +185,7 @@ def build():
     dest = args.out or ROOT / "deck"
     models = CHARACTERS if args.characters else CARS
     for model in (args.only,) if args.only else models:
-        car = importlib.import_module(model)
+        car = load(model)
         if model in CHARACTERS:
             # both platforms use one compact mesh, downloaded only on selection.
             export(car, dest if args.out else dest / "characters", True, args.draft)

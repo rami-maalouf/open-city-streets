@@ -69,7 +69,7 @@ test("the roster fits the download budgets and each model has a working wheel ri
         expect(hub.z).toBeCloseTo(axles[index], 3);
       }
     }
-    for (const name of ["Eyes", "Brakelight", "Headlight", "Paint"]) {
+    for (const name of ["Brakelight", "Headlight", "Paint"]) {
       expect(scene.getObjectByName(name).geometry.attributes.position.count).toBeGreaterThan(0);
     }
   }
