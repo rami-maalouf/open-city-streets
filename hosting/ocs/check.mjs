@@ -244,7 +244,9 @@ async function check(browser, device, width, height) {
   });
   const before = globeRequests;
   await page.emulateMedia({ reducedMotion:"no-preference" });
-  await page.reload();
+  // mobile chrome briefly scrolls while restoring a reload, which starts the artwork.
+  await page.goto("about:blank");
+  await page.goto(origin);
   await page.locator(".stage.still").waitFor();
   assert.equal(globeRequests, before);
   assert.equal(await globe.isVisible(), false);
