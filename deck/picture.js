@@ -618,12 +618,13 @@ export function createPicture(renderer) {
     places.forEach((place) => place.setScalar(1e6));
     source.ownBox.value = -1;
     for (let b = 0; b < moving.count; b++) {
-      if (!moving.cars[b]) continue;
       const { own, now, before, older } = moving.things[b];
+      if (own) source.ownBox.value = b;
+      // the cabin around the driver is own too, but no road mirrors it.
+      if (!moving.cars[b]) continue;
       spot.setFromMatrixPosition(now);
       stood.setFromMatrixPosition(age > 1 ? older : before);
       if (own) {
-        source.ownBox.value = b;
         ownPlace.value.copy(spot);
         ownStep.value.subVectors(spot, stood);
         continue;

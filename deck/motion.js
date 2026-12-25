@@ -45,7 +45,8 @@ function put(at, { elements: e }, [x, y, z], [w, h, d]) {
 // leans, but its box stands level on the road: the road behind a car that speeds up would lie in a box that leans, and
 // move with the car.
 export function follow(thing, matrix, centre, half, bent = false, stands = matrix) {
-  if (moving.count === capacity) return;
+  // what is hidden shows nowhere, such as the own car around the seat of the driver.
+  if (moving.count === capacity || thing.visible === false) return;
   let seen = last.get(thing);
   if (!seen) last.set(thing, (seen = { frame: -9, now: new Matrix4(), before: new Matrix4(), older: new Matrix4() }));
   if (seen.frame !== moving.frame) {

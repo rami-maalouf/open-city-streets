@@ -71,6 +71,20 @@ test("a thing that stands still takes no place in the list, and comes back as so
   moving.count = 0;
 });
 
+test("a hidden thing has no box, and begins without a past when it shows again", () => {
+  const car = { visible: true }, at = (x) => new T.Matrix4().makeTranslation(x, 0, 0), seen = [];
+  for (const [x, visible] of [[1, true], [2, true], [3, false], [4, false], [9, true], [10, true]]) {
+    moving.frame++;
+    moving.count = 0;
+    car.visible = visible;
+    follow(car, at(x), [0, 0, 0], [1, 1, 2]);
+    // the step since the last picture.
+    seen.push(moving.count && moving.boxes[3] - moving.boxes[15]);
+  }
+  expect(seen).toEqual([0, 1, 0, 0, 0, 1]);
+  moving.count = 0;
+});
+
 test("a car that the game takes away stays in the last picture for one frame, at a place where nothing is now", () => {
   const own = {}, other = {}, view = lens(0), size = [1, 0.8, 2], spot = new T.Vector3(0.4, 1.2, 4).applyMatrix4(view.lens), seen = [];
   const start = (z) => {
@@ -229,6 +243,14 @@ test("a picture that gets ready before anything has moved goes on, and tells a w
   }
   // the copy is one picture old, and two in every second frame. the cars start in the second one here.
   expect(went).toEqual([[0, 0], [-1, -2], [-1, -2], [-2, -4], [-1, -2], [-2, -4]]);
+  // the cabin around the driver moves too, but the road shows no mirror image of it.
+  const cabin = { userData: { own: true } };
+  for (let i = 0; i < 3; i++) {
+    follow(cabin, new T.Matrix4().makeTranslation(0, 1, -i), [0, 0, 0], [1, 0.7, 1.3]);
+    picture.draw(scene, camera);
+    expect(light.ownStep.value.length()).toBe(0);
+    expect(light.carPlaces.value[0].x).toBe(1e6);
+  }
 });
 
 test("a cut of the camera starts a fresh picture, but a fast drive, a slow moment and a quick look around do not", () => {
