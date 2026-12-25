@@ -252,7 +252,8 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   if (level < 0) {
     const inside = ([r, c, w, d]) => Math.max(-r, -c, r - size[0], c - size[1]) < (w + d) / 2;
     // the survey of the game holds the houses at the roads, the tile holds the others. those have
-    // no walls in the game, so they rise only for an eye that looks down on them.
+    // no walls in the game, so they rise only for an eye that looks down on them. a driver sees
+    // their roofs far away, and close to the road their lots are empty.
     const near = Array.from({ length: roofs.length / 6 }, (_, k) => roofs.subarray(6 * k, 6 * k + 6)).filter(inside),
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
@@ -262,7 +263,7 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     // grass is lower than anything else that stands here.
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
-    build(all, strokes, size, colour, { x, y, parts, row, col });
+    build(flying || level > finest ? all : near, strokes, size, colour, { x, y, parts, row, col });
   } else {
     board.putImageData(picture, 0, 0);
     streets(board, size, strokes, asphalt);
