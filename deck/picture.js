@@ -687,10 +687,12 @@ export function createPicture(renderer) {
   // whether the camera has jumped: its step does not follow from the one before it, or it looks to another side. a slow
   // moment in between makes a step a few times longer, and that is no jump.
   const stands = new T.Vector3(), looks = new T.Vector3(), step = new T.Vector3(), was = new T.Vector3();
-  function jumped({ matrixWorld }) {
-    const pace = step.length(), same = was.copy(looks).dot(looks.setFromMatrixColumn(matrixWorld, 2));
+  function jumped({ matrixWorld: { elements: e } }) {
+    // setFromMatrixColumn would hand the numbers on to fromArray, which also reads mixed lists. chrome then keeps the numbers
+    // of nearly all matrices of the game as objects, and each frame takes a tenth of a millisecond longer.
+    const pace = step.length(), same = was.copy(looks).dot(looks.set(e[8], e[9], e[10]));
     was.copy(stands);
-    was.subVectors(stands.setFromMatrixPosition(matrixWorld), was);
+    was.subVectors(stands.set(e[12], e[13], e[14]), was);
     const leap = step.distanceTo(was);
     step.copy(was);
     return leap > 2 + 2 * pace || same < 0.6;

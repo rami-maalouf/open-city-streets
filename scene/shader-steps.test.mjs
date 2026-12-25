@@ -9,17 +9,28 @@ function turned(low, high) {
   return (low.includes("+") && high === low.replace("+", "-")) || (low.startsWith("${") && high.startsWith(low.replace(/\}\.?$/, " -")));
 }
 
-// the shader language does not say what smoothstep(high, low, x) gives. write 1. - smoothstep(low, high, x).
-test("every step of a shader goes from its low edge to its high one", async () => {
-  const wrong = [];
+// all calls in the files of the game that look like this.
+async function calls(like) {
+  const found = [];
   for (const folder of ["deck", "scene/editions/world", "scene/sf", "scene/nyc", "scene/beirut", "scene/dubai", "scene/calgary"]) {
     for (const name of await code(folder)) {
       if (name === "three.js" || name.endsWith(".css")) continue;
       const text = await Bun.file(join(import.meta.dir, "..", folder, name)).text();
-      for (const [call, low, high] of text.matchAll(/smoothstep\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,/g)) {
-        if (turned(low, high)) wrong.push(`${folder}/${name}: ${call}`);
-      }
+      for (const call of text.matchAll(like)) found.push([`${folder}/${name}: ${call[0]}`, ...call.slice(1)]);
     }
   }
-  expect(wrong).toEqual([]);
+  return found;
+}
+
+// the shader language does not say what smoothstep(high, low, x) gives. write 1. - smoothstep(low, high, x).
+test("every step of a shader goes from its low edge to its high one", async () => {
+  const steps = await calls(/smoothstep\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,/g);
+  expect(steps.length).toBeGreaterThan(100);
+  expect(steps.filter(([, low, high]) => turned(low, high))).toEqual([]);
+});
+
+// fromArray also reads mixed lists. one matrix that goes through it is enough, and chrome keeps the numbers of nearly all
+// matrices of the game as objects: each frame takes a tenth of a millisecond longer. read the elements one by one.
+test("no file hands the numbers of a matrix to fromArray", async () => {
+  expect(await calls(/setFromMatrix3?Column\(|fromArray\([^)]*\.elements/g)).toEqual([]);
 });
