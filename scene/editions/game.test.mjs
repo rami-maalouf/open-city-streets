@@ -44,3 +44,9 @@ test("three.js has every part that a file of the page asks for", async () => {
     }
   expect([...new Set(missing)]).toEqual([]);
 });
+
+test("retired dents.js is gone from deck and retired in incremental city builds", async () => {
+  expect(existsSync(join(deck, "dents.js"))).toBe(false);
+  const staging = await Bun.file(join(import.meta.dir, "game.mjs")).text();
+  expect(staging).toContain('"dents.js"');
+});

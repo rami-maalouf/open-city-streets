@@ -38,7 +38,6 @@ async function tree(source, prefix = "") {
 await checkRuntime(game);
 for (const name of [
   "city/index.json", "ambience/day.mp3", "ambience/night.mp3", "ambience/sidewalk.mp3",
-  ...(await readdir(join(root, "deck/radio"))).filter(name => name.endsWith(".mp3")).map(name => "radio/" + name),
 ]) {
   const source = Bun.file(join(root, "deck", name));
   const output = Bun.file(join(game, "deck", name));
