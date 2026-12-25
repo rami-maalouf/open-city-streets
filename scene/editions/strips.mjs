@@ -11,7 +11,7 @@ function line([name, width, layer, one, path]) {
 }
 
 // a way keeps its number wherever it is, so everything that throws dice with it stands where it stood.
-export function cutStrips({ roads, buildings, valley }, heights, roadside = {}) {
+export function cutStrips({ roads, buildings, valley, landmarks = [] }, heights, roadside = {}) {
   const { bounds: [north, from, south, to], cells: [rows, cols] } = valley;
   const count = (to - from) / long, wide = cols / count, step = long / wide;
   const strips = Array.from({ length: count }, (_, n) => {
@@ -38,6 +38,7 @@ export function cutStrips({ roads, buildings, valley }, heights, roadside = {}) 
     const n = Math.floor(name.split(",")[1] / 8);
     (n < 0 ? beside : ((strips[n] ?? strips.at(-1)).roadside ??= {}))[name] = square;
   }
+  for (const [name, model] of landmarks) (strips[stripOf(model.at[1])].landmarks ??= []).push([name, model]);
   for (const lot of buildings) if (lot[1] >= from) strips[Math.min(count - 1, stripOf(lot[1]))].buildings.push(lot);
   return {
     strips,

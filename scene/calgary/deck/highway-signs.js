@@ -63,14 +63,17 @@ function transCanada(c, x, y, size) {
   write(c, "1", x + size / 2, y + size * 0.78, size * 0.42, { align: "center", fill: green });
 }
 
-// one line for the road with its shield, and one for each name.
+// one line for the road with its shield, and one for each name. an exit in the national park has no number.
+const numbered = (ref) => ref !== "-";
 function guide(ref, route, names, foot) {
   const [number, side] = route.split(" "), rows = [route && "", ...names].filter((row) => row != null);
-  const wide = Math.max(3.6, ...names.map((name) => 0.9 + name.length * 0.235)), tab = 0.62, high = tab + 0.45 + rows.length * 0.62 + (foot ? 0.62 : 0.1);
+  const wide = Math.max(3.6, ...names.map((name) => 0.9 + name.length * 0.235)), tab = numbered(ref) ? 0.62 : 0, high = tab + 0.45 + rows.length * 0.62 + (foot ? 0.62 : 0.1);
   return sheet(wide, high, 100, (c) => {
     const label = "EXIT " + ref, across = 0.5 + label.length * 0.24;
-    plate(c, wide - across, 0, across, tab + 0.06, green, white);
-    write(c, label, wide - across / 2, 0.47, 0.36, { align: "center" });
+    if (tab) {
+      plate(c, wide - across, 0, across, tab + 0.06, green, white);
+      write(c, label, wide - across / 2, 0.47, 0.36, { align: "center" });
+    }
     plate(c, 0, tab, wide, high - tab, green, white);
     let y = tab + 0.36;
     if (route) {
@@ -113,7 +116,7 @@ const kinds = {
     ...sheet(1.5, 1.25, 110, (c) => {
       plate(c, 0, 0, 1.5, 1.25, green, white);
       write(c, "EXIT", 0.75, 0.48, 0.34, { align: "center" });
-      write(c, ref, 0.62, 0.98, 0.42, { align: "center", most: 0.85 });
+      if (numbered(ref)) write(c, ref, 0.62, 0.98, 0.42, { align: "center", most: 0.85 });
       c.strokeStyle = c.fillStyle = white;
       c.lineWidth = 0.08;
       c.beginPath();

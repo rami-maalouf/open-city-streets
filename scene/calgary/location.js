@@ -45,6 +45,8 @@ export const place = {
   rail: false,
   ghosts: false,
   citySigns,
+  // a seventh number marks a house with a model of its own, see region/build.py.
+  customBuilding: (house) => house.length > 6,
   neighborhoods: async (context) => (await import("./campus.js")).campus(context),
   // west of the last streets lies open country, and the highway there has no lamps and no kerbs.
   openLand: (z) => z > 11500,

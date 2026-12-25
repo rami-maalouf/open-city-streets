@@ -42,7 +42,11 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     return slopes.get(r);
   }
   // a strip of the country beyond the city, see strips.js.
-  const join = (strip) => joinSurvey(chunks, data, strip, place.customBuilding);
+  const join = (strip) => {
+    const fresh = joinSurvey(chunks, data, strip, place.customBuilding);
+    for (const lot of strip.buildings) if (place.customBuilding?.(lot)) (chunks.get(key(cell(lot[0]), cell(lot[1]))).homes ??= []).push(lot);
+    return fresh;
+  };
   function rise(r, k, t, x, z) {
     const deck = index.highways?.rise?.(r, k, t, x, z);
     if (deck != null) return deck;
@@ -150,7 +154,8 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       for (let j = cell(z0 - east - 30); j <= cell(z0 + 30); j++) {
         const chunk = chunks.get(key(i, j));
         if (!chunk) continue;
-        const { refs, blocks } = chunk;
+        // a house with a model of its own covers its ground like any other.
+        const { refs, homes = [] } = chunk;
         for (let a = 0; a < refs.length; a += 2) {
           const [, width, layer, , p] = roads.at(refs[a]),
             k = refs[a + 1],
@@ -165,7 +170,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
           }
           strokes.push(x - x0, z0 - z, u - x0, z0 - v, wide, open);
         }
-        if (roofs) for (const [x, z, ...box] of blocks) boxes.push(x - x0, z0 - z, ...box);
+        if (roofs) for (const [x, z, w, d, h, angle] of [...chunk.blocks, ...homes]) boxes.push(x - x0, z0 - z, w, d, h, angle);
       }
     return { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
   }

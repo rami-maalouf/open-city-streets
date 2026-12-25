@@ -9,14 +9,16 @@ import gzip
 import json
 import sys
 from itertools import pairwise
-from math import atan2, dist, pi
+from math import atan2, cos, dist, pi, sin
 from pathlib import Path
 
 import numpy as np
 from bridges import lift
-from buildings import buildings, survey
-from coordinates import BOUNDS, CITY, VALLEY, local
-from shapely import MultiLineString, Point, line_merge
+from buildings import buildings, outline, survey
+from coordinates import BOUNDS, CELLS, CITY, VALLEY, local
+from crossings import crossings, walls
+from shapely import MultiLineString, Point, STRtree, line_merge
+from springs import springs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from campus import SITE, STOPS, campus
@@ -65,11 +67,29 @@ PLACES = {
     "Exshaw": (51.06165, -115.16135),
     "Lac des Arcs": (51.0513, -115.1569),
     "Canmore": (51.08935, -115.3591),
+    # the main street begins here, and cascade mountain stands at its end.
+    "Banff": (51.174383, -115.571029),
+    "Banff Springs Hotel": (51.164506, -115.563691),
+    # the lookout over the river to the hotel.
+    "Surprise Corner": (51.167621, -115.559829),
+    "Vermilion Lakes": (51.18164, -115.603629),
+    "Mount Norquay": (51.196982, -115.588414),
+    "Two Jack Lake": (51.22733, -115.502142),
     AIRPORT: (51.13069, -114.00803),
+}
+# what a driver sees who starts at one of these places in the park.
+HOTEL, RUNDLE = (51.16455, -115.5626), (51.15237, -115.50151)
+VIEWS = {
+    "Banff": (51.229, -115.56294),
+    "Banff Springs Hotel": HOTEL,
+    "Surprise Corner": HOTEL,
+    "Vermilion Lakes": RUNDLE,
+    "Mount Norquay": RUNDLE,
+    "Two Jack Lake": RUNDLE,
 }
 TARGETS = {key: local(*p) for key, p in PLACES.items()}
 # west of the city these towns have all their streets. between them only the roads that lead somewhere are kept.
-TOWNS = [TARGETS[name] for name in ("Cochrane", "Bragg Creek", "Morley", "Exshaw", "Canmore")]
+TOWNS = [TARGETS[name] for name in ("Cochrane", "Bragg Creek", "Morley", "Exshaw", "Canmore", "Banff")]
 LOCAL = ("residential", "unclassified", "living_street", "service")
 
 
@@ -158,6 +178,31 @@ def westbound(roads, places, pin, road):
     raise ValueError("mountain viewpoint has lost its westbound road")
 
 
+def facing(roads, places, pin, view):
+    """a place in the right lane of the road at a pin, in the direction that looks at the view."""
+    _, *here = next(p for p in places if p[0] == pin)
+    here, best = tuple(here), None
+    aim = atan2(view[0] - here[0], here[1] - view[1])
+    for _, width, layer, one, path in roads:
+        points = list(zip(path[::2], path[1::2]))
+        for a, b in [*pairwise(points), *([] if one else pairwise(points[::-1]))]:
+            if a != here or layer:
+                continue
+            heading = atan2(b[0] - a[0], a[1] - b[1])
+            if best is None or cos(heading - aim) > cos(best[2] - aim):
+                right = 0 if one and width < 8 else width / 4
+                best = [round(a[0] + 4 * sin(heading) + right * cos(heading), 1), round(a[1] - 4 * cos(heading) + right * sin(heading), 1), heading]
+    return best
+
+
+def beside(houses, blocks):
+    """the houses without those in the way of a model, and the blocks of the model after them. a seventh number says
+    that such a block is not drawn as a house. a block above a road is nothing that a car could hit."""
+    solid = [block[:6] for block in blocks if len(block) < 12]
+    way = STRtree([outline(block) for block in solid])
+    return [house for house in houses if not len(way.query(outline(house), predicate="intersects"))] + [[*block, 1] for block in solid]
+
+
 def leads(kind, path):
     beyond = all(z > CITY[3] for _, z in path)
     return not beyond or kind not in LOCAL or any(dist(path[0], town) < 4500 for town in TOWNS)
@@ -189,13 +234,16 @@ def build(cache):
     university = campus(cache, roads, lots)
     # remove generic boxes only after regional sampling, keeping nearby blocks stable.
     regional = [b for b in buildings(lots, roads) if not SITE.contains(Point(b[:2]))]
+    hotel = springs()
+    animals = crossings(roads)
+    regional = beside(regional, [*hotel["blocks"], *(wall for bridge in animals for wall in walls(bridge))])
     # from the university court loop, look along the footbridge into taylor quad.
     x, z = positions["University of Calgary"]
     heading = atan2(-3376.4 - x, z - 4686.4)
     data = {
         "bounds": BOUNDS,
         # the second grid of heights, see raster.py.
-        "valley": {"bounds": VALLEY, "cells": [512, 768]},
+        "valley": {"bounds": VALLEY, "cells": CELLS},
         "roads": roads,
         "places": places,
         "driveStarts": {
@@ -208,12 +256,16 @@ def build(cache):
             ROCKIES: westbound(roads, places, ROCKIES, "Trans-Canada Highway"),
             CREST: westbound(roads, places, CREST, "Trans-Canada Highway"),
             FOOTHILLS: westbound(roads, places, FOOTHILLS, "Highway 1A"),
+            **{pin: facing(roads, places, pin, local(*view)) for pin, view in VIEWS.items()},
         },
         "flyoverHeadings": {
             **{name: pi for name in STOPS},
             ROCKIES: pi,
             FOOTHILLS: pi,
             CREST: pi,
+            # the bow valley leads on to the west. everywhere else a mountain stands in the way of an aircraft.
+            **{pin: 2.93 for pin in VIEWS},
+            "Two Jack Lake": 1.03,
             "Scotsman’s Hill": downtown("Scotsman’s Hill"),
             "Crescent Heights": downtown("Crescent Heights"),
             "Calgary Zoo": downtown("Calgary Zoo"),
@@ -222,8 +274,11 @@ def build(cache):
         "airports": [yyc(cache, places)],
         **ctrain(cache, rails),
         "buildings": regional,
+        # models of single things. each comes with the strip of the country in which it stands, and is drawn by the
+        # file with its name.
+        "landmarks": [["springs", hotel], *(["crossing", bridge] for bridge in animals)],
         "campus": dict(university, stops=list(STOPS)),
-        "flyoverLead": {name: 2900 for name in STOPS},
+        "flyoverLead": {**{name: 2900 for name in STOPS}, "Banff": 3000, "Banff Springs Hotel": 2200, "Surprise Corner": 2200},
         "placeViews": {"University of Calgary": [-3900, 3990, -2980, 5820]},
     }
     # a railway of its own lies below some bridges.

@@ -27,6 +27,8 @@ ROOT = Path(__file__).parent
 HIGHWAY = "Trans-Canada Highway"
 # the fields begin here, west of the last streets of the city.
 OPEN = 11500
+# the national park begins at its gate. its exits have names and no numbers, and a high fence keeps the animals off.
+PARK = 94000
 # the strips of the valley are cut into these squares, see ../../editions/strips.mjs.
 CELL = 1152
 # the paved shoulders beside the mapped width of the highway, see roads.js.
@@ -66,24 +68,20 @@ class Course:
         starts = defaultdict(list)
         for path in mine:
             starts[path[0]].append(path)
-        ends = {path[-1] for path in mine}
-        best = []
-        for path in mine:
-            if path[0] in ends:
-                continue
-            line, seen = list(path), {id(path)}
-            while True:
-                (a, b), (c, d) = line[-2:]
-                ahead = [p for p in starts[line[-1]] if id(p) not in seen]
-                turn = lambda p: ((c - a) * (p[1][0] - c) + (d - b) * (p[1][1] - d)) / (dist((a, b), (c, d)) * dist(p[0], p[1]))
-                ahead = max(ahead, key=turn, default=None)
-                if ahead is None or turn(ahead) < 0.7:
-                    break
-                seen.add(id(ahead))
-                line += ahead[1:]
-            if len(best) < 2 or LineString(line).length > LineString(best).length:
-                best = line
-        self.line = LineString(best)
+        # the longest way to the end of the road, from the last piece back to the first. so the lanes that only lead
+        # to the booths of the park are left out.
+        far, onward = {}, {}
+        for path in sorted(mine, key=lambda p: p[0][1], reverse=west):
+            (a, b), (c, d) = path[-2:]
+            ahead = [p for p in starts[path[-1]] if (c - a) * (p[1][0] - c) + (d - b) * (p[1][1] - d) > 0.7 * dist((a, b), (c, d)) * dist(*p[:2])]
+            onward[id(path)] = max(ahead, key=lambda p: far[id(p)], default=None)
+            far[id(path)] = LineString(path).length + far.get(id(onward[id(path)]), 0)
+        path = max(mine, key=lambda p: far[id(p)])
+        line = path[:1]
+        while path:
+            line += path[1:]
+            path = onward[id(path)]
+        self.line = LineString(line)
 
     def at(self, s):
         """a place on the road and the direction of travel there."""
@@ -98,28 +96,35 @@ class Course:
 
 
 def exits(course, nodes, ways):
-    """each exit with its number, where its ramp begins, and what the map says about the place behind it."""
+    """each exit with its number, where its ramp begins, and what the map says about the place behind it. in the park
+    a dash stands for the number."""
     links = {path[0]: tags for tags, path in ways if tags.get("highway") == "motorway_link"}
     found = []
     for tags, place in nodes:
-        if tags.get("highway") != "motorway_junction" or "ref" not in tags or course.line.distance(Point(place)) > 4:
+        known = "ref" in tags or place[1] > PARK
+        if tags.get("highway") != "motorway_junction" or not known or course.line.distance(Point(place)) > 4:
             continue
         link = links.get(place, {})
         names = [name.replace(" Des ", " des ") for key in ("destination:street", "destination") for name in link.get(key, "").split(";") if name]
-        found.append((course.line.project(Point(place)), tags["ref"], link.get("destination:ref", ""), names[:2]))
+        if names == ["Norquay Road"]:
+            names = ["Banff", *names]
+        found.append((course.line.project(Point(place)), tags.get("ref", "-"), link.get("destination:ref", ""), names[: 2 if "ref" in tags else 3]))
     return sorted(found)
 
 
 # places that the green signs count down to, by the exit of the highway at which they lie, and the way from there.
-AHEAD = {True: [("Canmore", "89", 1.5), ("Banff", "89", 26), ("Lake Louise", "89", 82)], False: [("Calgary", "172", 14)]}
+AHEAD = {
+    True: [("Canmore", "89", 1.5), ("Banff", "Banff Avenue", 4.6), ("Lake Louise", "Sunshine", 48)],
+    False: [("Canmore", "89", 1.5), ("Calgary", "172", 14)],
+}
 # the map does not know what lies behind these exits.
-KNOWN = {"137": ["Bear Hill Road"], "124": ["Morley Road"], "114A": ["Exshaw"], "156": ["Jumping Pound Road"], "91": ["Canmore"]}
+KNOWN = {"137": ["Bear Hill Road"], "124": ["Morley Road"], "114A": ["Exshaw"], "156": ["Jumping Pound Road"], "91": ["Canmore"], "1A": ["Bow Valley Parkway"]}
 
 
 def signs(course, westbound, nodes, ways):
     board = 11.5
     out, found = [], exits(course, nodes, ways)
-    where = {ref: s for s, ref, _, _ in found}
+    where = {names[0] if ref == "-" and names else ref: s for s, ref, _, names in found}
     clear = []
 
     def put(s, right, *what):
@@ -128,7 +133,7 @@ def signs(course, westbound, nodes, ways):
             out.append([*course.beside(s, right), *what])
 
     for k, (s, ref, route, names) in enumerate(found):
-        names = names or KNOWN.get(ref, [])
+        names = names or KNOWN.get(route if ref == "-" else ref, [])
         before = found[k - 1][0] if k else -1e9
         # the exit itself, and the sign at the tip between the ramp and the road.
         put(s - 30, board, "exit", ref, route, *names)
@@ -211,7 +216,7 @@ def rails(ways, roads):
 
 
 def fences(ways, roads, courses):
-    """the wire along the edge of the right of way, wherever no other road comes close."""
+    """the wire along the edge of the right of way, wherever no other road comes close. in the park it is high."""
     mapped = [LineString(path) for tags, path in ways if tags.get("barrier") in ("fence", "wire_fence")]
     out = [line for line in mapped if any(course.line.distance(line) < 260 for course in courses)]
     others = unary_union([LineString(list(zip(r[4][::2], r[4][1::2]))).buffer(r[1] / 2 + 16) for r in roads if r[0] != HIGHWAY and max(r[4][1::2]) > OPEN and len(r[4]) > 3])
@@ -222,9 +227,9 @@ def fences(ways, roads, courses):
         side = side.difference(middle).difference(others).difference(known)
         for piece in getattr(side, "geoms", [side]):
             # canmore and the towns before it have no pasture beside the road.
-            if piece.length > 120 and piece.centroid.y < 82000:
+            if piece.length > 120 and not 82000 < piece.centroid.y < PARK:
                 out.append(piece)
-    return [(0, [(round(x, 1), round(z, 1)) for x, z in line.simplify(0.4).coords]) for line in out]
+    return [(int(line.centroid.y > PARK), [(round(x, 1), round(z, 1)) for x, z in line.simplify(0.4).coords]) for line in out]
 
 
 def masts(ways, courses, roads):
