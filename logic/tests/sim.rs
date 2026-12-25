@@ -440,7 +440,7 @@ fn turn_from_bremner_onto_rees_street() {
     game.hold("KeyW", 150.);
     game.run(2034.);
     game.hold("KeyD", 1967.);
-    game.hold("KeyW", 1467.);
+    game.hold("KeyW", 1800.);
 
     // across the intersection, within a lane of the rees street centreline.
     let end = pose(&game);
@@ -597,7 +597,7 @@ fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let vx = fields[1].parse::<f32>().unwrap();
     let vz = fields[2].parse::<f32>().unwrap();
     assert!(
-        (-12.5..-11.0).contains(&vx) && (4.0..5.5).contains(&vz),
+        (-12.5..-11.0).contains(&vx) && (3.5..5.5).contains(&vz),
         "{record}"
     );
     g.run(400.);

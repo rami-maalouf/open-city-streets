@@ -7,7 +7,30 @@ pub(super) struct Powertrain {
     pub(super) damage: f32,
 }
 
+// how a car turns and slides in the streets, against the sedan.
+pub(super) struct Street {
+    pub grip: f32,
+    pub response: f32,
+    pub brakes: f32,
+    pub torque: f32,
+}
+
 impl Powertrain {
+    pub(super) fn street(&self) -> Street {
+        let (grip, response, brakes, torque) = match self.selection.split(',').next() {
+            Some("track") => (1.14, 1.11, 1.16, 1.39),
+            Some("gt") => (1.07, 1.06, 1.09, 1.24),
+            Some("trail") => (0.94, 0.87, 0.91, 0.87),
+            _ => (1., 1., 1., 1.),
+        };
+        Street {
+            grip,
+            response,
+            brakes,
+            torque,
+        }
+    }
+
     pub(super) fn car(&self) -> crate::road_data::RoadCar {
         use crate::road_data::{G63, GT3, M3, TOURING};
         match self.selection.split(',').next() {

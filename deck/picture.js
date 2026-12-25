@@ -149,7 +149,7 @@ const samples = `
     bool dark = false, car = false;
     highp float fit = 0.;
     for (int i = 0; i < ${most} && listed(riders[i]); i++) {
-      int row = int(riders[i] >> 2);
+      int row = int(riders[i] >> 1);
       highp vec3 at = ride(row, 0, place) / w;
       bool mine = within(at);
       // the darkness that a car makes on the road goes with the car.
@@ -164,8 +164,7 @@ const samples = `
         highp float off = w < .5 ? misfit(rode, w) : 0., other = off - (body ? .02 * max(abs(at.x), max(abs(at.y), abs(at.z))) : 0.);
         if (on >= 0 && other >= fit) continue;
         fit = other;
-        // where a hit has just bent the metal, the last picture shows the old shape.
-        was = (riders[i] & 2u) > 0u && off > .0025 ? vec3(0.) : rode;
+        was = rode;
         on = row;
         car = body && w < .5;
       }
@@ -185,7 +184,7 @@ const samples = `
     // place. what moves with a box trusts only the same box, and a step of less than a sample hides nothing.
     highp vec2 then = was.xy / was.z;
     riders = was.z > 0. ? ridersAt(then, 1) : uvec4(${nobody}u);
-    if (listed(riders.x) && (int(riders.x >> 2) != on || listed(riders.y))) {
+    if (listed(riders.x) && (int(riders.x >> 1) != on || listed(riders.y))) {
       ivec2 corner = ivec2(floor(then * frame.xy + shiftBefore - .5));
       highp float z = 1.;
       // a step wider than the four samples around it, because the filter of the past reads that far.
@@ -196,7 +195,7 @@ const samples = `
         highp vec4 before = vec4(then, z, 1.);
         bool hidden = on >= 0;
         for (int i = 0; i < ${most} && listed(riders[i]); i++) {
-          int row = int(riders[i] >> 2);
+          int row = int(riders[i] >> 1);
           if (!within(ride(row, 6, before) / close)) continue;
           highp vec3 gone = ride(row, 3, vec4(place.xy, z, 1.));
           hidden = row != on && length((gone.xy / gone.z - then) * frame.xy) > 1.;
@@ -428,7 +427,7 @@ const small = `
         float l2 = dot(v, v), up = dot(v, face), less = max(0., up - .012 * d * .1 - .02) / (l2 + .06) * max(0., 1. - l2 / 1.4);
         bool moves = own;
         // the wheels stand a little below the box of a car.
-        if (less > 0.) for (int k = 0; k < ${most} && !moves && listed(riders[k]); k++) moves = within(ride(int(riders[k] >> 2), 0, spot(q, z)) * away * vec3(1., .9, 1.));
+        if (less > 0.) for (int k = 0; k < ${most} && !moves && listed(riders[k]); k++) moves = within(ride(int(riders[k] >> 1), 0, spot(q, z)) * away * vec3(1., .9, 1.));
         dark += moves ? vec2(0., less) : vec2(less, 0.);
       }
       sum += clamp(1. - dark * .42, 0., 1.);
@@ -460,7 +459,7 @@ const small = `
     int on = -1;
     bool inside = false;
     for (int i = 0; i < ${most} && !inside && listed(riders[i]); i++) {
-      int row = int(riders[i] >> 2);
+      int row = int(riders[i] >> 1);
       highp vec3 spot = ride(row, 0, place) * d;
       inside = within(spot);
       if (!inside && (on >= 0 || !darkens(spot, riders[i]))) continue;
@@ -732,7 +731,9 @@ export function createPicture(renderer) {
     },
     // a first picture of nothing gets all passes ready.
     prepare: (pass) => pass(passes, () => {
-      follow({}, new T.Matrix4(), [0, 0, 0], [1, 1, 1], true);
+      // a thing that moves within this one frame, because only what moves gets a box.
+      const thing = {}, place = new T.Matrix4();
+      for (const z of [0, 1]) follow(thing, place.makeTranslation(0, 0, z), [0, 0, 0], [1, 1, 1]);
       view.draw(new T.Scene(), new T.PerspectiveCamera());
     }),
     draw(scene, camera, busy = true) {
