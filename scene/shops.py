@@ -33,6 +33,15 @@ def units(street, count):
             i += wide
 
 
+def module(row, wide, die):
+    return row["wide" if wide == 2 else "narrow"][int((die & 255) / 255 * 3.99)]
+
+
+def called(row, die):
+    first, many = row["names"]
+    return first + (die >> 8 & 255) % many
+
+
 class Shops:
     """the shops that stand so far. book is the list that scene/modules/sheet.py writes for the city."""
 
@@ -52,11 +61,10 @@ class Shops:
 
     def shop(self, row, wide, at, die):
         """what these dice put here: a place, a name, a trade and a colour. none for a stair or a hall."""
-        if not self.sells(row["wide" if wide == 2 else "narrow"][int((die & 255) / 255 * 3.99)]):
+        if not self.sells(module(row, wide, die)):
             return None
-        first, many = row["names"]
         turn = die >> 8 & 255
-        name = first + turn % many
+        name = called(row, die)
         return at, name, self.book["trades"][name], int(turn / 255 * len(self.book["boards"]))
 
     def seed(self, walls, first):
@@ -83,6 +91,16 @@ class Shops:
         for shop in best[2]:
             self.cells[tuple(int(n // apart) for n in shop[0])].append(shop)
         return best[1]
+
+    def open(self, walls, seed):
+        """the shops of a building with this seed: both ends at the street, the number of the name, and the bay."""
+        for a, b, street, count, code in walls:
+            row = self.book["streets"][street]
+            for bay, wide in units(row, count):
+                die = dice(bay, -1, seed ^ code >> 6)
+                if self.sells(which := module(row, wide, die)):
+                    ends = (tuple(a[k] + (b[k] - a[k]) * at / count for k in (0, 1)) for at in (bay, bay + wide))
+                    yield *ends, called(row, die), self.book["modules"][which]
 
 
 def clash(one, other, far):

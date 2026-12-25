@@ -10,6 +10,8 @@ export const place = {
   slogan: "Dubai",
   district: "Downtown Dubai",
   key: "dubai-drive",
+  // the colour of a sign with the name of a street.
+  plate: 0x006344,
   latitude: 25.1972,
   longitude: 55.2744,
   timeZone: "Asia/Dubai",

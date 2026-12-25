@@ -11,7 +11,7 @@ __all__ = [
     "coast",
     "facade",
     "ground",
-    "labels",
+    "main_streets",
     "parking",
     "trees",
     "water_faces",
@@ -34,12 +34,13 @@ def coast(data, roadway):
     return water.difference(roadway.buffer(1.6))
 
 
-def labels(roads):
+def main_streets(roads):
+    """the streets whose crossings have traffic lights."""
     lengths = Counter()
     for name, width, _, way in roads:
         if name and width >= 7:
             lengths[name] += way.length * width
-    return {name: "nyroad_" + name for name, _ in lengths.most_common(72)}
+    return [name for name, _ in lengths.most_common(72)]
 
 
 def trees(city, plant):
