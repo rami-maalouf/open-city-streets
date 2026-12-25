@@ -14,21 +14,6 @@ export const place = {
   longitude: -114.064,
   timeZone: "America/Edmonton",
   startHour: 10.5,
-  // the car radio. the songs are the same in every city, under names from the place itself.
-  radio: {
-    brand: "FOOTHILLS",
-    names: { dub: "Dub River", lounge: "Riverbank Lounge" },
-    songs: {
-      afterhours: [["Crowchild Glow", "Chinook Effect Club"], ["Last Train West", "Kensington Blue"]],
-      junction: [["Westbound Glass", "Foothills North"], ["Warm Signal", "Velour Index"]],
-      islands: [["Prince’s Island", "June Canoe"], ["Lanterns on the Bow", "The Coulees"]],
-      boombap: [["Macleod Cypher", "Prairie Crates"], ["Rewind Mile", "Inglewood Tape"]],
-      dub: [["River Dub", "Eau Claire Selectors"], ["Bridgeland Riddim", "Bow Valley Dub Crew"]],
-      lounge: [["Sunday Market Bossa", "The Peace Bridge Trio"], ["Canoe Slow", "Mavis Lantern"]],
-      club: [["Blue Line Drive", "Ramsay Machine"], ["Late Night Platform", "Sunnyside Circuit"]],
-    },
-    skyline: "M0 49V37h6v6h5V31h6v11h4l1-15-4-3 1-4 4-1 1-8 1 8 4 1 1 4-4 3 1 15h4l7-14 5 6 7-13 6 11 4-5 12 14V72H0",
-  },
   haze: .1e-4,
   mist: 1.2e-4,
   clouds: .57,

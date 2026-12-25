@@ -29,6 +29,7 @@
 !deck/characters/*.webp
 !deck/still*.webp
 !deck/people/cast.js
+!deck/radio/*.mp3
 !deck/district.json
 !deck/city/index.json
 !deck/facades.json
@@ -40,6 +41,8 @@
 !scene/live-air.test.mjs
 !scene/phone-relay*.mjs
 !scene/editions/runtime.mjs
+!scene/music/library.mjs
+!scene/*/radio/*.mp3
 !scene/editions/world/*.js
 !scene/editions/world/*.css
 !scene/*/location.js

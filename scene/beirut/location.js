@@ -15,21 +15,6 @@ export const place = {
   timeZone: "Asia/Beirut",
   utcOffset: 3,
   startHour: 17.5,
-  // the car radio. the songs are the same in every city, under names from the place itself.
-  radio: {
-    brand: "CORNICHE",
-    names: { lounge: "Corniche Lounge" },
-    songs: {
-      afterhours: [["Corniche Glow", "Sea Breeze Club"], ["Last Service", "Gemmayzeh Blue"]],
-      junction: [["Southbound Glass", "Cedar North"], ["Warm Signal", "Velour Index"]],
-      islands: [["Raouché Point", "June Jasmine"], ["Lanterns on the Sea", "The Balconies"]],
-      boombap: [["Hamra Cypher", "Crate Souk"], ["Rewind Mile", "Mar Mikhael Tape"]],
-      dub: [["Harbour Dub", "Zaitunay Selectors"], ["Badaro Riddim", "Mina Dub Crew"]],
-      lounge: [["Sunday Coffee Bossa", "The Rooftop Trio"], ["Rowboat Slow", "Mavis Lantern"]],
-      club: [["Charles Helou Drive", "Dora Machine"], ["Blue Night Rooftop", "Bliss Circuit"]],
-    },
-    skyline: "M0 49V36h5v5h5V31h7v11h6v-6h5v13h3q0-17 9-20 11-3 15 6 2 6 3 14h4l2-11 5-2 3 13v23H0zM40 51q0-10 5-10t5 10z",
-  },
   haze: .6e-4,
   mist: 3.5e-4,
   clouds: .50,
