@@ -230,3 +230,31 @@ test("a picture that gets ready before anything has moved goes on, and tells a w
   // the copy is one picture old, and two in every second frame. the cars start in the second one here.
   expect(went).toEqual([[0, 0], [-1, -2], [-1, -2], [-2, -4], [-1, -2], [-2, -4]]);
 });
+
+test("a cut of the camera starts a fresh picture, but a fast drive, a slow moment and a quick look around do not", () => {
+  moving.things.length = 0;
+  let cleared = 0;
+  const nothing = () => {}, renderer = { domElement: { width: 64, height: 36 }, setRenderTarget: nothing, setClearColor: nothing, clear: () => cleared++, render: nothing };
+  const picture = createPicture(renderer), scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 16 / 9, 0.1, 2000);
+  const fresh = (x, z, turn) => {
+    cleared = 0;
+    camera.position.set(x, 2, z);
+    camera.rotation.y = turn;
+    picture.draw(scene, camera);
+    return cleared > 0;
+  };
+  expect(fresh(0, 0, 0)).toBe(true);
+  // from standing to 250 km/h, with one picture that takes three times as long.
+  const steps = [0, 0.4, 0.8, 1.16, 3.5, 1.16, 1.16];
+  let z = 0;
+  for (const step of steps) expect(fresh(0, (z -= step), 0)).toBe(false);
+  // half a second for half a turn.
+  for (let i = 1; i <= 30; i++) expect(fresh(0, (z -= 1.16), (i * Math.PI) / 30)).toBe(false);
+  // from behind the car to the seat of the driver, a look to the other side, and another street.
+  expect(fresh(0, (z -= 1.16 + 6), Math.PI)).toBe(true);
+  expect(fresh(0, (z -= 1.16), 0)).toBe(true);
+  expect(fresh(0, (z -= 1.16), 0)).toBe(false);
+  expect(fresh(400, z, 0)).toBe(true);
+  expect(fresh(400, z, 0)).toBe(false);
+  picture.dispose();
+});

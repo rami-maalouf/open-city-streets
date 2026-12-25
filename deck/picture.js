@@ -393,8 +393,9 @@ const small = `
   highp vec4 spot(ivec2 p, highp float z) { return vec4((vec2(p) + .5 - frame.zw) / frame.xy, z, 1.); }
   vec3 place(vec2 p, float d) { return vec3((p / frame.xy * 2. - 1. + lens.zw) * lens.xy * d, d); }
   // what the street leaves of the light of a place, and what the things that move leave of it. on such a thing
-  // everything counts as its own. riders are the things near the road around a car.
-  vec2 open(ivec2 mid, float d, bool own, uvec4 riders) {
+  // everything counts as its own. riders are the things near the road around a car. a round looks to eight places, and
+  // more rounds look between them.
+  vec2 open(ivec2 mid, float d, bool own, uvec4 riders, int rounds) {
     if (d > 160.) return vec2(1.);
     vec2 here = vec2(mid) + .5;
     vec3 p = place(here, d);
@@ -403,21 +404,24 @@ const small = `
     vec3 face = normalize(cross(abs(e.z) < abs(w.z) ? e : w, abs(n.z) < abs(s.z) ? n : s));
     if (dot(face, p) > 0.) face = -face;
     float phase = noise(gl_FragCoord.xy + 5.588238 * turn), size = clamp(.5 * frame.y / (lens.y * d) * .9, 3., 60.);
-    vec2 dark = vec2(0.);
-    vec2 arm = vec2(cos(phase * 6.2832), sin(phase * 6.2832));
-    for (int i = 0; i < 8; i++) {
-      float r = (float(i) + phase) / 8.;
-      arm = mat2(-.737394, .675463, -.675463, -.737394) * arm;
-      ivec2 q = mid + ivec2(arm * (r * r * size + 1.5));
-      highp float z = deep(q), away = far(z);
-      vec3 v = place(vec2(q) + .5, away) - p;
-      float l2 = dot(v, v), up = dot(v, face), less = max(0., up - .012 * d * .1 - .02) / (l2 + .06) * max(0., 1. - l2 / 1.4);
-      bool moves = own;
-      // the wheels stand a little below the box of a car.
-      if (less > 0.) for (int k = 0; k < ${most} && !moves && listed(riders[k]); k++) moves = within(ride(int(riders[k] >> 2), 0, spot(q, z)) * away * vec3(1., .9, 1.));
-      dark += moves ? vec2(0., less) : vec2(less, 0.);
+    vec2 sum = vec2(0.), arm = vec2(cos(phase * 6.2832), sin(phase * 6.2832));
+    for (int part = 0; part < rounds; part++) {
+      vec2 dark = vec2(0.);
+      for (int i = 0; i < 8; i++) {
+        float r = (float(i) + (float(part) + phase) / float(rounds)) / 8.;
+        arm = mat2(-.737394, .675463, -.675463, -.737394) * arm;
+        ivec2 q = mid + ivec2(arm * (r * r * size + 1.5));
+        highp float z = deep(q), away = far(z);
+        vec3 v = place(vec2(q) + .5, away) - p;
+        float l2 = dot(v, v), up = dot(v, face), less = max(0., up - .012 * d * .1 - .02) / (l2 + .06) * max(0., 1. - l2 / 1.4);
+        bool moves = own;
+        // the wheels stand a little below the box of a car.
+        if (less > 0.) for (int k = 0; k < ${most} && !moves && listed(riders[k]); k++) moves = within(ride(int(riders[k] >> 2), 0, spot(q, z)) * away * vec3(1., .9, 1.));
+        dark += moves ? vec2(0., less) : vec2(less, 0.);
+      }
+      sum += clamp(1. - dark * .42, 0., 1.);
     }
-    return clamp(1. - dark * .42, 0., 1.);
+    return sum / float(rounds);
   }
   // a level of the last copy through a wide and soft filter, because it has few pixels.
   vec3 wide(vec2 at, int level) {
@@ -428,17 +432,14 @@ const small = `
     return s.y * (s.x * textureLod(last, o.xy, l).rgb + u.x * textureLod(last, o.zy, l).rgb)
       + u.y * (s.x * textureLod(last, o.xw, l).rgb + u.x * textureLod(last, o.zw, l).rgb);
   }
-  // a few looks around in each picture add up, as long as the same thing stood there. now is what this picture says.
-  vec2 kept(highp vec3 then, highp float away, float slack, vec2 now) {
-    vec2 sum = vec2(0.);
-    float known = 0.;
+  // a few looks around in each picture add up, as long as the same thing stood there. z is the share of the old ones.
+  vec3 kept(highp vec3 then, highp float away, float slack) {
+    vec3 sum = vec3(0.);
     for (int i = 0; i < 4; i++) {
       vec2 p = then.xy / then.z + (vec2(i & 1, i >> 1) * 1.5 - .75) / vec2(textureSize(last, 0));
-      float same = step(abs(textureLod(last, p, 0.).a - away), slack * abs(away));
-      sum += same * textureLod(lastCorners, p, 0.).rg;
-      known += same;
+      sum += step(abs(textureLod(last, p, 0.).a - away), slack * abs(away)) * vec3(textureLod(lastCorners, p, 0.).rg, 1.);
     }
-    return mix(now, sum / max(known, 1.), .85 * min(known, 1.));
+    return vec3(sum.xy / max(sum.z, 1.), .85 * min(sum.z, 1.));
   }
   void main() {
     vec2 texel = 1. / vec2(textureSize(picture, 0));
@@ -470,8 +471,10 @@ const small = `
     float side = own && inside ? -1. : 1.;
     bright = vec4(min(c / max(1. - peak(c), .0025), vec3(40.)), side * min(d, 60000.));
     // a kerb that goes by under the own car lifts its shadow a little, and that is still the same shadow.
-    vec2 looks = open(mid, d, inside, near ? riders : uvec4(${nobody}u));
-    corners = vec4(inside ? 1. : kept(then, d * then.z, .06, looks).r, near ? kept(moved, side * d * moved.z, own && !inside ? .15 : .06, looks).g : 1., 0., 1.);
+    vec3 stands = inside ? vec3(1.) : kept(then, d * then.z, .06), goes = near ? kept(moved, side * d * moved.z, own && !inside ? .15 : .06) : vec3(1.);
+    // what no copy knows yet has only this picture, and one round would leave dark dots on things close to the eye.
+    vec2 looks = open(mid, d, inside, near ? riders : uvec4(${nobody}u), min(stands.z, goes.z) > 0. || d > 16. ? 1 : 3);
+    corners = vec4(mix(looks.r, stands.r, stands.z), mix(looks.g, goes.g, goes.z), 0., 1.);
   }`;
 // how bright the view is, for the eye. a mean of logarithms, so that one lamp or a piece of
 // sky does not blind it. the road ahead counts most. the alpha of the glow remembers it.
@@ -667,6 +670,18 @@ export function createPicture(renderer) {
     still = 0;
   }
 
+  // whether the camera has jumped: its step does not follow from the one before it, or it looks to another side. a slow
+  // moment in between makes a step a few times longer, and that is no jump.
+  const stands = new T.Vector3(), looks = new T.Vector3(), step = new T.Vector3(), was = new T.Vector3();
+  function jumped({ matrixWorld }) {
+    const pace = step.length(), same = was.copy(looks).dot(looks.setFromMatrixColumn(matrixWorld, 2));
+    was.copy(stands);
+    was.subVectors(stands.setFromMatrixPosition(matrixWorld), was);
+    const leap = step.distanceTo(was);
+    step.copy(was);
+    return leap > 2 + 2 * pace || same < 0.6;
+  }
+
   // the small pictures of the last whole one.
   function make(taken, whole, fresh) {
     const time = performance.now(), passed = Math.min(0.1, (time - clock) / 1000);
@@ -703,8 +718,9 @@ export function createPicture(renderer) {
     }),
     draw(scene, camera, busy = true) {
       if (share * scale !== part || renderer.domElement.width !== width || renderer.domElement.height !== height) resize();
-      // a jump to another place has nothing to do with the last picture.
-      const fresh = from !== scene;
+      camera.updateMatrixWorld();
+      // a jump to another place has nothing to do with the last picture. each call remembers where the camera is.
+      const jump = jumped(camera), fresh = jump || from !== scene;
       still = busy || fresh ? 0 : still + 1;
       from = scene;
       if (paint) for (layer.value = 0; layer.value < steps; layer.value++) paint(table, flat, layer.value);
@@ -718,7 +734,6 @@ export function createPicture(renderer) {
       if (!fresh && k) make(last, history[1 - k]);
 
       const { elements } = camera.projectionMatrix;
-      camera.updateMatrixWorld();
       clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       now.lens.copy(clip).premultiply(half);
       now.inverse.copy(now.lens).invert();
