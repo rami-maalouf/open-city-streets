@@ -159,6 +159,7 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   let current = remote ? null : select(gt ? "gt" : "sedan");
   if (remote) car.add((shared.shadow ??= contactShadow()).clone());
   scene.add(car);
+  car.userData.own = !!camera;
   const effects = !remote && camera ? tyreEffects(scene, camera) : null;
   // the wheels of the player's car roll over the road one by one.
   const ride = remote ? null : createRide(underfoot(), puddles());
