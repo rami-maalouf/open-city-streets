@@ -42,8 +42,9 @@ function cleanPose(value) {
 
 const socketLimit = 56;
 const frameMs = 80;
-// allow a short network stall to drain in one burst. sustained input stays at 20 hz.
-const burst = 24;
+// a phone can lose its network for some seconds, and then everything that waited arrives at once. the
+// browser gives up after 18 seconds, with up to 14 poses in each. sustained input stays at 20 hz.
+const burst = 256;
 // others learn that a voice is on, and whether its microphone is open (2) or closed (1). the
 // session at the relay stays between the hosts.
 const publicInfo = ({ id, name, color, number, voice }) =>

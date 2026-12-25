@@ -495,8 +495,13 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     b.socket.send(data);
     expect(await b.next("close-event")).toEqual({ type: "close-event", code: 1008 });
   }
+  // the network of a driver stood still for 17 seconds. then all poses arrive at once, and the drive goes on.
+  const late = await open("Driver");
+  for (let i = 0; i < 238; i++) late.send("pose", { pose: { ...pose, ...car } });
+  late.send("ping", { echo: 7 });
+  expect((await late.next("pong", m => m.echo === 7)).echo).toBe(7);
   const b = await open("Driver");
-  for (let i = 0; i < 32; i++) b.send("away");
+  for (let i = 0; i < 300; i++) b.send("away");
   expect(await b.next("close-event")).toEqual({ type: "close-event", code: 1008 });
 });
 
