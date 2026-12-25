@@ -20,7 +20,8 @@ function distance(x, z, [, , a, b, c, d]) {
 export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
-  const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
+  // the floor of the city covers its whole rectangle, but for the openings where its water lies.
+  const { bounds: core, water: openings } = await Bun.file(join(root, "deck/district.json")).json();
   const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
   const { bounds, valley, airports, buildings, hills, eastBay, campus } = survey;
   const lebanon = city === "beirut";
@@ -112,7 +113,7 @@ export async function geography(city, root, source, place) {
   assert.equal(all.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
   await write("deck/world.bin", heights);
   await write("logic/src/terrain.bin", all);
-  Object.assign(profile, { gates, core, runwayPairs });
+  Object.assign(profile, { gates, core, openings, runwayPairs });
   await write("deck/region-profile.json", JSON.stringify(profile));
   await write("deck/region.bin", Bun.gzipSync(packSurvey({ ...own, ...profile }, place.customBuilding), { level: 9 }));
   await write(

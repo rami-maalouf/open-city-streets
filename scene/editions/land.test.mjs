@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reliefOf, row } from "./land-pack.mjs";
-import { crest, far, flaws, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { crest, far, flaws, floorOver, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
@@ -201,4 +201,23 @@ test("ground that has not arrived yet hides nothing", () => {
   for (const horizon of [known, unknown]) horizon.follow({ x: 0, y: 3, z: 0 });
   expect(known.hides(...mountain)).toBe(true);
   expect(unknown.hides(...mountain)).toBe(false);
+});
+
+test("the floor of a city hides the land below it, but not where its water lies", () => {
+  // a harbour in the west, and a pond in the middle with an island.
+  const hidden = floorOver([-1000, -1000, 1000, 1000], [
+    [[-1000, 1000], [-1000, 600], [200, 700], [1000, 1000]],
+    [[-50, -50], [50, -50], [50, 50], [-50, 50]],
+  ]);
+  expect(hidden(-900, 300, [200, 200])).toBe(true);
+  // a corner in the north-west, and so the box reaches to the south and to the east.
+  expect(hidden(850, 0, [200, 200])).toBe(false);
+  expect(hidden(0, -850, [200, 200])).toBe(false);
+  expect(hidden(-1000, -800, [200, 200])).toBe(true);
+  // the shore goes through the box, the box lies in the water, and the pond lies in the box.
+  expect(hidden(-100, 750, [200, 200])).toBe(false);
+  expect(hidden(-900, 950, [100, 100])).toBe(false);
+  expect(hidden(-200, 200, [400, 400])).toBe(false);
+  expect(hidden(-20, 20, [40, 40])).toBe(false);
+  expect(hidden(60, 0, [100, 100])).toBe(true);
 });
