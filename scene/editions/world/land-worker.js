@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, crest, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, flaws, heights, crest, survey } from "./land-grid.js";
 import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
@@ -512,7 +512,7 @@ function ground(h, level, parts, row, col, nodes) {
         ranges[2 * q + 1] = Math.max(ranges[2 * q + 1], y, felt);
       }
     }
-  return { ground: out, ranges };
+  return { ground: out, ranges, flaws: flaws(out) };
 }
 
 // roads and houses are drawn in metres south and east of the corner of the tile.

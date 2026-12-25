@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reliefOf, row } from "./land-pack.mjs";
-import { crest, far, landGrid, pack, planar, posts, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { crest, far, flaws, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
@@ -168,6 +168,28 @@ test("a peak between two posts of a far tile stands in its outline, and flat lan
   expect(outline[0]).toBe(0);
   const meadow = land((r, c) => 40 + 6 * Math.sin(r) * Math.cos(c));
   for (let r = 0; r <= relief; r += step) for (let c = 0; c <= relief; c += step) expect(crest(meadow, r, c, meadow[(spare + r) * samples + spare + c])).toBe(meadow[(spare + r) * samples + spare + c]);
+});
+
+test("the flaw of merged cells is the greatest gap between the two meshes, for each quarter alone", () => {
+  const land = (height, felt = height) => Float32Array.from({ length: posts * posts * 2 }, (_, k) => (k & 1 ? felt : height)((k >> 1) % posts, Math.floor((k >> 1) / posts)));
+  // the drawn ground comes first and the one of the wheels second, for each merge.
+  const row = (ground, q) => [...flaws(ground).slice(2 * q * merges.length, 2 * (q + 1) * merges.length)];
+  // a sea and an even slope lose nothing.
+  for (const even of [land(() => 3), land((c, r) => 0.5 * r - 2 * c)]) expect(Math.max(...flaws(even))).toBeLessThan(1e-4);
+  // a single peak between the posts of a merged mesh is lost, and only its own quarter knows it.
+  const peak = land((c, r) => (r === 5 && c === quarter + 7 ? 40 : 0));
+  expect(row(peak, 1)).toEqual(merges.flatMap(() => [40, 40]));
+  for (const q of [0, 2, 3]) expect(row(peak, q)).toEqual(merges.flatMap(() => [0, 0]));
+  expect(row(land(() => 0, (c, r) => (r === 1 && c === 1 ? 2 : 0)), 0)).toEqual(merges.flatMap(() => [0, 2]));
+  // no point of the merged mesh lies farther away than the flaw says.
+  const hills = (c, r) => 30 * Math.sin(r / 3) * Math.cos(c / 4), found = flaws(land(hills));
+  merges.forEach((wide, m) => {
+    for (let r = 0; r < quarter; r++)
+      for (let c = 0; c < quarter; c++) {
+        const a = r - (r % wide), b = c - (c % wide), at = (i, j) => hills(b + j * wide, a + i * wide);
+        expect(Math.abs(hills(c, r) - planar((r - a) / wide, (c - b) / wide, at(0, 0), at(1, 0), at(0, 1), at(1, 1)))).toBeLessThan(found[2 * m] + 1e-4);
+      }
+  });
 });
 
 test("ground that has not arrived yet hides nothing", () => {

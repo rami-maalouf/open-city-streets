@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
-import { side, rim, relief, far, quarter, posts, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
+import { side, rim, relief, far, quarter, posts, merges, top, finest, scan, landGrid, key, survey } from "./land-grid.js";
 import { charted, corners, loadHeights, terrainHeight } from "./terrain.js";
 import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
@@ -17,6 +17,14 @@ const shelves = mobile ? 60 : 116;
 // the picture is put together from frames of two thirds of its size.
 const sharp = mobile ? 2.2 : 1.8;
 const jobs = 3;
+// a flat piece of land needs no small triangles, and they cost more than anything else here. so the ground may lie so
+// many pixels of the screen too high or too low, about one of the picture that is drawn. where there are roads it
+// stays closer, because they lie 0.22 above it.
+const loose = mobile ? 2 : 1.5,
+  bedding = 0.15,
+  // up to here the ground is what the wheels feel, and from there on it is the true relief.
+  facets = 700,
+  roadside = 2400;
 // a mirror gets a tile when it is closer than this many lengths of the tile.
 const glance = mobile ? 0.25 : 0.6;
 
@@ -38,7 +46,9 @@ const vertexShader = `
   // the drawn relief, and the plain facets that the wheels feel.
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
   void main() {
-    vec2 spot = position.xy;
+    // the posts of cells that are drawn as one meet in one place, and their triangles are gone.
+    float merged = abs(before.w);
+    vec2 spot = floor(position.xy / merged + .5) * merged;
     float hem = min(position.z, 1.);
     #ifdef BEYOND
       // the mesh begins with its far corner for an eye in the north-west. turn it for the others.
@@ -61,7 +71,7 @@ const vertexShader = `
     world = vec3(place.x + spot.x * place.z, 0., place.y - spot.y * place.w);
     float away = distance(world.xz, cameraPosition.xz);
     // the car stands on the facets, so they are the ground wherever they are near.
-    world.y = mix(y.g, y.r, smoothstep(700., 2400., away)) - .22 - hem * place.z * 4.;
+    world.y = mix(y.g, y.r, smoothstep(${facets}., ${roadside}., away)) - .22 - hem * place.z * 4.;
     // the earth is round, so the foot of a far mountain lies below the horizon. and a wide lens
     // makes far mountains smaller than the eye of a driver sees them.
     float round = max(0., away - 12000.);
@@ -70,7 +80,7 @@ const vertexShader = `
     coordBefore = (${rim}. + ${side}. * old / cells) / ${full}.;
     which = vec3(tile.x, tile.w, before.z);
     // how far a metre reaches in the pictures. far tiles have nothing standing on them.
-    metre = before.w * vec2(1. / place.w, 1. / place.z) * ${side}. / (cells * ${full}.);
+    metre = step(0., before.w) * vec2(1. / place.w, 1. / place.z) * ${side}. / (cells * ${full}.);
     // the way to the shore is stored in eighths of a pixel of the satellite.
     stride = max(place.z * cells / ${side}., pixel) / 8. * 255.;
     // the air and the shadows of the clouds change slowly, so the corners are enough.
@@ -205,36 +215,37 @@ const fragmentShader = `
 
 // one quarter of a tile, with a hem that hides the gap to a coarser neighbour. its cells come
 // from the far corner to the near one for an eye in the north-west, between the far hem and
-// the near one, so that it also looks right without a depth.
-function patch() {
-  const n = quarter + 1,
+// the near one, so that it also looks right without a depth. `wide` cells of it are one.
+function patch(wide = 1) {
+  const cells = quarter / wide,
+    n = cells + 1,
     points = [],
     index = [];
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) points.push(r, c, 0);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) points.push(r * wide, c * wide, 0);
   const edge = [];
-  for (let k = 0; k < quarter; k++) edge.push([0, k]);
-  for (let k = 0; k < quarter; k++) edge.push([k, quarter]);
-  for (let k = quarter; k > 0; k--) edge.push([quarter, k]);
-  for (let k = quarter; k > 0; k--) edge.push([k, 0]);
+  for (let k = 0; k < cells; k++) edge.push([0, k]);
+  for (let k = 0; k < cells; k++) edge.push([k, cells]);
+  for (let k = cells; k > 0; k--) edge.push([cells, k]);
+  for (let k = cells; k > 0; k--) edge.push([k, 0]);
   const hem = (from, to, kind) => {
     for (let k = from; k < to; k++) {
       const [r, c] = edge[k],
         [s, d] = edge[(k + 1) % edge.length],
         low = points.length / 3;
-      points.push(r, c, kind, s, d, kind);
+      points.push(r * wide, c * wide, kind, s * wide, d * wide, kind);
       index.push(r * n + c, s * n + d, low, s * n + d, low + 1, low);
     }
   };
-  hem(quarter, 3 * quarter, 1);
-  hem(3 * quarter, 4 * quarter, 2);
+  hem(cells, 3 * cells, 1);
+  hem(3 * cells, 4 * cells, 2);
   // the seam runs from the south-west to the north-east, as in the physics.
-  for (let r = quarter - 1; r >= 0; r--)
-    for (let c = quarter - 1; c >= 0; c--) {
+  for (let r = cells - 1; r >= 0; r--)
+    for (let c = cells - 1; c >= 0; c--) {
       const a = r * n + c;
       index.push(a + 1, a + n, a + n + 1, a, a + n, a + 1);
     }
-  hem(0, quarter, 1);
-  hem(3 * quarter, 4 * quarter, 3);
+  hem(0, cells, 1);
+  hem(3 * cells, 4 * cells, 3);
   return { position: new T.Float32BufferAttribute(points, 3), index: new T.BufferAttribute(new Uint16Array(index), 1) };
 }
 
@@ -329,15 +340,18 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide });
   const quarters = patch(),
     near = sheet(quarters, material),
+    flat = sheet(patch(merges[0]), material),
     // a car sees two kilometres. the land goes on behind them, painted from the back to the front.
     beyond = sheet(quarters, behind, true);
   near.mesh.name = "land";
+  flat.mesh.name = "flat land";
   beyond.mesh.name = "land beyond";
   // the city and its floor hide a part of the land, so they come first. the far land comes last, just before the sky.
-  near.mesh.renderOrder = 1;
+  near.mesh.renderOrder = flat.mesh.renderOrder = 1;
   beyond.mesh.renderOrder = 9999;
-  const group = new T.Group();
-  group.add(near.mesh, beyond.mesh);
+  const sheets = [near, flat, beyond],
+    group = new T.Group();
+  group.add(...sheets.map(({ mesh }) => mesh));
   scene.add(group);
 
   const tiles = new Map(),
@@ -351,6 +365,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     hurry = 0,
     frame = 0,
     reach = 0,
+    // the height that is too small to see, for each metre that it is away.
+    unseen = 0,
     slack = 1,
     flying = true,
     grounded = false,
@@ -375,7 +391,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       if (!index.has(level, i, j)) return null;
       const [x, z] = grid.corner(level, i, j),
         size = grid.size(level);
-      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, low: 0, high: 0, layer: -1, used: 0, share: 0, seen: 0, split: false, open: false, asked: false };
+      tile = { id, level, i, j, x, z, size, half: size.map((s) => s / 2), ranges: null, flaws: null, low: 0, high: 0, layer: -1, used: 0, share: 0, seen: 0, split: false, open: false, asked: false };
       tiles.set(id, tile);
     }
     return tile;
@@ -397,8 +413,21 @@ export async function createLand({ scene, renderer, profile, known, streets, run
   const away = ({ x, z, size: [south, east], low, high }) =>
     Math.hypot(gap(eye.x, x, x + south), gap(eye.z, z - east, z), gap(eye.y, low, high));
 
+  // how many cells of a quarter are drawn as one. a tile that fades in also shows the one above it, so both have to allow it.
+  function merge(tile, parent, q, distance) {
+    // which of its two grounds the quarter shows.
+    const drawn = distance + tile.half[0] + tile.half[1] > facets,
+      felt = distance < roadside,
+      room = felt ? Math.min(bedding, distance * unseen) : distance * unseen;
+    const fits = (flaws, k) => (!drawn || flaws[k] < room) && (!felt || flaws[k + 1] < room);
+    const own = 2 * q * merges.length,
+      above = parent && tile.share < 1 ? 2 * (2 * (tile.i & 1) + (tile.j & 1)) * merges.length : -1;
+    for (let m = 0; m < merges.length; m++) if (fits(tile.flaws, own + 2 * m) && (above < 0 || fits(parent.flaws, above + 2 * m))) return merges[m];
+    return 1;
+  }
+
   const quarterRows = new Float64Array(12);
-  function draw(tile, parent, r, c, end) {
+  function draw(tile, parent, r, c, end, merged) {
     const [south, east] = tile.half, rows = quarterRows;
     rows[0] = tile.x + r * south;
     rows[1] = tile.z - c * east;
@@ -411,10 +440,11 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     rows[8] = (tile.i & 1) * quarter;
     rows[9] = (tile.j & 1) * quarter;
     rows[10] = parent ? tile.share : 1;
-    rows[11] = tile.level < 0 ? 1 : 0;
+    // less than nought where nothing stands on the ground.
+    rows[11] = tile.level < 0 ? merged : -merged;
     // the box still holds the quarter. where the view of the car ends, both draw it.
     const crosses = end.intersectsBox(box);
-    if (crosses || end.distanceToPoint(box.min) > 0) near.lay(rows);
+    if (crosses || end.distanceToPoint(box.min) > 0) (merged === merges[0] ? flat : near).lay(rows);
     if (crosses || end.distanceToPoint(box.min) <= 0) beyond.lay(rows);
   }
 
@@ -455,7 +485,9 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       } else {
         if (wanted && child && !child.asked) wishes.push(child);
         // the ground hides more of the country than it shows. its pictures still come, for the next hill.
-        if (!horizon.hides(north, west, half, high)) draw(tile, parent, a, b, sight.end);
+        if (horizon.hides(north, west, half, high)) continue;
+        const distance = Math.hypot(gap(eye.x, north, north + half[0]), gap(eye.z, west - half[1], west), gap(eye.y, low, high));
+        draw(tile, parent, a, b, sight.end, merge(tile, parent, 2 * a + b, distance));
       }
     }
   }
@@ -523,8 +555,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       paint.put(renderer, spot, data.paint);
       shape.put(renderer, spot, data.shape);
       ground.put(renderer, spot, [data.ground]);
-      const { ranges, lush, crowns } = data;
-      Object.assign(tile, { layer: spot, ranges, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
+      const { ranges, flaws, lush, crowns } = data;
+      Object.assign(tile, { layer: spot, ranges, flaws, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
       arrived.shift();
     }
   }
@@ -588,14 +620,14 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       mirror = camera.userData.mirror;
       if (mirror) aim(back, mirror);
       // how many lengths of a tile away its pixels are as large as the screen needs them.
-      const pixels = renderer.domElement.height;
-      reach = (slack * pixels) / (2 * Math.tan((camera.fov * Math.PI) / 360) * side * sharp);
+      const pixels = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      reach = (slack * pixels) / (side * sharp);
+      unseen = loose / pixels;
       visit(root, null, now);
       // look closer again when there is room for it.
       if (shown + busy + arrived.length < 0.88 * shelves) slack = Math.min(1, slack + 0.0002);
     }
-    near.done();
-    beyond.done();
+    for (const one of sheets) one.done();
     // near tiles come first, and the coarse ones before the fine ones, for which they stand in.
     const need = (tile) => tile.size[0] / (away(tile) + 200) ** 1.5;
     wishes.sort((a, b) => need(b) - need(a));
@@ -618,7 +650,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     growth.dispose();
     group.removeFromParent();
     delete scene.userData.horizon;
-    for (const { mesh } of [near, beyond]) {
+    for (const { mesh } of sheets) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
