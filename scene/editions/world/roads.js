@@ -320,7 +320,7 @@ export function createRoads(scene, data, height, index, maps) {
       earth = tone(0x7b7150),
       grass = tone(0x8b8453);
     // inset is where the corners of a pavement take the place of its kerbs.
-    function segment(r, k, p, width, layer, one, inset) {
+    function* segment(r, k, p, width, layer, one, inset) {
       const x = p[k],
         z = p[k + 1],
         dx = p[k + 2] - x,
@@ -401,6 +401,8 @@ export function createRoads(scene, data, height, index, maps) {
         return [a, height(a, b) + (trail ? 0 : rise(r, k, clamp(t), a, b)) + y, b];
       }
       for (let m = 0; m < count; m++) {
+        // a street on rough ground has many pieces, so it does not wait for its end.
+        if (m % 6 === 5) yield;
         let t = m / count,
           u = (m + 1) / count;
         if (!trail && gap(x + (dx * (t + u)) / 2, z + (dz * (t + u)) / 2) < -1) continue;
@@ -502,7 +504,7 @@ export function createRoads(scene, data, height, index, maps) {
     }
     if (trail) {
       const p = trail.flat();
-      for (let k = 0; k < p.length - 2; k += 2) segment(0, k, p, 0.58, 0, 0);
+      for (let k = 0; k < p.length - 2; k += 2) yield* segment(0, k, p, 0.58, 0, 0);
     } else {
       const paves = index.neighborhoods?.paves, pave = paves && pavements(height, meetings(index, data.roads));
       const face = (a, b, c, d) => {
@@ -518,7 +520,7 @@ export function createRoads(scene, data, height, index, maps) {
         if (cell((p[k] + p[k + 2]) * 0.5) !== chunk.i || cell((p[k + 1] + p[k + 3]) * 0.5) !== chunk.j)
           continue;
         if (index.highways?.replaces?.(r, k) || index.neighborhoods?.replaces(r, k)) continue;
-        segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
+        yield* segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
         yield;
       }
     }
