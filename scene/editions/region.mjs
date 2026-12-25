@@ -130,7 +130,8 @@ export async function geography(city, root, source, place) {
       heights[k] = Math.round(h * scale);
     }
   await write("deck/world.bin", heights);
-  Object.assign(grids[0], { samples: heights });
+  // the page has these heights in world.bin, so its profile keeps the grid without them.
+  grids[0] = { ...grids[0], samples: heights };
   const raster = rasterOf(grids), level = levelOf(grids);
   // nobody may feel where one grid ends and the next one begins.
   if (valley) {
@@ -138,7 +139,9 @@ export async function geography(city, root, source, place) {
     for (let x = north; x <= south; x += dx / 4) assert.ok(Math.abs(city(x, west) - country(x, west)) < 0.02, "a step in the land at " + x);
   }
   Object.assign(profile, { gates, core, runwayPairs, raster });
-  await write("deck/region-profile.json", JSON.stringify(profile));
+  const about = JSON.stringify(profile);
+  assert.ok(about.length < 1e4, "the profile of a region is a few numbers, and not its land");
+  await write("deck/region-profile.json", about);
   const packed = packSurvey({ ...own, ...profile }, place.customBuilding);
   await write("deck/region.bin", Bun.gzipSync(packed, { level: 9 }));
   // the page brings the simulation the land around the player. the program itself has only the squares that touch
