@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, heights, crest, survey } from "./land-grid.js";
 import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
@@ -273,17 +273,18 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   return { paint: levels(painted, full, 5), shape: levels(shape, full, 5, true), ...drawn, lush, crowns: standing };
 }
 
-// the crowns of the finest tiles stand on the ground: a place, a radius, a height, a tone and some luck.
+// the crowns of the finest tiles stand on the ground: a place, a radius, a height, a tone, some luck, and how
+// likely the tree is a spruce.
 function stand(crowns, [x, z], [south, east], ground) {
   const rows = [];
-  for (const [r, c, radius, tall, tone, luck] of crowns) {
+  for (const [r, c, radius, tall, tone, luck, spruce] of crowns) {
     const v = (r - rim) / side,
       u = (c - rim) / side;
     if (v < 0 || u < 0 || v >= 1 || u >= 1) continue;
     const a = v * (posts - 1),
       b = u * (posts - 1),
       node = (d, g) => ground[2 * (((a | 0) + d) * posts + (b | 0) + g) + 1];
-    rows.push(x + v * south, planar(a % 1, b % 1, node(0, 0), node(1, 0), node(0, 1), node(1, 1)) - 0.22, z - u * east, radius, tall, tone, luck, 0);
+    rows.push(x + v * south, planar(a % 1, b % 1, node(0, 0), node(1, 0), node(0, 1), node(1, 1)) - 0.22, z - u * east, radius, tall, tone, luck, spruce);
   }
   return new Float32Array(rows);
 }
@@ -407,8 +408,10 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         const size = (0.62 + 0.76 * (d >>> 24) / 255) * Math.min(1.5, Math.max(1, Math.sqrt(wanted))),
           tall = (4.5 + 3 * luck) * size * stature,
           tone = 0.7 + 0.6 * ((d >> 4) & 255) / 255;
+        // spruces are dark all year. where the satellite saw more light, the trees lose their leaves in autumn.
+        const light = share[pixels[4 * ((y | 0) * full + (x | 0)) + 1]];
         crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
-        trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096]);
+        trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096, 1 - ramp(light, 0.03, 0.085)]);
       }
   // a roof is flat, whatever the slope below it does, and no grass stands on a road.
   for (let k = 0; k < marks.length; k += 4)
@@ -416,6 +419,7 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
       shape[k] = shape[k + 1] = 128;
       shape[k + 3] = marks[k];
     } else if (marks[k + 1] > 40) shape[k + 3] = 0;
+    else if (marks[k + 1] > 12) shape[k + 3] = Math.min(shape[k + 3], 3);
   return trees;
 }
 function crown(x, y, radius, tall, tone, pixels, shape, marks) {
@@ -475,6 +479,8 @@ function ground(h, level, parts, row, col, nodes) {
         // the true relief passes through the same corners, so a road or a house never hangs in the air.
         y += mix(mix(miss(0, 0), miss(0, 1), f), mix(miss(1, 0), miss(1, 1), f), e);
       }
+      // the levels above the second one are only seen from more than six kilometres away.
+      if (level > 2) y = crest(h, Math.round(v), Math.round(u), y);
       out[k] = y;
       out[k + 1] = felt;
       for (let q = 0; q < 4; q++) {
@@ -492,13 +498,15 @@ const measure = (c, [south, east]) => c.setTransform(side / east, 0, 0, side / s
 const asphalt = "rgb(134 131 127)",
   dust = "rgb(150 141 126 / .45)",
   verge = 3;
-function streets(c, size, strokes, style, wider = 0) {
+// a stroke is a piece of a road: its two ends, its width, and one if it is a highway in open country, which can
+// have another width. nought is none.
+function streets(c, size, strokes, style, wider = 0, open = wider) {
   if (!strokes?.length) return;
   measure(c, size);
   c.lineCap = "round";
   c.strokeStyle = style;
-  for (let k = 0; k < strokes.length; k += 5) {
-    c.lineWidth = strokes[k + 4] + wider;
+  for (let k = 0; k < strokes.length; k += 6) {
+    c.lineWidth = strokes[k + 4] + (strokes[k + 5] ? open : wider);
     c.beginPath();
     c.moveTo(strokes[k + 1], strokes[k]);
     c.lineTo(strokes[k + 3], strokes[k + 2]);
@@ -522,9 +530,11 @@ function mark(houses, strokes, size, [x, z]) {
   tall.fillStyle = "#000";
   tall.fillRect(0, 0, full, full);
   tall.globalCompositeOperation = "lighten";
-  streets(tall, size, strokes, "#00f", verge + 5);
-  streets(tall, size, strokes, "#0f0", verge);
-  streets(tall, size, runways.flatMap(([a, b, c, d, width]) => [a - x, z - b, c - x, z - d, width]), "#0ff", 200);
+  streets(tall, size, strokes, "#00f", verge + 5, 26);
+  // a trace of green is grass that somebody mows.
+  streets(tall, size, strokes, "#001800", verge, 14);
+  streets(tall, size, strokes, "#0f0", verge, 1);
+  streets(tall, size, runways.flatMap(([a, b, c, d, width]) => [a - x, z - b, c - x, z - d, width, 0]), "#0ff", 200);
   measure(tall, size);
   tall.fillStyle = "#0ff";
   tall.fillRect(z - core[3], core[0] - x, core[3] - core[1], core[2] - core[0]);

@@ -1,3 +1,4 @@
+import { isFreeway } from "./roads.js";
 import { unnamed } from "./street-name.js";
 
 // the road index uses 560 m cells. keep a margin for segments sampled on
@@ -51,12 +52,21 @@ function streetNames(ctx, labels, { w, h, X, Y, scale, pins = [] }) {
   }
 }
 
-// chart.image is the picture of the land, once it is here.
-export function createMapLayer(data, roads, chart) {
+// pictures(from, to) gives the pictures from space that are here, each with its bounds, and asks for those
+// between the two lines.
+export function createMapLayer(data, roads, pictures) {
+  // the roads of the city, and then the main roads of the country beyond it.
+  function* everywhere() {
+    let r = 0;
+    for (const road of data.roads) {
+      if (r++ === data.own) break;
+      yield road;
+    }
+    yield* data.lines ?? [];
+  }
   const [north, east, south, west] = data.bounds;
-  const [top, right, bottom, left] = data.imageBounds || data.bounds;
   const extent = Math.max(west - east, south - north);
-  const country = extent > 100000;
+  const country = extent > 150000;
   const arterial = country ? 8 : 11;
   let overview, detail;
 
@@ -71,12 +81,12 @@ export function createMapLayer(data, roads, chart) {
       labels = [];
     if (!whole) roads.neighborhoods?.drawMap?.(pen, x, z, width, height, scale, labels);
     const minWidth = whole ? arterial : scale < 0.11 ? (country ? 6.4 : 7) : 0;
-    const ids = whole ? null : visibleRoads(roads, x, z - width, x + height, z);
-    const count = ids ? ids.length : data.roads.length;
-    for (let i = 0; i < count; i++) {
-      const road = data.roads.at(ids ? ids[i] : i);
+    // the overview shows the main roads of the whole region, also where the country is not here yet.
+    const shown = whole ? everywhere() : visibleRoads(roads, x, z - width, x + height, z).map((r) => data.roads.at(r));
+    for (const road of shown) {
       const size = road[1];
-      if (size < minWidth) continue;
+      // a highway belongs on the overview, however narrow each of its two roads is.
+      if (size < minWidth && !(whole && road[3] && isFreeway(road[0]))) continue;
       const name = road[0],
         layer = road[2],
         line = road[4];
@@ -138,20 +148,22 @@ export function createMapLayer(data, roads, chart) {
     return { canvas, x, z, width, height, scale, labels };
   }
 
-  return function drawBase(ctx, view) {
+  function drawBase(ctx, view) {
     const { w, h, scale, X, Y } = view;
     if (!(scale > 0 && w > 0 && h > 0)) return;
     ctx.save();
     ctx.fillStyle = "#0d2230";
     ctx.fillRect(0, 0, w, h);
-    if (chart.image) {
-      ctx.drawImage(chart.image, X(left), Y(top), (left - right) * scale, (bottom - top) * scale);
+    const below = pictures((X(0) - w) / scale, X(0) / scale);
+    for (const { image, bounds: [top, right, bottom, left] } of below)
+      ctx.drawImage(image, X(left), Y(top), (left - right) * scale, (bottom - top) * scale);
+    if (below.length) {
       ctx.fillStyle = "rgba(6,21,36," + Math.min(0.75, 0.43 + scale * 1.3) + ")";
       ctx.fillRect(0, 0, w, h);
     }
     let tile;
     if (scale < (country ? 0.02 : 0.04)) {
-      overview ??= render(north, west, west - east, south - north, 1850 / extent, true);
+      overview ??= render(north, west, west - east, south - north, Math.min(0.0376, (country ? 1850 : 3700) / extent), true);
       tile = overview;
     } else {
       const ratio = Math.min(1.6, 2200 / Math.max(w, h));
@@ -180,5 +192,8 @@ export function createMapLayer(data, roads, chart) {
     );
     if (scale >= 0.22) streetNames(ctx, tile.labels, view);
     ctx.restore();
-  };
+  }
+  // more roads have arrived.
+  drawBase.renew = () => (detail = undefined);
+  return drawBase;
 }

@@ -149,7 +149,7 @@ const grassSurface = `
     gl_FragColor = vec4(tint * (.7 + .6 * more), 1.);
   }`;
 
-const stoneShader = (wide, pitch) => `${common}${seek}
+const stoneShader = (wide, pitch, mown) => `${common}${seek}
   uniform vec3 pale;
   varying vec3 world;
   void main() {
@@ -163,7 +163,7 @@ const stoneShader = (wide, pitch) => `${common}${seek}
     vec3 foot, soil;
     float grass, slope;
     gl_Position = vec4(0.);
-    if (size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < .05 || grass > 1.1) return;
+    if (size <= 0. || unseen(spot) || !stand(spot, foot, soil, grass, slope) || grass < ${mown} || grass > 1.1) return;
     // people have cleared the stones from flat land.
     if (own.z > smoothstep(.04, .2, slope)) return;
     // every corner has its own length, so no two stones are the same.
@@ -200,7 +200,8 @@ const crownShader = `${common}
     gl_Position = vec4(0.);
     if (leaf.w > keep || size <= 0.) return;
     int corner = gl_VertexID & 3;
-    bool cone = fract(look.z * 7.7) < spire, wood = leaf.w < 0.;
+    // the higher and the darker the land lies, the more of its trees are spruces. the others are aspens.
+    bool cone = fract(look.z * 7.7) < spire * smoothstep(-200., 250., spot.y) * mix(.12, 1., look.w), wood = leaf.w < 0.;
     // a large card moves inwards, so that the crown keeps its size.
     vec3 middle = leaf.xyz, at = wood ? position : middle * (1.1 - .1 * size) + (position - middle) * size;
     // it holds several twigs side by side, so a leaf stays about 15 cm long.
@@ -224,7 +225,7 @@ const crownShader = `${common}
     float own = fract(leaf.w * 77.7 + look.z), inside = cone ? 1. : length(leaf.xyz);
     // a third of the leaves is almost dark, and so is the inside of a crown.
     float shade = smoothstep(.35, 1., inside) * mix(.35, 1., smoothstep(-.8, .7, middle.y)) * (own < .3 ? .45 : .8 + .4 * own);
-    vec3 skin = wood ? vec3(.075, .06, .048) : (cone ? vec3(.06, .09, .055) : vec3(.115, .145, .06)) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
+    vec3 skin = wood ? (cone || spire == 0. ? vec3(.075, .06, .048) : vec3(.27, .27, .2) * (.6 + .4 * step(.3, fract(at.y * 3.1 + look.z * 9.)))) : (cone ? vec3(.06, .09, .055) : vec3(.115, .145, .06)) * look.y * mix(vec3(1.), vec3(1.3, 1.12, 1.25), own);
     skin = mix(skin, vec3(.75), .7 * snowfall * smoothstep(-.2, .7, middle.y));
     float direct = wood ? .35 : .12 + .88 * max(0., dot(out_, sun));
     vec3 lit = skin * (ambient(out_) * mix(.4, 1., shade) + sunlight * direct * shade * sunReach(world) * overHills(world));
@@ -335,8 +336,8 @@ function crownShape() {
 }
 
 // `dry` is the share of grass that is straw, `spire` the share of trees that are spruces, and
-// `stony` the share of the places for a stone that have one.
-export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony, pale, spire = 0 }) {
+// `stony` the share of the places for a stone that have one. no stone lies in grass that is lower than `mown`.
+export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony, pale, mown = 0.05, spire = 0 }) {
   const shared = {
     ...light,
     ...uniforms,
@@ -362,7 +363,7 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony,
   if (stony) {
     const pitch = apart / Math.sqrt(stony),
       wide = Math.round(stones / pitch);
-    add(stoneShape(wide), stoneShader(wide, pitch), stoneSurface, T.FrontSide);
+    add(stoneShape(wide), stoneShader(wide, pitch, mown), stoneSurface, T.FrontSide);
   }
   const crown = crownShape();
   const crowns = bands.map(({ most, twigs }) => {
