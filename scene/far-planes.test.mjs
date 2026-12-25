@@ -1,10 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import * as T from "../deck/three.js";
 
 const { createFarPlanes } = await import("../deck/far-planes.js");
 const { columns, light, rows } = await import("../deck/air.js");
 const { lensGlow } = await import("../deck/lenses.js");
+// all tests share one process. so the page, the network and the sky of this file go away again.
+const kept = { fetch: globalThis.fetch, document: globalThis.document, table: light.skyTable.value };
+afterAll(() => {
+  globalThis.fetch = kept.fetch;
+  if (kept.document) globalThis.document = kept.document;
+  else delete globalThis.document;
+  light.skyTable.value = kept.table;
+});
 light.skyTable.value = new T.DataTexture(new Uint16Array(columns * rows * 4).fill(T.DataUtils.toHalfFloat(0.5)), columns, rows, undefined, T.HalfFloatType);
 const source = (name) => readFileSync(new URL("../deck/" + name, import.meta.url), "utf8");
 
