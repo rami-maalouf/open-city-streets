@@ -45,6 +45,11 @@ def parking(roads, buildings, roadway, area, pose, bay, near_crossing):
     return pockets, cars
 
 
+def coast(data, roadway):
+    water = union_all([Polygon(p).buffer(0) for p in data["water"]])
+    return water.difference(roadway.buffer(1.6))
+
+
 def trees(city, plant):
     # fill in park and streetscape gaps outside the theatre district.
     for _, width, _, line in city.roads:
@@ -63,7 +68,9 @@ def trees(city, plant):
 
 
 def ground(b, city):
-    b.surface("path", city.area.buffer(540), -0.055, 3.5)
+    # the floor ends with the streets of the city. the land of the region goes on around it, with its rivers.
+    b.surface("path", city.extent.difference(city.lake), -0.055, 3.5)
+    b.edges("concrete", city.lake, -0.88, 0)
     b.surface("grass", city.parks.difference(city.asphalt), 0.012, 6)
     city.paths = union_all(
         [LineString(p).buffer(1.15) for p in city.data.get("paths", [])]

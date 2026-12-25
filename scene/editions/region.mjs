@@ -44,7 +44,8 @@ function shelf(squares) {
 export async function geography(city, root, source, place) {
   const file = (name) => source("region/" + name);
   const write = (path, bytes) => writeFile(join(root, path), bytes);
-  const { bounds: core } = await Bun.file(join(root, "deck/district.json")).json();
+  // the floor of the city covers its whole rectangle, but for the openings where its water lies.
+  const { bounds: core, water: openings } = await Bun.file(join(root, "deck/district.json")).json();
   const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
   const { bounds, valley, airports } = survey;
   const lebanon = city === "beirut";
@@ -139,9 +140,9 @@ export async function geography(city, root, source, place) {
     const [city, country] = grids.map((grid) => levelOf([grid]));
     for (let x = north; x <= south; x += dx / 4) assert.ok(Math.abs(city(x, west) - country(x, west)) < 0.02, "a step in the land at " + x);
   }
-  Object.assign(profile, { gates, core, runwayPairs, raster });
+  Object.assign(profile, { gates, core, openings, runwayPairs, raster });
   const about = JSON.stringify(profile);
-  assert.ok(about.length < 1e4, "the profile of a region is a few numbers, and not its land");
+  assert.ok(about.length < 1e5, "the profile of a region is a few numbers and the shore of its city, and not its land");
   await write("deck/region-profile.json", about);
   const packed = packSurvey({ ...own, ...profile }, place.customBuilding);
   await write("deck/region.bin", Bun.gzipSync(packed, { level: 9 }));

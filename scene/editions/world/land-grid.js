@@ -121,3 +121,35 @@ export function crest(h, row, col, y) {
     for (let c = col - reach; c <= col + reach; c++) peak = Math.max(peak, h[(spare + r) * samples + spare + c]);
   return Math.max(y, peak - 15);
 }
+
+// does a ring share a point with a box? either one of its edges goes through the box, or the box lies inside it.
+function meets(ring, x1, z1, x2, z2) {
+  let [a, b] = ring.at(-1),
+    inside = false;
+  for (const [c, d] of ring) {
+    const dx = c - a,
+      dz = d - b;
+    // the part of the edge that lies between the sides of the box, first across it and then along it.
+    let from = 0,
+      to = 1;
+    for (const [start, by, low, high] of [[a, dx, x1, x2], [b, dz, z1, z2]]) {
+      if (by) {
+        const one = (low - start) / by,
+          two = (high - start) / by;
+        from = Math.max(from, Math.min(one, two));
+        to = Math.min(to, Math.max(one, two));
+      } else if (start < low || start > high) to = -1;
+    }
+    if (from <= to) return true;
+    if (a > x1 !== c > x1 && z1 < b + ((x1 - a) / dx) * dz) inside = !inside;
+    [a, b] = [c, d];
+  }
+  return inside;
+}
+
+// the floor of the inner city lies over the land in its whole rectangle, but for the openings where its water is.
+// it tells whether it hides all the land of a box with its corner in the north-west.
+export function floorOver([north, east, south, west], openings) {
+  return (x, z, [wide, deep]) =>
+    x >= north && x + wide <= south && z <= west && z - deep >= east && !openings.some((ring) => meets(ring, x, z - deep, x + wide, z));
+}

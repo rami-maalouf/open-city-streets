@@ -3,6 +3,7 @@ import { createSubway } from "./subway.js";
 import { createTraffic } from "./traffic.js";
 import { corridors } from "./rail-service.js";
 import { mobile } from "./mobile.js";
+import { say as label } from "./words.js";
 
 export function transitData(signal) {
   return Promise.all(
@@ -15,9 +16,6 @@ export function transitData(signal) {
 }
 const front =
   '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M5 13h14M12 5V2M9 2h6M8 19l-2 3m10-3 2 3M9 16h.01m6 0h.01"/></svg>';
-function label(el, value) {
-  if (el.textContent !== value) el.textContent = value;
-}
 export function cityTransit(view, scene, renderer, cars, life, assets, controls) {
   // the cockpit also renders the traffic behind us into the mirrors.
   const trafficCamera = (camera) => (mobile && view.dataset.camera !== "driver" ? camera : null);
