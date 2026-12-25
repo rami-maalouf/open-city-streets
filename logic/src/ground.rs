@@ -748,13 +748,17 @@ mod tests {
 
     type Game = Sim<TorontoDrive>;
 
-    // yonge street, a kilometre without a bend and far from the start of the game. in a region the way from an
-    // airport, over land that comes in squares.
-    fn away() -> String {
-        if let Some([x, z, heading]) = location::ACCESS.first() {
-            return format!("1,drive,{x},{z},{heading}");
+    // yonge street, a kilometre without a bend and far from the start of the game. in a region the ways from its
+    // airports, over land that comes in squares.
+    fn ways() -> Vec<String> {
+        if location::ACCESS.is_empty() {
+            return vec!["1,drive,-2346.35,-666.15,-1.862".into()];
         }
-        "1,drive,-2346.35,-666.15,-1.862".into()
+        let way = |[x, z, heading]: &[f32; 3]| format!("1,drive,{x},{z},{heading}");
+        location::ACCESS.iter().map(way).collect()
+    }
+    fn away() -> String {
+        ways().swap_remove(0)
     }
 
     fn play(page: bool, journey: &str) -> Game {
@@ -860,22 +864,29 @@ mod tests {
 
     #[test]
     fn the_world_stands_still_at_the_edge_of_what_it_knows_and_then_goes_on() {
-        let mut game = play(true, &away());
-        for _ in 0..4 {
-            answer(&mut game);
-            step(&mut game);
-        }
-        game.key_down("KeyW");
-        let mut last = String::new();
-        for _ in 0..2400 {
-            step(&mut game);
-            if read(&game, "pose") == last {
-                break;
-            }
-            last = read(&game, "pose");
-        }
         let speed = |pose: &str| pose.split(',').nth(7).unwrap().parse::<f32>().unwrap();
-        assert!(speed(&last) > 20., "it stopped at {last}");
+        // nobody steers, and the way from an airport may bend before the edge. then the next one shows it.
+        let edge = |journey: String| {
+            let mut game = play(true, &journey);
+            for _ in 0..4 {
+                answer(&mut game);
+                step(&mut game);
+            }
+            game.key_down("KeyW");
+            let mut last = String::new();
+            for _ in 0..2400 {
+                step(&mut game);
+                if read(&game, "pose") == last {
+                    break;
+                }
+                last = read(&game, "pose");
+            }
+            (speed(&last) > 20.).then_some((game, last))
+        };
+        let (mut game, last) = ways()
+            .into_iter()
+            .find_map(edge)
+            .expect("no car came to the edge at speed");
         for _ in 0..60 {
             step(&mut game);
             assert_eq!(read(&game, "pose"), last);
