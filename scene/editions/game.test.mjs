@@ -31,6 +31,16 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"])
     expect(logs.filter(({ level }) => level === "error").map(String)).toEqual([]);
   }, 30_000); // a busy machine needs more than the usual five seconds.
 
+// the second of two keys with the same name wins without a word, and the plates of the cars once read as a colour.
+test("the profile of a city says each thing once", async () => {
+  for (const path of [join(deck, "location.js"), ...["nyc", "beirut", "dubai", "sf", "calgary"].map((city) => join(scene, city, "location.js"))]) {
+    const [profile] = (await Bun.file(path).text()).split("export const place = {")[1].split("\n};"),
+      keys = [...profile.matchAll(/^  (\w+)[:,(]/gm)].map(([, key]) => key);
+    expect(keys).toContain("plate");
+    expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
+  }
+});
+
 // three.js comes as one file with only the parts that scene/vendor.js names. a part that is not
 // there is undefined, and the page of a single city would stop at it.
 test("three.js has every part that a file of the page asks for", async () => {
