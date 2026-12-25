@@ -5,6 +5,8 @@ import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-optio
 
 export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
+// the room around the pilot of an airliner, see deck/airliner-cockpit.js.
+export const flightDeck = ["cockpit.glb", "cockpit-light.webp"];
 const root = resolve(import.meta.dir, "../..");
 // the code of the deck or of another folder, also the part that lies in a folder of its own.
 export const code = async (folder = "deck") => (await readdir(join(root, folder), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
@@ -19,7 +21,7 @@ export async function checkRuntime(site, city) {
     if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
       throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
   }
-  const shared = [...(await code()), ...characterAssets, ...fleet, ...fleet.map((name) => "mobile/" + name)];
+  const shared = [...(await code()), ...characterAssets, ...flightDeck, ...fleet, ...fleet.map((name) => "mobile/" + name)];
   const regional = city ? await code("scene/editions/world") : [];
   const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
   const worldOwn = new Set(regional);

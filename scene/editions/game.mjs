@@ -3,7 +3,7 @@
 import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { characterAssets, fleet } from "./runtime.mjs";
+import { characterAssets, fleet, flightDeck } from "./runtime.mjs";
 import { geography } from "./region.mjs";
 
 export async function stageGame(repo, root, city) {
@@ -67,7 +67,7 @@ export async function stageGame(repo, root, city) {
   for (const name of await readdir(packs)) {
     if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name)) await rm(join(packs, name));
   }
-  for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
+  for (const name of [...fleet, ...characterAssets, ...flightDeck]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
   for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp", "world.json.gz"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });

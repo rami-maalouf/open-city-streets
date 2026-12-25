@@ -28,6 +28,7 @@
 !deck/characters/*.glb
 !deck/characters/*.webp
 !deck/still*.webp
+!deck/cockpit-light.webp
 !deck/people/cast.js
 !deck/district.json
 !deck/city/index.json

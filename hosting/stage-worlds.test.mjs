@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { characterAssets, checkRuntime, code, fleet } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, code, fleet, flightDeck } from "../scene/editions/runtime.mjs";
 import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = await code(), worldRuntime = await code("scene/editions/world");
-runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+runtime.push(...characterAssets, ...flightDeck, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, and more in a folder, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
 // each test writes five whole games. a busy disk needs more than the usual five seconds for that.
@@ -63,7 +63,7 @@ test("each installed app and runtime is scoped to its signed-in world", async ()
     for (const name of ["app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       expect(await file(name).exists()).toBe(false);
     }
-    for (const name of characterAssets) expect(await file("deck/" + name).exists()).toBe(true);
+    for (const name of [...characterAssets, ...flightDeck]) expect(await file("deck/" + name).exists()).toBe(true);
     expect(await Bun.file(join(source(build), "index.html")).text()).toContain('<base href="/">');
   }
 });
