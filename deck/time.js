@@ -1,6 +1,6 @@
 import { vehicleReflections } from "./vehicle-reflections.js";
 import { attachTowerLighting } from "./cn-tower.js";
-import { attachNightWindows } from "./night-windows.js";
+import { attachNightWindows, landmarkGlass } from "./night-windows.js";
 import { poolsAt, streetLamps } from "./lamps.js";
 import { playerLenses } from "./lenses.js";
 import { place } from "./location.js";
@@ -341,7 +341,7 @@ function cityLights(scene, renderer, city) {
     if (fixed.has(m)) return;
     fixed.add(m);
     const name = m.name;
-    if (["gulfglass", "bayglass", "pyramidglass"].includes(name)) {
+    if (landmarkGlass.includes(name)) {
       landmarkWindows.push(attachNightWindows(m, name));
     } else if (offices[name] || windowNames.includes(name)) {
       if (!panes.has(name)) panes.set(name, windows(name));

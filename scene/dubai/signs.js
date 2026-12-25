@@ -1,3 +1,4 @@
+import { burjGlass } from "./burj.js";
 import { canvasMap } from "./surfaces.js";
 
 export function citySigns(settings) {
@@ -25,6 +26,7 @@ export function citySigns(settings) {
     roughness: 0.19,
     envMapIntensity: 1.65,
   };
+  settings.burjglass = burjGlass;
   settings.datepalm = { color: 0x598545, roughness: 0.82 };
   settings.goldlight = { color: 0xffedc7, emissive: 0xffdba0, emissiveIntensity: 1.12 };
   const lettering = canvasMap(1536, 192, (ctx, w, h) => {

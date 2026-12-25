@@ -1,6 +1,7 @@
 """downtown dubai. use the mapped tower plates, including the separate wings of the burj."""
 
 import math
+from itertools import pairwise
 
 from shapely import Point, Polygon, get_parts, union_all
 from shapely.affinity import scale
@@ -54,20 +55,18 @@ def build(b, city):
             .buffer(-0.08)
             .simplify(0.22)
         )
-        volume(shape, last, height)
-        b.edges(
-            "goldlight" if height > 680 else "rim",
-            shape.buffer(0.18, quad_segs=2),
-            height - 1.12,
-            height + 0.1,
-        )
-        for level in range(last + 12, int(height) - 1, 12):
-            b.edges("steel", shape.buffer(0.08, quad_segs=1), level, level + 0.37)
+        skin(b, shape, last, height)
+        b.surface("roofedge", shape, height)
+        b.edges("steel", shape.buffer(0.18, quad_segs=2), height - 0.4, height + 0.6)
         last = int(height)
     tip = b.point((-2.27, -24.65), 828)
     b.tube("beacon", tip - b.up * 1.4, tip + b.up * 0.04, 0.68)
-    # a continuous white spine picks out the tapered top against the night sky.
-    b.tube("goldlight", tip - b.up * 117, tip - b.up, 1.68, 12, 0.59)
+    # the steel pipe at the top. one place in the texture is one fin all around it.
+    for i in range(12):
+        a, c = b.radial(math.tau * i / 12), b.radial(math.tau * (i + 1) / 12)
+        low, high = tip - b.up * 117, tip - b.up
+        corners = low + a * 1.68, low + c * 1.68, high + c * 0.59, high + a * 0.59
+        b.quad("burjglass", *corners, uv=[(0, 0)] * 4)
     for key, base in PODIUMS.items():
         outline = shells[key]
         b.edges("goldlight", outline, base, base + 0.42)
@@ -119,6 +118,25 @@ def build(b, city):
         marquee(b, start, end)
     fountain(b)
     palms(b, city)
+
+
+def skin(b, shape, bottom, height):
+    """walls that count on around the tower, so that the fins of deck/burj.js keep their distance."""
+    for poly in b.parts(shape):
+        for ring in (poly.exterior, *poly.interiors):
+            far = 0
+            for a, c in pairwise(ring.coords):
+                corners = [
+                    b.point(p, h)
+                    for p, h in ((a, bottom), (c, bottom), (c, height), (a, height))
+                ]
+                on, up = far + math.dist(a, c), height - bottom
+                uv = [
+                    (u / 16, v / 16)
+                    for u, v in ((far, 0), (on, 0), (on, up), (far, up))
+                ]
+                b.quad("burjglass", *corners, uv=uv)
+                far = on % 1.4
 
 
 def marquee(b, start, end):

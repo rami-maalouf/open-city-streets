@@ -5,7 +5,7 @@ import { skyName, sunlight } from "../deck/time.js";
 import { horizon } from "../deck/horizon.js";
 import { whole } from "../deck/pace.js";
 import { createAerialLights } from "../deck/aerial-lights.js";
-import { attachNightWindows } from "../deck/night-windows.js";
+import { attachNightWindows, landmarkGlass } from "../deck/night-windows.js";
 import { flightSurvey } from "./editions/world/lamp-layout.js";
 import district from "../deck/district.json";
 
@@ -168,7 +168,7 @@ test("toronto flight reuses the harbour ripples and draws roofs in the same batc
 
 test("facade lighting composes with the original uv layout and stays off in daylight", () => {
   const keys = new Set();
-  for (const style of ["regional", "toronto", "gulfglass", "bayglass", "pyramidglass"]) {
+  for (const style of ["regional", "toronto", ...landmarkGlass]) {
     const material = new T.MeshStandardMaterial();
     let original = false;
     material.onBeforeCompile = () => (original = true);
@@ -192,7 +192,7 @@ test("facade lighting composes with the original uv layout and stays off in dayl
     keys.add(material.customProgramCacheKey());
     material.dispose();
   }
-  expect(keys.size).toBe(5);
+  expect(keys.size).toBe(2 + landmarkGlass.length);
 });
 
 test("the CN Tower and its tip track the same daylight fade without rebuilding their materials", () => {

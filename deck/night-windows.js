@@ -1,3 +1,6 @@
+// the glass of single towers. their walls are built one by one, not as copies of a box.
+export const landmarkGlass = ["gulfglass", "burjglass", "bayglass", "pyramidglass"];
+
 // one program per facade layout. position, not instance id, keeps the same
 // rooms lit when a streamed block is evicted and later rebuilt in another order.
 const varyings = `
@@ -6,10 +9,10 @@ const varyings = `
 `;
 
 function buildingVertex(style) {
-  if (style === "gulfglass" || style === "bayglass" || style === "pyramidglass") {
-    // these landmarks are static walls. keep suites level across setbacks,
+  if (landmarkGlass.includes(style)) {
+    // keep suites level across setbacks,
     // even where the survey restarts the wall texture on each floor.
-    const gulf = style === "gulfglass";
+    const gulf = style === "gulfglass" || style === "burjglass";
     const storey = style === "bayglass" ? "5." : "4.";
     return `
       float axis = abs(normal.x) > abs(normal.z) ? position.z : position.x;
