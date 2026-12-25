@@ -46,8 +46,9 @@ function construction(scene, name) {
   const road = (a, b, w, h, color) => add(a, b, w, h, color, 1);
   // a deck and its lines wear the look of a runway. one mesh holds all that has the same colour.
   const flats = { asphalt: [], white: [], yellow: [] };
-  const flat = (name, a, b, w) => {
-    const side = new T.Vector3(a.z - b.z, 0, b.x - a.x).setLength(w / 2);
+  // lean lifts the right edge by so many metres and lowers the left one.
+  const flat = (name, a, b, w, lean = 0) => {
+    const side = new T.Vector3(a.z - b.z, 0, b.x - a.x).setLength(w / 2).setY(lean);
     const [p, q, r, s] = [a.clone().sub(side), a.clone().add(side), b.clone().add(side), b.clone().sub(side)];
     for (const { x, y, z } of [p, q, r, p, r, s]) flats[name].push(x, y, z);
   };
@@ -109,6 +110,40 @@ function construction(scene, name) {
       for (const m of materials) m.dispose();
     },
   };
+}
+
+// the deck lies a hand higher than the street, so a wedge leads up to it at either end.
+function ramp(batch, end, back, w) {
+  const foot = end.clone().sub(back).setY(0).setLength(2.4).add(end);
+  batch.flat("asphalt", foot.setY(end.y - 0.112), end, w);
+}
+
+// the two directions of the golden gate run a little apart near its ends, but the deck is one. so asphalt closes it
+// wherever they do not touch, from the edge of this direction to the edge of the other one.
+function median(batch, field, other) {
+  const beside = (end, edge) => {
+    let gap = Infinity,
+      rise = 0;
+    for (const { a, b } of other) {
+      const x = b.x - a.x,
+        z = b.z - a.z,
+        t = Math.min(1, Math.max(0, ((end.x - a.x) * x + (end.z - a.z) * z) / (x * x + z * z))),
+        away = Math.hypot(end.x - a.x - t * x, end.z - a.z - t * z) - 2 * edge;
+      if (away < gap) [gap, rise] = [away, lerp(a.y, b.y, t) - end.y];
+    }
+    return [gap, rise];
+  };
+  for (const { a, b, width } of field) {
+    const edge = width + 0.08,
+      ends = [beside(a, edge), beside(b, edge)],
+      gap = Math.max(ends[0][0], ends[1][0]);
+    if (gap < 0) continue;
+    const at = frame(a, b),
+      [from, to] = ends.map(([wide, rise], t) => at(t, -edge - wide / 2, 0.124 + rise / 2));
+    batch.flat("asphalt", from, to, gap + 0.2, (ends[0][1] + ends[1][1]) / -4);
+    if (a === field[0].a) ramp(batch, from, to, gap + 0.2);
+    if (b === field.at(-1).b) ramp(batch, to, from, gap + 0.2);
+  }
 }
 
 function roadway(batch, section, chainage) {
@@ -179,7 +214,8 @@ function roadway(batch, section, chainage) {
       lamp(at(0.1, q, 7.9), at(0.33, q, 7.9), 0.35, 0.12);
     }
   }
-  if (gate || (lane === 4 && a.z < -740 && a.z > -2930 && !tunnel))
+  // the first piece lies on the ground, so its truss would come out of the street.
+  if ((gate && chainage > 0) || (lane === 4 && a.z < -740 && a.z > -2930 && !tunnel))
     for (const q of sides) {
       const h = gate ? 7.6 : 10.1,
         tone = gate ? red : steel;
@@ -340,15 +376,13 @@ export async function bridges({ scene, data, height, signal, roads, pace }) {
     for (const s of field) {
       const batch = id <= 2 ? gold : id === 4 && s.a.z > -740 ? lip : bay;
       chainage = roadway(batch, s, chainage);
-      // the deck lies a hand higher than the street, so a wedge leads up to it at either end.
-      for (const [end, from] of [[s.a, s.b], [s.b, s.a]])
-        if (end === field[0].a || end === field.at(-1).b) {
-          const foot = end.clone().sub(from).setY(0).setLength(2.4).add(end);
-          batch.flat("asphalt", foot.setY(end.y + 0.012), end.clone().setY(end.y + 0.124), 2 * s.width + 0.16);
-        }
+      const top = (end) => end.clone().setY(end.y + 0.124);
+      if (s === field[0]) ramp(batch, top(s.a), s.b, 2 * s.width + 0.16);
+      if (s === field.at(-1)) ramp(batch, top(s.b), s.a, 2 * s.width + 0.16);
       await pace.rest();
     }
   }
+  median(gold, lanes[1], lanes[2]);
   let lake;
   const sites = construction(scene, "Landmarks of the bay");
   bayLandmarks(sites, height);
