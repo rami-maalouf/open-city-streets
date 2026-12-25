@@ -10,6 +10,9 @@ const scene = join(import.meta.dir, "..");
 const cities = {
   beirut: { bounds: [-184320, -230400, 184320, 138240], cells: [2048, 2048], raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
   calgary: { bounds: [-22000, -24000, 27152, 25152], cells: [1024, 1024], raw: "calgary/region/world.bin", hills: [-4500, 19000] },
+  dubai: { bounds: [-17300, -26000, 38300, 27400], cells: [512, 512], raw: "dubai/region/world.bin", hills: [27893, -22366] },
+  nyc: { bounds: [-22300, -26400, 30948, 26848], cells: [512, 512], raw: "nyc/region/world.bin", hills: [17543, 10513] },
+  sf: { bounds: [-18000, -23000, 22960, 17960], cells: [1024, 1024], raw: "sf/region/world.bin", hills: [11877, 3259] },
 };
 
 for (const [city, { raw, hills, ...heights }] of Object.entries(cities)) {
