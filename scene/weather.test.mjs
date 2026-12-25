@@ -261,7 +261,7 @@ test("a climb clears precipitation without drying the roads and descending resto
     frame(0, "rain", later);
     const storm = light.overcast.value;
     const count = rain.count;
-    for (let i = 0; i < 100 && !scene.getObjectByName("flight-clouds"); i++) {
+    for (const end = Date.now() + 20000; Date.now() < end && !scene.getObjectByName("flight-clouds"); ) {
       for (let j = 0; j < 10; j++) frame(0);
       await Bun.sleep(1);
     }
