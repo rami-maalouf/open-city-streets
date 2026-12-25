@@ -41,8 +41,21 @@
 }
 .road-view .online-drive .voice {
   --level: 0;
+  position: relative;
   width: 36px;
   padding: 0 !important;
+}
+/* somebody near can talk, and the own voice is still off. */
+.online-drive .voice[data-near]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: #78f6d5;
+  box-shadow: 0 0 0 2px #0b1726;
 }
 .online-drive .voice[hidden], .online-drive .voice-card[hidden], .online-drive li button[hidden] {
   display: none !important;
@@ -69,8 +82,8 @@
 .online-drive .voice[data-voice="open"] .closed,
 .online-drive .voice[data-voice="asking"] .closed,
 .online-drive .voice[data-voice="joining"] .closed,
-.online-drive li button[aria-pressed="false"] .closed,
-.online-drive li button[aria-pressed="true"] .waves {
+.online-drive li:not(.muted) .closed,
+.online-drive li.muted .waves {
   display: none;
 }
 @keyframes voice-wait {
@@ -113,6 +126,25 @@
   color: #7dffdc;
   font: 650 12px system-ui;
 }
+/* a short sentence under the buttons, for somebody who does not have the list open. */
+.online-drive .voice-news {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 205px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #0b1726;
+  box-shadow: var(--rim);
+  font-size: 13px;
+  line-height: 18px;
+}
+.online-drive .voice-news[hidden], .online-drive section:not([hidden]) ~ .voice-news {
+  display: none;
+}
 .online-drive li span {
   flex: 1;
 }
@@ -128,8 +160,32 @@
 .online-drive li.talks button {
   color: #78f6d5;
 }
-.online-drive li button[aria-pressed="true"] {
+.online-drive li.muted button {
   color: #ffc472;
+}
+/* what a mute does, and the second step for somebody who deserves one. */
+.online-drive li p {
+  flex: 0 0 calc(100% - 18px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -8px 0 0 18px;
+  color: #baccdd;
+  font-size: 12px;
+}
+.online-drive li p[hidden], .online-drive li p button[hidden] {
+  display: none !important;
+}
+.road-view .online-drive li p button {
+  width: auto;
+  margin: 0;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+}
+.road-view .online-drive li p button:disabled {
+  color: #baccdd;
+  opacity: 1 !important;
 }
 .online-drive i, .online-drive li::before {
   content: "";
@@ -189,6 +245,7 @@
 }
 .online-drive li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 5px 1px;
@@ -232,6 +289,11 @@
 }
 /* a low screen has space for one row of buttons, above the speed. the sentence stays for screen readers. */
 @media (max-height: 520px) {
+  .online-drive section:not([hidden]) ~ .voice-news:not([hidden]) {
+    display: block;
+    width: 284px;
+    max-width: none;
+  }
   .online-drive section {
     max-height: calc(100dvh - 182px);
   }
@@ -271,7 +333,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .online-drive section {
+  .online-drive section, .online-drive .voice-news {
     right: -47px;
   }
   .online-drive ul {
@@ -287,14 +349,19 @@
     max-width: 140px;
   }
   .online-drive section {
-    right: 0;
     max-height: calc(100dvh - 242px);
+  }
+  .online-drive section, .online-drive .voice-news {
+    right: 0;
   }
   .online-drive ul {
     max-height: clamp(60px, round(down, 100dvh - 500px - var(--voice-room, 0px), 30px), 270px);
   }
 }
 @media (pointer: coarse) and (max-height: 520px) {
+  .online-drive .voice-news {
+    padding: 10px 12px;
+  }
   .online-drive section {
     padding: 10px 12px;
     max-height: max(112px, calc(100dvh - 247px));

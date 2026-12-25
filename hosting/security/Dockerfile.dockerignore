@@ -4,6 +4,7 @@
 !hosting/*.js
 !hosting/*.mjs
 !hosting/gate.html
+!hosting/voice-reports.sql
 !hosting/world-report.sql
 !hosting/wrangler.jsonc
 !hosting/migrations/*.sql

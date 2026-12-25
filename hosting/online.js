@@ -103,6 +103,7 @@ function panel(view, signal, voice) {
   button.onclick = () => toggle(sheet.hidden);
   dock.prepend(voice.button);
   sheet.querySelector("nav").prepend(voice.card);
+  dock.append(voice.bubble);
   dock.addEventListener("pointerdown", e => e.stopPropagation());
   window.addEventListener("pointerdown", e => {
     if (!sheet.hidden && !dock.contains(e.target)) toggle(false);
@@ -117,59 +118,82 @@ function panel(view, signal, voice) {
   view.append(dock);
   signal.addEventListener("abort", () => dock.remove(), { once: true });
   const rows = new Map();
-  let total = 0;
-  function hush(row) {
-    const muted = voice.muted(row.player), label = (muted ? "Hear " : "Mute ") + row.player.name;
-    row.lastChild.setAttribute("aria-pressed", String(muted));
-    row.lastChild.title = row.lastChild.ariaLabel = label;
+  let total = 0, near = 0;
+  function describe(row, note = "") {
+    const { player, children: [name, mute, more] } = row, muted = voice.muted(player);
+    if (name.textContent !== player.name + note) name.textContent = player.name + note;
+    row.classList.toggle("muted", muted);
+    mute.title = mute.ariaLabel = (muted ? "Unmute " : "Mute ") + player.name;
+    more.hidden = !muted;
+    more.lastChild.hidden = !voice.met(player.id);
+  }
+  async function report({ player, lastChild: { lastChild: button } }) {
+    button.disabled = true;
+    button.textContent = "Sending";
+    const done = await voice.report(player.id);
+    button.textContent = done ? "Reported" : "Try again";
+    button.disabled = done;
+  }
+  function discard(id, row) {
+    row.remove();
+    rows.delete(id);
   }
   function population(value = total) {
     total = value;
-    const label = total ? "Toronto · " + Math.max(total, rows.size) + " online" : "Toronto";
+    const label = total ? "Toronto · " + Math.max(total, near) + " online" : "Toronto";
     if (heading.textContent !== label) heading.textContent = label;
   }
   return {
     population,
     // the list shows who speaks, so that one knows whom to mute.
     talk() {
-      if (!sheet.hidden) for (const [id, row] of rows) row.classList.toggle("talks", voice.talk(id) > 0);
+      if (!sheet.hidden) for (const [id, row] of rows) {
+        row.classList.toggle("talks", voice.talk(id) > 0);
+        if (row.gone && !voice.recent(row.player)) discard(id, row);
+      }
     },
     status(text) {
       message.textContent = text;
       dock.removeAttribute("data-connected");
       list.replaceChildren();
       rows.clear();
+      near = 0;
       population(0);
     },
     roster(players, me) {
       dock.toggleAttribute("data-connected", true);
       const nearby = Math.max(0, players.length - 1) + " nearby";
       if (message.textContent !== nearby) message.textContent = nearby;
+      near = players.length;
       // preserve the scroll position and current rows as drivers change order.
-      const active = new Set(players.map(p => p.id));
+      const active = new Set(players.map(p => p.id)), plates = new Set(players.map(p => p.number));
       for (const [id, row] of rows) {
         if (active.has(id)) continue;
-        row.remove();
-        rows.delete(id);
+        // somebody who just spoke stays for a while, so that one can still mute and report them.
+        row.gone = voice.recent(row.player) && !plates.has(row.player.number);
+        if (row.gone) describe(row, " (gone)");
+        else discard(id, row);
       }
       for (const player of players) {
         let row = rows.get(player.id);
         if (!row) {
           row = document.createElement("li");
-          row.innerHTML = `<span></span><button type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="closed" d="m16 9 6 6m0-6-6 6"/></svg></button>`;
-          row.lastChild.onclick = () => {
+          row.innerHTML = `<span></span><button type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="closed" d="m16 9 6 6m0-6-6 6"/></svg></button><p hidden>Muted both ways<button type="button">Report</button></p>`;
+          row.children[1].onclick = () => {
             voice.mute(row.player, !voice.muted(row.player));
-            hush(row);
+            describe(row, row.gone ? " (gone)" : "");
+            // a phone shows two lines of the list, and the report is one of them now.
+            row.lastChild.scrollIntoView({ block: "nearest" });
           };
+          row.lastChild.lastChild.onclick = () => report(row);
           rows.set(player.id, row);
           if (player.id === me) list.prepend(row);
           else list.append(row);
         }
-        const name = player.name + (player.id === me ? " (you)" : "");
-        if (row.firstChild.textContent !== name) row.firstChild.textContent = name;
         row.player = player;
-        row.lastChild.hidden = !player.voice || player.id === me;
-        hush(row);
+        row.gone = false;
+        row.children[1].hidden = player.id === me || !(player.voice || voice.muted(player));
+        describe(row, player.id === me ? " (you)" : "");
         if (row.style.getPropertyValue("--paint") !== player.color) row.style.setProperty("--paint", player.color);
       }
       population();

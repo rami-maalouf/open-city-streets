@@ -2,8 +2,10 @@ import { DurableObject } from "cloudflare:workers";
 import { characters, isPaint, vehicles } from "../deck/vehicle-options.js";
 import { coverage, home } from "./district.js";
 import { presence, withDeadline } from "./drive-budget.js";
+import { driveHost } from "./drive-routing.js";
 import { city, distanceSquared, exitRadius } from "./neighborhood.js";
 import { hasVoice, oneVoice, Voice } from "./voice-relay.js";
+import { reportVoice } from "./voice-reports.js";
 
 const models = new Set(vehicles.map(([id]) => id).filter(id => id !== "track"));
 const idleMs = 25_000;
@@ -45,8 +47,9 @@ const frameMs = 80;
 // a phone can lose its network for some seconds, and then everything that waited arrives at once. the
 // browser gives up after 18 seconds, with up to 14 poses in each. sustained input stays at 20 hz.
 const burst = 256;
+const mostMutes = 200;
 // others learn that a voice is on, and whether its microphone is open (2) or closed (1). the
-// session at the relay stays between the hosts.
+// session at the relay and the mutes stay between the hosts.
 const publicInfo = ({ id, name, color, number, voice }) =>
   ({ id, name, color, number, voice: voice && (voice.open ? 2 : 1) });
 
@@ -79,10 +82,10 @@ export class DriveRooms extends DurableObject {
     if (this.clients.size) this.schedule(0);
   }
 
-  attach(socket, driver, voice) {
+  attach(socket, driver, voice, met = new Map()) {
     this.activeSince ??= Date.now();
     // derived subscriptions are rebuilt on wake. keep socket attachments small.
-    const entry = { socket, driver, voice, seen: new Map(), roster: "", synced: Date.now() };
+    const entry = { socket, driver, voice, met, seen: new Map(), roster: "", synced: Date.now() };
     if (voice) voice.tell = teller(socket);
     // a host that slept has forgotten its open voices. the browser connects again.
     else if (driver.voice) {
@@ -117,6 +120,13 @@ export class DriveRooms extends DurableObject {
     const account = request.headers.get("X-Player-Id");
     if (!uuid.test(account) || url.search) return new Response(null, { status: 403 });
     const old = this.accounts.get(account);
+    if (url.pathname === "/pause-voice" && request.method === "POST") {
+      if (old?.voice) {
+        send(old.socket, { type: "voice", off: true, paused: true });
+        this.hush(old);
+      }
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/leave" && request.method === "POST") {
       this.joining.delete(account);
       if (old) this.remove(old.socket, 4001, "signed out");
@@ -183,7 +193,7 @@ export class DriveRooms extends DurableObject {
       old.voice = undefined;
       this.remove(old.socket, 4002, "connected elsewhere");
     }
-    this.attach(socket, driver, voice);
+    this.attach(socket, driver, voice, old?.met);
     send(socket, {
       type: "welcome", nearby: true, voice: hasVoice(this.env), me: driver.id, now, players: [publicInfo(driver)], poses: [],
     });
@@ -234,10 +244,14 @@ export class DriveRooms extends DurableObject {
     socket.serializeAttachment(player);
   }
 
-  speak(entry, { offer, answer, open, off, turn }, now) {
+  speak(entry, { offer, answer, open, off, mutes, report, turn }, now) {
     const { driver, socket } = entry;
+    if (mutes && !(Array.isArray(mutes) && mutes.length <= mostMutes && mutes.every(Number.isSafeInteger))) return false;
     if (off === true) this.hush(entry);
-    else if (!Number.isSafeInteger(turn)) return false;
+    else if (typeof report === "string") this.ctx.waitUntil(this.report(entry, report));
+    else if (mutes && !offer) {
+      if (entry.voice) this.ctx.waitUntil(entry.voice.mute(mutes));
+    } else if (!Number.isSafeInteger(turn)) return false;
     else if (typeof offer === "string" && oneVoice(offer)) {
       driver.voice = undefined;
       if (!hasVoice(this.env)) send(socket, { type: "voice", off: true, turn });
@@ -245,8 +259,8 @@ export class DriveRooms extends DurableObject {
       else if (now - entry.asked < 500) send(socket, { type: "voice", lost: true, turn });
       else {
         entry.asked = now;
-        entry.voice ??= new Voice(this.env, teller(socket));
-        this.ctx.waitUntil(entry.voice.start(offer, turn));
+        entry.voice ??= new Voice(this.env, driver.account, entry.met, teller(socket));
+        this.ctx.waitUntil(entry.voice.start(offer, turn, mutes));
       }
     } else if (typeof answer === "string") entry.voice?.answer(answer, turn);
     else if (typeof open === "boolean" || open === null) {
@@ -255,6 +269,24 @@ export class DriveRooms extends DurableObject {
       if (session) driver.voice = { session: open === null ? null : session, open: open === true };
     } else return false;
     return true;
+  }
+
+  // a report needs a voice that really was open here, so nobody can report a stranger from afar. it may
+  // come later, when the other person drove off.
+  async report({ driver, socket, met }, id) {
+    const person = met.get(id);
+    if (!person) return;
+    // a page may ask again, but one entry in the database is enough.
+    const first = !person.report;
+    person.report ??= withDeadline(reportVoice(this.env.PLAYERS, driver.account, person.number)).catch(() => {
+      person.report = undefined;
+    });
+    const result = await person.report;
+    if (!result) return;
+    send(socket, { type: "voice", reported: id });
+    if (first && result.paused) await driveHost(this.env, result.player).fetch("https://drive/pause-voice", {
+      method: "POST", headers: { "X-Player-Id": result.player },
+    });
   }
 
   hush(entry) {
@@ -286,7 +318,8 @@ export class DriveRooms extends DurableObject {
       for (const key of coverage(pose)) {
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push({
-          ...publicInfo(driver), voice: driver.voice, pose, timestamp, limit: key === district ? limit : 0,
+          ...publicInfo(driver), voice: driver.voice && { ...driver.voice, mutes: entry.voice.mutes },
+          pose, timestamp, limit: key === district ? limit : 0,
         });
       }
     }
@@ -404,7 +437,7 @@ export class DriveRooms extends DurableObject {
   deliver(entry, visible, now) {
     const { socket, driver, seen } = entry;
     entry.synced = now;
-    if (entry.voice) this.ctx.waitUntil(entry.voice.near(driver.pose, visible));
+    if (entry.voice) this.ctx.waitUntil(entry.voice.near(driver, visible));
     // keep the roster stable when two nearby cars trade places.
     const roster = driver.color + driver.name + "|" + visible.map(p =>
       p.id + p.color + p.name + ":" + (p.number || "") + (p.voice ? "v" + p.voice.open : "")).sort().join("|");

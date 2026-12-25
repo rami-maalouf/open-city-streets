@@ -5,6 +5,15 @@ import { mobile } from "/deck/mobile.js";
 
 const reach = 90;
 const soundSpeed = 343;
+// somebody who just spoke can drive off quickly. they stay in the list for this long.
+const recentMs = 120_000;
+const mostMutes = 200;
+const news = {
+  open: "People within 90 m can hear you.",
+  listening: "No microphone. You can hear others, but they cannot hear you.",
+  busy: "Voice is not available. Try again in a few minutes.",
+  paused: "Several players reported you, so your voice is paused. You can talk again within a week.",
+};
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // full voice within six metres, then weaker as in the open air, and nothing from ninety metres on.
@@ -114,22 +123,35 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
   card.hidden = true;
   card.innerHTML = `<button type="button"></button><p role="status"></p>`;
   const [power, note] = card.children;
+  // the same for somebody who only presses the button and does not have the list open.
+  const bubble = document.createElement("p");
+  bubble.className = "voice-news";
+  bubble.role = "status";
+  bubble.hidden = true;
 
   const people = new Map(), muted = savedMutes(), lines = new Map();
+  // who was heard here, when each plate spoke last, and the reports that wait for their answer.
+  const met = new Set(), spoke = new Map(), reports = new Map();
   let state = "off", open = true, present = false, turn = 0, failures = 0;
-  let output, pc, mic, own, silence, retry, deadline, steady, broken, meters, problem, held;
+  let output, pc, mic, own, silence, retry, deadline, steady, broken, meters, problem, held, greeted, quiet;
 
   const view = () => state !== "on" ? state : !mic ? "listening" : open ? "open" : "closed";
   function show() {
     const now = view(), [title, text] = states[now];
     button.dataset.voice = now;
     button.title = button.ariaLabel = title;
-    button.ariaPressed = String(now === "open");
     power.textContent = state === "off" ? "Turn on voice" : "Turn off voice";
     note.innerHTML = state === "off" && problem || text;
     // nobody hears you while you are in a menu, in the air or in another tab.
     if (mic) mic.enabled = open && present && !document.hidden;
     schedule();
+  }
+
+  function tellPlayer(text) {
+    bubble.textContent = text;
+    bubble.hidden = false;
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { bubble.hidden = true; }, 6000);
   }
 
   function drop(id) {
@@ -157,6 +179,8 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     state = "off";
     problem = reason;
     failures = 0;
+    if (reason) tellPlayer(reason);
+    else bubble.hidden = true;
     show();
   }
   function renew(wait = 0) {
@@ -168,7 +192,7 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
   // a connection can break in a tunnel or when a phone changes its network. five tries in a row are enough.
   function again() {
     if (state === "off") return;
-    if (++failures > 5) return stop("Voice is not available right now.");
+    if (++failures > 5) return stop(news.busy);
     renew(300 * 2 ** failures);
   }
 
@@ -211,7 +235,7 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     output = sound.voices();
     if (!output) return;
     silence ??= output.audio.createMediaStreamDestination().stream.getAudioTracks()[0];
-    [state, open, problem] = ["asking", true, null];
+    [state, open, problem, greeted] = ["asking", true, null, false];
     show();
     const track = await microphone();
     if (state !== "asking") return track?.stop();
@@ -233,6 +257,7 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
       if (!id) return;
       drop(id);
       people.set(id, speaker(output, track));
+      met.add(id);
       schedule();
     };
     here.onconnectionstatechange = () => {
@@ -245,13 +270,16 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
       steady = setTimeout(() => { failures = 0; }, 15000);
       state = "on";
       tell();
+      if (!greeted) tellPlayer(mic ? news.open : news.listening);
+      greeted = true;
     };
     await Promise.all([gathered(here), here.setLocalDescription()]);
-    if (here === pc) send({ type: "voice", offer: here.localDescription.sdp, turn: mine });
+    if (here === pc) send({ type: "voice", offer: here.localDescription.sdp, mutes: mutes(), turn: mine });
   }
 
-  async function packet({ answer, offer, hears, gone, lost, off, turn: theirs }) {
-    if (off) return stop("Voice is not available right now.");
+  async function packet({ answer, offer, hears, gone, lost, off, paused, reported, turn: theirs }) {
+    if (reported) return reports.get(reported)?.(true);
+    if (off) return stop(paused ? news.paused : news.busy);
     // another tab left a voice on this seat.
     if (state === "off") return send({ type: "voice", off: true });
     if (theirs !== undefined && theirs !== turn) return;
@@ -267,6 +295,10 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     if (here === pc) send({ type: "voice", answer: here.localDescription.sdp, turn });
   }
 
+  // the server closes both directions for these plates. the newest mutes count, if somebody has very many.
+  const mutes = () => [...muted].map(Number).filter(Number.isSafeInteger).slice(-mostMutes);
+  const tellMutes = () => send({ type: "voice", mutes: mutes() });
+
   function setOpen(value) {
     open = value;
     tell();
@@ -276,9 +308,10 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     if (state !== "on") return stop();
     if (mic) return setOpen(!open);
     const track = await microphone();
-    if (state !== "on" || !track) return track?.stop();
+    if (state !== "on") return track?.stop();
+    if (!track) return tellPlayer(news.listening);
     use(track);
-    open = true;
+    [open, greeted] = [true, false];
     renew();
   }
   button.addEventListener("click", () => { void press(); focus(); }, { signal });
@@ -313,6 +346,7 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
       const before = person.talk;
       person.talk = person.gain && !person.muted ? loud(person.meter, before) : 0;
       if (person.talk < 0.02) person.talk = 0;
+      if (person.talk) spoke.set(person.plate, performance.now());
       moving ||= person.talk > 0 || before > 0;
       front = Math.max(front, person.talk * Math.sqrt(person.gain));
     }
@@ -327,7 +361,7 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
   show();
 
   return {
-    button, card,
+    button, card, bubble,
     packet: m => packet(m).catch(again),
     // a new seat knows nothing of a running voice, and an old seat may remember one of another tab.
     welcome(offered, known) {
@@ -335,6 +369,11 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
       if (!offered) stop();
       else if (known && state === "off") send({ type: "voice", off: true });
       else if (!known && ["on", "joining"].includes(state)) again();
+      else if (state === "on") {
+        // what this page said while the socket changed can be lost. a lost mute would let somebody listen on.
+        tell();
+        tellMutes();
+      }
     },
     stop,
     mute(player, value) {
@@ -343,8 +382,17 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
       try {
         localStorage.setItem(mutedKey, JSON.stringify([...muted].filter(Number)));
       } catch {}
+      if (state !== "off") tellMutes();
     },
-    muted: player => muted.has(plate(player)),
+    // without a relay there is nothing to mute.
+    muted: player => !button.hidden && muted.has(plate(player)),
+    met: id => met.has(id),
+    recent: player => performance.now() - spoke.get(plate(player)) < recentMs,
+    // true as soon as the server has it.
+    report: id => new Promise(resolve => {
+      reports.set(id, resolve);
+      setTimeout(resolve, send({ type: "voice", report: id }) ? 5000 : 0, false);
+    }),
     talk: id => people.get(id)?.talk ?? 0,
     // positions come from the picture of this moment, the direction from the camera.
     update(local, camera, peers) {
@@ -352,6 +400,12 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
         present = Boolean(local);
         show();
       }
+      // a dot on the button says that somebody near can talk, while the own voice is still off.
+      let calls = false;
+      if (state === "off" && local) for (const { voice, pose } of peers.values()) {
+        calls ||= voice === 2 && Boolean(pose) && Math.hypot(pose.x - local.x, pose.z - local.z) < reach;
+      }
+      button.toggleAttribute("data-near", calls);
       if (!people.size) return;
       const e = camera.matrixWorld.elements;
       for (const [id, person] of people) {
@@ -360,7 +414,8 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
           person.leave();
           continue;
         }
-        person.muted = muted.has(plate(peer));
+        person.plate = plate(peer);
+        person.muted = muted.has(person.plate);
         const x = pose.x - local.x, y = (pose.roadY || 0) - (local.roadY || 0), z = pose.z - local.z;
         person.place(x * e[0] + y * e[1] + z * e[2], x * e[4] + y * e[5] + z * e[6], x * e[8] + y * e[9] + z * e[10],
           Math.hypot(x, z), !person.placed);

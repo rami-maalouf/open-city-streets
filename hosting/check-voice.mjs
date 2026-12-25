@@ -6,6 +6,7 @@ import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { playersDatabase, playersModule } from "./players-fixture.mjs";
 
 const root = join(import.meta.dir, "..");
 const types = { js: "text/javascript", css: "text/css", html: "text/html", json: "application/json", mp3: "audio/mpeg" };
@@ -45,10 +46,13 @@ const relayPage = `<!doctype html><script type="module">
   };
 </script>`;
 
+const clock = () => new Date().toISOString().slice(17, 23);
+
 // serve the files of the game, pass the drive socket on with an identity, and answer as the relay.
 export async function voiceSite({ pages = {}, find } = {}) {
   const scratch = await mkdtemp(join(tmpdir(), "drive-voice-"));
-  const open = new Map(), log = [];
+  // every call to the relay with its time, for a check that fails.
+  const open = new Map(), log = [], calls = [];
   let worker, drive, relay;
   const server = Bun.serve({
     hostname: "127.0.0.1", port: 0, idleTimeout: 60,
@@ -58,7 +62,14 @@ export async function voiceSite({ pages = {}, find } = {}) {
         const data = Object.fromEntries(request.headers.get("Cookie").split("; ").map(pair => pair.split("=")));
         return server.upgrade(request, { data }) ? undefined : new Response(null, { status: 400 });
       }
-      if (pathname.startsWith("/relay/")) return Response.json(await serve(request, pathname.split("/").slice(6)));
+      if (pathname.startsWith("/relay/")) {
+        const path = pathname.split("/").slice(6), from = Date.now();
+        const call = [clock(), ...path, "has no answer"];
+        calls.push(call);
+        const answer = await serve(request, path);
+        call.splice(-1, 1, "took " + (Date.now() - from) + " ms");
+        return Response.json(answer);
+      }
       if (pathname === "/relay") return new Response(relayPage, { headers: { "Content-Type": types.html } });
       if (pages[pathname]) return new Response(pages[pathname], { headers: { "Content-Type": types.html } });
       const own = /^\/(online|voice)\.(js|css)$/.test(pathname) ? join(import.meta.dir, pathname)
@@ -114,20 +125,30 @@ export async function voiceSite({ pages = {}, find } = {}) {
     return { requiresImmediateRenegotiation: true, sessionDescription: { type: "offer", sdp }, tracks };
   }
 
-  const files = ["hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/district.js", "hosting/neighborhood.js",
-    "hosting/voice-relay.js", "deck/vehicle-options.js"];
+  const files = ["hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/drive-routing.js", "hosting/district.js",
+    "hosting/neighborhood.js", "hosting/voice-relay.js", "hosting/voice-reports.js", "deck/vehicle-options.js"];
   for (const folder of ["hosting", "deck"]) await mkdir(join(scratch, folder));
   for (const file of files) await copyFile(join(root, file), join(scratch, file));
+  await Bun.write(join(scratch, "players.mjs"), await playersModule());
   await Bun.write(join(scratch, "fixture.mjs"), `
     export { DriveRooms } from "./hosting/drive-rooms.js";
     export { DriveDistrict } from "./hosting/district.js";
+    import { createPlayers, enroll } from "./players.mjs";
     // every player gets a socket host of their own, so that voices have to cross from one to another.
-    export default { fetch: (request, env) => request.headers.has("X-Player-Id")
-      ? env.DRIVES.getByName(request.headers.get("X-Player-Id")).fetch(request) : new Response("ready") };
+    export default { async fetch(request, env) {
+      const player = request.headers.get("X-Player-Id");
+      if (!player) {
+        await createPlayers(env.PLAYERS);
+        return new Response("ready");
+      }
+      await enroll(env.PLAYERS, player, request.headers.get("X-Driver-Number"));
+      return env.DRIVES.getByName(player).fetch(request);
+    } };
   `);
   await Bun.write(join(scratch, "wrangler.json"), JSON.stringify({
     name: "drive-voice", main: "fixture.mjs", compatibility_date: "2026-06-01",
     durable_objects: { bindings: [{ name: "DRIVES", class_name: "DriveRooms" }, { name: "DISTRICTS", class_name: "DriveDistrict" }] },
+    d1_databases: [playersDatabase],
     migrations: [{ tag: "v1", new_sqlite_classes: ["DriveRooms", "DriveDistrict"] }],
     vars: { VOICE_APP_ID: "app", VOICE_APP_SECRET: "secret", VOICE_RELAY: server.url + "relay/v1" },
   }));
@@ -154,7 +175,7 @@ export async function voiceSite({ pages = {}, find } = {}) {
     await Bun.sleep(100);
   }
   return {
-    url: server.url.origin, log, stop, scratch,
+    url: server.url.origin, log, calls, stop, scratch,
     async relay(browser) {
       relay = await (await browser.newContext()).newPage();
       await relay.goto(server.url + "relay");
@@ -223,7 +244,7 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
   let socket;
   // what the player and the server said about the voice, for a check that fails.
   const trail = [];
-  const note = (who, { type, players, poses, sdp, ...rest }) => trail.push((performance.now() / 1000).toFixed(2) + " " + who + " " +
+  const note = (who, { type, players, poses, sdp, ...rest }) => trail.push(new Date().toISOString().slice(17, 23) + " " + who + " " +
     JSON.stringify(rest, (key, value) => typeof value === "string" && value.length > 50 ? "..." : value));
   const send = message => {
     if (message.type === "voice") note("player", message);
@@ -234,10 +255,20 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
   const camera = { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
   let me, local = null, course = null, sent = 0;
   // as in online.js, the old socket stays until the new one has its welcome, and a busy host may refuse a seat.
-  function enter() {
+  function enter(late = 0) {
     const next = new WebSocket("/drive");
     const retry = next.onclose = () => setTimeout(enter, 500);
-    next.onmessage = ({ data }) => {
+    next.addEventListener("close", ({ code, reason }) => note("closed", { code, reason }));
+    // on a slow network, the first messages of the new socket arrive late.
+    const waiting = [];
+    next.onmessage = event => {
+      waiting.push(event);
+      if (waiting.length === 1) setTimeout(() => {
+        next.onmessage = hear;
+        waiting.forEach(hear);
+      }, late);
+    };
+    const hear = ({ data }) => {
       const m = JSON.parse(data), now = performance.now();
       if (m.type === "welcome") {
         if (next.onclose === retry) next.onclose = null;
@@ -305,6 +336,8 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
     },
     unplug(value) { unplugged = value; },
     mute(value) { for (const peer of peers.values()) voice.mute(peer, value); },
+    report: () => voice.report([...peers.keys()][0]),
+    called: () => voice.button.hasAttribute("data-near"),
     state: () => voice.button.dataset.voice,
     others: () => [...peers.values()].map(peer => peer.voice ?? 0),
     talks: () => [...peers.keys()].some(id => voice.talk(id) > 0.1),
@@ -350,7 +383,9 @@ if (import.meta.main) {
     };
     const until = (page, test, value) => page.waitForFunction(test, value, { polling: 50 }).catch(async () => {
       for (const player of players) console.log((player === page ? "waiting " : "other ") +
-        await player.evaluate(() => (performance.now() / 1000).toFixed(2) + " " + window.player.state() + "\n" + window.player.trail.slice(-25).join("\n")));
+        await player.evaluate(() => [window.player.state(), "others", ...window.player.others(), JSON.stringify(window.player.where())].join(" ") +
+          "\n" + window.player.trail.slice(-25).join("\n")));
+      console.log("lines", site.lines(), "calls\n" + site.calls.map(call => call.join(" ")).join("\n"));
       throw Error("waited in vain for " + test);
     });
     await go(ana, 0, -500);
@@ -432,7 +467,7 @@ if (import.meta.main) {
     // one of the two connections breaks. both hear each other again without a click.
     const broken = performance.now();
     await site.lose();
-    await Promise.any(players.map(page => until(page, () => window.player.state() === "joining")));
+    await Promise.any(players.map(page => page.waitForFunction(() => window.player.state() === "joining")));
     for (const page of players) await until(page, () => window.player.state() === "open" && window.player.talks());
     console.log("a broken connection came back after", ((performance.now() - broken) / 1000).toFixed(1), "s");
 
@@ -443,18 +478,29 @@ if (import.meta.main) {
     assert.equal(site.log.length, changes, "a renewed socket disturbed the voices");
     for (const page of players) await until(page, () => window.player.talks());
 
-    // bo loses the socket and comes back as somebody new. a mute still holds, and the voice returns by itself.
-    await ana.evaluate(() => window.player.mute(true));
-    await until(ana, () => !window.player.talks());
+    // ana mutes bo while her seat moves to a new socket, so no old socket can carry the words. ana does not
+    // hear bo then, and bo cannot listen to ana either.
+    const closed = async () => {
+      for (const page of players) await until(page, () => !window.player.talks());
+      for (let i = 0; i < 60 && site.lines().some(Boolean); i++) await Bun.sleep(50);
+      return site.lines().every(count => count === 0);
+    };
+    await ana.evaluate(async () => {
+      window.player.enter(1200);
+      await new Promise(done => setTimeout(done, 800));
+      window.player.mute(true);
+    });
+    assert(await closed(), "a mute left a line open");
+    // bo loses the socket and comes back as somebody new. the mute still holds, and both voices are on.
     await bo.evaluate(() => window.player.lose());
     await until(ana, () => window.player.others().length === 0);
     await bo.evaluate(() => window.player.enter());
-    await until(bo, () => window.player.state() === "open" && window.player.talks());
-    await until(ana, () => window.player.others()[0] === 2);
+    for (const page of players) await until(page, () => window.player.state() === "open" && window.player.others()[0] === 2);
     await Bun.sleep(700);
-    assert.equal(await ana.evaluate(() => window.player.talks()), false, "a new seat undid a mute");
+    assert(await closed(), "a new seat undid a mute");
     await ana.evaluate(() => window.player.mute(false));
-    await until(ana, () => window.player.talks());
+    for (const page of players) await until(page, () => window.player.talks());
+    assert(await ana.evaluate(() => window.player.report()), "the server did not take a report");
 
     // a driver in a menu is nobody's neighbour, and the switch ends every line at the relay.
     await go(bo, null);
@@ -462,7 +508,7 @@ if (import.meta.main) {
     await go(bo, 0, -505);
     await until(ana, () => window.player.talks());
     await ana.locator(".voice-card button").click();
-    await until(ana, () => window.player.state() === "off");
+    await until(ana, () => window.player.state() === "off" && window.player.called());
     await until(bo, () => window.player.others()[0] === 0);
     for (let i = 0; i < 60 && site.lines().some(Boolean); i++) await Bun.sleep(50);
     assert(site.lines().every(count => count === 0), "a line stayed open");

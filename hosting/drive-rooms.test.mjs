@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { driveKey } from "./drive-routing.js";
+import { playersDatabase, playersModule } from "./players-fixture.mjs";
 
 // these talk to a real room over the network, and other work may fill the machine.
 setDefaultTimeout(60000);
@@ -58,13 +60,15 @@ beforeAll(async () => {
   await mkdir(join(dir, "hosting"));
   await mkdir(join(dir, "deck"));
   for (const path of [
-    "hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/district.js", "hosting/neighborhood.js",
-    "hosting/voice-relay.js", "deck/vehicle-options.js",
+    "hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/drive-routing.js", "hosting/district.js",
+    "hosting/neighborhood.js", "hosting/voice-relay.js", "hosting/voice-reports.js", "deck/vehicle-options.js",
   ]) {
     await copyFile(join(import.meta.dir, "..", path), join(dir, path));
   }
+  await Bun.write(join(dir, "players.mjs"), await playersModule());
   // only this loopback fixture accepts identity headers directly and can advance deadlines.
   await Bun.write(join(dir, "fixture.mjs"), `
+    import { createPlayers, enroll } from "./players.mjs";
     import { characters } from "./deck/vehicle-options.js";
     characters.push({ id: "sample", vehicle: "sedan", paint: "#ffca28" });
     import { DriveRooms as Relay } from "./hosting/drive-rooms.js";
@@ -136,8 +140,19 @@ beforeAll(async () => {
         return super.fetch(req);
       }
     }
-    export default { fetch(req, env) {
-      if (new URL(req.url).pathname === "/ready") return new Response("ready");
+    export default { async fetch(req, env) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/ready") {
+        await createPlayers(env.PLAYERS);
+        return new Response("ready");
+      }
+      if (pathname === "/enroll") {
+        await enroll(env.PLAYERS, req.headers.get("X-Player-Id"), req.headers.get("X-Driver-Number"));
+        return new Response(null, { status: 204 });
+      }
+      if (pathname === "/reports") {
+        return Response.json((await env.PLAYERS.prepare("SELECT player_id, reporter_id FROM voice_reports").all()).results);
+      }
       return env.DRIVES.getByName(req.headers.get("X-Test-Shard") || "test").fetch(req);
     }};
   `);
@@ -147,6 +162,7 @@ beforeAll(async () => {
       { name: "DRIVES", class_name: "DriveRooms" },
       { name: "DISTRICTS", class_name: "DriveDistrict" },
     ] },
+    d1_databases: [playersDatabase],
     migrations: [{ tag: "v1", new_sqlite_classes: ["DriveRooms", "DriveDistrict"] }],
     vars: { VOICE_APP_ID: "app", VOICE_APP_SECRET: "secret", VOICE_RELAY: relay.server.url + "v1" },
   }));
@@ -180,8 +196,7 @@ afterAll(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-function shard() {
-  const id = crypto.randomUUID();
+function shard(id = crypto.randomUUID()) {
   async function open(name, account = crypto.randomUUID(), path = "/drive", number) {
     const headers = { "X-Player-Id": account, "X-Driver-Name": name, "X-Test-Shard": id };
     if (number !== undefined) headers["X-Driver-Number"] = String(number);
@@ -481,6 +496,7 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     JSON.stringify({ type: "rename", name: "Pilot" }),
     JSON.stringify({ type: "voice", offer: offer.replace("audio", "video"), turn: 1 }),
     JSON.stringify({ type: "voice", offer }), JSON.stringify({ type: "voice", open: true, turn: "1" }),
+    JSON.stringify({ type: "voice", mutes: ["1"] }), JSON.stringify({ type: "voice", mutes: Array(201).fill(1) }),
     JSON.stringify({ type: "view", limit: 32 }), "invalid", "x".repeat(769), new Uint8Array([0]), JSON.stringify({ type: "chat", text: "hello" }),
     ...[
       { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
@@ -587,6 +603,99 @@ test("a voice stays with the walker, survives a new socket and ends with the sea
   renewed.send("leave");
   for (let i = 0; i < 40 && !relay.closed.includes(session + ":0"); i++) await Bun.sleep(25);
   expect(relay.closed).toContain(session + ":0");
+});
+
+// two people next to each other, on two hosts, with a voice each that the other one hears.
+async function pair(number) {
+  const accounts = [crypto.randomUUID(), crypto.randomUUID()];
+  const drivers = await Promise.all(accounts.map((account, i) => shard(driveKey(account) + i)("Driver", account, "/drive", number + i)));
+  for (const [i, driver] of drivers.entries()) {
+    driver.send("pose", { pose: at(i * 20) });
+    await talk(driver);
+  }
+  for (const driver of drivers) await hears(driver);
+  return drivers;
+}
+async function hears(driver) {
+  const { hears } = await driver.next("voice", m => m.offer);
+  driver.send("voice", { answer: "answer", turn: 1 });
+  return Object.values(hears);
+}
+
+test("a mute reaches the host of the other person and closes both directions until it ends", async () => {
+  const [a, b] = await pair(2001);
+  a.send("voice", { mutes: [2002] });
+  expect((await a.next("voice", m => m.gone)).gone).toEqual([b.welcome.me]);
+  expect((await b.next("voice", m => m.gone)).gone).toEqual([a.welcome.me]);
+  // the others see an open microphone, but never who muted whom.
+  expect(JSON.stringify([a.players(), b.players()])).not.toContain("mutes");
+  a.send("voice", { mutes: [] });
+  expect(await hears(a)).toEqual([b.welcome.me]);
+  expect(await hears(b)).toEqual([a.welcome.me]);
+  // the list also counts from the first moment of a new connection.
+  await Bun.sleep(500);
+  a.send("voice", { offer, mutes: [2002], turn: 2 });
+  await a.next("voice", m => m.answer);
+  a.send("voice", { open: true, turn: 2 });
+  expect((await b.next("voice", m => m.gone)).gone).toEqual([a.welcome.me]);
+  await sees(a, b, 2);
+  await Bun.sleep(600);
+  a.send("ping", { echo: 5 });
+  while (true) {
+    const message = await a.next();
+    expect(message.offer).toBeUndefined();
+    if (message.echo === 5) break;
+  }
+});
+
+test("a voice pauses after three people who heard it reported it, and the drive goes on", async () => {
+  const account = crypto.randomUUID(), loud = shard(driveKey(account));
+  const reports = async () => (await fetch(base + "/reports")).json();
+  const enroll = (account, number) => fetch(base + "/enroll", {
+    method: "POST", headers: { "X-Player-Id": account, "X-Driver-Number": String(number) },
+  });
+  await enroll(account, 3001);
+  const b = await loud("Bo", account, "/drive", 3001);
+  b.send("pose", { pose: at(0) });
+  // without a voice there is nothing to mute and nobody to report, and the seat stays.
+  b.send("voice", { mutes: [3002] });
+  b.send("voice", { report: crypto.randomUUID() });
+  await talk(b);
+  const strangers = await Promise.all([3002, 3003, 3004].map(async number => {
+    const id = crypto.randomUUID();
+    await enroll(id, number);
+    const driver = await shard()("Driver", id, "/drive", number);
+    driver.send("pose", { pose: at(200) });
+    await talk(driver);
+    await sees(driver, b, 2);
+    // nobody can report a voice from afar that they never heard.
+    driver.send("voice", { report: b.welcome.me });
+    driver.send("pose", { pose: at(20) });
+    while (!(await hears(driver)).includes(b.welcome.me));
+    return driver;
+  }));
+  // a seat closes after 25 quiet seconds, and a busy machine may need them.
+  for (const driver of [b, ...strangers]) driver.send("ping", { echo: 1 });
+  expect(await reports()).toEqual([]);
+  // the first one switches the voice off and drives away before the report.
+  strangers[0].send("voice", { off: true });
+  strangers[0].send("pose", { pose: at(-300) });
+  await strangers[0].next("state", missing(b));
+  for (const [i, driver] of strangers.entries()) {
+    for (const other of [b, ...strangers]) other.send("ping", { echo: 2 });
+    if (i === 2) expect((await reports()).map(r => r.player_id)).toEqual([account, account]);
+    for (let twice = 0; twice < 2; twice++) {
+      driver.send("voice", { report: b.welcome.me });
+      expect((await driver.next("voice", m => m.reported)).reported).toBe(b.welcome.me);
+    }
+  }
+  expect(await b.next("voice", m => m.off)).toEqual({ type: "voice", off: true, paused: true });
+  await sees(strangers[1], b, undefined);
+  await Bun.sleep(500);
+  b.send("voice", { offer, turn: 2 });
+  expect(await b.next("voice", m => m.off)).toEqual({ type: "voice", off: true, paused: true, turn: 2 });
+  b.send("ping", { echo: 9 });
+  expect((await b.next("pong")).echo).toBe(9);
 });
 
 test("a host that slept asks for the voice again, and the free allowance stops voices but not the drive", async () => {

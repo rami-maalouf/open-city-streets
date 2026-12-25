@@ -2,12 +2,12 @@ import { betterAuth } from "better-auth";
 import { getOAuthState } from "better-auth/api";
 import { getSessionCookie } from "better-auth/cookies";
 import { accountOptions, cookiePrefix, providers } from "./auth-config.js";
-import { driveKey } from "./drive-routing.js";
+import { driveHost } from "./drive-routing.js";
 import { signupWorld } from "./world-activity.js";
 
 const prefix = "/api/auth/";
 const error = status => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
-const drive = (env, player) => env.DRIVES.getByName(driveKey(player.id), { locationHint: "enam" });
+const drive = (env, player) => driveHost(env, player.id);
 
 export function accountOrigin(env, url) {
   return ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ? url.origin : env.ACCOUNT_ORIGIN;

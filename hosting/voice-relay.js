@@ -1,6 +1,9 @@
 // the voices of nearby players travel through cloudflare's media relay. a browser holds one
 // connection to it and never learns the key. it cannot ask for a person either: the socket host
 // knows who stands where, so it opens a voice when two people come close and closes it when they part.
+import { withDeadline } from "./drive-budget.js";
+import { voicePaused } from "./voice-reports.js";
+
 const track = "voice";
 const nearest = 8;
 // people hear each other within 90 metres. open a voice earlier, so that it is there in time, and
@@ -13,6 +16,7 @@ const manyLines = 24;
 const mostLines = 64;
 const answerMs = 10_000;
 const retryMs = 3000;
+const mostMet = 200;
 
 export const hasVoice = env => Boolean(env.VOICE_APP_ID && env.VOICE_APP_SECRET);
 
@@ -22,21 +26,33 @@ export const oneVoice = sdp => sdp.match(/^m=/gm)?.length === 1 && /^m=audio /m.
 // the voice of one seat. it survives the renewal of the socket, which only changes who gets told.
 export class Voice {
   hears = new Map();
+  // the plate numbers that this person muted.
+  mutes = [];
   #wanted = new Map();
   #refused = new Map();
   #lines = 0;
   #reply;
 
-  constructor(env, tell) {
+  // everybody who was heard goes into met. it belongs to the seat, so a report also works after the voice.
+  constructor(env, account, met, tell) {
     this.env = env;
+    this.account = account;
+    this.met = met;
     this.tell = tell;
   }
 
   // a browser offers its microphone, for the first time or after it lost the connection. it counts
   // its connections, so that a late message never reaches a newer one.
-  start(offer, turn) {
+  start(offer, turn, mutes) {
     this.offer = { sdp: offer, turn };
     this.#reply?.();
+    return this.mute(mutes);
+  }
+
+  // a mute counts at once. the next look at the neighbours brings somebody back.
+  mute(numbers = []) {
+    this.mutes = numbers;
+    for (const [id, { number }] of this.#wanted) if (numbers.includes(number)) this.#wanted.delete(id);
     return this.settle();
   }
 
@@ -58,19 +74,20 @@ export class Voice {
     return this.settle();
   }
 
-  // the parked car of a walker is visible to others, but the voice stays with the person.
-  near(self, peers) {
+  // the parked car of a walker is visible to others, but the voice stays with the person. a mute closes
+  // both directions, so nobody can listen to somebody who does not want to hear them.
+  near({ pose: self, number: own }, peers) {
     const found = [];
-    for (const { id, voice, pose } of peers) {
-      if (!voice?.session) continue;
+    for (const { id, number, voice, pose } of peers) {
+      if (!voice?.session || this.mutes.includes(number) || voice.mutes.includes(own)) continue;
       const known = this.hears.has(id);
       const metres = Math.hypot(pose.x - self.x, pose.z - self.z);
       if (metres > (known ? closeRadius : openRadius)) continue;
       // in a crowd, a small lead keeps two people at the same distance from taking turns.
-      found.push({ id, session: voice.session, rank: metres - (known ? 12 : 0) });
+      found.push({ id, number, session: voice.session, rank: metres - (known ? 12 : 0) });
     }
     found.sort((a, b) => a.rank - b.rank);
-    this.#wanted = new Map(found.slice(0, nearest).map(({ id, session }) => [id, session]));
+    this.#wanted = new Map(found.slice(0, nearest).map(person => [person.id, person]));
     return this.settle();
   }
 
@@ -93,11 +110,11 @@ export class Voice {
     if (this.over) return this.#release();
     if (this.offer) return this.#open();
     if (!this.live) return false;
-    const gone = [...this.hears.keys()].filter(id => this.#wanted.get(id) !== this.hears.get(id).session);
+    const gone = [...this.hears.keys()].filter(id => this.#wanted.get(id)?.session !== this.hears.get(id).session);
     if (gone.length) return this.#drop(gone);
     if (this.#lines > mostLines || (this.#lines > manyLines && !this.#wanted.size)) return this.#lose();
     const now = Date.now();
-    const fresh = [...this.#wanted].filter(([id]) => !this.hears.has(id) && !(this.#refused.get(id) > now));
+    const fresh = [...this.#wanted.values()].filter(({ id }) => !this.hears.has(id) && !(this.#refused.get(id) > now));
     return fresh.length > 0 && this.#add(fresh);
   }
 
@@ -107,6 +124,10 @@ export class Voice {
     this.offer = null;
     this.turn = turn;
     this.#refused.clear();
+    if (await withDeadline(voicePaused(this.env.PLAYERS, this.account))) {
+      this.#say({ off: true, paused: true });
+      return true;
+    }
     const mid = /^a=mid:(\S+)/m.exec(sdp)?.[1];
     const { sessionId } = await this.#call("POST", "new");
     const { sessionDescription } = await this.#call("POST", sessionId + "/tracks/new", {
@@ -122,10 +143,10 @@ export class Voice {
 
   async #add(fresh) {
     const { tracks = [], sessionDescription } = await this.#call("POST", this.session + "/tracks/new", {
-      tracks: fresh.map(([, sessionId]) => ({ location: "remote", sessionId, trackName: track })),
+      tracks: fresh.map(({ session }) => ({ location: "remote", sessionId: session, trackName: track })),
     });
     const hears = {};
-    for (const [id, session] of fresh) {
+    for (const { id, number, session } of fresh) {
       const line = tracks.find(t => t.sessionId === session && t.mid && !t.errorCode);
       // the other microphone may have closed a moment ago. ask again a little later.
       if (!line) {
@@ -135,6 +156,8 @@ export class Voice {
       this.#lines++;
       this.hears.set(id, { session, mid: line.mid });
       hears[line.mid] = id;
+      if (!this.met.has(id)) this.met.set(id, { number });
+      if (this.met.size > mostMet) this.met.delete(this.met.keys().next().value);
     }
     if (sessionDescription?.type !== "offer") return true;
     const answer = await this.#ask({ offer: sessionDescription.sdp, hears });
