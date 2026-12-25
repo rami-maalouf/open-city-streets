@@ -4,7 +4,7 @@ export const axis = [-209, -357];
 // the floor hangs outside the roof of the pod: a solid kerb, then a grate that ends in the air.
 export const ledge = { floor: 355.95, wall: 19.6, kerb: 20.3, grate: 21.45, lip: 23.35, rail: 22.9, railHeight: 359.1 };
 export const deck = 356;
-const stands = 22.35, eyes = 1.66, pace = 2.6, hurry = 5.2;
+const stands = 22.35, eyes = 1.66, pace = 4.42, hurry = 8.84;
 // how far a walker leans out, and how far the feet then go towards the lip.
 const tilt = 0.62, forward = 0.62;
 
@@ -63,7 +63,7 @@ export function advance(p, { walk = 0, lean = false, fast = false }, dt) {
   // a walker who hangs over the edge stands still.
   const goal = clamp(walk, -1, 1) * (fast ? hurry : pace) * (1 - clamp(p.lean * 3, 0, 1));
   const before = p.way;
-  p.way = damp(p.way, goal, goal ? 9 : 14, dt);
+  p.way = damp(p.way, goal, goal ? 9 : 20, dt);
   if (!goal && Math.abs(p.way) < 0.01) p.way = 0;
   // the mean of both ends gives the same way at any number of frames.
   const step = (before + p.way) * 0.5 * dt;
@@ -72,7 +72,7 @@ export function advance(p, { walk = 0, lean = false, fast = false }, dt) {
   p.speed = Math.abs(p.way);
   p.throttle = p.speed / hurry;
   // whoever goes faster takes longer steps. each foot that lands counts once.
-  const pair = 1.2 + 0.32 * p.speed, phase = (step / pair) * 2 * Math.PI;
+  const pair = 1.2 + 0.38 * p.speed, phase = (step / pair) * 2 * Math.PI;
   p.stride += phase;
   p.trod += Math.abs(phase);
   p.steps = Math.floor(p.trod / Math.PI);
