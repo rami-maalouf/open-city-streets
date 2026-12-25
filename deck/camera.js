@@ -1,8 +1,9 @@
 import { chaseArm, chaseLens } from "./chase.js";
 import { place } from "./location.js";
+import { follow as moves } from "./motion.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import { driverView } from "./mirrors.js";
-import { driverHood } from "./parking.js";
+import { bonnet, driverHood } from "./parking.js";
 import { createVehicle } from "./vehicle.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -337,6 +338,9 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     lean.sway = suspension.z + calm * ride.roll;
     hood.position.set(seatX, road + (tall ? 0.41 : 0) + jolt, seatZ);
     hood.rotation.set(slope - lean.nod, -heading, -lean.sway, "YXZ");
+    // the bonnet shakes with the seat of the driver, and not only with the body of the car.
+    hood.updateMatrix();
+    moves(hood, hood.matrix, ...bonnet);
     const chatter = !reducedMotion.matches && slip > 0.35 && pace > 4
       ? Math.sin((pose.ticks ?? 0) * 1.17) * (slip - 0.35) * 0.003
       : 0;

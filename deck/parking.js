@@ -231,6 +231,9 @@ export function parkCars(scene, life, cars) {
   return { sync, follow, circles, bay };
 }
 
+// the whole bonnet lies in this box: its middle and its half size in metres.
+export const bonnet = [[0.26, 0.7, -1.36], [1, 0.26, 0.74]];
+
 // curved front panel in vehicle space so the reflections turn with the car
 export function driverHood() {
   const mesh = new T.PlaneGeometry(1, 1, 112, 32);
