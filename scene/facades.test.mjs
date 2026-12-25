@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { cityFiles, rehouse, rooflinesOf, wallsOf } from "../deck/cell-file.js";
 import { rowPage } from "../deck/cells.js";
 import { bays, dice, partStarts, readBuilding, wallParts } from "../deck/facade-parts.js";
+import { facadeDetail } from "../deck/facades.js";
+import { Vector3 } from "../deck/three.js";
 import { shape, writeModel } from "./pack/model.mjs";
 import { openCell } from "./pack/read.mjs";
 import { packScenery } from "./pack/scenery.mjs";
@@ -103,6 +105,37 @@ test("every bay of a wall gets its parts, inside the wall and on the floors of t
   // a wall that a neighbour covers up to its second floor starts above him.
   const covered = wallParts([10, 20, 15, 0, 7.2, 14.4], code, list, book, partStarts(book));
   expect(covered.rails[1].length / 2).toBe(10);
+});
+
+test("beside towers the search for balconies ends, and the player sees those in reach", () => {
+  // one wall of this tower has more than twice as many railings as there is room for.
+  const tower = Uint32Array.from([0, 0, 0, 0, ...row(0, 300, 780, 4.2, 255, 3)]), meshes = [];
+  let arrive;
+  const detail = facadeDetail({
+    buildings: { image: { data: tower } }, lamps: { shine() {} },
+    join: (...both) => meshes.push(...both), watch: (see) => (arrive = see),
+  }, { facades: { list: { ...book, boards: [], trades: [], notes: 0 } } });
+  const wall = new Float32Array([0, 10, 120, 0, 0, 780, 0]);
+  new Uint32Array(wall.buffer)[6] = (number(front, 40) << 16 | 1) >>> 0;
+  const heights = (eye) => {
+    detail.update(new Vector3(...eye));
+    const { instanceCount, attributes: { spot } } = meshes[1].geometry;
+    return Array.from({ length: instanceCount }, (_, i) => spot.getY(i));
+  };
+  const file = { x: 0, z: 0, walls: wall };
+  arrive(file, true);
+  const street = heights([60, 1.6, 20]);
+  expect(street.length % 40).toBe(0);
+  expect(Math.min(...street)).toBeCloseTo(4.2, 1);
+  expect(Math.max(...street)).toBeGreaterThan(1.6 + 92);
+  expect(Math.max(...street)).toBeLessThan(1.6 + 92 + 10);
+  // from the air the floors at the height of the eye have theirs, and the street has none.
+  const air = heights([60, 400, 20]);
+  expect(Math.min(...air)).toBeLessThan(400 - 92);
+  expect(Math.min(...air)).toBeGreaterThan(400 - 92 - 10);
+  // so many towers at one place fill the room, and the lowest floors come first.
+  arrive({ ...file, walls: Float32Array.from(Array(30).fill([...wall]).flat()) }, true);
+  expect(heights([60, 1.6, 20]).length).toBe(4000);
 });
 
 test("shops take two bays each and leave the middle one to the door", () => {

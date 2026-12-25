@@ -14,6 +14,8 @@ import { mobile } from "./mobile.js";
 import * as T from "./three.js";
 
 const reach = mobile ? 46 : 92;
+// the player goes so far before the walls around them are searched again.
+const stride = 6;
 const most = mobile ? { parts: 5000, rails: 1200 } : { parts: 18000, rails: 4000 };
 
 function sheet(numbers, wide, format, type, internal) {
@@ -908,13 +910,17 @@ function crowd({ corners, normals, index }, most, material) {
   mesh.receiveShadow = true;
   return {
     mesh, count: 0,
-    // false when there is no room left.
-    add(spots, numbers) {
-      if (this.count + numbers.length / 2 > most) return false;
-      places.array.set(spots, this.count * 5);
-      codes.array.set(numbers, this.count * 2);
-      this.count += numbers.length / 2;
-      return true;
+    // the ones of a wall between two heights: they lie from the street upwards. as many as there
+    // is room for, and false when others had to stay away.
+    add([spots, numbers], low, high) {
+      let from = 0, to = numbers.length / 2;
+      while (from < to && spots[from * 5 + 1] < low) from++;
+      while (to > from && spots[to * 5 - 4] > high) to--;
+      const end = Math.min(to, from + most - this.count);
+      places.array.set(spots.subarray(from * 5, end * 5), this.count * 5);
+      codes.array.set(numbers.subarray(from * 2, end * 2), this.count * 2);
+      this.count += end - from;
+      return end === to;
     },
     show() {
       for (const [buffer, size] of [[places, 5], [codes, 2]]) {
@@ -944,8 +950,11 @@ export function facadeDetail(city, maps) {
     else files.delete(file);
     last.x = Infinity;
   });
+  // beside a tower most floors are out of reach. the shader folds their boxes into the wall, so
+  // they stay away, and a street with towers has room for the ones that the player can see.
   function gather(eye, range) {
     parts.count = rails.count = 0;
+    const low = eye.y - range - stride, high = eye.y + range + stride;
     for (const [{ x, z, walls }, { numbers, made }] of files) {
       const near = cellDistance(x, z, eye.x, eye.z) < range + 50;
       for (let i = 0; near && i < walls.length; i += 7) {
@@ -957,7 +966,7 @@ export function facadeDetail(city, maps) {
         }
         if (!made.has(i)) made.set(i, wallParts(walls.subarray(i, i + 6), numbers[i + 6], rows, list, starts));
         const wall = made.get(i);
-        if (!parts.add(...wall.parts) || !rails.add(...wall.rails)) return false;
+        if (!parts.add(wall.parts, low, high) || !rails.add(wall.rails, low, high)) return false;
       }
       if (!near) made.clear();
     }
@@ -965,10 +974,11 @@ export function facadeDetail(city, maps) {
   }
   return {
     update(eye) {
-      if (last.distanceToSquared(eye) < 36) return;
+      if (last.distanceToSquared(eye) < stride ** 2) return;
       last.copy(eye);
-      // a street with too many of them shows them from less far away.
-      for (let range = reach; !gather(eye, range); range *= 0.85);
+      // a street with too many of them shows them from less far away. where even the nearest walls
+      // have too many, they show as many as there is room for.
+      for (let range = reach; !gather(eye, range) && range > stride; range *= 0.85);
       parts.show();
       rails.show();
     },
