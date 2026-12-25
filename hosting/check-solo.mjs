@@ -16,7 +16,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (path === "/play/") return route.fulfill({ contentType: "text/html", body: `
       <link rel="stylesheet" href="/deck/city.css"><link rel="stylesheet" href="/online.css">
-      <div class="road-view"></div>` });
+      <div data-testid="world"><div class="road-view"></div></div>` });
     if (["/online.js", "/online.css", "/voice.js"].includes(path)) return route.fulfill({ path: join(import.meta.dir, path) });
     if (/^\/deck\/(?:\w+\/)?[\w.-]+\.(js|css)$/.test(path)) return route.fulfill({ path: join(import.meta.dir, "..", path) });
     return route.abort();
@@ -73,12 +73,25 @@ try {
   assert.equal(await page.locator(".online-solo").count(), 0);
   await page.locator("dialog").evaluate(dialog => dialog.close());
   await expectSolo(1);
-  for (const [code, label] of [[4001, "Sign in again"], [4002, "Playing in another tab"], [1008, "Offline"]]) {
+  for (const [code, label] of [[4001, "Sign in again"], [4002, "Playing in another tab"]]) {
     await start();
     await seat.close({ code });
     await page.getByText(label).waitFor();
+    await page.getByText(label).click();
+    assert.equal(await page.getByRole("button", { name: "Reconnect" }).count(), 0);
     assert.equal(await page.locator(".online-solo").count(), 0);
   }
+  await start();
+  const world = await page.locator(".road-view").elementHandle();
+  await seat.close({ code: 1008 });
+  await page.getByText("Offline").click();
+  await page.clock.fastForward(30000);
+  assert.equal(attempts, 1, "a rejected update must not cause an automatic reconnect loop");
+  await page.getByRole("button", { name: "Reconnect" }).click();
+  await page.getByText("1 nearby").waitFor();
+  assert.equal(attempts, 2);
+  assert(await world.evaluate(el => el.isConnected));
+  assert.equal(page.url(), "https://game.test/play/?start=union&online=1#test");
   reject = true;
   await start();
   await page.getByText("Reconnecting").waitFor();

@@ -30,9 +30,11 @@ function cleanPose(value) {
       Math.abs(roadY) > 30 || Math.abs(roadPitch) > 0.5) return;
   // older clients omit all three fields. the track edition uses the gt model.
   const appearance = vehicle !== undefined || track !== undefined || paint !== undefined;
-  if (character !== undefined && (track || !characters.some(c =>
-    c.id === character && c.vehicle === vehicle && c.paint === paint))) return;
-  if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
+  if (character !== undefined) {
+    // fixed liveries have their own colours, not the garage's selectable paints.
+    if (track !== false || !characters.some(c =>
+      c.id === character && c.vehicle === vehicle && c.paint === paint)) return;
+  } else if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
       (track && vehicle !== "gt") || !isPaint(paint))) return;
   return {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
