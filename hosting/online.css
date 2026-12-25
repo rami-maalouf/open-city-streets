@@ -93,13 +93,18 @@
   background: #46d7bd20 !important;
   color: #87f9dc;
   font-weight: 600;
+  line-height: 18px;
 }
 .online-drive .voice-card p {
   flex: 1 0 100%;
+  min-height: 36px;
   margin: 0 1px 4px;
   color: #baccdd;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 18px;
+}
+.online-drive .voice-card p span {
+  display: block;
 }
 .online-drive .voice-card kbd {
   padding: 1px 7px 2px;
@@ -218,6 +223,9 @@
   }
 }
 @media (pointer: coarse) {
+  .online-drive .voice-card p {
+    min-height: 0;
+  }
   .online-drive .voice-card p span {
     display: none;
   }
@@ -231,11 +239,18 @@
     width: 284px;
   }
   .road-view .online-drive .voice-card button {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    height: 40px;
+  }
+  .road-view .online-drive .voice-card:not([hidden]) ~ a {
+    flex: 1 1 auto;
+    padding: 0 10px;
+    white-space: nowrap;
   }
   .online-drive .voice-card p {
     position: absolute;
     height: 1px;
+    min-height: 0;
     width: 1px;
     margin: 0;
     overflow: hidden;

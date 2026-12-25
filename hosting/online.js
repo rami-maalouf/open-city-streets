@@ -310,7 +310,7 @@ function nameplate(scene) {
       ctx.strokeStyle = voice === 2 ? "white" : "#ffffff70";
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
-      for (const r of [25, 36]) {
+      for (const r of [28, 41]) {
         ctx.beginPath();
         ctx.arc(43, 45, r, -0.7, 0.7);
         ctx.stroke();
