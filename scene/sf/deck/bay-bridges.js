@@ -3,12 +3,12 @@ import * as T from "./three.js";
 import { sunlight } from "./time.js";
 import { necklace } from "./east-bay-parks.js";
 import { bayLandmarks } from "./bay-landmarks.js";
+import { strands } from "./strands.js";
+import { lineCode } from "./street-look.js";
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const amber = 0xffd699,
-  red = 0xc63c21,
-  coral = 0xe95931,
-  oxblood = 0x8d2e21,
+  red = 0xc23a25,
   steel = 0x89979c,
   light = 0xd9e0e1,
   slate = 0x4c5a63,
@@ -22,14 +22,46 @@ function frame(a, b) {
   return (t, side = 0, h = 0) => a.clone().lerp(b, t).addScaledVector(right, side).addScaledVector(up, h);
 }
 
+// a beam is made of plates with a seam between them. each took its paint a little differently, dust lies on
+// what looks up, and the rain draws it down the sides.
+function paint(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 beamAt, beamFace, beamPlace;")
+    .replace("#include <begin_vertex>", `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        beamAt = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        beamFace = abs(normal);
+        beamPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;
+      #endif`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>
+      varying vec3 beamAt, beamFace, beamPlace;
+      ${lineCode}
+      float dice(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 437.58); }
+      float cloud(vec2 p) {
+        vec2 i = floor(p), f = smoothstep(0., 1., fract(p));
+        return mix(mix(dice(i), dice(i + vec2(1., 0.)), f.x), mix(dice(i + vec2(0., 1.)), dice(i + 1.), f.x), f.y);
+      }`)
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      vec2 at = beamFace.x > .5 ? beamAt.yz : beamFace.y > .5 ? beamAt.xz : beamAt.xy, px = fwidth(at) + 1e-4;
+      float up = normalize(cross(dFdx(beamPlace), dFdy(beamPlace))).y, across = beamPlace.x + beamPlace.z;
+      float plate = dice(floor(vec2(at.x / 2.7 + 50., at.y / 3.6 + 50.)));
+      float rain = cloud(vec2(across * 1.9, beamPlace.y * .055)) * .6 + cloud(vec2(across * .23, beamPlace.y * .021)) * .4;
+      diffuseColor.rgb *= (.88 + .2 * plate) * mix(1.14, .72, rain * (1. - abs(up)));
+      diffuseColor.rgb *= 1. - .4 * max(joints(at.y, 3.6, .07, px.y), joints(at.x, 2.7, .05, px.x));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.34))) + .05, .22 * max(up, 0.));`);
+}
+
 // group repeated members into a small set of instanced draws per crossing.
 function construction(scene, name) {
   const layers = [[], [], []],
     group = new T.Group();
   group.name = name;
   const dummy = new T.Object3D(),
-    axis = new T.Vector3(0, 0, 1);
-  const add = (a, b, w, h, color, layer = 0) => {
+    axis = new T.Vector3(0, 0, 1),
+    spin = new T.Quaternion();
+  // a member that stands upright has no direction of its own. turn is the direction of its bridge.
+  const add = (a, b, w, h, color, layer = 0, turn = 0) => {
     const delta = b.clone().sub(a),
       length = delta.length();
     if (length < 0.001) return;
@@ -37,21 +69,29 @@ function construction(scene, name) {
     dummy.scale.set(w, h, length);
     if (Math.abs(delta.y) < length * 0.995)
       dummy.rotation.set(-Math.asin(delta.y / length), Math.atan2(delta.x, delta.z), 0, "YXZ");
-    else dummy.quaternion.setFromUnitVectors(axis, delta.normalize());
+    else dummy.quaternion.setFromUnitVectors(axis, delta.normalize()).premultiply(spin.setFromAxisAngle(up, turn));
     dummy.updateMatrix();
     layers[layer].push([dummy.matrix.clone(), color]);
   };
   const road = (a, b, w, h, color) => add(a, b, w, h, color, 1);
+  // the ropes that carry the deck, by colour.
+  const ropes = new Map();
+  const rope = (a, b, wide, color) => {
+    if (!ropes.has(color)) ropes.set(color, []);
+    ropes.get(color).push([a, b, wide]);
+  };
   const lamp = (a, b, w, h, color = amber) => add(a, b, w, h, color, 2);
   const geometry = new T.BoxGeometry();
   const materials = [
-    new T.MeshStandardMaterial({ roughness: 0.7, metalness: 0.25 }),
+    new T.MeshStandardMaterial({ roughness: 0.66, metalness: 0.08 }),
     new T.MeshStandardMaterial({ roughness: 0.94 }),
     new T.MeshBasicMaterial({ toneMapped: false }),
   ];
+  materials[0].onBeforeCompile = paint;
   return {
     add,
     road,
+    rope,
     lamp,
     group,
     finish() {
@@ -67,6 +107,7 @@ function construction(scene, name) {
         group.add(mesh);
         entries.length = 0;
       });
+      for (const [color, rows] of ropes) group.add(strands("ropes", rows, { color }));
       scene.add(group);
     },
     update(night) {
@@ -74,7 +115,12 @@ function construction(scene, name) {
     },
     dispose() {
       group.removeFromParent();
-      for (const m of group.children) m.dispose();
+      for (const m of group.children)
+        if (m.isInstancedMesh) m.dispose();
+        else {
+          m.geometry.dispose();
+          m.material.dispose();
+        }
       geometry.dispose();
       for (const m of materials) m.dispose();
     },
@@ -174,48 +220,146 @@ function roadway(batch, section, chainage) {
   return chainage + len;
 }
 
+// the golden gate in metres above the water: where each part of a leg begins and ends, how far it reaches along the
+// bridge and across it, and the top and the height of the strut that ends it. openstreetmap has the heights.
+const stages = [
+  [21, 74, 16.4, 10, 52, 4.6],
+  [74, 123, 14.2, 8.8, 122, 10.4],
+  [123, 162, 12, 7.6, 161, 9.4],
+  [162, 195, 10, 6.4, 193.5, 8.4],
+  [195, 225, 8.4, 5.4, 223, 7.4],
+];
+
+// a leg is a bundle of cells. its corners step in, and it loses some of them at every strut.
+function gateTower(add, pt, deck, fender) {
+  const upright = (m, q, low, high, long, wide, color = red) => add(pt(m, q, low), pt(m, q, high), long, wide, color);
+  for (const side of [-1, 1]) {
+    upright(0, side * 15.7, 13, 20.4, 18.6, 7.4);
+    upright(0, side * 15.7, 13, 20.4, 12, 12.2);
+    upright(0, side * 15.7, 20, 21.4, 17.4, 10.8);
+  }
+  stages.forEach(([low, high, long, wide, top, tall], n) => {
+    const q = 15.7 - 0.35 * n,
+      half = q - wide / 2 + 0.4,
+      deep = long * 0.36,
+      middle = top - tall / 2;
+    for (const side of [-1, 1]) {
+      upright(0, side * q, low, high, long, wide * 0.62);
+      upright(0, side * q, low, high - 0.2, long * 0.84, wide * 0.84);
+      upright(0, side * q, low, high - 0.4, long * 0.62, wide);
+      upright(0, side * q, high - 1.7, high - 0.6, long * 0.84 + 0.7, wide * 0.84 + 0.7);
+      upright(0, side * q, high - 1.7, high - 0.7, long * 0.62 + 0.5, wide + 0.6);
+    }
+    const strut = (y, w, h, from = -half, to = half, m = 0) => add(pt(m, from, y), pt(m, to, y), w, h, red);
+    strut(middle, deep, tall);
+    if (n === 0) {
+      strut(24.4, deep, 3.4);
+      strut(deck - 10, deep, 4);
+      // two crosses hold the legs below the road, in front and behind.
+      for (const m of [-long * 0.27, long * 0.27])
+        for (const [lo, hi] of [[26, 47.4], [52, deck - 11.5]])
+          for (const side of [-1, 1]) add(pt(m, -side * half, lo), pt(m, side * half, hi), 1.3, 1.7, red);
+      return;
+    }
+    for (const side of [-1, 1]) {
+      strut(middle + side * (tall / 2 - 0.45), deep + 1.1, 0.9);
+      // steps lead from the leg to the strut above the road.
+      for (const k of [0, 1, 2])
+        strut(middle - tall / 2 - 0.7 - 1.4 * k, deep * (0.94 - 0.1 * k), 1.4, side * half, side * (half - 4.4 + 1.35 * k));
+      for (let k = -5; k <= 5; k++)
+        upright((side * deep) / 2, k * half * 0.165, middle - tall / 2 + 1.3, middle + tall / 2 - 1.3, 0.8, half * 0.075);
+    }
+  });
+  upright(0, 0, -4, 8.5, 23, 47, concrete);
+  upright(0, 0, 8.5, 13.1, 20, 43, concrete);
+  // the ring that keeps ships away from the southern tower.
+  const round = (k) => pt(27 * Math.cos((k * Math.PI) / 14), 47 * Math.sin((k * Math.PI) / 14), 0.2);
+  if (fender) for (let k = 0; k < 28; k++) add(round(k), round(k + 1.06), 3.4, 8.6, concrete);
+  for (const side of [-1, 1]) upright(0, side * 13.9, 225, 228.4, 7.4, 3.2);
+}
+
+// a pair of concrete pylons beside the road. they step in twice above it.
+function pylons(add, road, along) {
+  const across = new T.Vector3(-along.z, 0, along.x),
+    turn = Math.atan2(-along.z, along.x);
+  for (const side of [-1, 1]) {
+    const at = (y) => road.clone().addScaledVector(across, side * 15.4).setY(y),
+      part = (low, high, long, wide) => add(at(low), at(high), long, wide, concrete, 0, turn);
+    part(-4, road.y + 5.4, 12.4, 7);
+    part(road.y + 5.4, road.y + 10.6, 9.6, 5.4);
+    part(road.y + 10.6, road.y + 13.4, 5, 5);
+  }
+}
+
+// the arch that carries the road over the old fort at the southern end, and the lattice that stands on it.
+function fortArch(add, from, to) {
+  const panels = 12,
+    at = frame(from.clone().setY(0), to.clone().setY(0)),
+    floor = (t) => lerp(from.y, to.y, t) - 8,
+    arch = (t, deep = 0) => 6 + (36 - deep) * (1 - (2 * t - 1) ** 2);
+  for (let i = 0; i <= panels; i++) {
+    const t = i / panels,
+      next = (i + 1) / panels,
+      half = lerp(arch(t), floor(t), 0.5);
+    for (const q of [-13.6, 13.6]) {
+      const pt = (t, y) => at(t, q).setY(y);
+      add(pt(t, arch(t)), pt(t, floor(t)), 0.9, 0.9, red);
+      if (i === panels) continue;
+      add(pt(t, arch(t)), pt(next, arch(next)), 1.2, 1.4, red);
+      add(pt(t, arch(t, 6)), pt(next, arch(next, 6)), 1.2, 1.4, red);
+      add(pt(t, arch(t, 6)), pt(next, arch(next)), 0.6, 0.6, red);
+      add(pt(t, half), pt(next, lerp(arch(next), floor(next), 0.5)), 0.6, 0.6, red);
+      add(pt(t, floor(t)), pt(next, lerp(arch(next), floor(next), 0.5)), 0.5, 0.5, red);
+      add(pt(t, half), pt(next, arch(next)), 0.5, 0.5, red);
+    }
+    for (const y of [arch(t), arch(t, 6), half]) add(at(t, -13.6).setY(y), at(t, 13.6).setY(y), 0.7, 0.7, red);
+    if (i % 2) add(at(t, -13.6).setY(arch(t)), at(t, 13.6).setY(floor(t)), 0.6, 0.6, red);
+    else add(at(t, 13.6).setY(arch(t)), at(t, -13.6).setY(floor(t)), 0.6, 0.6, red);
+  }
+}
+
+function bayTower(add, pt, deck, top) {
+  const width = 13.1;
+  for (const side of [-1, 1]) {
+    const q = side * (width + 2.1);
+    add(pt(0, q, -4), pt(0, q, 7), 19, 21, concrete);
+    for (let n = 0; n < 5; n++) {
+      const lo = 7 + ((top - 7) * n) / 5,
+        hi = 7 + ((top - 7) * (n + 1)) / 5,
+        w = 6.5 - n * 0.58;
+      add(pt(0, q, lo), pt(0, q, hi), w, w + 1.2, steel);
+      for (const k of [-1, 1])
+        add(pt(k * (w + 1.2) * 0.49, q, lo), pt(k * (w + 1.2) * 0.49, q, hi), 1.25, w * 0.67, light);
+    }
+  }
+  for (const h of [9, deck - 16, deck + 24, lerp(deck, top, 0.46), lerp(deck, top, 0.72), top - 8]) {
+    add(pt(0, -width, h), pt(0, width, h), 5.4, 3.9, steel);
+    add(pt(0, -width, h + 2.2), pt(0, width, h + 2.2), 5.7, 0.55, slate);
+  }
+  for (let k = 0; k < 3; k++)
+    for (const s of [-1, 1]) {
+      const y = deck + 24 + ((top - deck - 32) * k) / 3;
+      add(pt(0, -s * width, y), pt(0, s * width, y + (top - deck - 32) / 3), 1.42, 1.38, steel);
+    }
+}
+
 function suspension(batch, from, to, sideSpan, top, gate, center) {
-  const { add, lamp } = batch;
+  const { lamp } = batch;
   const span = Math.hypot(to.x - from.x, to.z - from.z),
     at = frame(from, to);
   const width = gate ? 13.6 : 13.1,
-    shade = gate ? red : steel;
+    shade = gate ? red : steel,
+    turn = Math.atan2(from.z - to.z, to.x - from.x);
+  const add = (a, b, w, h, color) => batch.add(a, b, w, h, color, 0, turn);
   const pt = (m, q, y) => at(m / span, q).setY(y);
   for (const m of [0, span]) {
-    const deck = at(m / span).y;
-    for (const side of [-1, 1]) {
-      const q = side * (width + 2.1);
-      add(pt(m, q, -4), pt(m, q, 7), 19, 21, concrete);
-      for (let n = 0; n < 5; n++) {
-        const lo = 7 + ((top - 7) * n) / 5,
-          hi = 7 + ((top - 7) * (n + 1)) / 5;
-        const w = gate ? 10 - n * 1.22 : 6.5 - n * 0.58;
-        add(pt(m, q, lo), pt(m, q, hi), w, w + 1.2, shade);
-        for (const k of [-1, 1])
-          add(
-            pt(m + k * (w + 1.2) * 0.49, q, lo),
-            pt(m + k * (w + 1.2) * 0.49, q, hi),
-            1.25,
-            w * 0.67,
-            gate ? coral : light,
-          );
-      }
-      lamp(pt(m, q, top), pt(m, q, top + 1.7), 1.16, 1.16, 0xff4533);
-    }
-    for (const h of [9, deck - 16, deck + 24, lerp(deck, top, 0.46), lerp(deck, top, 0.72), top - 8]) {
-      add(pt(m, -width, h), pt(m, width, h), 5.4, gate ? 6 : 3.9, shade);
-      add(pt(m, -width, h + 2.2), pt(m, width, h + 2.2), 5.7, 0.55, gate ? oxblood : slate);
-      if (gate && h > deck) {
-        for (let q = -11; q <= 11; q += 2.2)
-          add(pt(m - 2.75, q, h - 2.25), pt(m - 2.75, q, h + 2.15), 0.29, 0.4, oxblood);
-      }
-    }
-    if (!gate)
-      for (let k = 0; k < 3; k++)
-        for (const s of [-1, 1]) {
-          const y = deck + 24 + ((top - deck - 32) * k) / 3;
-          add(pt(m, -s * width, y), pt(m, s * width, y + (top - deck - 32) / 3), 1.42, 1.38, steel);
-        }
+    const deck = at(m / span).y,
+      near = (along, q, y) => pt(m + along, q, y);
+    if (gate) gateTower(add, near, deck, m === 0);
+    else bayTower(add, near, deck, top);
+    const high = gate ? top + 3.4 : top,
+      beside = width + (gate ? 0.3 : 2.1);
+    for (const q of [-beside, beside]) lamp(near(0, q, high), near(0, q, high + 1.7), 1.16, 1.16, 0xff4533);
   }
   for (const side of [-1, 1]) {
     const q = side * width;
@@ -233,8 +377,8 @@ function suspension(batch, from, to, sideSpan, top, gate, center) {
         const offset = at(m / span, q).sub(at(m / span));
         const foot = center(at(m / span)).add(offset);
         const cable = foot.clone().setY(lerp(foot.y + (start === 0 ? 12 : 2), top - 2, curve));
-        if (last) add(last, cable, gate ? 1 : 0.8, gate ? 1 : 0.8, shade);
-        if (i > 0 && i < count) add(foot.addScaledVector(up, -4), cable, 0.114, 0.114, shade);
+        if (last) batch.rope(last, cable, gate ? 0.92 : 0.76, shade);
+        if (i > 0 && i < count) batch.rope(foot.addScaledVector(up, -4), cable, 0.24, shade);
         last = cable;
       }
     }
@@ -253,7 +397,11 @@ function station(lane, axis, value) {
 function architecture(gold, bay, lanes) {
   const p = (x, y, z) => new T.Vector3(x, y, z);
   const golden = ({ x }) => station(lanes[1], "x", x).lerp(station(lanes[2], "x", x), 0.5);
-  suspension(gold, golden({ x: -1911 }), golden({ x: -3185 }), 334, 227, true, golden);
+  // openstreetmap has the place of each tower and each pylon of the golden gate.
+  suspension(gold, golden({ x: -2224 }), golden({ x: -3500 }), 341, 225, true, golden);
+  for (const x of [-1770, -1884, -3843, -3942])
+    pylons(gold.add, golden({ x }), golden({ x: x - 5 }).sub(golden({ x: x + 5 })).setY(0).normalize());
+  fortArch(gold.add, golden({ x: -1776 }), golden({ x: -1878 }));
   const west = ({ z }) => {
     const top = station(lanes[4], "z", z);
     const lower = station(lanes[3], "z", z);
