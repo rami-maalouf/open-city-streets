@@ -710,43 +710,7 @@ def district(custom=(), feet={}):
     if city.midtown:
         return
     bases()
-    # roundhouse brickwork and the sand and coaling tower
-    pts = footprint(24008403)
-    extrude(pts, "brick", 8, 5, roof="dark")
-    for a, b in zip(pts, pts[1:] + pts[:1]):
-        axis = (b - a).normalized()
-        for k in range(int((b - a).length / 4)):
-            middle = a + axis * (k + 0.5) * 4
-            for side in [-1, 1]:
-                p = middle + Vector((axis.y, -axis.x, 0)) * side * 0.12
-                wall("entryglass", p - axis * 1.48, p + axis * 1.48, 1.4, 5.6, 3)
-        wall("dark", a, b, 8, 8.5)
     extrude(footprint(33296458), "brick", 6, 5)
-    centre = point((-72, 398))
-    a = -0.55
-    u, v = radial(a), radial(a + tau / 4)
-    for i in (-1, 1):
-        for j in (-1, 1):
-            p = centre + u * i * 3.1 + v * j * 6.2
-            box("concrete", p + up * 6, 1.1, 1.2, 12, a, 4)
-    for z, w, d, h, mat in [
-        (11, 8, 14, 2, "stone"),
-        (15, 8.2, 14.2, 7, "brick"),
-        (19, 9, 15, 1, "rim"),
-        (21, 5, 11, 3.5, "brick"),
-        (23, 5.8, 11.7, 0.55, "dark"),
-    ]:
-        box(mat, centre + up * z, w, d, h, a, 4)
-    for side in (-1, 1):
-        for k in (-1, 0, 1):
-            box(
-                "vent",
-                centre + up * 21 + v * k * 3 + u * 2.53 * side,
-                0.12,
-                1.9,
-                1.6,
-                a,
-            )
     # ripley's aquarium, folded zinc cladding over sloping glass
     pts = footprint(197447638)
     extrude(pts, "cladding", 12, 5)
@@ -1707,6 +1671,7 @@ else:
     import destinations
     import distillery
     import nathan_phillips
+    import railway_park
     import sankofa
     import skyline
     import union_station
@@ -1718,6 +1683,7 @@ else:
     district(
         {
             bitondos.SHOP,
+            railway_park.CANOPY,
             *destinations.CUSTOM,
             union_station.STATION,
             1105572885,
@@ -1729,6 +1695,7 @@ else:
             *skyline.CUSTOM,
         }
     )
+    railway_park.build(builder, city)
     distillery.build(builder, city)
     bitondos.build(builder, city)
     destinations.build(builder, city)

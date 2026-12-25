@@ -163,7 +163,6 @@ else:
             1104121988,
             1104121989,
             1104121990,
-            1086987729,
         )
     ]
     reserved = union_all(special).buffer(0)
@@ -176,9 +175,14 @@ for shape in (extent, reserved, clearance, roadway, lake, core):
     prepare(shape)
 
 
+# the coaling tower and the water tower of the railway museum stand on legs, with room for people between them.
+# railway_park.py builds them, and says what a car can hit.
+on_legs = {1086987729, 1455300141}
+
+
 def get_buildings():
     for b in data["buildings"]:
-        if b["id"] in landmarks or len(b["points"]) < 3:
+        if b["id"] in landmarks | on_legs or len(b["points"]) < 3:
             continue
         shape = Polygon(b["points"]).buffer(0)
         if shape.area < 15 or not extent.intersects(shape) and b["height"] < 35:

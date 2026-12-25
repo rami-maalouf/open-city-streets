@@ -81,11 +81,11 @@ const tones = ({ stone, size, cap }) => `
     }
   } else {
     // small leaves, dark between them. some reach over the edge.
-    vec3 leaf = scan(WORN, at / 6.5), small = scan(WORN, at.yx / 2.7), lump = scan(WEAR, at / 3.7);
-    float lit = leaf.b * .6 + small.b * .4 + (lump.b - .5) * .5;
-    diffuseColor.rgb = mix(vec3(.01, .02, .006), vec3(.12, .19, .05), smoothstep(.32, .78, lit));
-    tilt = (leaf.rg - .5) * 2.2 + (lump.rg - .5) * .8;
-    if (front) share = step(0., top + .1 * (lit - .62));
+    vec3 leaf = scan(WORN, at / 2.3), small = scan(WORN, at.yx / 1.1), lump = scan(WEAR, at / 5.1);
+    float lit = leaf.b * .5 + small.b * .5 + (lump.b - .5) * .16;
+    diffuseColor.rgb = mix(vec3(.014, .028, .008), vec3(.1, .16, .04), smoothstep(.3, .76, lit));
+    tilt = (leaf.rg - .5) * 1.8 + (small.rg - .5) * 1.2;
+    if (front) share = step(0., top + .12 * (lit - .56));
   }
   if (share < 1. && grain(gl_FragCoord.xy) >= share) discard;`;
 
@@ -108,7 +108,8 @@ function material() {
         varying vec3 fenceAt, fenceOf;
         varying vec2 fenceWay;`)
       .replace("#include <beginnormal_vertex>", `${stand}
-        transformed.y = position.y * tall;
+        // the leaves at the edge of a hedge stand above its top.
+        transformed.y = position.y * (made.z > 5.5 && normal.y > .5 ? tall - .07 : tall);
         fenceAt = vec3(made.x + along, position.y * made.y, position.z * wide_);
         fenceOf = vec3(made.z, made.y, abs(normal.y) + 2. * abs(normal.x));
         fenceWay = way.xz;

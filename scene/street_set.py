@@ -13,6 +13,7 @@ from collections import defaultdict
 import numpy as np
 from barriers import raise_lines
 from footways import stripes
+from park_set import BESIDE, furnish, in_park
 from shapely import LineString, STRtree, contains_xy, linestrings, points, prepare
 
 # how far a thing reaches from its middle across the pavement, in metres.
@@ -75,14 +76,14 @@ class Pavement:
         out[contains_xy(self.city.asphalt, *probe.T)] *= -1
         return foot, out, np.sum((spots - foot) * out, 1)
 
+    def clear(self, x, y, room, apart=0.25):
+        """nothing else stands here."""
+        around = (self.taken.get((int(x // 4) + i, int(y // 4) + j), ()) for i in (-1, 0, 1) for j in (-1, 0, 1))
+        return all(math.hypot(x - u, y - v) >= room + r + apart for things in around for u, v, r in things)
+
     def free(self, x, y, room, apart=0.25):
-        if not contains_xy(self.city.walk, x, y):
+        if not contains_xy(self.city.walk, x, y) or not self.clear(x, y, room, apart):
             return False
-        for i in (-1, 0, 1):
-            for j in (-1, 0, 1):
-                for u, v, r in self.taken.get((int(x // 4) + i, int(y // 4) + j), ()):
-                    if math.hypot(x - u, y - v) < room + r + apart:
-                        return False
         spot = points(x, y)
         if self.fences.query(spot, predicate="dwithin", distance=room + 0.2).size:
             return False
@@ -108,15 +109,19 @@ class Pavement:
 
 
 def surveyed(pavement, folder, rng):
-    """move what the city has measured to its strip. what has no pavement close by is left out."""
+    """move what the city has measured to its strip. what has no pavement close by is left out, or it stands in a park."""
     path = folder / "street.json"
     if not path.exists():
-        return
+        return furnish(pavement, [], rng)
     known = json.loads(path.read_text())
     rows = np.array(known["things"], float).reshape(-1, 3)
     foot, out, away = pavement.kerb(rows[:, :2])
-    for (x, y, k), q, n, far in zip(rows, foot, out, away):
+    green, parks = in_park(pavement, rows[:, :2]), []
+    for (x, y, k), q, n, far, inside in zip(rows, foot, out, away, green):
         kind = known["kinds"][int(k)]
+        if inside and kind in BESIDE:
+            parks.append((kind, x, y))
+            continue
         if kind == "bikes" or abs(far) > 14:
             continue
         angle = math.atan2(n[1], n[0])
@@ -129,6 +134,7 @@ def surveyed(pavement, folder, rng):
                 if kind == "rack" and rng.random() < 0.4:
                     pavement.city.prop("bike", tuple(spot - n * 0.2), angle + rng.uniform(-0.1, 0.1))
                 break
+    furnish(pavement, parks, rng)
 
 
 class Front:
