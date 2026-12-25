@@ -1,11 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { digest } from "../hub-profile.js";
 import { empty, identity } from "./drivers.js";
+import { courses } from "./.build/assets/deck/grid.js";
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const code = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), n => alphabet[n % 32]).join("");
 const valid = /^[A-HJ-NP-Z2-9]{7}$/;
-const event = /^\/(host|quick)\/(aurelia|spa|spielberg)\/(formula|gt|gt3|touring|m3|g63)$/;
+const event = new RegExp(`^/(host|quick)/(${courses.join("|")})/(formula|gt|gt3|touring|m3|g63)$`);
 
 // each circuit and class has a separate open grid. an invitation still goes
 // straight to its own room, even if a new public race is filling up.

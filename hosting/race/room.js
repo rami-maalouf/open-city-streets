@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import physics from "./.build/assets/deck/grid.wasm";
 import { grid, hz, ranking, acknowledged } from "./.build/assets/deck/grid.js";
+import { unpack } from "./.build/assets/deck/roads.js";
 
 const disconnectGrace = 15000;
 const lobbyLimit = 10 * 60_000;
@@ -26,9 +27,14 @@ export class RaceRoom extends DurableObject {
       const { id, session } = ws.deserializeAttachment();
       this.attach(ws, id, session);
     }
-    if (saved.frame) {
+    ctx.blockConcurrencyWhile(() => this.resume(saved.frame));
+  }
+
+  async resume(frame) {
+    await this.loadRoad();
+    if (frame) {
       this.sim = this.makeGrid();
-      this.frame = saved.frame;
+      this.frame = frame;
       try {
         this.sim.restore(this.frame);
       } catch {
@@ -41,13 +47,19 @@ export class RaceRoom extends DurableObject {
     if (this.room.phase === "race") this.schedule();
   }
 
+  // the road of a circuit is a file of the game. a room reads it once, before the first driver gets in.
+  async loadRoad() {
+    const file = new URL("/deck/roads/" + this.room.circuit + ".road", "https://race.internal");
+    this.road = await unpack(await this.env.ASSETS.fetch(file));
+  }
+
   attach(ws, id, session) {
     this.links.set(id, ws);
     this.peers.set(ws, { id, session, budget: 32, last: Date.now(), input: 0 });
   }
 
   makeGrid() {
-    return grid(physics, this.room.circuit, this.room.formula, this.room.players.length, this.room.model);
+    return grid(physics, this.road, this.room.formula, this.room.players.length, this.room.model);
   }
 
   persist() {
@@ -72,11 +84,12 @@ export class RaceRoom extends DurableObject {
     this.ctx.waitUntil(queue.release(id).catch(() => {}));
   }
 
-  fetch(request) {
+  async fetch(request) {
     const { id, driver, match } = JSON.parse(request.headers.get("X-Grid"));
     if (!this.room) {
       if (!match) return reject(404);
       this.room = { id, ...match, round: 0, phase: "lobby", players: [], since: Date.now() };
+      await this.ctx.blockConcurrencyWhile(() => this.loadRoad());
       this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now() + 30000));
     } else if (match && (!match.quick || !this.room.quick || this.room.phase !== "lobby" ||
         match.circuit !== this.room.circuit || match.formula !== this.room.formula || match.model !== this.room.model)) {
