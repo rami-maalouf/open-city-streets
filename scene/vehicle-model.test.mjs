@@ -160,33 +160,19 @@ for (const dir of ["", "mobile/"]) {
       expect(front(red).visible).toBe(true);
       expect(paint(blue).visible).toBe(true);
       expect(paint(blue).material.color.getHex()).toBe(0x2852db);
-      const base = paint(red).geometry.attributes.position;
-      let tip = 0;
-      for (let i = 1; i < base.count; i++) if (base.getZ(i) > base.getZ(tip)) tip = i;
-      const original = base.getZ(tip);
-      const tag = local.body.getObjectByName("driver-plate");
-      const mount = tag.position.clone();
-      const rearLamp = panel(local, "Brakelight");
-      const originalLamp = rearLamp.geometry.attributes.position;
-      // a car that is hit from behind keeps its front. it looks to -z, so the push goes there.
-      drive(local, { velocityX: 0, velocityZ: 0 });
-      drive(local, { damage: 0.8, velocityX: 0, velocityZ: -6 });
-      expect(tag.position.z).toBeGreaterThan(mount.z);
-      expect(rearLamp.geometry.attributes.position).not.toBe(originalLamp);
-      const damaged = paint(local).geometry.attributes.position;
-      expect(damaged).not.toBe(base);
-      expect(damaged.getZ(tip)).toBe(original);
-      expect(paint(local).geometry.index).toBe(paint(red).geometry.index);
-      drive(local, { damage: 0, velocityX: 0, velocityZ: -6 });
-      expect(tag.position.equals(mount)).toBe(true);
-      expect(rearLamp.geometry.attributes.position.array).toEqual(originalLamp.array);
-      // and a car that drives into something keeps its rear.
-      drive(local, { damage: 0.8, velocityX: 0, velocityZ: 0 });
-      expect(damaged.getZ(tip)).toBeLessThan(original);
-      expect(base.getZ(tip)).toBe(original);
-      expect(tag.position.equals(mount)).toBe(true);
-      drive(local, { damage: 0 });
-      expect(damaged.getZ(tip)).toBe(original);
+      // a crash costs power, but the car looks the same.
+      const intact = (car, vehicle) => {
+        const shapes = () => car.body.children.map(({ geometry, position }) => [geometry, ...position.toArray()]);
+        drive(car, { vehicle });
+        const before = shapes();
+        const vertices = [...paint(car).geometry.attributes.position.array];
+        drive(car, { vehicle, damage: 1 });
+        expect(shapes()).toEqual(before);
+        shapes().forEach(([geometry], i) => expect(geometry).toBe(before[i][0]));
+        expect([...paint(car).geometry.attributes.position.array]).toEqual(vertices);
+      };
+      for (const vehicle of ["gt", "sedan", "trail"]) for (const car of [local, blue]) intact(car, vehicle);
+      drive(local, {});
       for (const vehicle of ["sedan", "trail"]) {
         drive(red, { vehicle });
         drive(blue, { vehicle, paint: "#2852db" });
@@ -201,13 +187,6 @@ for (const dir of ["", "mobile/"]) {
         expect(panel(blue, "Brakelight").material).not.toBe(panel(red, "Brakelight").material);
         expect(front(blue).children.some((m) => m.material?.name === "Calliper")).toBe(true);
         expect(shell.material).not.toBe(paint(red).material);
-        const led = panel(blue, "Headlight");
-        const before = led.geometry.attributes.position;
-        drive(blue, { vehicle, damage: 0.5 });
-        expect(shell.geometry).not.toBe(paint(red).geometry);
-        expect(led.geometry.attributes.position.getZ(0)).toBeLessThan(before.getZ(0));
-        drive(blue, { vehicle, damage: 0 });
-        expect(led.geometry.attributes.position.array).toEqual(before.array);
       }
       blue.reset();
       // when the same slot is reused, refresh every model without allocating a new texture.

@@ -4,7 +4,7 @@ import { playerLenses } from "../deck/lenses.js";
 import * as T from "../deck/three.js";
 import { carLoader } from "../deck/vector.js";
 
-test("halos follow the actual running lights, suspension and damaged bodywork", async () => {
+test("halos follow the actual running lights and suspension", async () => {
   const loader = carLoader();
   const car = new T.Object3D();
   const update = playerLenses(car);
@@ -50,14 +50,6 @@ test("halos follow the actual running lights, suspension and damaged bodywork", 
     expect(glow.quaternion.equals(body.quaternion)).toBe(true);
     expect(glow.instanceMatrix.version).toBe(version);
     expect(glow.material.uniforms.brightness.value).toBe(1);
-    const back = position(2).z;
-    for (const label of ["Headlight", "Brakelight"]) {
-      const p = body.getObjectByName(label).geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 0.95);
-      p.needsUpdate = true;
-    }
-    update(body, 1);
-    expect(position(2).z).toBeGreaterThan(back + 0.09);
     update(body, 0);
     expect(glow.visible).toBe(false);
   }
