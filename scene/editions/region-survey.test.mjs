@@ -76,7 +76,9 @@ test("a road is made once, and a survey with finer numbers is refused", async ()
   expect(roads.findIndex(([name]) => name === "c")).toBe(-1);
   expect(buildings).toEqual([[600, 700, 8, 9, 10, 0.5]]);
   expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1.23, 2, 3, 4]]] })).toThrow("more digits");
-  expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3, 4], [0, 90]]] })).toThrow("only a strip");
+  expect([...unpack(packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3, 4], [0, 90]]] })).roads.at(0)[5]]).toEqual([0, 90]);
+  expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3, 4, 5, 6], [0, 90]]] })).toThrow("each of its places");
+  expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3, 4], [0, 90], true]] })).toThrow("only a strip");
 });
 
 test("a road that comes later has its number, and there are holes before it", () => {

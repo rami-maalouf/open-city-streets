@@ -22,6 +22,8 @@ const bay = 60;
 // where a road would come down between two bridges only for a moment, it stays up. so far below the ground may the lines of its
 // two ramps meet, in metres.
 const spare = 2;
+// a deck does not dip between two places where it is higher, if they are not farther from each other than this.
+const even = 240;
 // two roads side by side are one surface, but for a step that nobody sees. a valley or a hill counts from so many metres on.
 const step = 0.1, deep = 1;
 const tenth = (n) => Math.round(10 * n) / 10;
@@ -73,7 +75,7 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
       else if (a * b < 0) fixed.set(on(r, k, a / (a - b)), 0);
     }
   });
-  const whole = chains(roads, locked), straights = ground ? spanned(whole) : new Map();
+  const whole = chains(roads, (r) => (locked(r) ? 0 : Math.sign(roads[r][2]))), straights = ground ? spanned(whole) : new Map();
   const lines = roads.map((_, r) => lineOf(r));
 
   // all points of a road, each with the piece that it lies on.
@@ -85,6 +87,12 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
     }
     return line;
   }
+  // the points of a whole bridge, and how far each one is from its start.
+  function trace(ways, of = (r) => lines[r]) {
+    const points = ways.flatMap(([r, turned], i) => (turned ? of(r).toReversed() : of(r)).slice(i && 1)).map(({ n }) => n), far = [0];
+    for (let i = 1; i < points.length; i++) far.push(far[i - 1] + Math.hypot(places[points[i]][0] - places[points[i - 1]][0], places[points[i]][1] - places[points[i - 1]][1]));
+    return { points, far };
+  }
   // the bridges over valleys and the tunnels through hills: how far the straight line between their two ends is from the ground
   // at each point, and how high the road wants to be there. it bends only where the ground does. a bridge that leaves another
   // one starts at that one, so the long ones come first.
@@ -95,15 +103,13 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
         const p = roads[r][4];
         for (let k = 0; k < p.length - 2; k += 2) for (const t of ground.edges(p[k], p[k + 1], p[k + 2], p[k + 3])) lines.set(on(r, k, t), null);
       }
-      const all = ways.flatMap(([r, turned], i) => (turned ? lineOf(r).reverse() : lineOf(r)).slice(i && 1)), far = [0];
-      const land = all.map(({ n }) => ground.height(...places[n]));
-      for (let i = 1; i < all.length; i++) far.push(far[i - 1] + Math.hypot(places[all[i].n][0] - places[all[i - 1].n][0], places[all[i].n][1] - places[all[i - 1].n][1]));
-      const [from, to] = [0, all.length - 1].map((i) => lines.get(all[i].n) ?? land[i] + (fixed.get(all[i].n) ?? 0));
-      const line = all.map((_, i) => from + (far[i] / (far.at(-1) || 1)) * (to - from)), above = line.map((h, i) => way * Math.max(0, way * (h - land[i])));
+      const { points, far } = trace(ways, lineOf), land = points.map((n) => ground.height(...places[n]));
+      const [from, to] = [0, points.length - 1].map((i) => lines.get(points[i]) ?? land[i] + (fixed.get(points[i]) ?? 0));
+      const line = points.map((_, i) => from + (far[i] / (far.at(-1) || 1)) * (to - from)), above = line.map((h, i) => way * Math.max(0, way * (h - land[i])));
       const most = Math.max(...above.map(Math.abs));
       if (most < deep) continue;
       const lift = new Map(), more = Math.max(0, level - most);
-      all.forEach(({ n }, i) => {
+      points.forEach((n, i) => {
         if (lines.get(n) == null) lines.set(n, line[i]);
         // at the deepest place a bridge has the usual room below it. a tunnel is so deep from its mouth on.
         lift.set(n, [above[i], way > 0 ? above[i] + more : Math.min(above[i], -level)]);
@@ -164,7 +170,9 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
   // the two limits. what one point holds runs along the roads, over the grade.
   const low = new Float64Array(places.length).fill(-Infinity), high = low.map(() => Infinity);
   function run(limit, way, from, was) {
-    for (const n of from)
+    for (const n of from) {
+      // a number that is not finite never settles: it would grow this list without end.
+      if (from.length > 3e6) throw Error("the limits of " + places.length + " places never settle");
       for (let a = 0; a < links[n].length; a += 3) {
         const to = links[n][a], value = limit[n] + way * links[n][a + 1] + links[n][a + 2];
         if (way * (limit[to] - value) < 1e-9 || fixed.has(to)) continue;
@@ -172,6 +180,7 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
         limit[to] = value;
         from.push(to);
       }
+    }
   }
   for (const [n, value] of fixed) low[n] = high[n] = value;
   run(high, 1, [...fixed.keys()]);
@@ -199,7 +208,7 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
 
   // the bridges come first, then the tunnels.
   for (const way of [1, -1])
-    ask(way, lines.flatMap((line, r) => (roads[r][2] * way > 0 && !locked(r) ? line.map(({ n }) => [n, straights.get(r)?.get(n)[1] ?? way * level]) : [])));
+    ask(way, lines.flatMap((line, r) => (roads[r][2] * way > 0 && !locked(r) ? line.map(({ n }) => [n, straights.get(r)?.get(n)?.[1] ?? way * level]) : [])));
   const at = ({ n, place }) => {
     if (n != null) return height(n);
     const [r, k, t] = place, p = roads[r][4];
@@ -233,16 +242,17 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
       });
       return more;
     });
-  stack(1);
-  settle(1);
-  for (const [n, value] of stays(1)) attempt(1, n, value, 0);
-  settle(1);
-  stack(-1);
-  settle(-1);
-  for (const [n, value] of stays(-1)) attempt(-1, n, value, 0);
+  for (const way of [1, -1]) {
+    stack(way);
+    settle(way);
+    for (const [n, value] of stays(way)) attempt(way, n, value, 0);
+    settle(way);
+  }
+  repeat(() => [match(), brace(1), brace(-1)].some(Boolean) && (settle(1), settle(-1), true));
+
   // two carriageways side by side, or a ramp beside the road that it leaves, are one surface. so the lower one comes up to the
   // other one, or below the ground the upper one goes down to it. if there is room for a car between them, they are stacked.
-  repeat(() => {
+  function match() {
     let more = false;
     for (const [a, b] of pairs) {
       const [over, under] = at(a) > at(b) ? [a, b] : [b, a], up = at(over), down = at(under);
@@ -250,29 +260,47 @@ export function liftRoads(roads, { gap, ground, owns = () => false, rise, flat =
       if (up > 0 ? under.n != null && attempt(1, under.n, up - step, 0) : over.n != null && attempt(-1, over.n, down + step, 0)) more = true;
     }
     return more;
-  });
+  }
+  // a deck goes straight on between two of its places that are close to each other, wherever it would be lower than that, and with
+  // -1 a tunnel does so wherever it would be higher.
+  function brace(way) {
+    let more = false;
+    for (const { ways } of chains(roads, (r) => (!locked(r) && lines[r].some(({ n }) => way * height(n) > 0.02) ? 1 : 0))) {
+      const { points, far } = trace(ways), land = points.map((n) => ground?.height(...places[n]) ?? 0), now = points.map((n, i) => way * (land[i] + height(n))), wish = [...now];
+      for (let i = 0; i < points.length; i++) {
+        let last = i, steep = -Infinity;
+        while (far[last + 1] - far[i] <= even) last++;
+        for (let j = last; j > i; j--) {
+          wish[j] = Math.max(wish[j], now[i] + steep * (far[j] - far[i]));
+          steep = Math.max(steep, (now[j] - now[i]) / (far[j] - far[i] || 1));
+        }
+      }
+      points.forEach((n, i) => {
+        if (wish[i] - now[i] > step / 2 && attempt(way, n, way * wish[i] - land[i], 0)) more = true;
+      });
+    }
+    return more;
+  }
 
   // a deck above another one goes up as a whole, so that it stays as even as before, and with -1 the lower one of two tunnels goes
   // down. the lowest bridges come first.
   function stack(way) {
-    const rooms = new Map(), far = ({ ways }) => Math.max(...ways.map(([r]) => Math.abs(roads[r][2])));
+    const rooms = new Map(), floorOf = ({ ways }) => Math.max(...ways.map(([r]) => Math.abs(roads[r][2])));
     for (const { deck } of decks) {
       const { n } = way > 0 ? deck.over : deck.under;
       if (n != null && !deck.joined) rooms.set(n, [...(rooms.get(n) ?? []), deck]);
     }
-    for (const chain of whole.filter((chain) => chain.way === way).sort((a, b) => far(a) - far(b))) {
-      const line = chain.ways.flatMap(([r, turned], i) => (turned ? lines[r].toReversed() : lines[r]).slice(i && 1)).map(({ n }) => n), stretches = [];
-      let along = 0;
-      line.forEach((n, i) => {
-        if (i) along += Math.hypot(places[n][0] - places[line[i - 1]][0], places[n][1] - places[line[i - 1]][1]);
+    for (const chain of whole.filter((chain) => chain.way === way).sort((a, b) => floorOf(a) - floorOf(b))) {
+      const { points, far } = trace(chain.ways), stretches = [];
+      points.forEach((n, i) => {
         if (!rooms.has(n)) return;
         const last = stretches.at(-1);
-        if (last && along - last.end < bay) Object.assign(last, { to: i, end: along });
-        else stretches.push({ from: i, to: i, end: along });
+        if (last && far[i] - far[last.to] < bay) last.to = i;
+        else stretches.push({ from: i, to: i });
       });
       for (const { from, to } of stretches) {
-        const points = line.slice(from, to + 1), lack = Math.max(...points.flatMap((n) => (rooms.get(n) ?? []).map(({ over, under, need }) => need - at(over) + at(under))));
-        if (lack > 0) ask(way, points.map((n) => [n, height(n) + way * lack]));
+        const own = points.slice(from, to + 1), lack = Math.max(...own.flatMap((n) => (rooms.get(n) ?? []).map(({ over, under, need }) => need - at(over) + at(under))));
+        if (lack > 0) ask(way, own.map((n) => [n, height(n) + way * lack]));
       }
     }
     crossings.forEach((one, c) => (lacks[c] = missing(one)));

@@ -244,8 +244,14 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
   let was, parked;
   const near = (stood, x, z) => (stood && Math.hypot(x - stood.x, z - stood.z) < 40 ? stood : undefined);
   function stand(x, z, heading, stood) {
-    const point = nearest(x, z, heading, stood), other = stood && point.r != null && apart(stood, point.r, point.k, point.t, point.x, point.z);
-    const paved = !other && point.distance < point.width * 0.5 + (point.shoulder || 0) + 0.7;
+    let point = nearest(x, z, heading, stood), other = stood && point.r != null && apart(stood, point.r, point.k, point.t, point.x, point.z);
+    let paved = !other && point.distance < point.width * 0.5 + (point.shoulder || 0) + 0.7;
+    // the road a car stood on can leave it, where a forking deck takes another way or its last piece ends: then the road
+    // that does reach it carries it. only never a tunnel, which nobody falls into from above.
+    if (stood && !other && !paved) {
+      const free = nearest(x, z, heading);
+      if (free.r != null && free.layer >= 0 && free.distance < free.width * 0.5 + (free.shoulder || 0) + 0.7) [point, paved] = [free, true];
+    }
     return { point, paved, x, z, rise: paved ? point.rise : 0, y: other ? height(x, z) : level(point, x, z) };
   }
   function position(pose) {

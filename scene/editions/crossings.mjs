@@ -78,8 +78,8 @@ export function neighbours(roads, gap, square = 160) {
 }
 
 // the map cuts a long bridge into many ways. here each one is whole, the longest one first, and so are the tunnels: ways are
-// [road, does it run the other way], and way is 1 for a bridge and -1 for a tunnel. skip(r) knows the roads that do not count.
-export function chains(roads, skip) {
+// [road, does it run the other way]. wayOf(r) is 1 for a bridge and -1 for a tunnel, and 0 for a road that does not count.
+export function chains(roads, wayOf) {
   const tips = new Map(), seen = new Set(), list = [];
   const tip = (r, last) => (([p, k]) => spot(p[k], p[k + 1]))([roads[r][4], last ? roads[r][4].length - 2 : 0]);
   // the way in which a road leaves the map at one of its ends.
@@ -87,14 +87,14 @@ export function chains(roads, skip) {
     const p = roads[r][4], k = last ? p.length - 2 : 0, from = last ? k - 2 : 2, dx = p[k] - p[from], dz = p[k + 1] - p[from + 1], length = Math.hypot(dx, dz) || 1;
     return [dx / length, dz / length];
   }
-  const own = roads.flatMap(([, , layer], r) => (layer && !skip(r) ? [r] : []));
+  const side = roads.map((_, r) => wayOf(r)), own = side.flatMap((way, r) => (way ? [r] : []));
   for (const r of own) for (const last of [false, true]) (tips.get(tip(r, last)) ?? tips.set(tip(r, last), []).get(tip(r, last))).push([r, last]);
   function onward(r, last) {
     const [x, z] = out(r, last);
     let best = straight, next;
     for (const [s, end] of tips.get(tip(r, last))) {
       const [u, v] = out(s, end), turn = -(x * u + z * v);
-      if (seen.has(s) || roads[s][2] * roads[r][2] < 0 || turn < best) continue;
+      if (seen.has(s) || side[s] !== side[r] || turn < best) continue;
       [best, next] = [turn, [s, end]];
     }
     if (next) seen.add(next[0]);
@@ -107,7 +107,7 @@ export function chains(roads, skip) {
     for (let next = onward(r, true); next; next = onward(next[0], !next[1])) ways.push(next);
     for (let next = onward(r, false); next; next = onward(next[0], !next[1])) ways.unshift([next[0], !next[1]]);
     const long = ways.reduce((sum, [r]) => sum + roads[r][4].reduce((sum, _, k, p) => sum + (k % 2 || !k ? 0 : Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1])), 0), 0);
-    list.push({ ways, way: Math.sign(roads[r][2]), long });
+    list.push({ ways, way: side[r], long });
   }
   return list.sort((a, b) => b.long - a.long);
 }
