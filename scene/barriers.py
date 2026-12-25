@@ -69,7 +69,10 @@ def raise_lines(pavement):
             part = behind(pavement, part)
             x0, y0, x1, y1 = part.bounds
             box = (x0 - 6, y0 - 6, x1 + 6, y1 + 6)
-            closed = [clip_by_rect(city.asphalt, *box).buffer(BACK - 0.1, quad_segs=2), clip_by_rect(city.structures, *box).buffer(0.1 + thick / 2, quad_segs=1)]
+            closed = [
+                clip_by_rect(city.asphalt, *box).buffer(BACK - 0.1, quad_segs=2),
+                clip_by_rect(city.structures, *box).buffer(0.1 + thick / 2, quad_segs=1),
+            ]
             closed += [clip_by_rect(city.lake, *box), *through.geometries.take(through.query(part, predicate="intersects"))]
             rest = part.difference(union_all(closed))
             for piece in getattr(rest, "geoms", [rest]):
