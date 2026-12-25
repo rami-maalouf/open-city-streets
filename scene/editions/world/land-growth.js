@@ -320,20 +320,18 @@ function crownShape() {
     const turn = 2.4 * k;
     return new T.Vector3(Math.cos(turn) * 0.55, -0.45 + 0.13 * k, Math.sin(turn) * 0.55).multiplyScalar(k > 6 ? 0.45 : 1);
   });
-  // the wood of a limb leaves the stem below its leaves. it is a thin cone, and a spruce has none. the highest
-  // limb needs none either, and without it the corners of the leaves still start at a multiple of four.
-  limbs.slice(0, 8).forEach(({ x, y, z }, k) => {
-    const first = points.length / 3, foot = 0.2 + 0.035 * k, far = Math.hypot(x, z);
-    for (const [share, thick] of [[0, 0.026], [1, 0.006]])
-      for (let side = 0; side < 3; side++) {
-        const turn = (2 * Math.PI * side) / 3, across = thick * Math.cos(turn), up = 0.5 * thick * Math.sin(turn);
-        points.push(share * x - (across * z) / far, foot + share * (0.55 + 0.45 * y - foot) + up, share * z + (across * x) / far);
-        centres.push((-Math.cos(turn) * z) / far, Math.sin(turn), (Math.cos(turn) * x) / far, -2);
-      }
+  // the wood of a limb leaves the stem below its leaves and ends among them. it is a thin cone, and a spruce has none.
+  // it has four corners, so the corners of the leaves still start at a multiple of four.
+  limbs.forEach(({ x, y, z }, k) => {
+    const first = points.length / 3, foot = 0.2 + 0.035 * k, far = Math.hypot(x, z), long = 0.8;
     for (let side = 0; side < 3; side++) {
-      const [a, b] = [first + side, first + ((side + 1) % 3)];
-      index.push(a, b, a + 3, a + 3, b, b + 3);
+      const turn = (2 * Math.PI * side) / 3, across = Math.cos(turn) / far, up = Math.sin(turn);
+      points.push(-0.026 * across * z, foot + 0.013 * up, 0.026 * across * x);
+      centres.push(-across * z, up, across * x, -2);
+      index.push(first + side, first + ((side + 1) % 3), first + 3);
     }
+    points.push(long * x, foot + long * (0.55 + 0.45 * y - foot), long * z);
+    centres.push(0, 1, 0, -2);
   });
   const wood = index.length;
 
