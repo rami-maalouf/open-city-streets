@@ -10,7 +10,7 @@ import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { lot, wallTints, glazedTint, brickTint } from "./building-finish.js";
 import { createDaylight } from "./daylight.js";
-import { sight } from "./blocks.js";
+import { sidesOf, sight } from "./blocks.js";
 import { light } from "./air.js";
 import { cloudLayer } from "./clouds.js";
 import { createSky, dome } from "./sky.js";
@@ -211,9 +211,6 @@ function varyWindows(material) {
 // light the existing geometry so spill follows road textures, sidewalks and
 // storefronts without a separate shadow-casting light for every pole.
 function streetShader(material, uniforms) {
-  // parked vehicles share this pass with the street. preserve their paint
-  // mask, otherwise dark paint also tints their glass, wheels and lamps.
-  if (material.name === "Paint") material.defines = { ...material.defines, PLAYER_PAINT: 1 };
   addLayer(material, "lamps", uniforms, addLamps);
 }
 
@@ -221,7 +218,7 @@ function streetShader(material, uniforms) {
 export const noLamps = {
   dark: { value: 0 },
   lampPools: { value: null },
-  lampWindows: { value: new Float32Array(12) },
+  lampWindows: { value: new T.Matrix4() },
   carPosition: { value: [0, 0] },
   carForward: { value: [1, 0] },
   roadHeight: { value: 0 },
@@ -234,20 +231,15 @@ export const noLamps = {
 export function addLamps(shader) {
   const spill = `
     vec3 localPoint = ${worldPoint};
-    if (dark > 0. && localPoint.y < 15.) {
+    if (dark > 0. && localPoint.y < 15. + max(0., roadHeight)) {
       float level = 1.-smoothstep(2.,15.,localPoint.y);
-      vec3 pools = poolsAt(localPoint.xz);
+      vec3 pools = localPoint.y < 15. ? poolsAt(localPoint.xz) : vec3(0.);
       float deck = smoothstep(1.5,6.,localPoint.y);
       float pool = mix(pools.r*level,pools.g,deck);
       // normals are in view space. roofs catch more of the lamp than vertical panels.
       float overhead = max(0.,dot(normal,viewMatrix[1].xyz));
       float led = min(1.,pools.b / max(.02,pools.r)) * (1.-deck);
-      vec3 lamp = mix(vec3(1.84,1.09,.42),vec3(1.57,1.49,1.22),led);
-      #ifdef PLAYER_PAINT
-      // the sill catches the same overhead light as the door. only the
-      // ground pass receives wet asphalt glints and the car's own beams.
-      totalEmissiveRadiance += diffuseColor.rgb * lamp * min(1.,pool) * (.037+.155*overhead) * dark;
-      #else
+      vec3 lamp = mix(warmPool,ledPool,led);
       pool *= mix(1.,.17+.55*overhead,smoothstep(.16,.48,localPoint.y));
       vec2 diff = localPoint.xz - carPosition;
       float range = dot(diff,carForward);
@@ -263,7 +255,7 @@ export function addLamps(shader) {
       vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
       // reflect nearby lamps across the road plane.
       vec3 eye = cameraPosition - localPoint;
-      if (eye.y > .25 && eye.y < 30. && overhead > .75) {
+      if (eye.y > .25 && eye.y < 30. && overhead > .75 && localPoint.y < 15.) {
         vec2 offset = eye.xz * (mix(9.56,8.26,deck) / eye.y);
         vec3 glints = poolsAt(localPoint.xz - offset);
         float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
@@ -271,12 +263,14 @@ export function addLamps(shader) {
         // the wet road has a real mirror.
         local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
       }
-      if (range < -1.8 && range > -6. && abs(height) < .3) {
-        float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));
-        local += vec3(1.85,.021,.012)*tail*tailGlow*(1.-smoothstep(.12,1.3,abs(across-.65)));
+      // the tail lamps are a bar across the back, three quarters of a metre above the road. their light is strongest at the
+      // bumper and falls off behind it.
+      float behind = -range - 1.9;
+      if (behind > 0. && behind < 6. && abs(height) < .3) {
+        float beside = max(0., across - .6), away = .56 + behind * behind + beside * beside;
+        local += vec3(.62,.008,.005) * tailGlow * behind / (away * away);
       }
       totalEmissiveRadiance += diffuseColor.rgb * local * dark;
-      #endif
     }
   `;
   shader.fragmentShader =
@@ -299,7 +293,6 @@ export function addLamps(shader) {
 
 function cityLights(scene, renderer, city) {
   const lamps = streetLamps(scene, renderer, city.lamps);
-  const painted = new WeakSet();
   let player, lenses, reflections, lastRig, body;
   const uniforms = {
     ...lamps.uniforms,
@@ -381,9 +374,10 @@ function cityLights(scene, renderer, city) {
     if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
   }
   city.dress(add);
-  // the rest of the scene, once it is there.
-  function dress() {
-    scene.traverse(add);
+  // the rest of the scene, once it is there. parts that come later get their light alone.
+  function dress(parts) {
+    (parts ?? scene).traverse(add);
+    if (parts) return;
     player = scene.getObjectByName("player-car");
     lenses = player && playerLenses(player);
     reflections = player && vehicleReflections(city.rooflines, lamps, player);
@@ -391,25 +385,11 @@ function cityLights(scene, renderer, city) {
   }
   // the paint of a car mirrors its street, and shines in the lights of others.
   function finish(rig) {
-    const body = rig?.getObjectByName("Chassis"), paint = body?.getObjectByName("Paint")?.material;
-    if (paint && !painted.has(paint)) {
-      streetShader(paint, uniforms);
-      painted.add(paint);
-    }
+    const body = rig?.getObjectByName("Chassis");
     if (body) reflections.dress(body);
     return body;
   }
-  let outskirts = false;
   function update(pose, lights, broken, flight) {
-    // flight creates the outlying buildings on demand with a clone of the facade.
-    if (flight && !outskirts) {
-      scene.traverse((node) => {
-        if (node.isInstancedMesh && node.material.name === "facade") lit.set(node.material, 2.35);
-        if (node.isMesh && node.material.name === "asphalt" && !fixed.has(node.material))
-          streetShader(node.material, uniforms);
-      });
-      outskirts = true;
-    }
     if (lights !== uniforms.dark.value) {
       uniforms.dark.value = lights;
       shine(lights);
@@ -457,6 +437,7 @@ export function createTime(scene, renderer, city, changed) {
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.00008;
   sun.shadow.radius = 1.5;
+  light.sunLens.value = sun.shadow.matrix;
   scene.add(sun, sun.target);
   // the fog of three.js only switches the air on. air.js knows how thick it is.
   scene.fog = new T.FogExp2();
@@ -481,19 +462,19 @@ export function createTime(scene, renderer, city, changed) {
   };
   city.dress(reach.attach);
   // the player's car stays out, its paint has a light of its own.
-  function reachAll() {
-    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  function reachAll({ children } = scene) {
+    for (const node of children) if (node.name !== "player-car") reach.attach(node);
   }
-  function dress() {
-    lights.dress();
-    reachAll();
+  function dress(parts) {
+    lights.dress(parts);
+    reachAll(parts);
   }
   let airborne = false, stale = true;
   // draw the street shadow map again when a part of the city inside it comes or goes.
   const seen = new T.Matrix4();
   city.watch(({ box }) => {
     const { projectionMatrix, matrixWorldInverse } = sun.shadow.camera;
-    stale ||= sight(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements, box, 0) > 0;
+    stale ||= sight(sidesOf(seen.multiplyMatrices(projectionMatrix, matrixWorldInverse).elements), box, 0) > 0;
   });
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();

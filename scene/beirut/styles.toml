@@ -39,26 +39,34 @@ gemmayze = { shops = 0.62, slab = 1.5, flats = 3, house = 5, terrace = 0.7, towe
 downtown = { shops = 0.7, stone = 6, office = 1, terrace = 1.2, tower = 1.2 }
 south = { shops = 0.55, slab = 4, flats = 5, office = 0.4, house = 0.5, terrace = 0.6, tower = 0.1 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "صيدلية الزيتون | Pharmacie de l'Olivier", "فرن الياسمين | Boulangerie Jasmin", "مكتبة القمر | Librairie de la Lune", "عصير الليمون | Citron Frais",
-  "مطعم البحر | Le Grand Bleu", "حلويات الورد", "أزياء ليلى | Layla Mode", "Salon Élégance | صالون الأناقة",
-  "بصريات النور | Optique Lumière", "محمصة البن", "Café du Phare | قهوة المنارة", "ألبسة السلام",
-  "مجوهرات الشمس | Bijoux Soleil", "Le Jardin Market | سوبرماركت", "Électro Cèdre | كهرباء الأرز", "Boucherie du Village | لحمة الضيعة",
-  "Atelier Grenade", "زهور الربيع | Fleurs de Printemps", "La Rue Bleue", "كتب وقرطاسية", "Papeterie Moderne", "Meubles d'Orient | مفروشات الشرق",
-  "Copy & Print", "صرافة | Exchange", "Chaussures Ville | أحذية المدينة", "دكان الحي | Mini Market", "Cordonnerie", "مناقيش عالصاج",
-  "فلافل | Falafel", "شاورما | Shawarma", "Jus & Cocktails | عصير", "Téléphones & Accessoires", "هواتف وخدمات", "حلاق | Coiffeur pour Hommes",
-  "خياط | Couture", "ستوديو تصوير | Photo Studio", "Voyages Horizon | سفريات الأفق", "Livres & Jouets | كتب وألعاب", "La Petite Épicerie", "Maison du Café",
-  "بن ومكسرات", "Antiquités | أنتيكا", "Galerie des Arts", "تنظيف ثياب | Pressing Express", "Quincaillerie | عدة وخرضوات", "Fleur d'Oranger", "ملحمة ومشاوي", "Dentelle & Soie",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+care = ["صيدلية الزيتون | Pharmacie de l'Olivier", "Salon Élégance | صالون الأناقة", "حلاق | Coiffeur pour Hommes", "Fleur d'Oranger"]
+cakes = ["فرن الياسمين | Boulangerie Jasmin", "حلويات الورد", "مناقيش عالصاج"]
+books = ["مكتبة القمر | Librairie de la Lune", "كتب وقرطاسية", "Papeterie Moderne", "Livres & Jouets | كتب وألعاب", "Copy & Print"]
+fruit = ["عصير الليمون | Citron Frais", "Le Jardin Market | سوبرماركت", "دكان الحي | Mini Market", "Jus & Cocktails | عصير", "La Petite Épicerie"]
+cafe = ["مطعم البحر | Le Grand Bleu", "محمصة البن", "Café du Phare | قهوة المنارة", "فلافل | Falafel", "شاورما | Shawarma", "Maison du Café", "ملحمة ومشاوي", "بن ومكسرات", "Boucherie du Village | لحمة الضيعة"]
+dresses = ["أزياء ليلى | Layla Mode", "ألبسة السلام", "خياط | Couture", "Dentelle & Soie", "تنظيف ثياب | Pressing Express"]
+watches = ["بصريات النور | Optique Lumière", "مجوهرات الشمس | Bijoux Soleil", "صرافة | Exchange"]
+radios = ["Électro Cèdre | كهرباء الأرز", "Téléphones & Accessoires", "هواتف وخدمات", "ستوديو تصوير | Photo Studio"]
+antiques = ["Atelier Grenade", "Antiquités | أنتيكا", "Galerie des Arts"]
+plants = ["زهور الربيع | Fleurs de Printemps"]
+furniture = ["Meubles d'Orient | مفروشات الشرق", "La Rue Bleue"]
+bags = ["Chaussures Ville | أحذية المدينة", "Cordonnerie", "Voyages Horizon | سفريات الأفق"]
+cans = ["Quincaillerie | عدة وخرضوات"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["مفتوح", "OUVERT", "مفتوح | OPEN", "Bienvenue | أهلا"]
+numbers = ["١٢", "٤٧", "٣٠٥", "٨٨"]
+hours = ["LUN - VEN  9 - 19", "SAMEDI  9 - 15", "DIMANCHE FERMÉ", "الأحد مغلق"]
 
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
-# canvas hangs over some of the shops. goods are what they sell, see scene/modules/goods.py.
-shops = { wide = ["souk-shop", "souk-closed", "souk-market", "souk-boutique"], narrow = ["souk-small", "souk-small", "souk-small", "entrance"], door = "entrance", hang = ["awning", 0.4], goods = ["dresses", "fruit", "books", "bags", "cakes", "radios", "watches", "care"], names = "shops" }
+# canvas hangs over some of the shops.
+shops = { wide = ["souk-shop", "souk-closed", "souk-market", "souk-boutique"], narrow = ["souk-small", "souk-small", "souk-small", "entrance"], door = "entrance", hang = ["awning", 0.4], names = "shops" }
 home = { wide = ["grille", "grille", "grille", "grille"], narrow = ["grille", "grille", "garage", "grille"], door = "entrance", single = true }
-lobby = { wide = ["souk-boutique", "souk-boutique", "souk-boutique", "souk-boutique"], narrow = ["glazed", "glazed", "glazed", "glazed"], door = "entrance", goods = ["furniture", "bags", "cafe", "watches", "dresses", "plants", "antiques", "sale"], names = "shops" }
+lobby = { wide = ["souk-boutique", "souk-boutique", "souk-boutique", "souk-boutique"], narrow = ["glazed", "glazed", "glazed", "glazed"], door = "entrance", names = "shops" }
 
 [style.slab]
 glass = 0.06

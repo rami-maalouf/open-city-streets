@@ -3,6 +3,7 @@
 // road costs the same with all of them.
 import * as T from "./three.js";
 import { light, worldPoint } from "./air.js";
+import { photograph, wide } from "./photographs.js";
 import { place } from "./location.js";
 import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
@@ -23,8 +24,12 @@ function pictured(table, { texels, across, down, layers }) {
   const index = picture(table.index, texels, texels, T.RGBAIntegerFormat, T.UnsignedShortType);
   const rows = picture(table.rows, across, down, T.RGBAFormat, T.FloatType);
   const corner = new T.Vector2(1e6, 1e6), { side } = table;
-  let queue = [], parts = null, urgent = 0;
-  const renew = () => corner.set(1e6, 1e6);
+  let queue = [], parts = null, urgent = 0, again = false;
+  // more pieces may have come to every cell.
+  function renew() {
+    for (const cell of squareOf(corner, side)) table.doubt(...cell);
+    again = true;
+  }
   function send(layer) {
     if (layer < 0) return;
     index.addLayerUpdate(layer);
@@ -35,13 +40,14 @@ function pictured(table, { texels, across, down, layers }) {
   // a cell whose file is still on its way has its turn when that arrives.
   function follow(has, rowsOf, touch, x, z) {
     const i = Math.round(x / cellSize) - side / 2, j = Math.round(z / cellSize) - side / 2;
-    if (i !== corner.x || j !== corner.y) {
+    if (again || i !== corner.x || j !== corner.y) {
+      again = false;
       for (const [a, b] of squareOf(corner, side)) if (a < i || a >= i + side || b < j || b >= j + side) send(table.remove(a, b));
       corner.set(i, j);
       const far = ([a, b]) => Math.hypot((a + 0.5) * cellSize - x, (b + 0.5) * cellSize - z);
-      queue = squareOf(corner, side).filter((cell) => !table.holds(...cell)).sort((a, b) => far(a) - far(b));
+      queue = squareOf(corner, side).filter((cell) => table.wants(...cell)).sort((a, b) => far(a) - far(b));
       parts = null;
-      urgent = table.holds(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
+      urgent = table.shows(Math.floor(x / cellSize), Math.floor(z / cellSize)) ? 0 : 4;
     }
     const start = performance.now();
     while (queue.length && (urgent > 0 || performance.now() - start < 2)) {
@@ -49,7 +55,12 @@ function pictured(table, { texels, across, down, layers }) {
         const next = queue.findIndex((cell) => has(...cell));
         if (next < 0) return false;
         queue.unshift(...queue.splice(next, 1));
-        parts = table.fill(...queue[0], rowsOf(...queue[0]), touch);
+        const cell = queue[0], list = rowsOf(...cell), weight = [...list, ...(lines.get(cell.join()) ?? [])].flat().reduce((sum, number) => sum + number, 0);
+        if (table.keeps(...cell, weight)) {
+          queue.shift();
+          continue;
+        }
+        parts = table.fill(...cell, list, touch, weight);
       }
       const { done, value: layer } = parts.next();
       if (!done) continue;
@@ -78,24 +89,15 @@ const street = {
   streetScans: { value: null },
 };
 
-// a material may read sixteen pictures, so four of them become one. read(name) brings one, and
-// send says when the card takes it.
-export async function streetPictures(renderer, read, send) {
-  const images = await Promise.all(scans.map((name) => read("street-" + name.toLowerCase())));
-  const [{ width, height }] = images, stack = new T.DataArrayTexture(null, width, height, images.length);
+// a material may read sixteen pictures, so four of them become one, see deck/photographs.js.
+export async function streetPictures(photographs) {
+  const stack = new T.DataArrayTexture(null, wide, wide, scans.length);
   Object.assign(stack, {
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter,
-    generateMipmaps: true, anisotropy: 4, needsUpdate: true,
+    anisotropy: 4,
   });
-  stack.source.dataReady = false;
-  renderer.initTexture(stack);
-  await Promise.all(images.map((image, layer) => send(width * height * 4, () => {
-    // the smaller copies of all four are made once, with the last one.
-    stack.generateMipmaps = layer === images.length - 1;
-    renderer.copyTextureToTexture(Object.assign(new T.Texture(), { image }), stack, null, new T.Vector3(0, 0, layer));
-    if (scans[layer] === "Wear") keep(image);
-    image.close();
-  })));
+  await photographs.load(stack, ...scans.map((name) =>
+    ({ ...photograph(`street-${name.toLowerCase()}.jpg`), seen: name === "Wear" ? keep : null })));
   street.streetScans.value = stack;
 }
 
@@ -105,10 +107,8 @@ let region = null, lines = new Map();
 export function regionStreets(rowsOf, tracks = []) {
   region = rowsOf;
   lines = byCell(trackRows(tracks, city().tracks), 0);
-  for (const [table, { corner, renew }, { side }] of [[map, streetTable, streetSize], [rails, trackTable, trackSize]]) {
-    for (const [a, b] of squareOf(corner, side)) table.remove(a, b);
-    renew();
-  }
+  streetTable.renew();
+  trackTable.renew();
 }
 export const kinds = (height) => kindOf(city(), height);
 
@@ -177,8 +177,59 @@ function groundShader(shader, code, at) {
     .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
       normal = normalize(mix(normal, viewMatrix[1].xyz, look.level) + mat3(viewMatrix) * vec3(look.lean.x, 0., -look.lean.y));`);
 }
-// an expressway stands on its piers above the streets.
-export const asphalt = (shader) => groundShader(shader, roadLook(city()), "look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+// every road runs this shader. an expressway stands on its piers above the streets.
+//
+// around the core of a city one mesh holds the roads, and in the colours of its vertices the walls,
+// the gravel and the rails beside them. without red a vertex belongs to a road, with its deck as half
+// steps of blue, and with green to the pavement, which ends where another road crosses. the streets on
+// the hills have a whole one, and there green is one and the metres above the road. their lamps are in
+// a picture of a square, with the height of a lamp in blue.
+export const lampSquare = 1536;
+// an airfield lies beyond the map of the streets. its asphalt and its lines have the colour of their mesh.
+const airfieldLook = `
+  uniform float around;
+  Look airfieldAt(vec3 colour, vec2 ground, bool line) {
+    float stones = scan(WORN, ground / 2.3).b * 2.;
+    vec3 wear = scan(WEAR, ground / (line ? 9.7 : 7.3)), years = scan(WEAR, ground.yx / 61.);
+    float grey = smoothstep(.45, .9, wear.g), hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * grey;
+    colour = line ? mix(vec3(.13, .126, .118), colour, .12 + .88 * smoothstep(.18, .62, hold))
+      : colour * stones * stones * (.7 + .6 * years.b) * (1. - .35 * grey) * (1. - .6 * wear.r * years.g);
+    return soaked(Look(colour, line ? .62 : .77, 0., vec2(0.), 0.), line ? .19 : .32, 0.);
+  }
+`, onAirfield = "if (around > 1.) look = airfieldAt(diffuseColor.rgb, spot.xz, around > 2.);\n    else";
+const road = (numbers) => (shader) => {
+  Object.assign(shader.uniforms, numbers);
+  if (!place.regional)
+    return groundShader(shader, airfieldLook + roadLook(city()), onAirfield + " look = roadAt(spot, spot.y > 5. ? 1 : 0);");
+  const { flags: { tone }, steep } = city();
+  groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
+    vec3 own = around * vColor.rgb;
+    ${onAirfield} if (own.r > .001) look = Look(own, .9, 0., vec2(0.), 0.);
+    else {
+      Street street = streetAt(spot.xz, around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0);
+      if (own.g > .5 && street.kerb < .05)
+        look = ${steep ? "walkOn(street, vec3(spot.x, own.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
+      else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
+    }`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <color_fragment>", "")
+    .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      if (lampDusk > 0.) {
+        vec3 pools = texture2D(lampField, (spot.xz - lampOrigin) / ${lampSquare}.).rgb;
+        float level = abs(fract(spot.y * .015625 - pools.b) - .5) * 64.;
+        float reach = (1. - smoothstep(360., 620., length(spot - cameraPosition))) * (1. - smoothstep(2.3, 5.5, level));
+        totalEmissiveRadiance += diffuseColor.rgb * (pools.r * vec3(1.50, .78, .28) + pools.g * vec3(1.26, 1.07, .80)) * reach * lampDusk;
+      }`);
+};
+// around: nought in the district, one on a mesh around it, two for the asphalt of an airfield, three for its lines.
+const numbersOf = (around) => ({
+  around: { value: around }, lampDusk: { value: 0 }, lampField: { value: null }, lampOrigin: { value: new T.Vector2() },
+});
+export const asphalt = road(numbersOf(0));
+export const aroundCore = numbersOf(1), regionRoad = road(aroundCore);
+// what an airport takes from the street. the card knows this shader from the start.
+const tar = road(numbersOf(2)), marking = road(numbersOf(3));
+export const airside = { asphalt: tar, white: marking, yellow: marking };
 // a road on a mesh that knows its own measures.
 export const roadway = (shader, street, px) => groundShader(shader, roadLook(city()), `look = roadOn(${street}, ${px}, spot);`);
 // what a mirror on a car shows of the street below it.
@@ -186,28 +237,6 @@ export function mirrorStreet(shader) {
   Object.assign(shader.uniforms, street);
   return streetCode + mirrorLook(city());
 }
-// around the core one mesh holds the roads, and in the colours of its vertices the walls,
-// the gravel and the rails beside them. without red a vertex belongs to a road, with its
-// deck as half steps of blue, and with green to the pavement, which ends where another
-// road crosses. the streets on the hills have a whole one, and there green is one and the
-// metres above the road. snow hides them all.
-export const regionRoad = (shader) => {
-  const { flags: { tone }, steep } = city();
-  groundShader(shader, roadLook(city()) + (steep ? walkLook(city()) : ""), `
-    #ifdef USE_COLOR
-      int deck = int(vColor.b * 2. + .5);
-      if (vColor.r > .001) look = Look(vColor.rgb, .9, 0., vec2(0.), 0.);
-      else {
-        Street street = streetAt(spot.xz, deck);
-        if (vColor.g > .5 && street.kerb < .05)
-          look = ${steep ? "walkOn(street, vec3(spot.x, vColor.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
-        else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
-      }
-    #else
-      look = Look(diffuse, .9, 0., vec2(0.), 0.);
-    #endif`);
-  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "");
-};
 // one mesh holds the pavements and, just under street level, what lies between them.
 export function paving(shader, yards) {
   yards?.prepare(shader);
@@ -226,20 +255,6 @@ export function roadPaint(shader) {
       float hold = .7 + .3 * (stones * stones - 1.) + .5 * (wear.b - .5) - .4 * smoothstep(.45, .9, wear.g);
       diffuseColor.rgb = mix(vec3(.13, .126, .118), diffuseColor.rgb, .12 + .88 * smoothstep(.18, .62, hold));`);
 }
-
-// asphalt that belongs to no street, like a runway. its colour is the one of its mesh.
-function tarmac(shader) {
-  Object.assign(shader.uniforms, street);
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + scanCode)
-    .replace("#include <map_fragment>", `
-      vec2 ground = ${worldPoint}.xz;
-      float stones = scan(WORN, ground / 2.3).b * 2.;
-      vec3 wear = scan(WEAR, ground / 7.3), years = scan(WEAR, ground.yx / 61.);
-      diffuseColor.rgb *= stones * stones * (.7 + .6 * years.b) * (1. - .35 * smoothstep(.45, .9, wear.g)) * (1. - .6 * wear.r * years.g);`);
-}
-// what an airport takes from the street.
-export const airside = { asphalt: tarmac, white: roadPaint, yellow: roadPaint };
 
 // continuous shifts in the age of the finish break up the repeating scans.
 export const variation = `

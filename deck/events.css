@@ -533,8 +533,8 @@
 .road-view .city-series .event-result {
   touch-action: pan-y;
 }
-.road-view:has(.event-result:not([hidden])) :is(.road-help, .transit),
-[data-testid="world"]:has(.event-result:not([hidden])) :is([data-testid="interact"], [data-testid="plane"]) {
+.road-view:has(:is(.event-result, .solo-finish):not([hidden])) :is(.road-help, .transit),
+[data-testid="world"]:has(:is(.event-result, .solo-finish):not([hidden])) :is([data-testid="interact"], [data-testid="plane"]) {
   visibility: hidden;
 }
 @media (max-height: 630px), (max-width: 720px) {
@@ -602,9 +602,9 @@
     left: 166px;
   }
 }
-.road-view .replay[hidden],
 .road-view[data-replay]
-  :is(.racing, .tools .daylight, .tools .look, .tools .sound, .tach, .atlas, .road-help, .notice, .transit),
+  :is(.racing, .tools .daylight, .tools .look, .tach, .atlas, .road-help, .notice, .transit, .flight-deck),
+.road-view[data-replay="race"] .tools .sound,
 [data-testid="world"]:has(.road-view[data-replay])
   :is([data-action], [data-testid="dashboard"], [data-testid="restart"]) {
   display: none !important;
@@ -736,6 +736,115 @@
   }
 }
 
+/* the designs for the big screen at yonge and dundas. the screen itself shows the one that is chosen. */
+.poster-choice {
+  position: absolute;
+  z-index: 8;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 480px);
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background: #0c1b2bfa;
+  border-radius: 20px;
+  box-shadow: var(--rim);
+  color: #fff;
+}
+.road-view .poster-choice[hidden],
+.road-view .trial-poster[hidden],
+.road-view .unhang[hidden] {
+  display: none;
+}
+.poster-choice header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: #d3e0ee;
+}
+.poster-choice header b {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  color: #72f6d2;
+}
+.poster-choice .designs,
+.poster-choice .poster-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 11px;
+}
+.road-view .poster-choice .designs button {
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  height: auto;
+  padding: 5px 5px 7px !important;
+  border-radius: 12px;
+  background: #ffffff10 !important;
+  font-size: 12px !important;
+  color: #d3e0ee;
+}
+.road-view .poster-choice .designs button[aria-pressed="true"] {
+  background: #72f6d226 !important;
+  box-shadow: inset 0 0 0 2px #72f6d2;
+  color: #fff;
+}
+.poster-choice canvas {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+.road-view .poster-choice .poster-actions button {
+  flex: 1;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 14px !important;
+  font-weight: 650;
+}
+[data-testid="world"] .poster-choice .poster-keep {
+  background: #72f6d2 !important;
+  color: #0b2435;
+}
+.road-view .trial-poster,
+.road-view .unhang {
+  flex: none;
+  width: 100%;
+  height: 40px;
+  margin: 0 0 10px;
+  border-radius: 12px;
+  background: #22394c !important;
+  font-size: 13px !important;
+  font-weight: 600;
+}
+.road-view .unhang {
+  margin: 12px 0 0;
+}
+/* beside the car, so that the car and the big screen stay in sight. */
+@media (min-width: 760px) {
+  .poster-choice {
+    left: auto;
+    right: max(24px, env(safe-area-inset-right));
+    bottom: 34px;
+    transform: none;
+  }
+}
+@media (max-height: 500px) {
+  .poster-choice {
+    padding: 9px 12px;
+    width: min(92vw, 296px);
+  }
+  .poster-choice canvas {
+    width: 64%;
+    margin-inline: auto;
+  }
+  .poster-choice .designs,
+  .poster-choice .poster-actions {
+    margin-top: 7px;
+  }
+}
+
 .line-mode {
   display: flex;
   align-items: center;
@@ -767,5 +876,72 @@
 @media (max-height: 660px) {
   .line-mode {
     margin-bottom: 8px;
+  }
+}
+/* after a landing: the way to the window seat. */
+.road-view .watch-landing {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 146px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 17px;
+  border-radius: 24px;
+  background: #72f6d2 !important;
+  color: #0b2435;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.road-view .watch-landing[hidden] {
+  display: none !important;
+}
+/* the bar of this replay stays away from the wheels: they are what the film is about. */
+@media (min-width: 801px) {
+  .road-view[data-replay="landing"] .replay {
+    left: auto;
+    right: 20px;
+    width: clamp(410px, 40vw, 480px);
+    transform: none;
+  }
+}
+.replay .end-replay {
+  white-space: nowrap;
+}
+.road-view[data-film] :is(.replay, .tools) {
+  transition: opacity 0.35s;
+}
+.road-view[data-film="rest"] :is(.replay, .tools) {
+  opacity: 0;
+  pointer-events: none;
+}
+.watch-landing svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+.watch-landing b {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #0b243526;
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .watch-landing b {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .road-view .watch-landing {
+    bottom: 270px;
+  }
+}
+@media (max-height: 520px) {
+  .road-view .watch-landing {
+    bottom: 104px;
   }
 }

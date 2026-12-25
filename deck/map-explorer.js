@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, region, localArrival, position, location, select, route, teleport },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -32,10 +32,10 @@ export function mapExplorer(
   view.append(tools);
   const action = (name) => tools.querySelector('[data-map="' + name + '"]');
   const card = tools.querySelector(".map-selection");
-  const ground = mapCamera(region?.bounds ?? bounds, schedule);
-  const chart = region ? null : mapCamera(flightBounds, schedule);
-  const pickRoad = region?.pickRoad ?? localArrival;
-  let camera = ground,
+  const chart = mapCamera(flightBounds, schedule);
+  // the map of the land around the city may come later.
+  let region, pickRoad = localArrival;
+  let ground = mapCamera(bounds, schedule), camera = ground,
     pin,
     airborne = false,
     revision = 0,
@@ -132,6 +132,11 @@ export function mapExplorer(
         select(goal.event);
         return;
       }
+      if (goal?.craft) {
+        clear();
+        craft();
+        return;
+      }
       if (goal && goal.name !== "Waypoint") return choose({ x: goal.point[0], z: goal.point[1] }, goal.name, goal.site);
       const town = labels.find((l) => Math.abs(l.u - u) < l.half && Math.abs(l.v - v) < 12);
       if (town) {
@@ -209,8 +214,22 @@ export function mapExplorer(
     e.preventDefault();
     return true;
   }
+  // the open map stays where it is, and reaches further from now on.
+  function extend(land) {
+    const wide = mapCamera(land.bounds, schedule), { x, z } = ground.point(canvas.clientWidth / 2, canvas.clientHeight / 2);
+    region = land;
+    pickRoad = land.pickRoad;
+    wide.resize(canvas.clientWidth, canvas.clientHeight);
+    wide.center(x, z, ground.scale);
+    if (camera === ground) camera = wide;
+    ground = wide;
+    revision++;
+    action("region").hidden = tools.hidden;
+    schedule();
+  }
   return {
     toggle,
+    extend,
     key,
     base,
     paint,

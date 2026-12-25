@@ -64,6 +64,7 @@
     .atlas[aria-expanded="true"],
     .event-picker:not([hidden]),
     .event-result:not([hidden]),
+    .solo-finish:not([hidden]),
     .time-panel:not([hidden]),
     .loading
   )

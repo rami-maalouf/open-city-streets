@@ -32,23 +32,40 @@ bank = { shops = 0.4, stone = 5, white = 3, glass = 3, tower = 3, brick = 1.5, o
 south = { shops = 0.4, warehouse = 4, glass = 3, white = 1.5, condo = 4, office = 2, stone = 1.5 }
 port = { shops = 0.4, brick = 3, warehouse = 4, office = 2, slab = 1.5, marina = 0.6, condo = 0.8, painted = 0.5 }
 
-[names]
-# invented names. a bar parts two languages on one board.
-shops = [
-  "Fog City Books", "Columbus Espresso", "Trattoria Luna", "Caffè del Porto", "Bay Leaf Kitchen", "Cable Car Clothiers", "Sourdough & Sons", "Golden Hour Wines",
-  "Lombard Laundry", "Jackson Square Antiques", "Seabright Fish & Chips", "Pacific Hardware", "Little Lisbon", "Hillcrest Pharmacy", "Panificio Rosa", "Beacon Records",
-  "Harbor Light Diner", "Two Bridges Coffee", "Salumeria Nonna", "Telegraph Flowers", "Union Street Barbers", "Redwood Outfitters", "Mission Burrito House", "Sunset Cyclery",
-]
-china = [
-  "金門餐廳 | Golden Gate Kitchen", "福星餅家 | Lucky Star Bakery", "天祥參茸 | Tin Cheung Herbs", "東風書店 | East Wind Books", "麗都酒樓", "和興雜貨 | Wo Hing Grocery",
-  "玉蘭珠寶 | Magnolia Jewelry", "長安茶莊 | Eternal Tea", "錦繡絲綢 | Silk Palace", "平安旅行社", "大利禮品 | Tai Lee Gifts", "嶺南小館 | Lingnan Cafe",
-  "風箏店 | The Kite House", "海鮮市場 | Seafood Market", "萬壽堂藥行", "紅門燒臘 | Red Gate Barbecue",
-]
+# invented names, by what stands in the windows, see scene/modules/goods.py. a bar parts two languages on one board.
+[names.shops]
+books = ["Sea Lantern Books", "Beacon Records"]
+cafe = ["Columbus Espresso", "Trattoria Luna", "Caffè del Porto", "Bay Leaf Kitchen", "Little Lisbon", "Seabright Fish & Chips", "Harbor Light Diner", "Two Bridges Coffee", "Mission Burrito House"]
+dresses = ["Telegraph Hill Threads", "Foghorn Vintage"]
+suits = ["Lombard Laundry"]
+cakes = ["Sourdough & Sons", "Panificio Rosa"]
+cans = ["Low Tide Wines", "Pacific Hardware", "Salumeria Nonna"]
+antiques = ["Jackson Square Antiques"]
+care = ["Hillcrest Pharmacy", "Union Street Barbers"]
+plants = ["Telegraph Flowers"]
+bags = ["Redwood Outfitters", "Sunset Luggage"]
+
+[names.china]
+cafe = ["翠橋餐廳 | Jade Bridge Kitchen", "麗都酒樓", "嶺南小館 | Lingnan Cafe", "紅門燒臘 | Red Gate Barbecue"]
+cakes = ["福星餅家 | Lucky Star Bakery"]
+care = ["天祥參茸 | Tin Cheung Herbs", "萬壽堂藥行", "長安茶莊 | Eternal Tea"]
+books = ["松風書店 | Pine Wind Books", "平安旅行社"]
+greens = ["和順雜貨 | Harmony Grocery"]
+watches = ["玉蘭珠寶 | Magnolia Jewelry"]
+dresses = ["錦繡絲綢 | Silk Palace"]
+antiques = ["大利禮品 | Tai Lee Gifts", "風箏店 | The Kite House"]
+fruit = ["四季鮮果 | Four Seasons Fruit"]
+
+# what is written on the glass of a shop: four signs that say it is open, and four numbers over the door.
+[names.notes]
+open = ["OPEN", "Open Daily", "營業中 | OPEN", "OPEN"]
+numbers = ["915", "1240", "2358", "604"]
+hours = ["MON - THU  9 - 6", "FRI - SAT  9 - 8", "SUNDAY  11 - 5", "營業時間 | HOURS"]
 
 [streets]
-shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], goods = ["cafe", "books", "cakes", "antiques", "plants", "dresses", "bags", "furniture"], names = "shops" }
-china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], goods = ["fruit", "greens", "antiques", "cakes", "watches", "care", "dresses", "bags"], names = "china" }
-plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", goods = ["cafe", "suits", "care", "bags", "furniture", "watches", "books", "cans"], names = "shops" }
+shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], names = "shops" }
+china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }
+plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }
 lobby = { wide = ["foot", "foot", "foot", "foot"], narrow = ["foot", "lobby", "foot", "foot"], door = "lobby", single = true }
 bank = { wide = ["vault", "vault", "vault", "vault"], narrow = ["vault", "vault", "vault", "vault"], door = "lobby", single = true }
 flats = { wide = ["basement", "basement", "basement", "basement"], narrow = ["basement", "entry", "basement", "entry"], door = "gate", single = true }

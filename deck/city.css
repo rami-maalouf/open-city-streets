@@ -196,9 +196,12 @@
   justify-content: space-between;
 }
 .street {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-wrap: balance;
+  line-height: 1.15;
   font-size: 13px;
   font-weight: 550;
 }
@@ -251,17 +254,34 @@
 .road-view a:hover {
   text-decoration: underline;
 }
-/* the page shows the same screen before the engine has made the world. */
+/* the page shows the same screen before the engine has made the world: a soft picture of the
+   first street, see scene/stills.mjs. */
 .road-view .loading,
+.road-view .still,
 #exact-root:empty {
   position: absolute;
   inset: 0;
+  background: linear-gradient(#0c172273, #0c172273), url("still.webp") center / cover #111b27;
+}
+@media (max-aspect-ratio: 3/4) {
+  .road-view .loading,
+  .road-view .still,
+  #exact-root:empty {
+    background-image: linear-gradient(#0c172273, #0c172273), url("still-tall.webp");
+  }
+}
+/* it dissolves into the scene, behind the controls, which are sharp from the first picture on. */
+.road-view .still {
+  pointer-events: none;
+  animation: dissolve 0.6s ease-out forwards;
+}
+.road-view .loading,
+#exact-root:empty {
   z-index: 3;
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 14px;
-  background: #111b27;
   text-align: center;
   padding: 24px;
   cursor: default;
@@ -367,6 +387,11 @@
   outline: 2px solid #88f4dc;
   outline-offset: 3px;
 }
+@keyframes dissolve {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes load {
   to {
     background-position: 130px 0;
@@ -424,13 +449,13 @@
   }
   .map-footer {
     height: 30px;
-    padding: 0 9px;
+    padding: 0 7px;
   }
   .atlas:not([aria-expanded="true"]) .map-control {
     display: none;
   }
   .street {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   [data-testid="dashboard"] {
     right: 14px !important;
@@ -1490,7 +1515,6 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   }
   [data-flight="true"] .flight-bearing {
     top: 61px;
-    right: 58px;
   }
 }
 
@@ -1620,7 +1644,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
     top: 106px;
   }
   [data-flight="true"] .flight-bearing {
-    right: 58px;
+    right: 10px;
     left: auto;
     transform: none;
   }
@@ -1750,9 +1774,10 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   .solo-finish :is(th,td) { padding: 4px 3px; }
   .solo-finish p { margin-bottom: 6px; }
 }
+/* the car waits while the results show, so the pedals and the speed leave their place to the panel. */
+@media (pointer: coarse), (max-width: 480px), (max-height: 490px) {
+  [data-testid="world"]:has(.solo-finish:not([hidden])) :is([data-action], [data-testid="dashboard"], .tach) { display: none !important; }
+}
 @media (max-width: 480px) {
-  /* the results panel leaves room for only the map and speed in the bottom row. */
-  [data-testid="world"] .road-view:has(.solo-finish:not([hidden])) .car-radio .fm-toggle {
-    display: none !important;
-  }
+  .solo-finish { max-height: calc(100% - 132px); }
 }

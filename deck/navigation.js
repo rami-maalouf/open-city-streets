@@ -79,6 +79,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
   }
   const targets = [],
     pins = [];
+  let flyer;
   // the corner of the screen shows the streets that are here anyway.
   function around({ X, Y, scale, w, h }, { x, z }) {
     ctx.save();
@@ -91,7 +92,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     for (const cell of life.over(x - u, z - v, x + u, z + v)) paintCell(ctx, cell, X, Y, scale);
     ctx.restore();
   }
-  function draw(pose, nav, dt, pin) {
+  function draw(pose, nav, dt, pin, craft) {
     const full = button.getAttribute("aria-expanded") === "true";
     if (last?.full !== full || !signal) {
       w = canvas.clientWidth;
@@ -131,6 +132,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       last.pins === nav.pins &&
       last.sight === nav.sight &&
       last.pin === pin &&
+      last.craft === craft &&
       last.selected === nav.selected &&
       !nav.rivals &&
       !last.rivals &&
@@ -159,6 +161,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       selected: nav.selected,
       rivals: nav.rivals,
       pin,
+      craft,
     };
     if (full && nav.selected) {
       const route = nav.selected.route;
@@ -398,6 +401,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
         far = full ? 1 : Math.max(1, Math.abs(u) / (w / 2 - 10), Math.abs(v) / (h / 2 - 10));
       circle(w / 2 + u / far, h / 2 + v / far, full ? 8 : 6, "#ffb02e");
     }
+    if (craft) drawCraft(craft, full);
     if (pose.walking) {
       const px = X(pose.carZ),
         py = Y(pose.carX);
@@ -453,10 +457,43 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     }
     return zooming;
   }
+  // the scheduled aircraft, or the way to it at the edge of the map.
+  function drawCraft({ x, z, heading, name }, full) {
+    const { left, top, scale } = transform, inset = full ? 30 : 12;
+    const u = Math.min(w - inset, Math.max(inset, left + (west - z) * scale)), v = Math.min(h - inset, Math.max(inset, top + (x - north) * scale));
+    flyer = { u, v };
+    ctx.save();
+    ctx.translate(u, v);
+    ctx.rotate(heading);
+    ctx.scale(full ? 1.15 : 0.8, full ? 1.15 : 0.8);
+    ctx.beginPath();
+    // the nose, the wing and the tail, as from above.
+    for (const [a, b] of [[12, 0], [9, 2], [3, 2], [-1, 12], [-4, 12], [-3, 2], [-8, 1.6], [-10, 5], [-12, 5], [-11, 0], [-12, -5], [-10, -5], [-8, -1.6], [-3, -2], [-4, -12], [-1, -12], [3, -2], [9, -2]]) ctx.lineTo(a, b);
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#071320";
+    ctx.stroke();
+    ctx.fillStyle = "#8bd8ff";
+    ctx.fill();
+    ctx.restore();
+    if (!full) return;
+    ctx.save();
+    ctx.font = "600 12px system-ui";
+    ctx.textAlign = u > w - 90 ? "right" : u < 90 ? "left" : "center";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#071320";
+    const y = v > h - 60 ? v - 22 : v + 30;
+    ctx.strokeText(name, u, y);
+    ctx.fillStyle = "#c9ecff";
+    ctx.fillText(name, u, y);
+    ctx.restore();
+  }
   draw.location = (cx, cy) => {
     if (!transform) return null;
     const { left, top, scale } = transform;
     const rect = canvas.getBoundingClientRect();
+    if (last?.craft && flyer && Math.hypot(cx - rect.left - flyer.u, cy - rect.top - flyer.v) < 26) return { craft: true };
     for (const { px, py, radius, event } of pins)
       if (Math.hypot(cx - rect.left - px, cy - rect.top - py) <= radius + 2) return { event };
     for (const { px, py, half, x, z, title, site } of targets) {
@@ -474,12 +511,13 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     return { point: [x, z], name: "Waypoint" };
   };
   let chart;
+  // the map of a flight is drawn before it begins.
+  draw.chart = (region, pictures) => { chart = flightChart(button, town, region, pictures); };
   draw.releaseChart = () => { chart = null; };
-  draw.flight = (p, region) => {
+  draw.flight = (p) => {
     const fromGround = Boolean(last);
     last = null;
     opened = true;
-    chart ??= flightChart(button, town, region);
     chart(p, fromGround, draw.explorer);
   };
   return draw;

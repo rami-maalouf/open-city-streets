@@ -138,6 +138,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Z or Horn in the tuner | Sound the car horn. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
 | J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
+| L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
 | C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
 | T | Look at the CN Tower or return to your driving camera. |
@@ -172,6 +173,8 @@ Start driving or tap the speaker to enable sound. The speaker mutes everything. 
 | 98.1 Dub Harbour | Reggae and dub | Ferry Dub, Bathurst Riddim |
 | 92.5 Lakeshore Lounge | Bossa and lounge | Sunday Ferry Bossa, Canoe Slow |
 | 107.1 Club Lines | Techno and electro | Union Line Drive, Blue Night Platform |
+
+The other five cities play the same recordings on a station of their own, with names from the place. They stand under `radio` in `scene/<city>/location.js`.
 
 Each station cycles through two original instrumentals. The game streams one track at a time. The in-game artist names are fictional, and the music is synthesized from scratch rather than sampled from existing recordings. The [scores and synthesizers](scene/music/) need only uv and FFmpeg to render again. For example, run `uv run scene/music/islands.py` from the checkout to rebuild the Islands tracks, or `uv run scene/music/mixtapes.py` for the five newer stations.
 
@@ -259,6 +262,14 @@ Now and then a car breaks down on the rails of Queen Street while you drive free
 
 There is no clock and no score. The cross leaves the call to a city crew, and the crew also comes by itself after four minutes. Your own car keeps the tow away for as long as it stands on the tracks. The next call comes some minutes later at another of six stops between Augusta Avenue and Sherbourne Street. Races, flights, transit tours and online rooms have clear rails.
 
+### Watching a landing
+
+Every five minutes the scheduled service from Montréal comes in over the lake to Billy Bishop while you drive or walk. The first one appears half a minute after you start. A mark on the plane shows its flight number, and the map shows where it is. Try [HTO Park](https://playthe6ix.com/play/?start=hto) or Queens Quay for a clear view. Select the mark or press **L** to see where it is going and when it lands.
+
+Choose **Watch** to stand on the grass beside runway 08 with a long lens. Listen for the tires a moment after you see their smoke, because the sound needs time to reach you. **C** moves you closer to the runway or behind the plane. The simulation waits, so **Street** brings you back to the place you left.
+
+The flight is simulated and labelled that way. You see the last minute and a half over the lake, because Montréal is outside the map. Races, flights and transit tours have no marks. Live aircraft report their position and never a destination, so they have no route in the game.
+
 ## Flying
 
 Toronto loads the regional map and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
@@ -287,6 +298,7 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 | [ / ] | Slow down or fast-forward flight time one step. You can keep holding the throttle or banking while you click the multiplier beside the compass and choose a speed. |
 | 1 through 6 / 0 | Pick one of the six speeds in order. Press 0 to return to 1× immediately. |
 | L or Land | Start on final approach to the selected runway. Hold Space through touchdown until stopped. |
+| B or the flag beside the compass | Start a crosswind landing at Billy Bishop 08. The wind comes from the left or the right. |
 | G or A (Cross) | Toggle landing gear above 15 m. The gear follows altitude automatically until overridden and returns to automatic below 15 m. |
 | Space | Set a gentle glide and approach speed in the air. Brake on the runway. |
 | X or Reset | Return to the start of the runway, including after a crash. |
@@ -294,9 +306,13 @@ With power on, the Dash climbs toward 420 m and the A220 toward 610 m until you 
 | Q / T | Hold Q to look behind. Press T for the terminal while stopped or to frame the plane against a local landmark in flight. |
 | M | Pan and zoom the flight chart. Select **Toronto streets** and pick a road to return to the car. The small map shows the bearing and distance to the runway. |
 
-For a view over the wing, press **C** three times from Chase. The cabin softens the engine and wind. Listen for the runway rumble to fade at liftoff, the gear moving and the tyres touching down. Press **H** to hide the instruments for a photo.
+For the seat behind the wing, press **C** three times from Chase. The cabin softens the engine and wind. Listen for the runway rumble to fade at liftoff, the pump and the locks of the gear, the wheels on the runway and the spoilers behind them.
+
+After a landing, stop and press **J** or choose **Watch the landing**. You see the same approach again from the window seat, with the sounds of the gear and the touchdown at their moments. Drag to look around, press **C** for another camera and **Space** to pause. The simulation waits, so **Back to the aircraft** returns you to the place where you stopped. Press **H** to hide the instruments for a photo.
 
 When you approach a suitable runway, the instruments show the runway end ahead of you. If you drift, make a short correction in the direction shown. When the prompt returns to **Final approach**, hold **Space** through touchdown and braking. If you see **Go around**, release the brake, add power and climb. The prompts estimate where you will touch down and leave you in control.
+
+For a landing with a crosswind, press **B** on a flight in Toronto. A buoy in front of runway 08 sends up orange smoke. Read which way it drifts, because the same wind pushes your aircraft that way. The question at the top gives you time to decide before the hint appears. The windsock, the grass, the trees and the rain follow the same wind. An arrow on the map display of the cockpit gives its direction and its speed in knots.
 
 Choose 1×, 2× or 4× on the runway, even before moving. The setting carries through the assisted climb. At 65 m, 8×, 10× and 20× unlock. At 20×, ten minutes of flying takes 30 seconds. The airspeed gauge still shows the aircraft's actual speed. Brake, Land, Reset and leaving flight restore 1×. The game also returns to 1× on a low approach below 65 m, in a stall or during an automatic turn at the map edge.
 
@@ -306,7 +322,7 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 ## Driving and events
 
-Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
+Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit can reduce engine power by up to 28%, but it never changes how the car looks. Repairs are free. Changing vehicles also clears damage.
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
@@ -381,6 +397,14 @@ On a first visit the graphics card has to build every shader, one after the othe
 - Ask the card for nothing while it builds. An answer comes only after everything before it is done, and the first draw with a shader is such a question. The warm-up asks once, when the shaders are there. A large picture is a question too, because the page waits until the card has room for it, so send it with `warmup.send`. The pictures of a material and the shaders of its shade go ahead by themselves. Something that stops the page anyway, for example opening the sound, belongs into `warmup.aside`: it runs while the card is busy. Keep a canvas that is read again in normal memory, and let `createImageBitmap` unpack pictures.
 - Give each picture that is drawn aside the format of the main one, as the [mirrors](deck/mirrors.js) do.
 
+On a slow line the order of the files decides, so everything waits for its turn. The engine, the code and the models whose shaders wait for them go first. Then come [the streets that the first picture shows](deck/scenery.js), from near to far, ten files at a time. [The photographs](deck/photographs.js) of walls and roads arrive at half their size, and the full ones replace them after the start without a new shader. A new photograph needs its half: `uv run scene/photographs.py --half`. The hosted page [names every file of the start](hosting/preload.mjs), so that no file has to be read before the next one is asked for. At 10 Mbit/s this opens the city after 8 seconds instead of 16.
+
+A soft picture of the first view stands behind the word Loading from the first paint, and dissolves into the scene. Take it again when the start of a city looks different. The command needs the running game and writes one picture for a wide screen and one for an upright phone:
+
+```sh
+bun scene/stills.mjs http://127.0.0.1:8765/ deck
+```
+
 ## Rebuilding
 
 To grow Toronto, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms.
@@ -414,9 +438,11 @@ Blender writes its model to `target/city.glb`, which stays out of the repository
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
+The [flight deck](deck/airliner-cockpit.js) is one model with its own light. To rebuild `deck/cockpit.glb` and `deck/cockpit-light.webp`, run `uv run scene/cockpit/build.py` with Blender 5.3. It takes about six minutes, or half a minute with `--draft`.
+
 Exact Racing shares the same road cars. Its `tools/motors/garage.mjs` copies the three full meshes from this project. Run `bun tools/motors/specs.mjs --city` in Exact Racing to update this project's [chassis](logic/src/road_data.rs), tyre forces, gearbox, [speed planning data](deck/vehicle-data.js) and [chase view](deck/chase.js). Append `--check` to compare the shared files. The city [guide](deck/racing-line.js) estimates a clear route using the selected car's acceleration, grip, weather, damage and changes in elevation. It has no connection to the driver's steering controls.
 
-A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights, number plate and damaged positions.
+A parked car is one mesh. Traffic reuses its indices for the two rolling axles and lights. The first UV component distinguishes paint, trim and lamps, and the second marks the wheels. The player and nearby peers use the detailed rig. Glass, body geometry and brake hardware can be shared while each driver owns paint, lights and number plate.
 
 ## Verification
 
@@ -480,8 +506,8 @@ The trees in `scene/trees.json` come from two lists of the City of Toronto under
 
 The [TTC schedule feed](https://open.toronto.ca/dataset/ttc-routes-and-schedules/) from December 20, 2026 to January 2, 2027 supplies the streetcar routes, service destinations, stop positions and subway distances. The streetcar importer follows the most frequent rail pattern in each direction and skips replacement buses. It matches these patterns to local tracks. The streetcars and trains are original models. References include the [TTC floor plan](https://cdn.ttc.ca/-/media/Project/TTC/DevProto/Images/Home/Safety-and-Security/StreetCarCameras_v4.jpg) and [Flexity fleet photos](https://www.barraclou.com/bus/toronto/flexity.html).
 
-Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/city/`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin`, `scene/massing.json`, `scene/cover.webp` and `logic/src/skyline.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
+Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/city/`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin`, `scene/massing.json`, `scene/facts.json`, `scene/cover.webp`, `logic/src/skyline.bin`, `logic/src/ground.bin` and `logic/src/start.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
 
-[Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Granular Concrete](https://polyhaven.com/a/granular_concrete), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02) and [Urban Street 01](https://polyhaven.com/a/urban_street_01), which lights the portraits of the garage. The game computes its own sky and clouds. [ambientCG](https://ambientcg.com/) provides three more scans of asphalt under CC0: [026 A](https://ambientcg.com/a/Asphalt026A), [031](https://ambientcg.com/a/Asphalt031) and [032](https://ambientcg.com/a/Asphalt032).
+[Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Granular Concrete](https://polyhaven.com/a/granular_concrete), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02) and [Urban Street 01](https://polyhaven.com/a/urban_street_01), which lights the portraits of the garage. The rooms behind the windows are cut from its panoramas and the goods in the shops are drawn from its models. [`rooms.py`](scene/modules/rooms.py) and [`goods.py`](scene/modules/goods.py) name each one. The game computes its own sky and clouds. [ambientCG](https://ambientcg.com/) provides three more scans of asphalt under CC0: [026 A](https://ambientcg.com/a/Asphalt026A), [031](https://ambientcg.com/a/Asphalt031) and [032](https://ambientcg.com/a/Asphalt032).
 
 The [current fleet](deck/vehicle-credits.txt) uses original Blender geometry, with separate mobile and traffic versions. The local Three.js bundle includes the GLTF and HDR loaders under the [MIT license](deck/three-license.txt) and a [meshoptimizer decoder](deck/meshopt-license.txt) for the vehicle meshes. The cells of the city use the same decoder from `deck/meshopt.js`.

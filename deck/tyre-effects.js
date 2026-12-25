@@ -1,24 +1,32 @@
 import * as T from "./three.js";
-import { darkens, softLight } from "./air.js";
+import { darkens, edit, light } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 
-const capacity = 64;
+const capacity = 128;
 const clamp = n => Math.min(1, Math.max(0, n));
 
-// reuse the same soft-edged texture, rotating and stretching each puff independently.
+// one picture of smoke, which every puff turns and stretches: small clouds that fade out towards
+// the rim, so that no puff shows its outline.
 function haze(ctx, size) {
-  const random = randomStream(905);
-  for (let i = 0; i < 80; i++) {
-    const r = (i < 12 ? 0.25 : 0.06 + random() * 0.13) * size;
+  const random = randomStream(905), middle = size / 2;
+  for (let i = 0; i < 90; i++) {
+    const r = (i < 12 ? 0.24 : 0.07 + random() * 0.13) * size;
     const a = random() * Math.PI * 2;
-    const d = random() * (size / 2 - r);
-    const x = size / 2 + d * Math.cos(a), y = size / 2 + d * Math.sin(a);
+    const d = Math.sqrt(random()) * (middle - r);
+    const x = middle + d * Math.cos(a), y = middle + d * Math.sin(a);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, "#fff6");
+    g.addColorStop(0, "#fff3");
     g.addColorStop(1, "#fff0");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
   }
+  const rim = ctx.createRadialGradient(middle, middle, 0, middle, middle, middle);
+  for (const [at, amount] of [[0, 1], [0.35, 0.9], [0.6, 0.55], [0.8, 0.2], [1, 0]]) rim.addColorStop(at, "rgba(0,0,0," + amount + ")");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = rim;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = "source-over";
 }
 
 // water that a wheel throws aside: drops in lines that spread from the road, and the mist
@@ -61,9 +69,20 @@ function mistBatch(texture) {
   geometry.setAttribute("position", position);
   geometry.setAttribute("color", color);
   geometry.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array(capacity * 8), 2));
+  geometry.setAttribute("sunny", new T.Float32BufferAttribute(capacity * 4, 1));
   const mist = new T.Mesh(geometry, new T.MeshBasicMaterial({
     map: texture, vertexColors: true, transparent: true, depthWrite: false,
   }));
+  // the sky over a place lights a puff from all sides. sunny is the share of the sun that a
+  // corner takes, when no roof and no cloud stands in the way.
+  mist.material.onBeforeCompile = (shader) => {
+    shader.vertexShader = edit(shader.vertexShader, [
+      ["#include <common>", "#include <common>\n#include <light>\nattribute float sunny;"],
+      ["#include <color_vertex>", `#include <color_vertex>
+        vec3 here = (modelMatrix * vec4(position, 1.)).xyz;
+        vColor.rgb *= ambient(vec3(0.), here) + sunny * sunlight * sunReach(here);`],
+    ]);
+  };
   mist.name = "tyre-mist";
   mist.frustumCulled = false;
   mist.visible = false;
@@ -101,7 +120,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
     512,
   );
   marks.name = "tyre-marks";
-  marks.frustumCulled = false;
+  marks.frustumCulled = marks.visible = false;
   marks.count = 0;
   marks.setColorAt(0, new T.Color());
   const group = new T.Group();
@@ -115,7 +134,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
   function reset() {
     for (const cloud of clouds) cloud.life = 0;
     marks.count = cursor = plume = wait = vent = next = 0;
-    mist.visible = marking = false;
+    marks.visible = mist.visible = marking = false;
   }
 
   function mark(from, pressure) {
@@ -132,16 +151,17 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
     marks.setColorAt(cursor, shade.setScalar(0.004 + 0.07 * (1 - pressure) ** 2));
     cursor = (cursor + 1) % marks.instanceMatrix.count;
     marks.count = Math.min(marks.count + 1, marks.instanceMatrix.count);
-    marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true;
+    sendCrowd(marks);
     from.copy(point);
   }
 
-  function emit(x, y, z, vx, vy, vz, alpha, size, life, stretch, tint) {
+  // road is the height of the ground under a puff that rolls over it.
+  function emit(x, y, z, vx, vy, vz, alpha, size, life, stretch, tint, road = -Infinity) {
     const cloud = clouds[plume];
     plume = (plume + 1) % capacity;
     Object.assign(cloud, {
-      x, y, z, vx, vy, vz, alpha, size, life, stretch, tint,
-      age: 0, angle: random() * 6.28, spin: random() * 2.6 - 1.3, stands: false,
+      x, y, z, vx, vy, vz, alpha, size, life, stretch, tint, road,
+      age: 0, angle: random() * 6.28, spin: random() * 2.6 - 1.3, stands: false, dense: false,
     });
     return cloud;
   }
@@ -159,10 +179,10 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
   }
 
   function animate(dt, windX, windZ) {
-    softLight(mist.material.color);
-    const { position, color, uv } = mist.geometry.attributes;
+    const { position, color, uv, sunny } = mist.geometry.attributes;
     right.set(1, 0, 0).applyQuaternion(camera.quaternion);
     up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const sunRight = right.dot(light.sun.value), sunUp = up.dot(light.sun.value);
     let count = 0;
     for (const cloud of clouds) {
       if (!cloud.life || (cloud.age += dt) >= cloud.life) {
@@ -172,14 +192,17 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
       const t = cloud.age / cloud.life;
       cloud.x += dt * (cloud.vx * (1 - t) + windX * t);
       cloud.z += dt * (cloud.vz * (1 - t) + windZ * t);
-      cloud.y += dt * cloud.vy;
       // haze turns around its middle, and water stands on the road and shoots up.
-      const { stands } = cloud;
-      const width = cloud.size * (stands ? 1 - 0.75 * (1 - t) ** 3 : 0.32 + t);
+      const { stands, dense } = cloud;
+      const width = cloud.size * (stands ? 1 - 0.75 * (1 - t) ** 3 : dense ? 0.2 + 0.85 * t : 0.24 + 1.08 * Math.sqrt(t));
       const height = width * cloud.stretch;
+      // the road is in the way of a puff that grows, so it grows upwards.
+      cloud.y = Math.max(cloud.y + dt * cloud.vy, cloud.road + 0.6 * height);
       const angle = cloud.angle + cloud.age * cloud.spin;
       const c = Math.cos(angle), s = Math.sin(angle);
-      const alpha = cloud.alpha * (1 - t) ** 1.45;
+      // a puff in front of the lens would fill the whole picture, so it thins out there.
+      const near = dense ? clamp(point.set(cloud.x, cloud.y, cloud.z).distanceTo(camera.position) / (1.6 * width) - 0.5) : 1;
+      const alpha = cloud.alpha * (1 - t) ** 1.45 * near;
       const value = cloud.tint ** 2.2;
       for (let i = 0; i < 4; i++) {
         const u = i === 0 || i === 3 ? -1 : 1, v = i < 2 ? -1 : 1;
@@ -188,13 +211,17 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
         position.setXYZ(count, cloud.x + right.x * x + up.x * y,
           cloud.y + right.y * x + up.y * y, cloud.z + right.z * x + up.z * y);
         uv.setXY(count, (stands ? 0.75 : 0.25) + u / 4, (1 + v) / 2);
-        color.setXYZW(count++, value * 0.91, value * 0.96, value, alpha);
+        // the top of a puff takes the light, and its foot lies in the shade of the rest.
+        const lit = stands ? value : value * (0.84 + 0.16 * clamp(0.5 + y / height / 2));
+        color.setXYZW(count, lit * 0.91, lit * 0.96, lit, alpha);
+        // thick smoke is bright where the sun meets it. thin mist lets the sun through.
+        sunny.setX(count++, dense ? 0.72 * clamp(0.5 + 0.55 * ((x / width) * sunRight + (y / height) * sunUp)) : 0.3);
       }
     }
     mist.visible = count > 0;
     if (count) {
       mist.geometry.setDrawRange(0, count * 1.5);
-      color.needsUpdate = position.needsUpdate = uv.needsUpdate = true;
+      color.needsUpdate = position.needsUpdate = uv.needsUpdate = sunny.needsUpdate = true;
     }
     return mist.visible;
   }
@@ -231,14 +258,15 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
         if (wait > 0) continue;
         const strength = ink ? pressure : clamp((pace - 5) / 26 + slip * 0.75);
         const along = ink ? speed * 0.15 : -speed * 0.12;
-        const outward = side * (ink ? 0.32 : 1.3 + strength);
+        const outward = side * (ink ? 0.5 + 0.9 * random() : 1.3 + strength);
         const size = (0.64 + strength * 1.05) * (0.85 + random() * 0.3);
+        // burnt rubber is white and dense at the tyre and hangs in the air. water and snow fall down again.
         emit(point.x, point.y + 0.15, point.z, along * s + outward * c,
-          (rain ? 0.32 : 0.72) + 0.48 * strength, -along * c + outward * s,
-          strength * (rain ? 0.58 : 0.85), size, rain ? 0.42 : snow ? 0.58 : 0.72,
-          rain ? 0.48 : snow ? 0.7 : 0.88, snow ? 1.1 : rain ? 0.6 : 0.8);
+          (rain ? 0.32 : snow ? 0.72 : 0.35) + 0.48 * strength, -along * c + outward * s,
+          strength * (rain ? 0.58 : 0.85), size, rain ? 0.42 : snow ? 0.58 : 1.3 + 0.7 * random(),
+          rain ? 0.48 : snow ? 0.7 : 0.85, snow ? 1.1 : rain ? 0.6 : 0.97, point.y).dense = ink;
       }
-      if (wait <= 0) wait += rain ? 0.057 : snow ? 0.076 : 0.093;
+      if (wait <= 0) wait += rain ? 0.057 : snow ? 0.076 : 0.036;
     } else wait = 0;
     marking = ink;
     if (pool) {

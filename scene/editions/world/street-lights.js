@@ -1,8 +1,9 @@
 import * as T from "./three.js";
+import { sendCrowd } from "./crowds.js";
 import { lampLayout } from "./lamp-layout.js";
+import { aroundCore, lampSquare as span } from "./street-finish.js";
 
-const span = 1536,
-  pixels = 512,
+const pixels = 512,
   metres = span / pixels;
 const scale = new T.Vector3();
 
@@ -59,7 +60,7 @@ function bulbs(darkness) {
 // project warm and cool light onto the existing pavement, preserving paint,
 // camber and snow. blue carries the road level to avoid lighting a bridge
 // from below. only differences within a single crossing matter here.
-function pavement(asphalt, darkness) {
+function pavement() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = pixels;
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -68,49 +69,8 @@ function pavement(asphalt, darkness) {
   texture.flipY = false;
   texture.generateMipmaps = false;
   texture.minFilter = T.LinearFilter;
-  const origin = new T.Vector2();
-  const original = asphalt.onBeforeCompile,
-    key = asphalt.customProgramCacheKey;
-  asphalt.customProgramCacheKey = () => "regional-street-light";
-  asphalt.onBeforeCompile = function (shader, renderer) {
-    original.call(this, shader, renderer);
-    Object.assign(shader.uniforms, {
-      lampField: { value: texture },
-      lampOrigin: { value: origin },
-      lampDusk: darkness,
-    });
-    shader.vertexShader =
-      "varying vec3 lampPoint;\n" +
-      shader.vertexShader.replace(
-        "#include <project_vertex>",
-        "#include <project_vertex>\n lampPoint=(modelMatrix*vec4(transformed,1.)).xyz;",
-      );
-    shader.fragmentShader =
-      `
-      varying vec3 lampPoint;
-      uniform sampler2D lampField;
-      uniform vec2 lampOrigin;
-      uniform float lampDusk;
-    ` +
-      shader.fragmentShader.replace(
-        "#include <emissivemap_fragment>",
-        `
-      #include <emissivemap_fragment>
-      if(lampDusk>0.){
-        vec2 field=(lampPoint.xz-lampOrigin)/${span}.0;
-        vec3 pools=texture2D(lampField,field).rgb;
-        float level=abs(fract(lampPoint.y*.015625-pools.b)-.5)*64.;
-        float reach=1.-smoothstep(360.,620.,length(lampPoint-cameraPosition));
-        float spill=reach*(1.-smoothstep(2.3,5.5,level));
-        vec3 light=pools.r*vec3(1.50,.78,.28)+pools.g*vec3(1.26,1.07,.80);
-        totalEmissiveRadiance+=diffuseColor.rgb*light*spill*lampDusk;
-      }
-    `,
-      );
-  };
-  asphalt.needsUpdate = true;
-
-  const bytes = frame.data;
+  const origin = aroundCore.lampOrigin.value, bytes = frame.data;
+  aroundCore.lampField.value = texture;
   return {
     reset(x, z) {
       origin.set(x - span * 0.5, z - span * 0.5);
@@ -140,16 +100,15 @@ function pavement(asphalt, darkness) {
       texture.needsUpdate = true;
     },
     dispose() {
-      asphalt.onBeforeCompile = original;
-      asphalt.customProgramCacheKey = key;
-      asphalt.needsUpdate = true;
+      aroundCore.lampField.value = null;
+      aroundCore.lampDusk.value = 0;
       texture.dispose();
     },
   };
 }
 
-export function createStreetLights({ scene, data, roads, height, asphalt }) {
-  const darkness = { value: 0 };
+export function createStreetLights({ scene, data, roads, height }) {
+  const darkness = aroundCore.lampDusk;
   const poles = fixtures(),
     halo = bulbs(darkness);
   poles.name = "regional lamp posts";
@@ -159,7 +118,7 @@ export function createStreetLights({ scene, data, roads, height, asphalt }) {
     part.count = 0;
     scene.add(part);
   }
-  const field = pavement(asphalt, darkness);
+  const field = pavement();
   const lamps = lampLayout(data, roads, height);
   const cache = new Map();
   const matrix = new T.Matrix4(),
@@ -212,18 +171,16 @@ export function createStreetLights({ scene, data, roads, height, asphalt }) {
       field.stamp(x, p.y, z, p.amber, p.size);
     }
     field.commit();
-    poles.instanceMatrix.needsUpdate =
-      halo.instanceMatrix.needsUpdate =
-      halo.instanceColor.needsUpdate =
-        true;
+    sendCrowd(poles);
+    sendCrowd(halo);
   }
   function update(camera, dark) {
     const { x, y, z } = camera.position;
     const close = roads.gap(x, z) > -740 && y - height(x, z) < 670;
     darkness.value = close ? dark : 0;
-    poles.visible = close;
-    halo.visible = close && dark > 0;
-    if (!poles.visible) return;
+    poles.visible = close && poles.count > 0;
+    halo.visible = close && dark > 0 && halo.count > 0;
+    if (!close) return;
     const moved = (x - cx) ** 2 + (z - cz) ** 2 > 60 ** 2;
     if (moved) move(x, z);
     if (!moved && !pending.length) return;

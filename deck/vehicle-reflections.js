@@ -52,7 +52,12 @@ export function skylineProfile(rooflines) {
     });
     texture.needsUpdate = true;
   }
-  return { update, texture, centre };
+  // whether a wall stands between the centre and a place, which is given as the way to it.
+  function hides(x, y, z) {
+    const far = Math.hypot(x, z), at = 4 * (Math.floor(Math.atan2(z, x) * scale + bins) % bins);
+    return data[at] > (255 * y) / Math.hypot(far, y) && (data[at + 1] / 255) * range < far - 2;
+  }
+  return { update, hides, texture, centre };
 }
 
 // what the road throws at a car, and how much of it stays: grey dust, the sand of a desert, or
@@ -62,7 +67,7 @@ const slush = [0.42, 0.42, 0.43, 0.42];
 
 export function vehicleReflections(rooflines, lamps, car) {
   const profile = skylineProfile(rooflines);
-  const points = Array.from({ length: 4 }, () => new T.Vector3());
+  const points = Array.from({ length: 8 }, () => new T.Vector3());
   const colours = points.map(() => new T.Color());
   const centre = new T.Vector3();
   const uniforms = {
@@ -71,6 +76,7 @@ export function vehicleReflections(rooflines, lamps, car) {
     carLamps: { value: points },
     carLampTints: { value: colours },
     carLights: lamps.brightness,
+    ...lamps.uniforms,
     carIndoors: { value: false },
     frame: { value: car.matrixWorld },
     dirt: { value: [0, 0, 0, 0] },
@@ -105,7 +111,7 @@ export function vehicleReflections(rooflines, lamps, car) {
     if (uniforms.carLights.value === 0 || (lastLamps === lamps.version && lastProfile === profile.texture.version)) return;
     lastLamps = lamps.version;
     lastProfile = profile.texture.version;
-    const near = lamps.near(position, 34, points.length);
+    const near = lamps.near(position, 75, 2 * points.length).filter(([x, y, z]) => !profile.hides(x - position.x, y - position.y - 1, z - position.z));
     points.forEach((point, i) => {
       if (near[i]) point.fromArray(near[i]);
       colours[i].setRGB(...(near[i] ? tints[near[i][3]] : [0, 0, 0]));

@@ -4,6 +4,7 @@ import { transfer } from "./traffic-contact.js";
 import { reportImpact } from "./drive-controls.js";
 import * as T from "./three.js";
 import { darkens, glows } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { aroundEye, follow } from "./motion.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
@@ -169,7 +170,10 @@ export function createTraffic(scene, life, cars, services, broken) {
     model.headlight = lampPosition(model.front, 1);
     model.taillight = lampPosition(model.rear, -1);
     model.indicator = lampPosition(model.rear, -1, 0.765);
-    model.roof = new T.Box3().setFromBufferAttribute(car.geometry.attributes.position).max.y;
+    const { min, max } = new T.Box3().setFromBufferAttribute(car.geometry.attributes.position);
+    model.roof = max.y;
+    // what moves with the car, from just above the road up to a lamp on its roof: its middle and half of its size.
+    model.box = [[0, 0.17 + max.y / 2, (min.z + max.z) / 2], [max.x + 0.06, 0.13 + max.y / 2, (max.z - min.z) / 2 + 0.08]];
     model.front = batch(model.front, lensMaterial);
     model.back = batch(model.rear, lensMaterial);
     return model;
@@ -245,6 +249,7 @@ export function createTraffic(scene, life, cars, services, broken) {
           add(signalMesh, color === "red" ? red : off, 0, 0.86, 0);
         }
       }
+      sendCrowd(signalMesh);
     }
     // the traffic batches span the city and cannot be culled as a unit. only
     // skip drawing, after movement and contacts. leave room for headlight spill.
@@ -274,7 +279,7 @@ export function createTraffic(scene, life, cars, services, broken) {
       obj.position.set(c.x, (c.roadY ?? 0) + 0.018, c.z);
       obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz) - (c.recovery?.angle ?? 0), 0, "YXZ");
       obj.updateMatrix();
-      follow(c, obj.matrix, [0, 0.9, 0], [1.1, 0.86, 2.5]);
+      follow(c, obj.matrix, ...m.box);
       add(
         m.shapes[0],
         c.beacon ? amberPaint : suv ? crossover[Math.floor(c.style / 4)] : taxi ? yellow : paints[c.style % paints.length],
@@ -326,12 +331,7 @@ export function createTraffic(scene, life, cars, services, broken) {
         }
     }
     count = fleet.length;
-    for (const mesh of meshes) {
-      mesh.visible = !!mesh.count;
-      if (!mesh.visible) continue;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    for (const mesh of meshes) if (mesh !== signalMesh) sendCrowd(mesh);
     return count > 0 || signalMesh.count > 0;
   }
   scene.add(root);

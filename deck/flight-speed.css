@@ -4,6 +4,8 @@
   gap: 6px;
 }
 .flight-time {
+  display: flex;
+  gap: 4px;
   pointer-events: auto;
   letter-spacing: 0;
 }
@@ -25,8 +27,12 @@
   width: 65px;
   border-radius: 18px;
 }
-.flight-speed svg {
+.flight-time > button svg {
   color: #84f4dc;
+}
+[data-testid="world"] .flight-time .flight-wind {
+  width: 36px;
+  border-radius: 18px;
 }
 [data-testid="world"] .flight-time button:hover:enabled,
 [data-testid="world"] .flight-time .flight-speed[aria-expanded="true"] {
@@ -91,22 +97,16 @@
     height: 32px;
     font-size: 13px !important;
   }
+  [data-testid="world"] .flight-time .flight-wind {
+    width: 32px;
+    height: 32px;
+  }
 }
 @media (max-width: 685px), (max-height: 520px) {
   .flight-speed-panel {
     left: auto;
     right: 0;
     transform: none;
-  }
-}
-@media (min-width: 561px) and (max-width: 685px) and (max-height: 520px) {
-  [data-flight="true"] .flight-bearing {
-    right: 10px;
-  }
-}
-@media (max-width: 560px) {
-  .flight-speed-panel {
-    right: -48px;
   }
 }
 @media (max-width: 410px) {

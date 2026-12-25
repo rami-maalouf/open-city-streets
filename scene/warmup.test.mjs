@@ -7,7 +7,7 @@ import { createWarmup } from "../deck/warmup.js";
 // a graphics card that notes what it gets. it is busy until busy is false, and a shader is
 // translated once translated is true.
 function card() {
-  const seen = { compiled: [], drawn: [], pictures: [], busy: false, translated: true };
+  const seen = { compiled: [], drawn: [], pictures: [], targets: [], busy: false, translated: true };
   const programs = new Map();
   const gl = {
     SIGNALED: 1,
@@ -23,6 +23,7 @@ function card() {
     getRenderTarget: () => null,
     setRenderTarget() {},
     initTexture: (picture) => seen.pictures.push(picture),
+    initRenderTarget: ({ width, height }) => seen.targets.push([width, height]),
     properties: { get: (material) => ({ programs: programs.get(material) }) },
     compile(shown, eye, scene = shown) {
       const lights = [];
@@ -57,8 +58,28 @@ function stand(...objects) {
     await asked.promise;
     asked = Promise.withResolvers();
   };
-  return { scene, seen, warmup, picture, closing };
+  return { scene, seen, warmup, renderer, picture, closing };
 }
+
+test("the shade of the city stays while the card builds the shader of another shade", async () => {
+  const { scene, seen, warmup, renderer, picture } = stand(box("tower")), sun = scene.children.at(-1), map = new T.WebGLRenderTarget(8, 8);
+  sun.shadow.map = map;
+  const used = [];
+  // three.js draws the shade once and puts the wish back.
+  renderer.render = () => {
+    used.push(sun.shadow.map);
+    renderer.shadowMap.needsUpdate = false;
+  };
+  warmup.ready();
+  await picture();
+  await warmup.add([Object.assign(box("house"), { castShadow: true })]);
+  expect(used.length).toBeGreaterThan(0);
+  for (const other of used) expect([other === map, other.width]).toEqual([false, 1]);
+  // the card made it before a surface could read it, once and in its small size.
+  expect(seen.targets).toEqual([[1, 1]]);
+  expect(sun.shadow.map).toBe(map);
+  expect(renderer.shadowMap.needsUpdate).toBeFalsy();
+});
 
 test("the first picture waits until the card has every shader, also of what is hidden", async () => {
   const garage = box("garage");
@@ -92,6 +113,17 @@ test("the card gets the next shaders once it is done with the last ones", async 
   expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
 });
 
+test("the card also builds the shader of a mesh that is still empty", async () => {
+  const road = box("road"), numbers = (list) => new T.Float32BufferAttribute(list, 3);
+  road.geometry = new T.BufferGeometry().setAttribute("position", numbers([])).setAttribute("color", numbers([]));
+  const { seen, warmup, picture } = stand(road);
+  warmup.ready();
+  await picture();
+  const { attributes } = seen.last.find(({ name }) => name === "road").geometry;
+  expect(Object.values(attributes).map(({ count, array }) => [count, array.length])).toEqual([[3, 9], [3, 9]]);
+  expect(road.geometry.attributes.position.count).toBe(0);
+});
+
 test("pictures travel between the shaders, and never more than the card has room for", async () => {
   const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
   warmup.ready();
@@ -122,6 +154,35 @@ test("the pictures of a surface go ahead of its shader", async () => {
   seen.busy = false;
   await picture();
   expect([large(), seen.drawn.flat().length]).toEqual([3, 4]);
+});
+
+test("behind a dialog the card gets as much as before the first picture", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  expect(warmup.ready()).toBe(true);
+  const houses = (name) => ["red", "blue", "green"].map((color, i) => box(name + i, { color, roughness: i / 4 })), before = seen.drawn.length;
+  await warmup.add(houses("one"));
+  const slow = seen.drawn.length - before;
+  warmup.rest(true);
+  await warmup.add(houses("two"));
+  const quick = seen.drawn.length - before - slow;
+  warmup.rest(false);
+  await warmup.add(houses("three"));
+  expect([slow, quick, seen.drawn.length - before - slow - quick]).toEqual([3, 1, 3]);
+});
+
+test("through waits until the card has done what it got before", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  seen.busy = true;
+  let through = false;
+  const done = warmup.through().then(() => (through = true));
+  await Bun.sleep(30);
+  expect(through).toBe(false);
+  seen.busy = false;
+  await done;
 });
 
 test("the page does its own work while the card is busy", async () => {

@@ -1,4 +1,5 @@
 import { flightAirline } from "./airlines.js";
+import { windButton, windOf } from "./crosswind.js";
 import { approachPrompt, finalApproach, runwayGeometry, runwayTrack } from "./approach.js";
 import { mobile } from "./mobile.js";
 import { place } from "./location.js";
@@ -8,8 +9,23 @@ import { createFlightSpeed, rates } from "./flight-speed.js";
 
 const heading = (angle) => ((Math.round((angle * 180) / Math.PI + 90) % 360) + 360) % 360;
 const bearing = (angle) => String(heading(angle) || 360).padStart(3, "0") + "°";
+let strips;
 
-export function flightPose(raw, runways, previous) {
+// where the runway of this flight lies, seen from the nose. the map of the cockpit draws it.
+export function runwayAhead(p) {
+  const { strip, runway } = finalApproach(p, strips) ?? runwayTrack(p, strips[p.runway]);
+  const way = runway === strip.end ? -1 : 1, from = way < 0 ? strip.length : 0;
+  const x = strip.x + strip.dx * from - p.x, z = strip.z + strip.dz * from - p.z;
+  const s = Math.sin(p.heading), c = Math.cos(p.heading);
+  return {
+    name: strip.code + " " + runway,
+    right: x * c + z * s,
+    ahead: x * s - z * c,
+    bearing: Math.atan2(way * (strip.dx * c + strip.dz * s), way * (strip.dx * s - strip.dz * c)),
+  };
+}
+
+export function flightPose(raw, runways, previous, wind) {
   if (!raw) return null;
   const fields = raw.split(",").map(Number);
   if ((fields.length !== 16 && fields.length !== 20) || !fields.every(Number.isFinite)) return null;
@@ -60,6 +76,7 @@ export function flightPose(raw, runways, previous) {
     airport: runways?.[runway]?.code ?? (type === 1 ? "YYZ" : "YTZ"),
   };
   pose.airline = flightAirline(pose.airport, pose, previous);
+  pose.wind = windOf(wind);
   return pose;
 }
 
@@ -82,6 +99,7 @@ export function createInstruments(view, signal) {
   const speed = createFlightSpeed(box, signal, (rate) => {
     tapKey(view.parentElement, "Digit" + (rates.indexOf(rate) + 1));
   });
+  if (!place.regional) box.querySelector(".flight-time").append(windButton());
   const find = (s) => box.querySelector(s);
   const airspeed = find(".airspeed"),
     altitude = find(".altitude"),
@@ -101,8 +119,7 @@ export function createInstruments(view, signal) {
   }
   const service = find(".service");
   const wheels = find(".gear-state");
-  let strips,
-    arriving = false,
+  let arriving = false,
     previous;
   function render(p) {
     speed(p);
@@ -211,7 +228,7 @@ export const flightBounds = [-14400, -8800, 8600, 25700];
 
 // the full chart shows the flight boundary. the inset follows the aircraft. town has the
 // streets, see deck/town-map.js.
-export function flightChart(button, town, region) {
+export function flightChart(button, town, region, pictures) {
   const canvas = button.querySelector("canvas"),
     ctx = canvas.getContext("2d");
   const address = button.querySelector(".street");
@@ -227,10 +244,10 @@ export function flightChart(button, town, region) {
   g.scale(density, density);
   g.fillStyle = "#174968";
   g.fillRect(0, 0, airWidth, airHeight);
-  const tileWidth = (region.width * region.step) / region.tiles.length;
-  region.tiles.forEach((t, i) =>
+  const tileWidth = (region.width * region.step) / pictures.length;
+  pictures.forEach((picture, i) =>
     g.drawImage(
-      t.image,
+      picture,
       airWest - region.west + tileWidth * i,
       region.north - airNorth,
       tileWidth,

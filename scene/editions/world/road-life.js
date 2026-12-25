@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { darkens } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { aroundEye } from "./motion.js";
 import { splitWheels } from "./wheels.js";
 import { place } from "./location.js";
@@ -164,7 +165,7 @@ function neighborhood(pose, roads, data, clear) {
           k = refs[q + 1],
           id = r * 1000000 + k;
         if (segments.has(id)) continue;
-        const [name, width, layer, one, line] = data.roads[r];
+        const [name, width, layer, one, line] = data.roads.at(r);
         const x = line[k],
           z = line[k + 1],
           u = line[k + 2],
@@ -278,7 +279,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     120,
   );
   const crowns = batch(dubai ? palm() : canopy(), leaf, 160);
-  const boards = new T.Mesh(new T.BufferGeometry(), atlas.material);
+  // it has its parts from the start, so the card prepares the shader that the first sign needs.
+  const panels = (points, uv) => {
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  const boards = new T.Mesh(panels([], []), atlas.material);
   boards.frustumCulled = false;
   root.add(boards);
   // a car is its body and the lenses of both ends, which are pieces of the body that shine.
@@ -309,10 +318,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     mesh.setMatrixAt(mesh.count, unit.matrix);
     if (tint != null) mesh.setColorAt(mesh.count, color.setHex(tint));
     mesh.count++;
-  }
-  function upload(mesh) {
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   function decorate({ near, blocks, available }) {
@@ -436,13 +441,9 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         }
       }
     }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    geometry.computeVertexNormals();
     boards.geometry.dispose();
-    boards.geometry = geometry;
-    fixed.forEach(upload);
+    boards.geometry = panels(vertices, uv);
+    fixed.forEach(sendCrowd);
   }
 
   let local,
@@ -584,7 +585,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
     const dark = sunlight(hour).lights;
     lamps.color.setScalar(0.4 + dark * 3.2);
-    pools.visible = dark > 0.04;
+    pools.visible = dark > 0.04 && pools.count > 0;
     pools.material.opacity = dark * 0.22;
     atlas.material.emissiveIntensity = 0.1 + dark * (0.42 + 0.2 * (activity?.walking ?? 1));
     tick -= dt;
@@ -603,6 +604,6 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       }
       draw(v, dark);
     }
-    moving.forEach(upload);
+    moving.forEach(sendCrowd);
   };
 }

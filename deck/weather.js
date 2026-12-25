@@ -6,6 +6,7 @@ import { smooth } from "./time.js";
 import { addLayer } from "./layers.js";
 import { snowTracks } from "./snow-tracks.js";
 import { worldPoint } from "./lean.js";
+import { wind as air } from "./wind.js";
 
 // flight weather follows the same ceiling even when the device skips 3d clouds.
 export const cloudBase = 202, cloudTop = 356;
@@ -20,6 +21,7 @@ function precipitation(count, uniforms) {
     vertexShader: `
       uniform float weatherTime;
       uniform float snow;
+      uniform vec2 breeze, blown;
       varying vec2 point;
       varying float opacity;
       void main() {
@@ -27,9 +29,10 @@ function precipitation(count, uniforms) {
         vec3 box = vec3(53., 28., 53.);
         float mass = fract(seed.z*12.17 + seed.y*9.1);
         float phase = weatherTime * (.7 + .5 * mass) + seed.z*42.;
-        vec3 drift = vec3(1.18*weatherTime + .67*sin(phase), -.97*weatherTime*(1.+mass), .69*weatherTime + .46*cos(phase*1.18));
-        vec3 velocity = vec3(1.93,-14.-mass*6.,.73);
-        vec3 delta = mix(velocity*weatherTime, drift, snow);
+        vec3 drift = vec3(1.4*blown.x + .67*sin(phase), -.97*weatherTime*(1.+mass), 1.4*blown.y + .46*cos(phase*1.18));
+        // the wind of the leaves carries the drops along.
+        vec3 velocity = vec3(1.84*breeze.x,-14.-mass*6.,1.84*breeze.y);
+        vec3 delta = mix(vec3(blown.x,velocity.y*weatherTime,blown.y), drift, snow);
         vec3 relative = mod((seed+.5)*box + delta - cameraPosition,box)-box*.5;
         float depth = length(relative);
         vec3 centre = mat3(viewMatrix) * relative;
@@ -135,10 +138,10 @@ const finish = `
       #ifdef LAWN_SNOW
         cover *= 1.-.42*wheels.g;
       #endif
-      #ifdef RUNWAY_SNOW
-        cover *= clamp(.13+lumps*.46,.02,.42);
-      #endif
       #ifdef WHEEL_SNOW
+      // an airfield is swept, and no wheel leaves a track there.
+      if (swept>0.) cover *= clamp(.13+lumps*.46,.02,.42);
+      else {
         float tracks = max(wheels.r,wheels.g);
         if(weatherWorld.y>.09) tracks=0.;
         float compressed = smoothstep(.0,1.,tracks+clamp(tracks*4.,0.,1.)*(lumps*.39+.037+grit*.25));
@@ -148,6 +151,7 @@ const finish = `
           cover *= .36;
         #endif
         roughnessFactor = mix(roughnessFactor,.29,compressed);
+      }
       #endif
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.87,.94,1.)*level,cover);
       roughnessFactor = mix(roughnessFactor,.87,cover);
@@ -166,10 +170,13 @@ const finish = `
   }
 `;
 
+// the asphalt and the lines of an airfield. they run the shader of the roads.
+const isAirfield = ({ name, polygonOffset }) => polygonOffset && ["asphalt", "white", "yellow"].includes(name);
+
 function surfaceKind(node) {
   const material = node.material;
   if (!material?.isMeshStandardMaterial) return;
-  if (material.polygonOffset && ["asphalt", "white", "yellow"].includes(material.name)) return "runway";
+  if (isAirfield(material)) return "road";
   switch (material.name) {
     case "asphalt":
       return "road";
@@ -196,9 +203,8 @@ export function coat(shader, kind) {
   const flags = {
     path: "#define WET\n#define STREET\n#define PATH_SNOW",
     lawn: "#define LAWN_SNOW",
-    runway: "#define WET\n#define RUNWAY_SNOW",
-    road: "#define WET\n#define STREET\n#define WHEEL_SNOW",
-    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW",
+    road: "#define WET\n#define STREET\n#define WHEEL_SNOW\nuniform float swept;",
+    paint: "#define WET\n#define WHEEL_SNOW\n#define PAINT_SNOW\nconst float swept = 0.;",
     cap: "",
   };
   shader.fragmentShader =
@@ -243,6 +249,9 @@ export function createWeather(scene, renderer, city) {
     snow: { value: 0 },
     rain: { value: 0 },
     falling: { value: 0 },
+    breeze: air.breeze,
+    // how far the wind has carried the drops.
+    blown: { value: new T.Vector2() },
   };
   const particleCount = compact ? 9000 : 16500;
   const particles = precipitation(particleCount, uniforms);
@@ -253,13 +262,13 @@ export function createWeather(scene, renderer, city) {
     const m = node.material;
     const kind = surfaceKind(node);
     if (!kind || saved.has(m)) return;
-    saved.set(m, addLayer(m, kind, uniforms, (shader) => coat(shader, kind)));
+    const numbers = kind === "road" ? { ...uniforms, swept: { value: +isAirfield(m) } } : uniforms;
+    saved.set(m, addLayer(m, kind, numbers, (shader) => coat(shader, kind)));
   }
   city.dress(prepare);
-  // the rest of the scene, once it is there.
-  const dress = () => scene.traverse(prepare);
-  let airports = false,
-    active, cover = 0, wet = 0;
+  // the rest of the scene, once it is there, or parts that come later.
+  const dress = (parts = scene) => parts.traverse(prepare);
+  let active, cover = 0, wet = 0;
   // the first weather of a visit is there at once. later ones arrive.
   const towards = (now, aim, seconds, dt) => {
     const next = active === undefined ? aim : now + (aim - now) * (1 - Math.exp(-dt / seconds));
@@ -272,10 +281,6 @@ export function createWeather(scene, renderer, city) {
   }
   // sky.js works out the light from what this leaves in the shared light.
   function update(camera, dt, kind, flight, eye, wind) {
-    if (flight && !airports) {
-      scene.traverse(prepare);
-      airports = true;
-    }
     if (active !== kind && active === "snow") tracks.reset();
     const snow = kind === "snow",
       rain = kind === "rain";
@@ -305,7 +310,10 @@ export function createWeather(scene, renderer, city) {
     light.cloudDrift.value.y += dt * 14;
     light.snowfall.value = +snow;
     if (!cloudy) return false;
-    if (particles.visible) uniforms.weatherTime.value += dt;
+    if (particles.visible) {
+      uniforms.weatherTime.value += dt;
+      uniforms.blown.value.addScaledVector(air.breeze.value, 1.84 * dt);
+    }
     if (snow && (!flight || flight.y < 80)) tracks.update(camera, flight ? null : eye, dt);
     return particles.visible;
   }

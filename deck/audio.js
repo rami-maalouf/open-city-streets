@@ -1,5 +1,6 @@
 import { audioSettings, createRadio } from "./radio.js";
 import { streetAudio } from "./street-audio.js";
+import { airframeAudio } from "./airframe-audio.js";
 import { flightMix } from "./flight-audio.js";
 import { wheelAudio } from "./wheel-audio.js";
 
@@ -41,6 +42,7 @@ export function createAudio(button, signal) {
     electric,
     rolling,
     tread,
+    body,
     lastImpact = 0;
   const settings = audioSettings();
   const radio = createRadio(button.closest(".road-view"), signal, settings, enable, horn);
@@ -48,6 +50,7 @@ export function createAudio(button, signal) {
   let current,
     previous,
     cabin,
+    away = null,
     lastShift = -1,
     nextFoot = 0,
     left = false,
@@ -157,12 +160,17 @@ export function createAudio(button, signal) {
     electric.connect(hum);
     electric.start();
     tread = wheelAudio(audio, output, noise);
+    body = airframeAudio(audio, output, noise);
     noise.start();
     return audio;
   }
   // the knocks of the wheels come from the same frame that moves the car.
   function wheels(ride, pose, inside) {
     if (settings.enabled && settings.effects && audio && !paused && !document.hidden) tread.roll(ride, pose, inside);
+  }
+  // the same for the parts of an aircraft.
+  function parts(moved, pose) {
+    if (settings.enabled && settings.effects && audio && !paused && !document.hidden && !away) body.update(moved, pose, cabin);
   }
   // one panned wash follows the closest moving traffic, even outside the camera frustum.
   let nextStreet = 0;
@@ -234,14 +242,17 @@ export function createAudio(button, signal) {
     }
     previous = p;
   }
-  function flightView(view) {
+  // far tells an ear on the ground how many metres away the aircraft was, and how much higher it
+  // sounds while it comes closer.
+  function flightView(view, far = null) {
+    away = far;
     if (view === cabin) return;
     cabin = view;
     // the camera can change even while the plane is parked and its pose is idle.
     if (current?.verticalSpeed !== undefined) update(current);
   }
   function fly(p, before, now) {
-    const mix = flightMix(p, cabin, before);
+    const mix = flightMix(p, cabin, before, away);
     harmonics.gain.setTargetAtTime(1, now, 0.05);
     motor.frequency.setTargetAtTime(mix.pitch, now, 0.16);
     bass.frequency.setTargetAtTime(mix.pitch * 0.5, now, 0.18);
@@ -255,16 +266,11 @@ export function createAudio(button, signal) {
 
     if (mix.touchdown !== null) {
       const sink = mix.touchdown;
-      pulse(bump, 0.4 + 0.8 * sink, 0.24);
-      tone(76, 0.028 + 0.055 * sink, now, 0.21);
-      tyrePitch.setValueAtTime(850, now);
-      tyrePitch.exponentialRampToValueAtTime(1540, now + 0.15);
+      tyrePitch.setValueAtTime(cabin ? 640 : 850, now);
+      tyrePitch.exponentialRampToValueAtTime(cabin ? 1050 : 1540, now + 0.15);
       pulse(tyres, (0.24 + 0.23 * sink) * mix.exposure, 0.19);
     } else if (mix.liftoff) {
       pulse(shoe, 0.23, 0.13);
-    } else if (mix.gearMoved) {
-      pulse(shoe, 0.38, 0.29);
-      pulse(metal, 0.091 * mix.exposure, 0.12);
     }
   }
   function update(p, relocated = false) {
@@ -272,6 +278,8 @@ export function createAudio(button, signal) {
     const before = current;
     if ((before?.verticalSpeed !== undefined || before?.kind) && p.verticalSpeed === undefined && !p.kind) {
       cabin = undefined;
+      away = null;
+      body?.rest();
       if (audio) rumble.setTargetAtTime(0, audio.currentTime, 0.06);
     }
     if (audio && before?.state === 4 && p.state !== 4) {
@@ -493,6 +501,7 @@ export function createAudio(button, signal) {
     rail,
     street,
     wheels,
+    parts,
     // look says what the walker stands on.
     walkOn(look) {
       footing = look;

@@ -53,7 +53,7 @@ function obstructions(roads, data, chunk) {
       for (let n = 0; n < near.refs.length; n += 2) {
         const r = near.refs[n],
           k = near.refs[n + 1],
-          [, width, layer, , p] = data.roads[r];
+          [, width, layer, , p] = data.roads.at(r);
         if (layer < 0) continue;
         const x = p[k],
           z = p[k + 1],
@@ -89,7 +89,7 @@ export function lampLayout(data, roads, height) {
     for (let n = 0; n < refs.length; n += 2) {
       const r = refs[n],
         k = refs[n + 1],
-        road = data.roads[r];
+        road = data.roads.at(r);
       const [, width, layer, one, p] = road;
       // a divided avenue can be surveyed as two narrow one-way carriageways.
       if (

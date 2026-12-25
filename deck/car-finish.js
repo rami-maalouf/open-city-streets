@@ -1,5 +1,6 @@
 import * as T from "./three.js";
 import { light } from "./air.js";
+import { poolsAt } from "./lamps.js";
 import { mirrorStreet } from "./street-finish.js";
 
 // what the player's car is made of: paint over metal flakes with a clear coat, glass, carbon,
@@ -43,7 +44,7 @@ const mirrors = `
   uniform mat4 frame;
   uniform sampler2D roofline;
   uniform vec4 traits, dirt;
-  uniform vec3 lensAt, lensSize, hull, profileCentre, carLamps[4], carLampTints[4];
+  uniform vec3 lensAt, lensSize, hull, profileCentre, carLamps[8], carLampTints[8];
   uniform vec4 lines[6];
   uniform float carLights;
   uniform bool carIndoors;
@@ -52,21 +53,27 @@ const mirrors = `
   // the slope of the water on it.
   vec2 drop = vec2(0.);
 
+  ${poolsAt}
   // the light that a piece of the road sends back, in the shade of the car and of the street.
-  // close to the car it sees less of the sky.
+  // close to the car it sees less of the sky and of the lamps.
   vec3 roadLight(highp vec3 spot, float solar, float hidden) {
     vec3 at = (spot - frame[3].xyz) * mat3(frame), beam = sun * mat3(frame);
     vec2 shade = at.xz + .55 * beam.xz / max(.2, beam.y);
     float lit = max(smoothstep(hull.x - .1, hull.x + .3, abs(shade.x)), smoothstep(hull.z - .3, hull.z + .3, abs(shade.y)));
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
       if (lit * solar > 0.) {
-        highp vec4 p = directionalShadowMatrix[0] * vec4(spot, 1.);
+        highp vec4 p = sunLens * vec4(spot, 1.);
         p.xyz /= p.w;
         if (all(lessThan(abs(p.xy - .5), vec2(.5)))) lit *= texture(directionalShadowMap[0], vec3(p.xy, p.z - .0004));
       }
     #endif
     float away = length(max(abs(at.xz) - hull.xz + .2, 0.));
-    return (.12 + .88 * smoothstep(0., 1.1, away)) * ambient(frame[1].xyz, hidden) + sunlight * max(dot(sun, frame[1].xyz), 0.) * lit * solar;
+    vec3 around = ambient(frame[1].xyz, hidden);
+    if (carLights > 0.) {
+      vec3 pools = poolsAt(spot.xz);
+      around += carLights * max(pools.r, pools.g) * mix(warmPool, ledPool, min(1., pools.b / max(.02, pools.r)));
+    }
+    return (.12 + .88 * smoothstep(0., 1.1, away)) * around + sunlight * max(dot(sun, frame[1].xyz), 0.) * lit * solar;
   }
 
   // the road with its lines and its kerb, and where the last picture shows the same piece of
@@ -103,13 +110,14 @@ const mirrors = `
     return mix(tower, skyLight(ray, .02), sky);
   }
 
-  // the street lamps next to the car, as points with a soft halo.
+  // the lamps along the street, as points with a soft halo. a far one is smaller, not weaker,
+  // and glass is flatter than paint.
   vec3 lampsAlong(vec3 world, vec3 ray) {
     vec3 sum = vec3(0.);
-    if (carLights > 0.) for (int i = 0; i < 4; ++i) {
+    if (carLights > 0.) for (int i = 0; i < 8; ++i) {
       vec3 emitter = carLamps[i] - world;
-      float power = 1. - smoothstep(13., 32., length(emitter)), aim = max(0., dot(ray, normalize(emitter)));
-      sum += power * carLampTints[i] * (15. * pow(aim, 260.) + 1.65 * pow(aim, 44.));
+      float far = length(emitter), aim = max(0., dot(ray, emitter) / far), small = tight * min(max(1., far * far / 225.), 5.);
+      sum += (1. - smoothstep(50., 75., far)) * carLampTints[i] * (15. * pow(aim, 260. * small) + 1.65 * pow(aim, 44. * small));
     }
     return carLights * sum;
   }
@@ -136,12 +144,25 @@ const lights = `
   open *= 1. - (.5 - .5 * dot(facing, up)) * .85 * (1. - smoothstep(0., .9, high));
   iblIrradiance += PI * open * ambient(facing, hidden);
 
+  // the nearest lamps of the street stand above the car. they give the paint its colour back,
+  // and its flakes draw them out into soft lines along the roof, the shoulders and the flanks.
+  if (carLights > 0. && !carIndoors) for (int i = 0; i < 4; ++i) {
+    vec3 to = carLamps[i] - herePoint;
+    float far = length(to);
+    to /= far;
+    float falls = dot(facing, to);
+    if (falls <= 0.) continue;
+    vec3 lit = carLights * open * falls * min(1., 81. / (far * far)) * (1. - smoothstep(24., 34., far)) * PI * 1.84 * carLampTints[i] * carLampTints[i];
+    reflectedLight.directDiffuse += lit * BRDF_Lambert(material.diffuseColor);
+    reflectedLight.directSpecular += lit * BRDF_GGX(mat3(viewMatrix) * to, geometryViewDir, geometryNormal, material);
+  }
+
   vec3 look = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
   float rise = dot(look, up);
   highp vec3 spot = herePoint + look * min(high / max(-rise, .004), 60.);
   vec3 shine = rise < material.roughness && !carIndoors ? roadLight(spot, solar, hidden) : vec3(0.);
   if (carIndoors) radiance += .08 * open * strips(herePoint, look);
-  else radiance += open * (mix(.115 * shine, mirrored(openPoint, look, material.roughness), smoothstep(-material.roughness, material.roughness, rise)) + .16 * lampsAlong(herePoint, look));
+  else radiance += open * (mix(.115 * shine, mirrored(openPoint, look, material.roughness), smoothstep(-material.roughness, material.roughness, rise)));
   #ifdef USE_CLEARCOAT
     clearcoatSpecularDirect *= seen;
     look = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix);
@@ -151,11 +172,12 @@ const lights = `
     if (carIndoors) there = strips(herePoint, look);
     else if (ahead.a < 1.) {
       float edge = max(.004, fwidth(rise)), falls = 1. - smoothstep(-edge, edge, rise);
-      there = lampsAlong(herePoint, look);
       if (falls < 1.) there += (1. - falls) * wallsAt(herePoint, look);
       if (falls > 0.) there += falls * roadAt(spot, shine);
     }
-    clearcoatRadiance += open * mix(there, ahead.rgb, ahead.a) * max(0., 1. - 1.2 * drop.y - .8 * drop.x);
+    there = mix(there, ahead.rgb, ahead.a);
+    if (!carIndoors) there += lampsAlong(herePoint, look);
+    clearcoatRadiance += open * there * max(0., 1. - 1.2 * drop.y - .8 * drop.x);
   #else
     // clear glass stands over the lamps.
     float glass = max(traits.w, 1. - smoothstep(.93, 1., length((vec3(abs(vPanel.x), vPanel.yz) - lensAt) / lensSize)));
@@ -389,7 +411,7 @@ export function finishCar(body, place) {
         .replace("#include <common>", "#include <common>" + knows)
         .replace("#include <project_vertex>", paint ? corner + "vSunny = 1.;" : corner);
       shader.fragmentShader = shader.fragmentShader
-        .replace("void main() {", "#include <seen>" + mirrorStreet(shader) + mirrors + (paint || glass ? water : "") + "void main() {")
+        .replace("void main() {", "#include <seen>" + mirrorStreet(shader) + `const float tight = ${glass ? 4 : 1}.;` + mirrors + (paint || glass ? water : "") + "void main() {")
         .replace("#include <clearcoat_normal_fragment_begin>", paint || glass ? wet : "#include <clearcoat_normal_fragment_begin>")
         .replace("#include <lights_fragment_maps>", lights)
         .replace(...(paint ? ["#include <normal_fragment_maps>", skin] : ["#include <emissivemap_fragment>", parts]))

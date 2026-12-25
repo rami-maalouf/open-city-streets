@@ -68,14 +68,17 @@ export const shadeRead = `
   uniform mat3 shadeFrame;
   uniform vec3 shadeCentre;
   float ownShade(vec3 place, vec3 face) {
-    vec3 q = shadeFrame * (place + face * .045 - shadeCentre);
-    vec2 at = (q.xy * .5 + .5) * vec2(textureSize(shade, 0)) - .5, part = fract(at);
-    ivec2 low = ivec2(floor(at));
-    vec4 stored = vec4(
-      texelFetch(shade, low, 0).r, texelFetch(shade, low + ivec2(1, 0), 0).r,
-      texelFetch(shade, low + ivec2(0, 1), 0).r, texelFetch(shade, low + ivec2(1, 1), 0).r);
-    vec4 open = step(stored, vec4(q.z + 2.002));
-    return mix(mix(open.x, open.y, part.x), mix(open.z, open.w, part.x), part.y);
+    vec3 q = shadeFrame * (place + face * .055 - shadeCentre);
+    vec2 at = (q.xy * .5 + .5) * vec2(textureSize(shade, 0)), part = fract(at);
+    // a passenger sits close to these shadows. three by three soft weights round their steps.
+    vec2 before = .5 * (1. - part) * (1. - part), after = .5 * part * part, middle = 1. - before - after;
+    ivec2 cell = ivec2(at);
+    float open = 0.;
+    for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+      float share = (x < 0 ? before.x : x > 0 ? after.x : middle.x) * (y < 0 ? before.y : y > 0 ? after.y : middle.y);
+      open += share * step(texelFetch(shade, cell + ivec2(x, y), 0).r, q.z + 2.002);
+    }
+    return open;
   }`;
 
 const blank = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -104,7 +107,7 @@ export function skinUniforms(livery, spec, jet) {
     below: { value: new T.Color(1, 1, 1) },
     lamps: { value: new Float32Array(16) },
     lampColour: { value: new Float32Array(12) },
-    glow: { value: new Float32Array(12) },
+    glow: { value: new Float32Array(15) },
   };
 }
 
@@ -129,7 +132,7 @@ export function skinMaterial(uniforms) {
       ${vertexPose}
       attribute vec2 sheet, coat;
       uniform vec4 finishes[${2 * names.length}];
-      uniform vec3 glow[4];
+      uniform vec3 glow[5];
       uniform sampler2D openness;
       varying vec3 world, place, face, turned;
       varying vec4 spot;
@@ -241,7 +244,7 @@ export function skinMaterial(uniforms) {
         vec3 matte = skin * (1. - metal) * (around + sunlight * max(0., facing) * lit);
 
         // the sky and the ground in the polish of the paint.
-        float level = max(.001, dot(up, eye));
+        float level = clamp(dot(up, eye), .001, 1.);
         vec3 base = mix(vec3(.045), skin, metal);
         vec3 fresnel = base + (max(vec3(1. - rough), base) - base) * pow(1. - level, 5.);
         vec3 ray = reflect(-eye, up);
@@ -255,7 +258,7 @@ export function skinMaterial(uniforms) {
           float peak = max(0., dot(up, middle)), slope = peak * peak * (wide - 1.) + 1.;
           float shadow = .25 / mix(level * facing + .01, 1., alpha * .5 + .1);
           shine += sunlight * lit * facing * min(wide / (slope * slope) * shadow, 60.)
-            * (base + (1. - base) * pow(1. - max(0., dot(middle, sun)), 5.));
+            * (base + (1. - base) * pow(1. - clamp(dot(middle, sun), 0., 1.), 5.));
         }
 
         // a lens that burns, and the lamps of the aircraft on its own skin.

@@ -1,5 +1,6 @@
 """the look of each building: the table of its city, what the survey knows about it, and a seed."""
 
+import colorsys
 import json
 import random
 import tomllib
@@ -17,6 +18,12 @@ def reflect(code):
     linear = (c / 12.92 if c < 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (red, green, blue))
     r, g, b = (c**0.5 for c in linear)
     return round(r * 31) << 11 | round(g * 63) << 5 | round(b * 31)
+
+
+def cold(colour):
+    """blue and green are the colours of glass. as a wall only a small house has them."""
+    hue, _, strong = colorsys.rgb_to_hls(*(int(colour[i : i + 2], 16) / 255 for i in (0, 2, 4)))
+    return 0.2 < hue < 0.75 and strong > 0.1
 
 
 class Styles:
@@ -38,12 +45,17 @@ class Styles:
     def __getitem__(self, name):
         return self.table["style"][name]
 
-    def fact(self, key):
+    def fact(self, key, high):
         """the district, floors, year, ground floor, state, use, material and colour of a building."""
         row = [*self.facts["buildings"].get(str(key), [])]
         row += ["", 0, 0, "", "", "", "", ""][len(row) :]
         if row[0] != "":
             row[0] = self.facts["districts"][row[0]]
+        blue = row[7] and cold(row[7])
+        # the map often gives a tower the colour of its glass, and no word for it.
+        if row[6] == "glass" or not row[6] and blue and high > 22:
+            # no wall wears the colour of glass, and an old year belongs to the house that stood there before.
+            row[2], row[6], row[7] = row[2] if row[2] > 1950 else 0, "glass", "" if blue else row[7]
         return row
 
     def choose(self, key, high, shops=None):
@@ -51,13 +63,16 @@ class Styles:
 
         shops says whether the map knows a shop here. without such a map the district decides.
         """
-        place, floors, year, ground, state, use, made, _ = self.fact(key)
+        place, floors, year, ground, state, use, made, _ = self.fact(key, high)
         pick = random.Random(key)
         mix = dict(self.table["mix"][self.areas.get(place, self.other)])
         share, market = mix.pop("shops"), mix.pop("street", "shops")
         floors = floors or max(1, round(high / 3.2))
+        # some houses are known by sight.
+        if known := self.table.get("known", {}).get(str(key)):
+            mix = {known: 1}
         # a church or a building site has a style of its own, wherever it stands.
-        if special := [n for n in self.names if {state, use} & set(self[n].get("only", ()))]:
+        elif special := [n for n in self.names if {state, use} & set(self[n].get("only", ()))]:
             mix = dict.fromkeys(special, 1)
 
         def stray(name):

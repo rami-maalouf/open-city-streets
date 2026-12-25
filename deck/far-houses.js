@@ -3,7 +3,9 @@
 // scene/*/styles.toml. the shader is the one of the surveyed streets, see deck/facades.js.
 import { dice } from "./facade-parts.js";
 import { wallMaterial } from "./facades.js";
+import { addLayer } from "./layers.js";
 import * as T from "./three.js";
+import { addLamps, noLamps } from "./time.js";
 
 // four walls, two gables and two slopes. a height of nought is the foot, one the eaves and
 // two the ridge. the vertex shader puts them where they belong.
@@ -62,6 +64,8 @@ function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at)
 // numbers for the place and the size of each, four for its look, and the box around them.
 export function farHouses(maps, height = () => 0) {
   const material = new T.MeshStandardMaterial({ name: "far-houses", ...wallMaterial(maps, "far") });
+  // no lamp shines here, but with the code for it the card already knows this shader from the survey.
+  addLayer(material, "lamps", noLamps, addLamps);
   const pattern = shell(), styles = maps.facades.list.far;
   function stand(spots, codes, box) {
     const geometry = pattern.clone(), places = new T.InstancedInterleavedBuffer(spots, 8);

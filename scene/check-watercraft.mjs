@@ -30,6 +30,27 @@ async function performanceSample(page, name) {
   assert(sample.fps >= Math.min(60, sample.refresh) * 0.75, name + " rendering");
 }
 
+// a boat may be the first trip of all. nothing of the airport is there yet.
+async function firstTrip() {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on("pageerror", error => errors.push(error.message));
+  const el = selector => page.locator(selector), key = page.keyboard;
+  await page.goto(url, { timeout: 60000 });
+  await el(".quick-menu").waitFor({ timeout: 90000 });
+  await el(".loading").waitFor({ state: "detached" });
+  await key.press("u");
+  await el('[data-watercraft="ski"] .ashore').waitFor();
+  await key.down("w");
+  await page.waitForFunction(() => Number(document.querySelector(".boat-pace b").textContent) >= 25);
+  await key.up("w");
+  await el(".ashore").click();
+  await el(".quick-menu").waitFor();
+  await key.down("w");
+  await page.waitForFunction(() => +document.querySelector("[data-testid=speed]").textContent > 10);
+  await key.up("w");
+  await page.close();
+}
+
 async function check(touch) {
   const page = await browser.newPage(touch
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 }
@@ -212,6 +233,7 @@ async function check(touch) {
 }
 
 try {
+  await firstTrip();
   await check(true);
   await check(false);
   assert.deepEqual(errors, []);

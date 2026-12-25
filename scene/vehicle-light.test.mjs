@@ -14,7 +14,7 @@ test("the skyline wraps at north, keeps the highest roof and follows the driver"
   for (const [x, y] of [[5, 4], [10, 11], [250, 300]]) walls.face([[x, 0, -5], [x, 0, 5], [x, y, 5], [x, y, -5]], [1, 0, 0]);
   const files = await packModel([walls]);
   for (const { x, z, cell, metres } of files) rooflines.add(x, z, rooflinesOf(cell, metres, x, z));
-  const { texture, update } = skylineProfile(rooflines);
+  const { texture, update, hides } = skylineProfile(rooflines);
   const eye = new T.Vector3();
   update(eye);
   const { data, width } = texture.image;
@@ -24,6 +24,8 @@ test("the skyline wraps at north, keeps the highest roof and follows the driver"
   }
   expect(data[width * 2]).toBe(0);
   expect(data[4 * Math.round(width / 10)]).toBeGreaterThan(0);
+  // a lamp behind a wall does not shine, one above it or in front of it does.
+  expect([[20, 5, 0], [20, 30, 0], [8, 5, 0], [-20, 5, 0]].map((way) => hides(...way))).toEqual([true, false, false, false]);
   const version = texture.version;
   update(eye.set(0.1, 0, 0));
   expect(texture.version).toBe(version);
@@ -97,12 +99,12 @@ test("reflections preserve the lamp shader, isolate player glass and drop broken
   const u = shader.uniforms;
   expect(u.lampPool.value).toBe(1);
   expect(u.carLamps.value[0].x).toBe(4);
-  expect(u.carLampTints.value.map(({ g }) => g)).toEqual([0.94, 0.76, 0, 0]);
+  expect(u.carLampTints.value.map(({ g }) => g)).toEqual([0.94, 0.76, 0, 0, 0, 0, 0, 0]);
   lamps.shining.shift();
   lamps.version++;
   update(body, position, false);
   expect(u.carLamps.value[0].x).toBe(16);
-  expect(u.carLampTints.value.map(({ r }) => r)).toEqual([1, 0, 0, 0]);
+  expect(u.carLampTints.value.map(({ r }) => r)).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
   expect(body.getObjectByName("Glass").material).toBe(glass);
   update(body, position, true);
   expect(u.carIndoors.value).toBe(true);

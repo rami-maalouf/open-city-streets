@@ -1,6 +1,8 @@
 import { streetClearance, surfaceHeight } from "./spatial.js";
+import { unnamed } from "./street-name.js";
 import * as T from "./three.js";
 import { glows } from "./air.js";
+import { sendCrowd } from "./crowds.js";
 import { mobile } from "./mobile.js";
 import { canvasMap, randomStream, streetName } from "./surfaces.js";
 
@@ -327,7 +329,7 @@ function street(scene, renderer) {
           meshes.push(mesh);
         }
         // a signal can have the name of its street.
-        const named = list.filter(({ sign }) => sign);
+        const named = list.filter(({ sign }) => sign && !unnamed.test(sign));
         if (!named.length) continue;
         const mesh = batch("street-names", ...signs.parts(named.length), named);
         mesh.userData.names = named.map(({ sign }) => sign);
@@ -572,7 +574,7 @@ function particles(scene, random) {
   const capacity = 160;
   function batch(material) {
     const mesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), material, capacity);
-    mesh.frustumCulled = false;
+    mesh.frustumCulled = mesh.visible = false;
     mesh.count = 0;
     scene.add(mesh);
     return mesh;
@@ -641,11 +643,13 @@ function particles(scene, random) {
         shards.setMatrixAt(shards.count++, shape.matrix);
       }
     }
-    sparks.instanceMatrix.needsUpdate = shards.instanceMatrix.needsUpdate = true;
+    sendCrowd(sparks);
+    sendCrowd(shards);
     return live.length > 0;
   }
   function reset() {
     live.length = sparks.count = shards.count = 0;
+    sparks.visible = shards.visible = false;
   }
   return { burst, update, reset };
 }

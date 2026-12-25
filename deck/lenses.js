@@ -66,22 +66,16 @@ export function playerLenses(car) {
   const matrix = new T.Matrix4();
   const head = new T.Color(0xe2f7ff);
   const tail = new T.Color(0xff1726);
-  let last, front, rear, version;
+  let last;
   return (body, brightness) => {
     glow.visible = Boolean(body) && brightness > 0;
     if (!glow.visible) return;
     glow.material.uniforms.brightness.value = brightness;
     glow.quaternion.copy(body.quaternion);
-    if (body !== last) {
-      last = body;
-      front = body.getObjectByName("Headlight");
-      rear = body.getObjectByName("Brakelight");
-      version = -1;
-    }
-    // damage and repair replace the lens positions, even on the same body.
-    const lights = front.geometry.attributes.position;
-    if (version === lights.version) return;
-    version = lights.version;
+    if (body === last) return;
+    last = body;
+    const front = body.getObjectByName("Headlight");
+    const rear = body.getObjectByName("Brakelight");
     let i = 0;
     for (const lamp of [front, rear]) {
       const sign = lamp === front ? 1 : -1;

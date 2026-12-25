@@ -4,6 +4,7 @@ import * as T from "./three.js";
 import { createShell, eased, foil, steps } from "./airliner-shell.js";
 import { finishes } from "./airliner-skin.js";
 import { regions } from "./airliner-paint.js";
+import { whole } from "./pace.js";
 
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -23,7 +24,9 @@ function ribs(rows, from, to, step) {
   return marks.slice(1).flatMap((x, i) => steps(Math.max(1, Math.ceil((x - marks[i]) / step)), marks[i], x).slice(i ? 1 : 0));
 }
 
-export function buildAircraft(spec, jet) {
+export const buildAircraft = (spec, jet) => whole(aircraftParts(spec, jet));
+// the same in short steps, see pace.js.
+export function* aircraftParts(spec, jet) {
   const shell = createShell(finishes, regions);
   const joints = [{ kind: "body" }];
   const joint = (kind, at, more) => joints.push({ kind, at, ...more }) - 1;
@@ -63,7 +66,7 @@ export function buildAircraft(spec, jet) {
       const base = at(from + 0.02, hinge + round, 0), other = at(to - 0.02, hinge + round, 0);
       const chord = rowAt(rows, from)[2] - rowAt(rows, from)[1];
       const axis = new T.Vector3(...other).sub(new T.Vector3(...base)).normalize().multiplyScalar(side);
-      const which = joint(kind, [base[0], base[1] - drop * chord, base[2]], { axis, side });
+      const which = joint(kind, [base[0], base[1] - drop * chord, base[2]], { axis, side, span: [from, to], hinge });
       // over the top, round the nose and back below.
       const loop = [...steps(6, 1, 0).map((v) => [hinge + round + (1 - hinge - round) * v * v, 1]),
         ...steps(5, 0, 1).slice(1, -1).map((v) => [hinge + round * (1 - Math.sin(v * Math.PI)), Math.cos(v * Math.PI)]),
@@ -132,10 +135,12 @@ export function buildAircraft(spec, jet) {
       };
       const base = lift(from, hinge, 0), axis = new T.Vector3(...lift(to, hinge, 0)).sub(new T.Vector3(...base)).normalize().multiplyScalar(side);
       const which = joint("spoiler", base, { axis, side });
-      for (const up of [0.012, 0.002])
-        shell.grid(ribs(rows, from, to, 1.3), steps(3, hinge, end), (x, t) => [...lift(x, t, up), x, t, x / x0, t], "wing", { joint: which, out: [0, up > 0.01 ? 1 : -1, 0] });
+      // the words for the mechanics stand on the top only. the lower side is as plain as the lower side of the wing.
+      for (const top of [true, false])
+        shell.grid(ribs(rows, from, to, 1.3), steps(3, hinge, end), (x, t) => [...lift(x, t, top ? 0.012 : 0.002), x, t, x / x0, top ? t : 0.05], "wing", { joint: which, out: [0, top ? 1 : -1, 0], lamp: top ? 0 : 4 });
     }
-    // the rails of the flaps hide in slim bodies under the wing.
+    // the rails of the flaps hide in slim bodies under the wing. the rear part of a body hangs on
+    // its flap and goes down with it, and no part of it comes through the top of the wing.
     const fairings = spec.fairings ?? spec.flaps.flatMap(([from, to], i) => (to - from < 3 ? [] : i ? [0.18, 0.5, 0.86] : [0.6]).map((s) => {
       const x = mix(from, to, s), [, , end] = rowAt(rows, x);
       return [x, end + (jet ? 0.55 : 0.3)];
@@ -143,13 +148,18 @@ export function buildAircraft(spec, jet) {
     for (const [x, end] of fairings) {
       const [, a, b] = rowAt(rows, x), long = (b - a) * (jet ? 0.62 : 0.5), wide = jet ? long * 0.075 : 0.085;
       const y = at(x, 0.72, -1)[1] + 0.1 * wide;
+      const flap = joints.findIndex((other) => other.kind === "flap" && other.side === side && x >= other.span[0] && x <= other.span[1]);
+      const hinge = mix(a, b, joints[flap].hinge), under = ([z, half, mid, top, low]) => {
+        const roof = Math.min(top, at(x, clamp((z - a) / (b - a)), 0)[1] - 0.004), middle = Math.min(mid, roof - 0.01);
+        return [z, half, middle, roof, Math.min(low, middle - 0.01)];
+      };
       shell.hull([
         [end - long, 0.02, y, y + 0.03, y - 0.02],
         [end - long * 0.72, wide * 0.85, y - wide * 0.4, y + wide * 0.4, y - wide * 1.5],
         [end - long * 0.4, wide, y - wide * 0.4, y + wide * 0.5, y - wide * 1.7],
         [end - long * 0.12, wide * 0.5, y - wide * 0.15, y + wide * 0.3, y - wide * 0.7],
         [end, 0.015, y, y + 0.02, y - 0.02],
-      ], "white", { x: side * x, around: 8, dense: 1 });
+      ].map(under), "white", { x: side * x, around: 8, dense: 2, joint: (_, up, z) => (z > hinge ? flap : 0) });
     }
   }
 
@@ -288,12 +298,18 @@ export function buildAircraft(spec, jet) {
     const long = top - r, neck = r + 0.36 * long, thick = r * (nose ? 0.17 : 0.2);
     const [inner, outer] = (nose ? spec.noseTyre : spec.mainTyre) ?? [r * 0.27, r * (jet ? 0.92 : 0.97)];
     shell.turned([x, top, z], [x, neck, z], [[0, thick * 1.5], [long * 0.24, thick * 1.35], [long * 0.34, thick], [top - neck - 0.03, thick], [top - neck - 0.03, thick * 1.12], [top - neck, thick * 1.12], [top - neck, thick * 0.6]], "strut", { joint: upper, around: 10 });
-    shell.strut([x, neck + 0.02, z], [x, r, z], thick * 0.66, "metal", { joint: lower, around: 8 });
-    if (strutTo) for (const k of from) shell.strut([x + k * 0.05, strutAt ?? neck + 0.03, z - 0.02], [x + k * strutTo[0], strutTo[1], z + strutTo[2]], thick * (strutAt ? 0.32 : 0.5), "strut", { joint: upper, around: 6 });
+    // the inner tube reaches far into the outer one, so that no gap opens while the wheels hang in the air.
+    shell.strut([x, Math.min(top - 0.1, neck + 0.62 * r), z], [x, r, z], thick * 0.66, "metal", { joint: lower, around: 8 });
+    // a brace holds the leg to the body: one end moves with the leg, and the other one stays.
+    if (strutTo) for (const k of from) {
+      const a = [x + k * 0.05, strutAt ?? neck + 0.03, z - 0.02], b = [x + k * strutTo[0], strutTo[1], z + strutTo[2]];
+      const joined = (...p) => (Math.hypot(...p.map((v, i) => v - a[i])) < Math.hypot(...p.map((v, i) => v - b[i])) ? upper : 0);
+      shell.strut(a, b, thick * (strutAt ? 0.32 : 0.5), "strut", { joint: joined, around: 6 });
+    }
     // the scissors behind the leg keep the wheels straight.
     const knee = z + thick * 3.4;
     shell.strut([x, neck + 0.06, z + thick * 0.7], [x, mix(r, neck, 0.55), knee], thick * 0.3, "strut", { joint: upper, around: 5, end: thick * 0.22, far: false });
-    shell.strut([x, mix(r, neck, 0.55), knee], [x, r + 0.04, z + thick * 0.6], thick * 0.22, "strut", { joint: lower, around: 5, end: thick * 0.3, far: false });
+    shell.strut([x, mix(r, neck, 0.55), knee], [x, r + 0.04, z + thick * 0.6], thick * 0.22, "strut", { joint: (_, y) => (y > mix(r, neck, 0.3) ? upper : lower), around: 5, end: thick * 0.3, far: false });
     if (bogie.length > 1) shell.strut([x, r, z + bogie[0]], [x, r, z + bogie.at(-1)], r * 0.17, "strut", { joint: lower, around: 8 });
     for (const offset of bogie) {
       const axle = joint("wheel", [x, r, z + offset], { parent: lower, r });
@@ -324,7 +340,7 @@ export function buildAircraft(spec, jet) {
       for (const side of [-1, 1]) {
         const x = side * spec.track;
         leg(x, spec.axle, r, {
-          top: 2.3, fold: -1.62, from: [-1, 1], strutTo: [0.34, 2.25, -1.28], strutAt: r + 0.3,
+          top: 2.3, fold: -1.62, from: [-1, 1], strutTo: [0.26, 2.48, -1.28], strutAt: r + 0.3,
           doors: [-1, 1].map((k) => ({ hinge: [x + k * 0.41, 2.27, spec.axle], along: [-0.92, 0.4], tall: [k * 0.05, -0.48], turn: -k * 1.5 })),
         });
       }
@@ -379,12 +395,15 @@ export function buildAircraft(spec, jet) {
   const around = 48, split = Math.min(4, spec.body.length - 2);
   shell.hull(spec.body, "body", { around, dense: 2, to: split });
   for (const side of [-1, 1]) {
+    yield;
     wing(side);
+    yield;
     tail(side);
-    if (jet) for (const pod of spec.engines ?? [spec.engine]) jetEngine(side, pod);
+    if (jet) for (const pod of spec.engines ?? [spec.engine]) yield jetEngine(side, pod);
     else propEngine(side);
   }
   fin();
+  yield;
   if (spec.fence) fences();
   if (!jet) {
     // the fairing that carries the wing, the ridge ahead of the fin and the body on top of it.
@@ -396,12 +415,15 @@ export function buildAircraft(spec, jet) {
     shell.hull([[front - 3.9, 0.02, y + 0.6, y + 0.78, y + 0.4], [front - 2.2, 0.07, y + 0.6, y + 0.98, y + 0.2], [front - 0.9, 0.12, y + 0.6, y + 1.28, y + 0.2], [front + 0.4, 0.18, y + 0.7, y + 1.75, y + 0.2], [front + 1.8, 0.24, y + 0.9, y + 2.45, y + 0.2]], "white", { around: 14, dense: 2 });
   }
   details();
+  yield;
   shell.section("back");
   shell.hull(spec.body, "body", { around, dense: 2, from: split });
   const [end, r, y] = spec.body.at(-1);
   shell.turned([0, y, end], [0, y, end + 1], [[0, r], [0.4 * r, 0.8 * r], [0.4 * r, 0.8 * r], [0.1 * r, 0.7 * r], [0, 0.001]], "soot", { around: 18 });
   shell.section("gear");
+  yield;
   gear();
+  yield;
   return { joints, ...shell.geometry(["body", "back", "gear"]) };
 
   // the plates across the wing tips of the a380.

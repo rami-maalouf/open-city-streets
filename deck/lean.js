@@ -28,9 +28,12 @@ improve("lights_physical_pars_fragment", [
 ].map(([from, to]) => [from, to.replace("$&", from)]));
 
 // the five shadow samples are one fixed pattern, turned by a different angle in every
-// pixel and in every frame. turn it once instead of working out ten sines.
+// pixel and in every frame. turn it once instead of working out ten sines. the spiral of
+// three.js is heavier on one side, and that draws fine lines along the soft edges of a road
+// that goes by. five samples on a ring have a third of that grain, and with this reach the
+// same soft edge.
 const samples = Array.from({ length: 5 }, (_, i) => {
-  const reach = Math.sqrt((i + 0.5) / 5), angle = i * 2.399963229728653;
+  const reach = 0.68, angle = (i * 2 * Math.PI) / 5;
   return [`vogelDiskSample( ${i}, 5, phi ) * radius`,
     `spin * vec2( ${(reach * Math.cos(angle)).toFixed(8)}, ${(reach * Math.sin(angle)).toFixed(8)} )`];
 });
@@ -91,14 +94,14 @@ improve("shadowmap_vertex", [
 ]);
 const shadowVarying = "varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];";
 improve("shadowmap_pars_vertex", [[shadowVarying, ""]]);
-improve("shadowmap_pars_fragment", [[shadowVarying, "uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];"]]);
+improve("shadowmap_pars_fragment", [[shadowVarying, ""]]);
 improve("lights_fragment_begin", [
   ["directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap", `directLight.visible && receiveShadow && directionalLightShadow.shadowIntensity > 0. && sunlit > 0.
 		#ifndef USE_CLEARCOAT
 			&& dot( geometryNormal, directLight.direction ) > 0.
 		#endif
 		) ? getShadow( directionalShadowMap`],
-  ["vDirectionalShadowCoord[ i ]", `( directionalShadowMatrix[ i ] * vec4( ${worldPoint}
+  ["vDirectionalShadowCoord[ i ]", `( sunLens * vec4( ${worldPoint}
 			+ nonPerturbedNormal * mat3( viewMatrix ) * directionalLightShadow.shadowNormalBias, 1. ) )`],
 ]);
 

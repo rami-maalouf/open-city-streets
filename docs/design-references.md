@@ -10,13 +10,13 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 
 | Order | Experiment | Source | Status |
 | --- | --- | --- | --- |
-| 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | Proposed |
-| 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | Proposed |
-| 3 | Discover another aircraft's journey | [Atlas](#atlas) | Proposed |
-| 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | Proposed |
+| 1 | Read a crosswind on approach to Billy Bishop | [Velia](#velia) | [In game, `62c8b6f`](#the-wind-on-final) |
+| 2 | Watch the same approach from a passenger seat | [AERIS](#aeris) | [In game, `a867086`](#the-seat-behind-the-wing) |
+| 3 | Discover another aircraft's journey | [Atlas](#atlas) | [In game, `8e697e4`](#the-service-from-montréal) |
+| 4 | Make one Queen Street storefront hold up at walking distance | [Blender workflow](#blender-workflow) | [In game, `1fbc399`](#the-storefront-in-the-game) |
 | 5 | Clear a blocked 501 streetcar during free drive | [Police Simulator](#police-simulator) | [In game, `06087aa`](#the-call-in-the-game) |
 | 6 | Show where a faster Harbourfront run is possible | [ChronoRush](#chronorush) | In game, `3744218` |
-| 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | Proposed |
+| 7 | Put a player's race poster on the Eaton Centre screen | [Formula Racer](#formula-racer) | [In game, `a24cd25`](#the-poster-in-the-game) |
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
 | 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | [In game, `63031de`](#the-seam-in-the-game) |
@@ -35,6 +35,20 @@ Toronto already has [altitude-dependent weather and clouds](../README.md#flying)
 
 **Pass when** reversing the wind reverses both the visible cue and uncorrected drift, calm reproduces the original approach, and a new player can predict the direction of drift before the correction prompt appears. Check from the cockpit on a phone as well as desktop.
 
+### The wind on final
+
+**In game at `62c8b6f`.** Press **B** in a flight. A buoy 200 m in front of runway 08 burns with orange smoke. At the start of the approach the windsock beside the runway is too small to see, so the smoke is the cue and the windsock confirms it later.
+
+![The same moment on final from the cockpit, with the wind from the left and from the right](screenshots/crosswind.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| The wind turns around | Smoke, windsock, leaves and rain point the other way. Ten seconds without steering put the two aircraft 114 m apart, one on each side |
+| Calm air | The practice equals the ordinary approach in every tick of the simulation |
+| The cue comes before the answer | The prompt asks for the wind until 900 m before the runway. Only then it names the side and the key |
+| Phone, held upright | The smoke stands in the middle of the windscreen above the instruments, for both sides |
+| A nose that points into the wind | It lands, then swings onto the line of the runway |
+
 ## AERIS
 
 [Launch clip](https://x.com/bardia_safari/status/2133971805522268641) · [Play and controls](https://playaeris.com/)
@@ -44,6 +58,19 @@ Around 12 to 18 seconds the camera moves from the aisle to a framed window and t
 Toronto already offers Chase, Cockpit, Cinema and Window, with muffled cabin audio, gear sounds and runway rumble. Try an optional passenger replay of the last approach. Use the recorded aircraft motion so the pilot can enjoy the view after landing without steering from a side window.
 
 **Pass when** the wing stays in frame without clipping, gear and touchdown sounds line up with the recorded events, and leaving replay returns to the same parked aircraft state.
+
+### The seat behind the wing
+
+**In game at `a867086`.** Land, stop, and press **J** or choose **Watch the landing**. Below 160 m the game keeps twenty poses a second of each approach, and the exact moment of the touchdown. The film plays them from the seat behind the wing. The gear, the flaps, the spoilers, the shadows and the sounds all follow that one recording.
+
+![The Dash 8 over the harbour with its gear down, and the A220 on the runway with its spoilers up](screenshots/window-seat.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| The film against the landing it shows | The gear leaves its bay, the gear locks, the wheels touch and the nose wheel follows, each at most one frame, 17 ms, away from the landing itself. Dash 8 in a wide and in an upright window, A220 at Pearson |
+| The wing | It stays in the picture from the approach to the stop, on a desktop and on a phone, and nothing of the cabin cuts into it |
+| The way back | The parked aircraft and the camera are the same as before in every one of fourteen landings, although the keys for power, gear, reset and a new landing were pressed during the film |
+| Length | 38 s for the Dash 8 and 41 s for the A220 |
 
 ## Atlas
 
@@ -55,6 +82,20 @@ Toronto already simulates flights and optionally shows nearby live aircraft. Sta
 
 **Pass when** a player can find out where the aircraft is going, watch it arrive and return to their own view without losing their position. A live aircraft with no known destination must never inherit a fictional route.
 
+### The service from Montréal
+
+**In game at `8e697e4`.** PD2458 comes in over the lake half a minute after the start and then every five minutes. A mark hangs on the aircraft in the sky, and a second one lies on the map. Select either one or press **L** to read where it goes, where it comes from and when it lands. **Watch** leads to the grass beside runway 08, and the simulation waits there.
+
+![The note in HTO Park, and the touchdown in front of the CN Tower](screenshots/arrival.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| Where does it go? | The note says "PD2458 to Billy Bishop (YTZ)" and "Simulated · from Montréal", with the time to the landing. Between the houses of Queens Quay the aircraft is out of sight. There the mark hides too, and the map still shows the way |
+| Watch it arrive | Three views from the first light over the lake to the stop. At the first place, 240 m from the touchdown, the tires are heard 0.7 s after their smoke is seen |
+| The way back | Place, heading, car and camera are the same in every run, on foot and in the car, although keys for driving, flying and the map were pressed at the runway. `scene/check-arrival.mjs` repeats this on a desktop and on an upright phone |
+| Live aircraft | They have a position and a speed, no mark and no route. A test gives the relay a feed with a destination in it, and none of it reaches the game |
+| Between two arrivals | Nothing is in the scene or on the page. One comparison of two times remains in a frame |
+
 ## Blender workflow
 
 [Before and after clip](https://x.com/semichenkko/status/2134071807774802021) · [Creator's linked workflow](https://x.com/semichenkko/status/2125607927939551327)
@@ -64,6 +105,23 @@ Pause around 11 seconds. The first vending machine reads from across the street.
 Toronto already has wet streets, lit windows and reconstructed storefronts. Pick one Queen Street storefront. Match a reference photo at eye level, then capture the same facade from across the road, the curb and the doorway. Review proportions, signage, material response and light spilling onto wet pavement separately. Reuse only details that survive in the browser.
 
 **Pass when** the shop is recognizable from across the street, the entrance and handle are clear up close, and reflections meet the facade at ground level. Save matching day and rain captures plus before and after frame times on the same device before repeating the treatment elsewhere.
+
+### The storefront in the game
+
+Sweet Prairie Pies and its neighbours stand on the north side of Queen Street West, near Augusta Avenue. Their walls are flat. The [shader](../deck/facades.js) builds the shelves, the room and the door for each window, so the same treatment reaches every shop of the six cities without a new draw call.
+
+![The same shops by day, in the rain and on a wet night, from across the street, the curb and the door](screenshots/queen-street.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| From across the street, 16 m away | The name, the colour of the front and the goods tell each shop from the next one |
+| At the door | A pull on two arms, a frame that stands out from the glass, a plate against kicks, the street number and the opening hours |
+| At ground level | Puddles and the wet road mirror the front from the foot of the wall |
+| Light on the pavement | Each lit window adds its own patch to the [map of the street lamps](../deck/lamps.js), in the colour of its room |
+| Neighbours | 696 pairs of shops within 30 m had the same name. Now 56 have, and 43 of those are two windows of one house |
+| Frame time on one Mac, before and after | On a desktop screen 2.73 and 2.73 ms by day, 2.94 and 2.87 ms at night. On a phone screen 0.95 and 0.95 ms by day, 0.84 and 0.88 ms at night. The noise is ±3 to ±5% |
+
+The [seeds of the shops](../scene/shops.py) keep one name 110 m apart where the streets allow it. The [tests](../scene/facades.test.mjs) hold that rule and the place of every lamp.
 
 ## Police Simulator
 
@@ -112,6 +170,22 @@ The original post was unavailable at review. A screenshot in a direct reply show
 **Proposed experiment.** Finish the [Eaton Centre solo trial](../README.md#solo-events) and choose a poster design featuring your car colour, the course and your finish time. Preview it on the [curved screen at Yonge and Dundas](../scene/yonge_dundas.py#L71), then drive past it in solo free drive. Start with local templates and swap only the [mall screen artwork](../deck/surfaces.js#L220). Keep the surrounding ads intact. As with [ChronoRush](#chronorush), distinguish a completed run from a theoretical best. Only a time the player actually drove belongs on the poster.
 
 **Pass when** the player can frame the car and the legible poster in one HUD-free shot from the street. Check that the design stays aligned around the curve, cancelling the preview leaves the current artwork alone, and restoring the original works without reloading the city.
+
+### The poster in the game
+
+The results of the Eaton Centre trial offer "Show this run at Yonge and Dundas". The [choice](../deck/poster-panel.js) puts the car in the curb lane of Dundas Street and draws each of three designs on the [real screen](../deck/mall-poster.js), so the preview is the place itself. Every design is a local template with the colour of the car, the course and the time.
+
+![The choice of a design, and the poster with the car from the street](screenshots/eaton-poster.jpg)
+
+| What was tested | Result |
+| --- | --- |
+| A driven run | The [race check](../scene/check-race.mjs) drives the 2.4 km with the keyboard. The poster shows the time of that run, 1:36.91. The theoretical best stays in the results |
+| One picture | H hides the display. The car and the whole poster fit in one picture from the street, on a desktop and on a phone held upright |
+| Around the curve | The screen bends in six parts of 4.9 to 5.8 m. Each part gets its true share of the design, so the letters keep their width |
+| Cancel | The picture that hung there comes back, also when it was another poster |
+| Take it down | One button in the list of races. The picture of the mall returns in the same city, without a reload |
+
+The poster stays in this browser. The other screens of the square are unchanged.
 
 ## Formula Racer update
 

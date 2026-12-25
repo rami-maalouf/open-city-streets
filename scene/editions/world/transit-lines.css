@@ -10,6 +10,7 @@
 }
 [data-room] .metro-service,
 [data-clean] .metro-service .metro-near,
+.road-view:has(.fm-panel:not([hidden])) .metro-near,
 [data-testid="world"] .metro-service [hidden] {
   display: none !important;
 }

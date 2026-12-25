@@ -1,6 +1,8 @@
 import { test, expect } from "bun:test";
 import * as T from "../deck/three.js";
-import { createCockpit } from "../deck/cockpit.js";
+import { bounds, createCockpit } from "../deck/cockpit.js";
+import { moving } from "../deck/motion.js";
+import { bonnet, driverHood } from "../deck/parking.js";
 
 // capture display output without a browser. all layout and ray tests use the
 // actual meshes, including the steering rim, mirror housings and trim.
@@ -90,6 +92,42 @@ test("road, gauges and map are visible from the driver's eye on a ramp", () => {
   camera.updateProjectionMatrix();
   expect(hit(0.5, 0.5)).toBeUndefined();
   expect(hit(0.5, 0.75).object.material.name).toBe("instrument-cluster");
+});
+
+test("the picture knows how the whole cabin shakes before the eye", () => {
+  const { root, update } = fixture(), [middle, half] = bounds.map((v) => new T.Vector3(...v));
+  const counts = [0, 0.01].map((y) => {
+    moving.frame++;
+    moving.count = 0;
+    update({ lean: { y, nod: 0.4 * y, sway: 0 } });
+    return moving.count;
+  });
+  expect(counts).toEqual([0, 1]);
+  const { own, now, before } = moving.things[0];
+  expect(own).toBe(true);
+  // in every fourth place are the numbers of the middle of the box, first in this picture and then in the last one.
+  const [spot, stood] = [now, before].map((matrix) => middle.clone().applyMatrix4(matrix));
+  for (const [k, { x, y, z }] of [spot, stood].entries())
+    for (const [i, v] of [x, y, z].entries()) expect(moving.boxes[12 * k + 4 * i + 3]).toBeCloseTo(v, 3);
+  expect(spot.y - stood.y).toBeGreaterThan(0.008);
+  // the box holds each part of the cabin in every car, but not much more, because that would be a piece of the street.
+  const box = new T.Box3(middle.clone().sub(half), middle.clone().add(half)), part = new T.Box3();
+  for (const vehicle of ["sedan", "gt", "trail", "track"]) {
+    update({ vehicle, steering: 0.6 });
+    const whole = new T.Box3(), metres = root.matrixWorld.clone().invert().premultiply(new T.Matrix4().makeScale(0.001, 0.001, 0.001));
+    root.traverse(({ geometry, matrixWorld }) => {
+      if (!geometry) return;
+      geometry.computeBoundingBox();
+      whole.union(part.copy(geometry.boundingBox).applyMatrix4(matrixWorld.clone().premultiply(metres)));
+    });
+    expect(box.containsBox(whole)).toBe(true);
+    expect(Math.max(...box.getSize(new T.Vector3()).sub(whole.getSize(new T.Vector3())).toArray())).toBeLessThan(0.12);
+  }
+  moving.count = 0;
+  // the bonnet shows without the cabin when a wall pushes the camera into the car.
+  const { geometry } = driverHood(), [centre, side] = bonnet.map((v) => new T.Vector3(...v));
+  geometry.computeBoundingBox();
+  expect(new T.Box3(centre.clone().sub(side), centre.clone().add(side)).containsBox(geometry.boundingBox)).toBe(true);
 });
 
 test("instruments follow speed, gear and steering, dim at night and switch out stale GPS in replay", () => {
