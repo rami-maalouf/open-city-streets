@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reliefOf, row } from "./land-pack.mjs";
-import { crest, far, landGrid, pack, planar, posts, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { crest, far, flaws, floorOver, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
@@ -10,6 +10,9 @@ const scene = join(import.meta.dir, "..");
 const cities = {
   beirut: { bounds: [-184320, -230400, 184320, 138240], cells: [2048, 2048], raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
   calgary: { bounds: [-22000, -24000, 27152, 25152], cells: [1024, 1024], raw: "calgary/region/world.bin", hills: [-4500, 19000] },
+  dubai: { bounds: [-17300, -26000, 38300, 27400], cells: [512, 512], raw: "dubai/region/world.bin", hills: [27893, -22366] },
+  nyc: { bounds: [-22300, -26400, 30948, 26848], cells: [512, 512], raw: "nyc/region/world.bin", hills: [17543, 10513] },
+  sf: { bounds: [-18000, -23000, 22960, 17960], cells: [1024, 1024], raw: "sf/region/world.bin", hills: [11877, 3259] },
 };
 
 for (const [city, { raw, hills, ...heights }] of Object.entries(cities)) {
@@ -167,6 +170,28 @@ test("a peak between two posts of a far tile stands in its outline, and flat lan
   for (let r = 0; r <= relief; r += step) for (let c = 0; c <= relief; c += step) expect(crest(meadow, r, c, meadow[(spare + r) * samples + spare + c])).toBe(meadow[(spare + r) * samples + spare + c]);
 });
 
+test("the flaw of merged cells is the greatest gap between the two meshes, for each quarter alone", () => {
+  const land = (height, felt = height) => Float32Array.from({ length: posts * posts * 2 }, (_, k) => (k & 1 ? felt : height)((k >> 1) % posts, Math.floor((k >> 1) / posts)));
+  // the drawn ground comes first and the one of the wheels second, for each merge.
+  const row = (ground, q) => [...flaws(ground).slice(2 * q * merges.length, 2 * (q + 1) * merges.length)];
+  // a sea and an even slope lose nothing.
+  for (const even of [land(() => 3), land((c, r) => 0.5 * r - 2 * c)]) expect(Math.max(...flaws(even))).toBeLessThan(1e-4);
+  // a single peak between the posts of a merged mesh is lost, and only its own quarter knows it.
+  const peak = land((c, r) => (r === 5 && c === quarter + 7 ? 40 : 0));
+  expect(row(peak, 1)).toEqual(merges.flatMap(() => [40, 40]));
+  for (const q of [0, 2, 3]) expect(row(peak, q)).toEqual(merges.flatMap(() => [0, 0]));
+  expect(row(land(() => 0, (c, r) => (r === 1 && c === 1 ? 2 : 0)), 0)).toEqual(merges.flatMap(() => [0, 2]));
+  // no point of the merged mesh lies farther away than the flaw says.
+  const hills = (c, r) => 30 * Math.sin(r / 3) * Math.cos(c / 4), found = flaws(land(hills));
+  merges.forEach((wide, m) => {
+    for (let r = 0; r < quarter; r++)
+      for (let c = 0; c < quarter; c++) {
+        const a = r - (r % wide), b = c - (c % wide), at = (i, j) => hills(b + j * wide, a + i * wide);
+        expect(Math.abs(hills(c, r) - planar((r - a) / wide, (c - b) / wide, at(0, 0), at(1, 0), at(0, 1), at(1, 1)))).toBeLessThan(found[2 * m] + 1e-4);
+      }
+  });
+});
+
 test("ground that has not arrived yet hides nothing", () => {
   const bounds = [-20000, -20000, 20000, 20000],
     wall = (x, z) => (z > 5000 ? 900 : 0),
@@ -176,4 +201,23 @@ test("ground that has not arrived yet hides nothing", () => {
   for (const horizon of [known, unknown]) horizon.follow({ x: 0, y: 3, z: 0 });
   expect(known.hides(...mountain)).toBe(true);
   expect(unknown.hides(...mountain)).toBe(false);
+});
+
+test("the floor of a city hides the land below it, but not where its water lies", () => {
+  // a harbour in the west, and a pond in the middle with an island.
+  const hidden = floorOver([-1000, -1000, 1000, 1000], [
+    [[-1000, 1000], [-1000, 600], [200, 700], [1000, 1000]],
+    [[-50, -50], [50, -50], [50, 50], [-50, 50]],
+  ]);
+  expect(hidden(-900, 300, [200, 200])).toBe(true);
+  // a corner in the north-west, and so the box reaches to the south and to the east.
+  expect(hidden(850, 0, [200, 200])).toBe(false);
+  expect(hidden(0, -850, [200, 200])).toBe(false);
+  expect(hidden(-1000, -800, [200, 200])).toBe(true);
+  // the shore goes through the box, the box lies in the water, and the pond lies in the box.
+  expect(hidden(-100, 750, [200, 200])).toBe(false);
+  expect(hidden(-900, 950, [100, 100])).toBe(false);
+  expect(hidden(-200, 200, [400, 400])).toBe(false);
+  expect(hidden(-20, 20, [40, 40])).toBe(false);
+  expect(hidden(60, 0, [100, 100])).toBe(true);
 });

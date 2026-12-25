@@ -16,6 +16,7 @@ export const foot = 300,
   lensFrom = 15000,
   lensTo = 60000;
 const gap = (a, b) => Math.max(a, 0, -b);
+const long = (x, z, y = 0) => Math.sqrt(x * x + z * z + y * y);
 
 export function createHorizon(height, [north, east, south, west], lens = 0) {
   const lines = new Float32Array(ways * steps),
@@ -37,19 +38,26 @@ export function createHorizon(height, [north, east, south, west], lens = 0) {
   }
 
   // how much lower and how much higher than it is a box is drawn. its corner lies in the north-west.
+  // hundreds of boxes ask in each frame, so the answer lies in one pair, until the next one asks.
+  const moved = [0, 0];
   function shift(x, z, [wide, deep], high) {
-    const beyond = Math.hypot(Math.max(eye.x - x, x + wide - eye.x), Math.max(z - eye.z, eye.z + deep - z)),
+    const beyond = long(Math.max(eye.x - x, x + wide - eye.x), Math.max(z - eye.z, eye.z + deep - z)),
       t = Math.min(1, Math.max(0, (beyond - lensFrom) / (lensTo - lensFrom)));
-    return [sunk(beyond), lens * t * t * (3 - 2 * t) * Math.max(0, high - foot)];
+    moved[0] = sunk(beyond);
+    moved[1] = lens * t * t * (3 - 2 * t) * Math.max(0, high - foot);
+    return moved;
   }
 
   return {
     shift,
-    // a car moves slowly against its horizon, so a few directions in each frame are enough.
+    // a car moves slowly against its horizon. so a few directions in each frame are enough, and all of them in a
+    // dozen metres. one more always follows, for ground that has just arrived.
     follow({ x, y, z }) {
-      const all = Math.hypot(x - eye.x, y - eye.y, z - eye.z) > 60;
-      Object.assign(eye, { x, y, z });
-      for (let n = all ? ways : 12; n > 0; n--) look((next = (next + 1) % ways));
+      const step = long(x - eye.x, y - eye.y, z - eye.z);
+      eye.x = x;
+      eye.y = y;
+      eye.z = z;
+      for (let n = step > 60 ? ways : Math.min(12, 1 + Math.floor((step / 12) * ways)); n > 0; n--) look((next = (next + 1) % ways));
     },
     // is this box behind the ground?
     hides(x, z, size, high) {
@@ -59,10 +67,10 @@ export function createHorizon(height, [north, east, south, west], lens = 0) {
         b = a + wide,
         d = z - eye.z,
         c = d - deep;
-      const near = Math.hypot(gap(a, b), gap(c, d));
+      const near = long(gap(a, b), gap(c, d));
       if (near < first) return false;
       const over = top - sunk(near) - eye.y,
-        slope = over / (over > 0 ? near : Math.hypot(Math.max(-a, b), Math.max(-c, d)));
+        slope = over / (over > 0 ? near : long(Math.max(-a, b), Math.max(-c, d)));
       const middle = Math.atan2(c + d, a + b);
       let from = 0,
         to = 0;

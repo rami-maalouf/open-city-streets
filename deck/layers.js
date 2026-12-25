@@ -29,6 +29,8 @@ export function addLayer(material, name, uniforms, change) {
     material.customProgramCacheKey = () => [key, ...layers.map((layer) => layer.name)].join("-");
   }
   const { layers } = record, layer = { name, uniforms, change };
+  // a copy of another surface has the layers of that one.
+  if (record.shared && layers.some((known) => known.name === name)) return nothing;
   layers.push(layer);
   material.needsUpdate = true;
   return function remove() {
@@ -42,6 +44,13 @@ export function onlyLayers(material, names) {
   if (material.onBeforeCompile === nothing) return material.customProgramCacheKey === noName;
   const record = records.get(material);
   return !!record?.bare && record.run === material.onBeforeCompile && record.layers.every(({ name }) => names.includes(name));
+}
+
+// a copy that comes later runs the shader of the first one, with its numbers. it takes no layer a second time.
+export function runLike(copy, first) {
+  const { defines, onBeforeCompile, customProgramCacheKey } = first, record = records.get(first);
+  if (record) records.set(copy, Object.assign(record, { shared: true }));
+  return Object.assign(copy, { defines: { ...defines }, onBeforeCompile, customProgramCacheKey });
 }
 
 // from now on this material runs one shader with a name, and each layer brings only its numbers.

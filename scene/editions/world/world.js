@@ -85,7 +85,7 @@ export async function loadWorld(signal, pace) {
     // a saved drive may go on far out in the country.
     const { pose: saved } = context.read();
     if (saved) await strips.ready(saved.z - around, saved.z + around);
-    const highways = await place.highways?.({ scene, data, height, roads, signal, pace });
+    const highways = await place.highways?.({ scene, data, height, roads, trees: context.trees, signal, pace });
     roads.highways = highways;
     await pace.rest();
     const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, pace });

@@ -107,7 +107,7 @@ You start on Seventh Avenue facing Times Square. Hold **W** to drive through the
 
 Run `./play-city beirut` for [Beirut Drive](http://127.0.0.1:8785/), `./play-city dubai` for [Dubai Drive](http://127.0.0.1:8795/) or `./play-city sf` for [San Francisco Drive](http://127.0.0.1:8805/).
 
-Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on Centre Street facing Calgary Tower. To see the mountains, press **O**, select **Rockies · Trans-Canada Highway** and choose **Drive here** or **Fly over**. Both face west. Stay on the highway and it takes you over Scott Lake Hill and through the Bow valley to Canmore. Press **F** for a WestJet departure on runway 29 at Calgary International.
+Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on Centre Street facing Calgary Tower. To see the mountains, press **O**, select **Rockies · Trans-Canada Highway** and choose **Drive here** or **Fly over**. Both face west. Stay on the highway and it takes you over Scott Lake Hill and through the Bow valley to Canmore and Banff. **Banff** starts on Banff Avenue below Cascade Mountain. Press **F** for a WestJet departure on runway 29 at Calgary International.
 
 The five [regional editions](scene/editions/README.md) share the atlas, transit and airport controls. The controls below describe Toronto.
 

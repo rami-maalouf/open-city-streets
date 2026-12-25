@@ -72,6 +72,33 @@ export function planar(a, b, h, s, e, d) {
   return a + b <= 1 ? (1 - a - b) * h + a * s + b * e : (a + b - 1) * d + (1 - a) * e + (1 - b) * s;
 }
 
+// so many cells of a quarter can be drawn as one, in each direction.
+export const merges = [4, 2];
+// how many metres the ground of each quarter lies too high or too low when its cells are merged. `ground` holds two
+// heights for each post, see land-worker.js, and so the answer has two numbers for each merge of each quarter.
+export function flaws(ground) {
+  const out = new Float32Array(4 * merges.length * 2),
+    last = posts - 1;
+  merges.forEach((wide, m) => {
+    for (let r = 0, k = 0; r < posts; r++)
+      for (let c = 0; c < posts; c++) {
+        const a = Math.min(last - wide, r - (r % wide)),
+          b = Math.min(last - wide, c - (c % wide));
+        for (let p = 0; p < 2; p++, k++) {
+          const at = (i, j) => ground[2 * ((a + i * wide) * posts + b + j * wide) + p],
+            flaw = Math.abs(ground[k] - planar((r - a) / wide, (c - b) / wide, at(0, 0), at(1, 0), at(0, 1), at(1, 1)));
+          for (let q = 0; q < 4; q++) {
+            const south = r - (q >> 1) * quarter,
+              west = c - (q & 1) * quarter,
+              spot = 2 * (q * merges.length + m) + p;
+            if (south >= 0 && south <= quarter && west >= 0 && west <= quarter) out[spot] = Math.max(out[spot], flaw);
+          }
+        }
+      }
+  });
+  return out;
+}
+
 // the relief of a tile is a picture of what each sample differs from the plane through
 // three neighbours. this gives metres again.
 export function heights(d, base, unit) {
@@ -93,4 +120,36 @@ export function crest(h, row, col, y) {
   for (let r = row - reach; r <= row + reach; r++)
     for (let c = col - reach; c <= col + reach; c++) peak = Math.max(peak, h[(spare + r) * samples + spare + c]);
   return Math.max(y, peak - 15);
+}
+
+// does a ring share a point with a box? either one of its edges goes through the box, or the box lies inside it.
+function meets(ring, x1, z1, x2, z2) {
+  let [a, b] = ring.at(-1),
+    inside = false;
+  for (const [c, d] of ring) {
+    const dx = c - a,
+      dz = d - b;
+    // the part of the edge that lies between the sides of the box, first across it and then along it.
+    let from = 0,
+      to = 1;
+    for (const [start, by, low, high] of [[a, dx, x1, x2], [b, dz, z1, z2]]) {
+      if (by) {
+        const one = (low - start) / by,
+          two = (high - start) / by;
+        from = Math.max(from, Math.min(one, two));
+        to = Math.min(to, Math.max(one, two));
+      } else if (start < low || start > high) to = -1;
+    }
+    if (from <= to) return true;
+    if (a > x1 !== c > x1 && z1 < b + ((x1 - a) / dx) * dz) inside = !inside;
+    [a, b] = [c, d];
+  }
+  return inside;
+}
+
+// the floor of the inner city lies over the land in its whole rectangle, but for the openings where its water is.
+// it tells whether it hides all the land of a box with its corner in the north-west.
+export function floorOver([north, east, south, west], openings) {
+  return (x, z, [wide, deep]) =>
+    x >= north && x + wide <= south && z <= west && z - deep >= east && !openings.some((ring) => meets(ring, x, z - deep, x + wide, z));
 }

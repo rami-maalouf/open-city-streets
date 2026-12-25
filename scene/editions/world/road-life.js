@@ -1,3 +1,4 @@
+import { follow, giveWay } from "./give-way.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
 import { sendCrowd } from "./crowds.js";
@@ -316,11 +317,11 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     darkens(new T.MeshBasicMaterial({ map: patch, transparent: true, depthWrite: false })),
     capacity,
   );
-  function put(mesh, x, y, z, w, h, d, yaw, tint, pitch = 0) {
+  function put(mesh, x, y, z, w, h, d, yaw, tint, pitch = 0, roll = 0) {
     if (mesh.count >= mesh.instanceMatrix.count) return;
     unit.position.set(x, y, z);
     unit.scale.set(w, h, d);
-    unit.rotation.set(pitch, yaw, 0, "YXZ");
+    unit.rotation.set(pitch, yaw, roll, "YXZ");
     unit.updateMatrix();
     mesh.setMatrixAt(mesh.count, unit.matrix);
     if (tint != null) mesh.setColorAt(mesh.count, color.setHex(tint));
@@ -469,7 +470,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     const { s, dir, dx, dz } = lane;
     const t = dir === 1 ? d : s.length - d, lanes = Math.max(1, Math.round((s.width - 1.8) / 3.5));
     const offset = s.open ? ((lanes - 1) / 2 - (lanes > 1 && passes(id))) * 3.6 : Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : 1);
-    return { x: s.x + t * s.dx - dz * offset, z: s.z + t * s.dz + dx * offset, t: t / s.length };
+    return { x: s.x + t * s.dx - dz * offset, z: s.z + t * s.dz + dx * offset };
   }
   function cruise(lane, d, id) {
     const s = lane.s;
@@ -519,22 +520,21 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
   }
   function advance(v, dt, pose) {
-    const { dx, dz } = v.lane;
-    let speed = cruise(v.lane, v.d, v.id);
-    const brake = (other) => {
-      const x = other.x - v.x,
-        z = other.z - v.z;
-      const gap = x * dx + z * dz;
-      if (gap > 0 && gap < (local.open ? 72 : 32) && Math.abs(z * dx - x * dz) < 2.3)
-        speed = Math.min(speed, Math.max(0, local.open ? (gap - 9) * 0.52 : (gap - 6) * 0.8));
-    };
-    brake(pose);
-    for (const other of vehicles) if (other !== v) brake(other);
+    let speed = Math.min(cruise(v.lane, v.d, v.id), follow(v, pose, local.open));
+    // near the end of its piece of road it also looks along the next one, as if it already drove there.
+    const rest = v.lane.s.length - v.d, next = rest < 32 && continuation(v.lane, local.graph);
+    const soon = next && { ...point(next, -rest, v.id), lane: next };
+    for (const other of vehicles) {
+      if (other === v) continue;
+      speed = Math.min(speed, follow(v, other, local.open), soon ? follow(soon, other, local.open) : Infinity);
+      if (other.id < v.id) speed = Math.min(speed, giveWay(v, other));
+    }
     v.braking = speed < v.speed - 0.7;
     v.speed += Math.max(-7 * dt, Math.min(2.5 * dt, speed - v.speed));
     v.d += dt * v.speed;
     while (v.d > v.lane.s.length) {
       v.d -= v.lane.s.length;
+      v.last = v.lane.s;
       v.lane = continuation(v.lane, local.graph);
       if (!v.lane) return false;
     }
@@ -544,32 +544,27 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     v.yaw += Math.atan2(Math.sin(angle), Math.cos(angle)) * ease;
     v.x += (p.x - v.x) * ease;
     v.z += (p.z - v.z) * ease;
-    v.t = p.t;
+    // it comes a little after the point that it follows, so at first it is still on the piece of road before this one. it
+    // stands there with all four wheels, and its springs take the edge between the two.
+    const behind = v.d + (v.x - p.x) * v.lane.dx + (v.z - p.z) * v.lane.dz < 0;
+    v.on = (behind && v.last) || v.lane.s;
+    const lean = (a, b) => Math.atan2(roads.paving(v.on, v.x + a, v.z + b) - roads.paving(v.on, v.x - a, v.z - b), 2);
+    const settle = (now, to) => (now == null ? to : now + (to - now) * ease);
+    v.pitch = settle(v.pitch, lean(Math.sin(v.yaw), Math.cos(v.yaw)));
+    v.roll = settle(v.roll, lean(Math.cos(v.yaw), -Math.sin(v.yaw)));
     return (v.x - pose.x) ** 2 + (v.z - pose.z) ** 2 < (local.open ? distant : 285) ** 2 && local.available(v.x, v.z);
   }
   function draw(v, dark) {
-    const {
-      id,
-      x,
-      z,
-      yaw,
-      lane: { s, dir },
-      t,
-    } = v;
-    const y = height(x, z) + roads.rise(s.r, s.k, t, x, z) + 0.16;
+    const { id, x, z, yaw, roll } = v, pitch = -v.pitch, y = roads.paving(v.on, x, z) + 0.04;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
     if (aroundEye(x, y, z, dx, dz, 2.8, 1.35)) return;
-    const slope = height(x + dx, z + dz) - height(x - dx, z - dz);
-    const f = Math.min(1, 1 / s.length);
-    const rise = dir * (roads.rise(s.r, s.k, Math.min(1, t + f)) - roads.rise(s.r, s.k, Math.max(0, t - f)));
-    const pitch = -Math.atan2(slope + rise, 2);
     const suv = id % 5 === 0, night = dark > 0.2;
     const [body, front, rear] = models[+suv];
-    put(body, x, y, z, 1, 1, 1, yaw, suv ? 0xffffff : colours[id % colours.length], pitch);
-    put(front, x, y, z, 1, 1, 1, yaw, night ? 0xfff9d5 : 0x90989b, pitch);
-    put(rear, x, y, z, 1, 1, 1, yaw, v.braking ? 0xff3422 : night ? 0xfa2d18 : 0x962335, pitch);
-    put(contact, x, y + 0.02, z, 1, 1, 1, yaw, null, pitch);
+    put(body, x, y, z, 1, 1, 1, yaw, suv ? 0xffffff : colours[id % colours.length], pitch, roll);
+    put(front, x, y, z, 1, 1, 1, yaw, night ? 0xfff9d5 : 0x90989b, pitch, roll);
+    put(rear, x, y, z, 1, 1, 1, yaw, v.braking ? 0xff3422 : night ? 0xfa2d18 : 0x962335, pitch, roll);
+    put(contact, x, y + 0.02, z, 1, 1, 1, yaw, null, pitch, roll);
   }
   signal?.addEventListener(
     "abort",
