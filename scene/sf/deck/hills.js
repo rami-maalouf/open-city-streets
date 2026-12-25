@@ -233,6 +233,14 @@ export async function neighborhoods({ scene, data, height, maps, schedule, trees
     trafficSpeed: (r) => (r === winding ? 2.55 : undefined),
     replaces: (r, k) => custom.has(r * 65536 + k),
     residential: (r, k) => residential.has(r * 65536 + k),
+    // the footprints that may reach into a square: the place, the two sides, the height and the angle of each.
+    houses(x0, z0, x1, z1, tell) {
+      for (let i = cell(x0 - 40); i <= cell(x1 + 40); i++)
+        for (let j = cell(z0 - 40); j <= cell(z1 + 40); j++) {
+          const block = tiles.get(key(i, j));
+          for (const [x, z, width, depth, high, angle] of block ? block.houses.concat(block.lots) : []) tell(x, z, width, depth, high, angle);
+        }
+    },
     update(p, flight, hour) {
       const { day } = sunlight(hour);
       switchbacks.visible = Math.hypot(p.x + 900, p.z - 1920) < (flight ? 3900 : 650);

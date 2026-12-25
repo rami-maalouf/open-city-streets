@@ -167,6 +167,8 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
         }
         if (roofs) for (const [x, z, ...box] of blocks) boxes.push(x - x0, z0 - z, ...box);
       }
+    // a district with streets of its own keeps its houses itself.
+    if (roofs) index.neighborhoods?.houses?.(x0, z0 - east, x0 + south, z0, (x, z, ...box) => boxes.push(x - x0, z0 - z, ...box));
     return { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
   }
   // the parts of the roads that touch a cell of the street map. they reach a little
