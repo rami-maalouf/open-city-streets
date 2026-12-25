@@ -40,6 +40,12 @@ def survey(source):
         yield rows[(np.minimum(w, d) > 4) & (np.maximum(w, d) < 400)]
 
 
+def outline(lot):
+    x, z, w, d, _, angle = lot
+    c, s = np.cos(angle), np.sin(angle)
+    return shapely.Polygon([(x + u * c - v * s, z + v * c + u * s) for u, v in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))])
+
+
 def buildings(lots, roads):
     lots[:, :5] = lots[:, :5].round(1)
     lots[:, 5] = lots[:, 5].round(4)

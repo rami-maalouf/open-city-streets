@@ -437,11 +437,11 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
         trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096, 1 - ramp(light, 0.03, 0.085)]);
       }
-  // a roof is flat, whatever the slope below it does, and no grass stands on a road.
+  // a roof is flat, whatever the slope below it does, and no grass stands on a road or at a wall in a paved place.
   for (let k = 0; k < marks.length; k += 4)
     if (marks[k] > 20) {
       shape[k] = shape[k + 1] = 128;
-      shape[k + 3] = marks[k];
+      shape[k + 3] = marks[k + 1] > 40 ? 0 : marks[k];
     } else if (marks[k + 1] > 40) shape[k + 3] = 0;
     else if (marks[k + 1] > 12) shape[k + 3] = Math.min(shape[k + 3], 3);
   return trees;

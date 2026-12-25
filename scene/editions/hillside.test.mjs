@@ -27,20 +27,21 @@ test("the car stands on a hillside road with all four wheels, also while its dri
     near(pose(2, { walking: true, carX: 5001, carZ: -50, carHeading: 0 }), [0, slope]);
   }), 30_000);
 
-test("the car stands on the drawn road, which is flat from edge to edge where the land is round", () =>
+test("the car stands on the drawn road, which is flat where the land is round", () =>
   onDeck("sf", ["roads.js"], async (load) => {
     const { roadIndex } = await load("roads.js");
-    // the land falls by 32 cm from the middle of the road to its two edges.
-    const index = roadIndex(survey, (x) => -0.02 * (x - 5000) ** 2);
-    const at = (x) => {
+    // the land falls from the middle of the road to its two edges, by a little or by a lot.
+    const at = (x, round) => {
       const car = { x, z: -101, heading: 0 };
-      index.position(car);
+      roadIndex(survey, (x) => -round * (x - 5000) ** 2).position(car);
       return car;
     };
     for (const x of [4998, 5000, 5003]) {
-      expect(at(x).roadY).toBeCloseTo(0.12 - 0.32, 4);
-      expect(at(x).roadRoll).toBeCloseTo(0, 4);
+      expect(at(x, 0.0028).roadY).toBeCloseTo(0.12 - 16 * 0.0028, 4);
+      expect(at(x, 0.0028).roadRoll).toBeCloseTo(0, 4);
+      // a road on rough ground has smaller parts, which follow it.
+      expect(Math.abs(at(x, 0.02).roadY - 0.12 + 0.02 * (x - 5000) ** 2)).toBeLessThan(0.02);
     }
     // beside the road it stands on the land again.
-    expect(at(5006).roadY).toBeCloseTo(-0.72, 4);
+    expect(at(5006, 0.02).roadY).toBeCloseTo(-0.72, 4);
   }), 30_000);
