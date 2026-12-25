@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { packSurvey } from "./region-survey.mjs";
-import { Roads, chunkMap, readSurvey, sortChunks } from "./world/region-survey.js";
+import { cutStrips } from "./strips.mjs";
+import { Roads, chunkMap, joinSurvey, readSurvey, sortChunks } from "./world/region-survey.js";
 
 const cities = ["nyc", "beirut", "dubai", "sf", "calgary"];
+// the survey of a city, and the strips of the country beyond it.
 async function region(city) {
-  const file = await Bun.file(join(import.meta.dir, "..", city, "region/world.json.gz")).bytes();
-  const data = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(file)));
-  return { ...data, core: [-1500, -1500, 1500, 1500] };
+  const file = (name) => Bun.file(join(import.meta.dir, "..", city, "region", name)).bytes();
+  const { valley, ...data } = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await file("world.json.gz"))));
+  data.core = [-1500, -1500, 1500, 1500];
+  if (!valley) return data;
+  const { roads, buildings, strips } = cutStrips({ ...data, valley }, new Int16Array((await file("valley.bin")).buffer));
+  return Object.defineProperty({ ...data, roads, buildings }, "strips", { value: strips });
 }
 function unpack(bytes) {
   const { columns, buildings, rest } = readSurvey(bytes);
@@ -39,6 +44,29 @@ for (const city of cities)
     expect(wrong).toBe(0);
   }, 30000);
 
+test("the strips of the country join the squares of the city, in any order", async () => {
+  const data = await region("calgary"), { strips } = data, read = unpack(packSurvey(data)), chunks = chunkMap(sortChunks(read));
+  const roads = [...data.roads], buildings = [...data.buildings];
+  for (const strip of strips) {
+    for (const [r, road] of Object.entries(strip.roads)) roads[r] = road;
+    buildings.push(...strip.buildings);
+  }
+  for (const strip of [5, 0, 7, 1, 2, 6, 4, 3].map((n) => strips[n])) {
+    const before = new Set(chunks.keys()), added = joinSurvey(chunks, read, strip);
+    expect(added.length).toBe(chunks.size - before.size);
+    expect(added.some(({ id }) => before.has(id))).toBe(false);
+  }
+  expect(strips).toHaveLength(8);
+  expect(read.roads.length).toBe(roads.length);
+  // the same as if everything had been there from the start.
+  const all = chunkMap(sortChunks({ ...data, roads, buildings })), pairs = ({ refs }) => Array.from({ length: refs.length / 2 }, (_, k) => refs[2 * k] + ":" + refs[2 * k + 1]).sort().join();
+  const houses = ({ blocks }) => blocks.map(String).sort().join(";");
+  expect(chunks.size).toBe(all.size);
+  let wrong = 0;
+  for (const [id, chunk] of all) if (pairs(chunk) !== pairs(chunks.get(id)) || houses(chunk) !== houses(chunks.get(id))) wrong++;
+  expect(wrong).toBe(0);
+}, 30000);
+
 test("a road is made once, and a survey with finer numbers is refused", async () => {
   const rest = { airports: [], core: [0, 0, 1, 1], buildings: [[600, 700, 8, 9, 10, 0.5]] };
   const { roads, buildings } = unpack(packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3.5, -4]], ["b", 7.4, -1, 0, [0, 0, 9, 9, 8, 8]]] }));
@@ -48,4 +76,17 @@ test("a road is made once, and a survey with finer numbers is refused", async ()
   expect(roads.findIndex(([name]) => name === "c")).toBe(-1);
   expect(buildings).toEqual([[600, 700, 8, 9, 10, 0.5]]);
   expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1.23, 2, 3, 4]]] })).toThrow("more digits");
+  expect(() => packSurvey({ ...rest, roads: [["a", 5, 0, 1, [1, 2, 3, 4], [0, 90]]] })).toThrow("only a strip");
+});
+
+test("a road that comes later has its number, and there are holes before it", () => {
+  const roads = new Roads({ names: ["a"], kinds: [[5, 0, 1]], name: [0], kind: [0], first: [0, 2], points: new Float64Array([1, 2, 3, 4]) });
+  const late = ["b", 7, 0, 0, [5, 6, 7, 8], [0, 90]];
+  roads.add(3, late);
+  expect(roads.length).toBe(4);
+  expect([1, 2, 4, -1].map((r) => roads.at(r))).toEqual([undefined, undefined, undefined, undefined]);
+  expect(roads.at(3)).toBe(late);
+  expect([...roads.entries()].map(([r, [name]]) => r + name)).toEqual(["0a", "3b"]);
+  expect([...roads].map(([name]) => name)).toEqual(["a", "b"]);
+  expect(roads.findIndex(([name]) => name === "b")).toBe(3);
 });

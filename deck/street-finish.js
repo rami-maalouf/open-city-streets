@@ -204,7 +204,11 @@ const road = (numbers) => (shader) => {
   const { flags: { tone }, steep } = city();
   groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
     vec3 own = around * vColor.rgb;
-    ${onAirfield} if (own.r > .001) look = Look(own, .9, 0., vec2(0.), 0.);
+    ${onAirfield} if (own.r > .001) {
+      // gravel, earth and concrete are never quite even.
+      float grain = scan(WORN, spot.xz / 1.9).b, patches = scan(WEAR, spot.zx / 11.).b;
+      look = Look(own * (.62 + .5 * grain + .26 * patches), .9, 0., vec2(0.), 0.);
+    }
     else {
       Street street = streetAt(spot.xz, around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0);
       if (own.g > .5 && street.kerb < .05)

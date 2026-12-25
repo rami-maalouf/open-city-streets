@@ -107,7 +107,7 @@ You start on Seventh Avenue facing Times Square. Hold **W** to drive through the
 
 Run `./play-city beirut` for [Beirut Drive](http://127.0.0.1:8785/), `./play-city dubai` for [Dubai Drive](http://127.0.0.1:8795/) or `./play-city sf` for [San Francisco Drive](http://127.0.0.1:8805/).
 
-Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on Centre Street facing Calgary Tower. To see the mountains, press **O**, select **Rockies · Trans-Canada Highway** and choose **Drive here** or **Fly over**. Both face west. Press **F** for a WestJet departure on runway 29 at Calgary International.
+Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on Centre Street facing Calgary Tower. To see the mountains, press **O**, select **Rockies · Trans-Canada Highway** and choose **Drive here** or **Fly over**. Both face west. Stay on the highway and it takes you over Scott Lake Hill and through the Bow valley to Canmore. Press **F** for a WestJet departure on runway 29 at Calgary International.
 
 The five [regional editions](scene/editions/README.md) share the atlas, transit and airport controls. The controls below describe Toronto.
 
@@ -323,6 +323,8 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 ## Driving and events
 
 Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit can reduce engine power by up to 28%, but it never changes how the car looks. Repairs are free. Changing vehicles also clears damage.
+
+The **Cars crew** tab adds 16 optional film character models: Lightning McQueen, Tow Mater, Sally Carrera, Doc Hudson, Sarge, Fillmore, Guido, Cruz Ramirez, Jackson Storm, Snot Rod, DJ, Shu Todoroki, Bobby Swift, Larry RV, Claude Scruggs and Winford Rutherford. Each has its own body and fixed livery rather than a recoloured city car. A character downloads only when selected, then stays available offline. These unofficial fan models borrow the regular cars' handling profiles; their creators and source references are listed in [the research notes](docs/cars-character-references.md).
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 

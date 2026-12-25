@@ -19,7 +19,7 @@ async function stage(source, files) {
 // copy only the public artwork, fonts and waitlist, never the game bundle.
 await rm(out, { recursive: true, force: true });
 await stage(join(root, "public"), [
-  "index.html", "styles.css", "app.js", "favicon.svg", "media/calgary.webp", "media/swoosh.svg", "media/planet.webp",
+  "index.html", "styles.css", "app.js", "favicon.svg", "media/calgary.webp", "media/race.webp", "media/swoosh.svg", "media/planet.webp",
   "fonts/fredoka.woff2", "fonts/fredoka-license.txt", "fonts/nunito.woff2", "fonts/nunito-license.txt",
 ]);
 await stage(launch, [

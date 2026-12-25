@@ -12,6 +12,7 @@ export function driverView(scene, camera, renderer, view) {
     glass,
     elapsed = 1;
   function hide() {
+    camera.userData.mirror = null;
     if (view.hasAttribute("data-cabin")) delete view.dataset.cabin;
     cabin?.hide();
     glass?.hide();
@@ -28,6 +29,8 @@ export function driverView(scene, camera, renderer, view) {
   }
   function update(pose, hour, weather, dt) {
     prepare();
+    // the land draws what this one sees too.
+    camera.userData.mirror = rear;
     if (!view.hasAttribute("data-cabin")) view.dataset.cabin = "true";
     elapsed += dt;
     const indoor = view.parentNode.dataset.room === "garage";

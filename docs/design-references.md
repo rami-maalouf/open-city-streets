@@ -20,7 +20,7 @@ See [Cars film character references](cars-character-references.md) for McQueen, 
 | 8 | Show when to brake and get back on power through Harbourfront | [Dynamic racing line](#dynamic-racing-line) | In game, `f438c38` |
 | 9 | Make a trip through gravel cost time even at full throttle | [Formula Racer update](#formula-racer-update) | Implemented and tested in Exact Racing |
 | 10 | Feel the front and rear wheels cross a road seam in Midtown | [Bike Around NYC](#bike-around-nyc) | [In game, `63031de`](#the-seam-in-the-game) |
-| 11 | Follow the car low through bends, then try a continuous drive west of Calgary | [Sorpasso](#sorpasso) | Camera in both games, route proposed |
+| 11 | Follow the car low through bends, then try a continuous drive west of Calgary | [Sorpasso](#sorpasso) | Camera in both games, [road in game, `46c829f`](#the-road-to-canmore-in-the-game) |
 | 12 | Make the car and street share the same light and sense of scale | [Sorpasso](#sorpasso) and [Bike Around NYC](#bike-around-nyc) | [In game, `c921598`](#the-car-and-the-street) |
 
 The first two can share one repeatable flight. Start on final for Billy Bishop 08 at sunset. Keep the aircraft, starting position, time and camera sequence fixed across runs. Capture the approach in the game so changes in lighting, motion and handling can be compared separately.
@@ -250,6 +250,27 @@ By 0:10 the clip has switched from [generated roads](https://x.com/aryagm01/stat
 **Try the first 10 km beyond Calgary's western edge.** The [Trans-Canada start near Springbank](../scene/calgary/region/README-sources.md) sits about 6.5 km east of the playable boundary. The [mountain scenery](../scene/calgary/region/terrain-sources.md) reaches 180 km west of downtown. Extend Highway 1 toward Canmore using a strip of mapped road and terrain. Keep the bends, crests and crossings tied to the map. Generate roadside detail from stable locations so it stays put on the return trip. Reuse the [regional road renderer](../scene/editions/world/roads.js#L431) to build nearby sections and release distant ones.
 
 **Pass when** a driver can cross the old boundary in both directions without a loading screen, a jump in road height or a shift in the skyline. Pick one crest with a known view beyond it. Check from the cockpit that the road below comes into view at the right point and disappears on the return. Repeat the drive and verify that roadside objects stay put and resident memory levels off.
+
+### The road to Canmore in the game
+
+Highway 1 runs on behind the old edge for 77 km to Canmore, and a little past it. The [country behind the edge](../scene/calgary/region/README-sources.md#the-highway-to-canmore) is cut into [eight strips](../scene/editions/world/strips.js), and a strip loads when a player comes within 14 km. The bends, the crossings, the barriers and the places on the signs are mapped. The road follows the same [survey of heights](../scene/calgary/region/terrain-sources.md) as the mountains in front of it.
+
+One [check](../scene/calgary/check-canmore.mjs) holds the right lane over the old edge in both directions and compares the outline of the land every 10 m. It then stops 15 times on the way to Canmore and 15 times on the way back, for two laps. [Another one](../scene/calgary/check-valley.mjs) uses the valley with a flight, a route, the atlas and a time trial, on a desktop and on a phone.
+
+| What was tested | Result |
+| --- | --- |
+| Loading screen or step in the road at the old edge | none, 0.000 m in both directions |
+| Skyline over the 10 m at the edge | moves by up to 0.02 degrees, and by up to 0.04 degrees in the 90 m on each side |
+| Crest 12.7 km behind the edge: the road 1 km ahead comes into view | 10 m before the top, 20 m behind it in the survey |
+| The same crest on the way back | 90 m behind the top, 40 m in the survey |
+| Crest 1.2 km behind the edge, west and east | 840 m and 220 m behind the top, 860 m and 210 m in the survey |
+| Scott Lake Hill, west and east | 680 m and 770 m behind the top, 680 m and 840 m in the survey |
+| Highway against the survey | 0.4 m lower on average, 95 of 100 points within 3.3 m |
+| Things beside the road on the second lap | all 1,896 that a driver sees stand where they stood |
+| Memory of the scripts, at most in each lap | 96 MB and 100 MB |
+| Longest work for one frame at 110 km/h | 6.4 ms at the edge and 5.3 ms where the next strips arrive, on a phone 7.8 ms and 5.3 ms |
+| Far mountains against their finest tiles | up to 0.05 degrees too low on a desktop, up to 0.34 degrees on a phone |
+| Route from Lac des Arcs to Calgary Tower | 87 km, found in 0.2 s |
 
 ## Dynamic racing line
 
