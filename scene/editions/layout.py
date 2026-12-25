@@ -61,8 +61,8 @@ def trees(city, plant):
 
 
 def ground(b, city):
-    ground = city.area.buffer(480)
-    b.surface("path", ground.difference(city.lake), -0.055, 3.5)
+    # the floor ends with the streets of the city. the land of the region goes on around it, with its rivers.
+    b.surface("path", city.extent.difference(city.lake), -0.055, 3.5)
     b.surface("lake", city.lake, -0.85)
     b.edges("concrete", city.lake, -0.88, 0)
     b.surface("grass", city.parks.difference(city.asphalt), 0.012, 6)
