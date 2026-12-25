@@ -319,3 +319,23 @@ test("opaque surfaces, glass, prints and glows run one shader, and a number says
   list[0].transparent = true;
   expect(shaders[0].uniforms.way.value).toBe(0);
 });
+
+// three.js writes these settings into the text of a shader, and the card knows a shader by its text.
+test("the settings of a shared surface stand in the text of its shader once, and always at the same place", () => {
+  const settings = (material) => {
+    const { transparent, vertexColors, side } = material, { meshphysical_vert: vertexShader, meshphysical_frag: fragmentShader } = T.ShaderChunk;
+    const shader = { opaque: !transparent, vertexColors, doubleSided: side === T.DoubleSide, flipSided: side === T.BackSide };
+    material.onBeforeCompile(Object.assign(shader, { uniforms: {}, vertexShader, fragmentShader }));
+    return [["opaque", "vertexColors", "doubleSided", "flipSided"].filter((name) => shader[name]), Object.keys(material.defines).sort()];
+  };
+  const plain = [{}, { transparent: true }, { vertexColors: true }, { side: T.DoubleSide }].map((more) => new T.MeshStandardMaterial(more));
+  // these two have code of their own.
+  const code = () => {}, own = [{}, { side: T.DoubleSide }, { side: T.BackSide }].map((more) =>
+    Object.assign(new T.MeshStandardMaterial(more), { onBeforeCompile: code, customProgramCacheKey: () => "own" }));
+  share([...plain, ...own]);
+  for (const material of plain) expect(settings(material)).toEqual([[], ["DOUBLE_SIDED", "STANDARD", "USE_COLOR"]]);
+  const [front, both, back] = own.map(settings);
+  expect(both).toEqual(front);
+  expect(front).toEqual([["opaque"], ["DOUBLE_SIDED", "STANDARD"]]);
+  expect(back).toEqual([["opaque", "flipSided"], ["STANDARD"]]);
+});
