@@ -17,10 +17,15 @@ async function openCache() {
 
 async function decode(bytes) {
   const { scene } = await carLoader().parseAsync(bytes, "");
-  for (const name of ["Chassis", "Paint", "Eyes", "Headlight", "Brakelight", "RearL", "RearR", "FrontL", "FrontR"]) {
+  for (const name of ["Chassis", "Paint", "RearL", "RearR", "FrontL", "FrontR"]) {
     if (!scene.getObjectByName(name)) throw Error("missing character part " + name);
   }
   return scene;
+}
+
+function identify(scene, id) {
+  const chassis = scene.getObjectByName("Chassis");
+  if (chassis) chassis.userData.model = id;
 }
 
 export function characterLibrary({ catalog = characterFiles, open = openCache, parse = decode, download = globalThis.fetch } = {}) {
@@ -76,6 +81,7 @@ export function characterLibrary({ catalog = characterFiles, open = openCache, p
       }
       signal?.throwIfAborted();
       if (scene) {
+        identify(scene, id);
         models.set(id, { scene, status: "installed" });
         return scene;
       }
@@ -88,6 +94,7 @@ export function characterLibrary({ catalog = characterFiles, open = openCache, p
     const bytes = await response.arrayBuffer();
     signal?.throwIfAborted();
     const scene = await unpack(id, bytes);
+    identify(scene, id);
     signal?.throwIfAborted();
     let status = "session";
     if (store) {

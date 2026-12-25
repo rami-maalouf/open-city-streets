@@ -15,14 +15,14 @@ function lens(x) {
   return { lens: matrix, inverse: matrix.clone().invert() };
 }
 
-// the tiles of a picture, and what one of them knows at a place on the screen: each box, whether the road around it is
-// dark because of it, and whether it has just been bent. before asks for the last picture.
+// the tiles of a picture, and what one of them knows at a place on the screen: each box, and whether the road around it
+// is dark because of it. before asks for the last picture.
 function tiles(now, past = now) {
   const rides = new Float32Array(capacity * rows * 4), who = new Uint16Array(2 * across * down * most);
   const nearest = spread(now, past, rides, who);
   const at = ({ x, y }, before = false) => {
     const tile = ((before ? down : 0) + Math.floor(y * down)) * across + Math.floor(x * across);
-    return [...who.slice(tile * most, tile * most + most)].filter((code) => code !== nobody).map((code) => ({ box: code >> 2, dark: !!(code & 1), bent: !!(code & 2) }));
+    return [...who.slice(tile * most, tile * most + most)].filter((code) => code !== nobody).map((code) => ({ box: code >> 1, dark: !!(code & 1) }));
   };
   return { rides, nearest, at };
 }
@@ -121,7 +121,7 @@ test("what stands behind the camera or beside it takes no place from the car bef
   expect(moving.count).toBe(places.length);
   const { at } = tiles(camera), seen = new T.Vector3(0, 1, 0).applyMatrix4(camera.lens);
   for (const before of [false, true]) {
-    expect(at(seen, before)).toEqual([{ box: 0, dark: true, bent: false }]);
+    expect(at(seen, before)).toEqual([{ box: 0, dark: true }]);
     // on the right side of the road nothing moves.
     expect(at({ x: 0.99, y: 0.5 }, before)).toEqual([]);
   }
@@ -142,12 +142,12 @@ test("a box around the camera shows everywhere", () => {
 });
 
 test("the tiles know where a thing is and where it was, and the dark road around a near car but not around a person", () => {
-  const camera = lens(0), drive = (from, to, size, z = 0, bent = false) => {
+  const camera = lens(0), drive = (from, to, size, z = 0) => {
     const thing = {};
     for (const x of [from, to]) {
       moving.frame++;
       moving.count = 0;
-      follow(thing, new T.Matrix4().makeTranslation(x, 1, z), [0, 0, 0], size, bent);
+      follow(thing, new T.Matrix4().makeTranslation(x, 1, z), [0, 0, 0], size);
     }
     const { at } = tiles(camera);
     moving.count = 0;
@@ -155,7 +155,7 @@ test("the tiles know where a thing is and where it was, and the dark road around
   };
   const car = [1, 0.8, 1.6], person = [0.3, 0.9, 0.3];
   for (const size of [car, person]) {
-    const at = drive(-5, 4, size), one = [{ box: 0, dark: size === car, bent: false }];
+    const at = drive(-5, 4, size), one = [{ box: 0, dark: size === car }];
     expect(at(4, false)).toEqual(one);
     expect(at(-5, true)).toEqual(one);
     expect(at(-5, false)).toEqual([]);
@@ -164,9 +164,7 @@ test("the tiles know where a thing is and where it was, and the dark road around
     expect(at(5.6, false, 0.2)).toEqual(size === car ? one : []);
   }
   // nobody sees how the darkness of a far car moves.
-  expect(drive(-5, 4, car, -30)(4, false)).toEqual([{ box: 0, dark: false, bent: false }]);
-  // a thing that has been bent is in the list even when it stands.
-  expect(drive(4, 4, car, 0, true)(4, false)).toEqual([{ box: 0, dark: true, bent: true }]);
+  expect(drive(-5, 4, car, -30)(4, false)).toEqual([{ box: 0, dark: false }]);
 });
 
 test("a body that leans on its springs moves whole, but the road behind it stays out of its box", () => {
@@ -175,7 +173,7 @@ test("a body that leans on its springs moves whole, but the road behind it stays
   for (const [i, body] of bodies.entries()) {
     moving.frame++;
     moving.count = 0;
-    follow(car, body, [0, 0.85, 0], size, false, places[i]);
+    follow(car, body, [0, 0.85, 0], size, places[i]);
   }
   const { rides } = tiles(camera);
   moving.count = 0;
@@ -202,7 +200,7 @@ test("a place in the box of a car and in the wide box of somebody who has fallen
   }
   const { nearest, at } = tiles(camera);
   expect(nearest).toBe(0);
-  for (const before of [false, true]) expect(at(new T.Vector3(0.6, 1, 1.8).applyMatrix4(camera.lens), before)).toEqual([{ box: 1, dark: true, bent: false }, { box: 0, dark: false, bent: false }]);
+  for (const before of [false, true]) expect(at(new T.Vector3(0.6, 1, 1.8).applyMatrix4(camera.lens), before)).toEqual([{ box: 1, dark: true }, { box: 0, dark: false }]);
   moving.count = 0;
 });
 

@@ -1,16 +1,19 @@
+import { fromSpace } from "./chart-pictures.js";
 import { sendInBands } from "./picture-memory.js";
 import * as T from "./three.js";
 
 // local x points south, z west. the atlas starts in the northwest.
 const tile = 128;
-let cells, stride, step, column, span, north, west, bounds;
+let cells, step, column, span, north, west, bounds;
+// a region has one grid of heights. where its roads lead far away from the city, a coarser one goes on west of the
+// first, with the same heights along the edge that they share. it comes in strips.
+let city, strips = [], beyond;
 const uv = (x, z) => [(west - z) / (column*cells), (x - north) / span];
 const clamp = (x, top) => Math.max(0, Math.min(top, x));
-let samples;
 let street = false;
 
-function height(row, col) {
-  const h = samples[row * stride + col];
+function height(row, col, grid = city) {
+  const h = grid.samples[row * (grid.cols + 1) + col] * grid.metre;
   if (!street) return h;
   // sink the low resolution terrain beneath the street mesh. ease out along the suburbs.
   const x = north + row * step,
@@ -20,29 +23,42 @@ function height(row, col) {
   return -1.4 + (h + 1.4) * t * t * (3 - 2 * t);
 }
 
+// the strip that a place beyond the city lies in, if it is here.
+const stripAt = (z) => strips[Math.min(beyond.count - 1, Math.floor((z - west) / beyond.long))];
+// are the heights of this place here?
+export const charted = (z) => !beyond || z <= west || !!stripAt(z);
+
 export function terrainHeight(x, z) {
-  if (!samples) return 0;
-  const i = clamp((x - north) / step, cells),
-    j = clamp((west - z) / column, cells);
-  const row = Math.min(cells - 1, Math.floor(i)),
-    col = Math.min(cells - 1, Math.floor(j));
+  if (!city) return 0;
+  const grid = (z > west && beyond && stripAt(z)) || city;
+  const i = clamp((x - grid.north) / grid.step, grid.rows),
+    j = clamp((grid.west - z) / grid.column, grid.cols);
+  const row = Math.min(grid.rows - 1, Math.floor(i)),
+    col = Math.min(grid.cols - 1, Math.floor(j));
   const a = i - row,
     b = j - col,
-    s = height(row + 1, col),
-    e = height(row, col + 1);
+    s = height(row + 1, col, grid),
+    e = height(row, col + 1, grid);
   // use the same diagonal as the nearest detail level, including near cliffs.
   return a + b <= 1
-    ? (1 - a - b) * height(row, col) + a * s + b * e
-    : (a + b - 1) * height(row + 1, col + 1) + (1 - a) * e + (1 - b) * s;
+    ? (1 - a - b) * height(row, col, grid) + a * s + b * e
+    : (a + b - 1) * height(row + 1, col + 1, grid) + (1 - a) * e + (1 - b) * s;
 }
 
-// the corners of a square of physics cells, row by row from the north-west. past the edge
-// of the simulation there are none.
-export function corners(row, col, count) {
-  if (row < 0 || col < 0 || row + count > cells || col + count > cells) return null;
-  const out = new Float32Array((count + 1) ** 2);
-  for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = samples[(row + r) * stride + col + c];
-  return out;
+// the corners of the physics cells in a square, row by row from its north-western corner. past
+// the edge of the simulation there are none.
+export function corners(x, z, [south, east]) {
+  for (const grid of [city, ...strips]) {
+    if (!grid) continue;
+    const row = Math.round((x - grid.north) / grid.step),
+      col = Math.round((grid.west - z) / grid.column),
+      count = Math.round(south / grid.step);
+    if (row < 0 || col < 0 || row + count > grid.rows || col + Math.round(east / grid.column) > grid.cols) continue;
+    const out = new Float32Array((count + 1) ** 2);
+    for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = height(row + r, col + c, grid);
+    return out;
+  }
+  return null;
 }
 
 // even a distant tile keeps every edge vertex. a triangle fan along the rim
@@ -106,37 +122,27 @@ const lit = (shader) => {
   );
 };
 
-// the picture of the land. the browser takes it apart beside the page, and makes it smaller for the maps.
-const picture = () => asset("world.webp").then((r) => r.blob());
-const forMaps = (blob) => createImageBitmap(blob, { resizeHeight: 2560 });
-export function loadChart() {
-  const chart = picture().then(forMaps);
-  // a map without its picture still shows the roads.
-  chart.catch(() => {});
-  return chart;
-}
-
 // the heights that everything stands on.
-export async function loadHeights(profile) {
-  cells = profile?.cells ?? 2048;
-  stride = cells + 1;
-  bounds = profile?.imageBounds ?? [-184320,-230400,184320,138240];
-  north = bounds[0];
-  west = bounds[3];
-  span = bounds[2] - north;
-  step = span / cells;
-  column = (west - bounds[1]) / cells;
+export async function loadHeights({ grid: { bounds: [n, e, s, w], cells: [rows, cols], metre }, imageBounds, strips: more }) {
   const data = await asset("world.bin").then((r) => r.arrayBuffer());
-  if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");
-  samples = new Int16Array(data);
-  street = false;
+  if (data.byteLength !== 2 * (rows + 1) * (cols + 1)) throw new Error("Invalid elevation grid");
+  [north, west, cells, span, step, column] = [n, w, rows, s - n, (s - n) / rows, (w - e) / cols];
+  bounds = imageBounds;
+  city = { north, west, step, column, rows, cols, metre, samples: new Int16Array(data) };
+  [strips, beyond, street] = [[], more, false];
   return data;
 }
 
+// the heights of one strip. every row begins with a height and goes on with what is added to it.
+export function addHeights(n, changes) {
+  const { cols } = beyond, samples = new Int16Array(changes.length);
+  for (let i = 0, h = 0; i < changes.length; i++) samples[i] = h = i % (cols + 1) ? h + changes[i] : changes[i];
+  strips[n] = { ...beyond, west: beyond.from + beyond.long * (n + 1), samples };
+}
+
 export async function createTerrain({ scene, profile, renderer, send, pace }) {
-  const heights = loadHeights(profile), blob = await picture(), chart = forMaps(blob), data = await heights;
-  chart.catch(() => {});
-  const image = await createImageBitmap(blob, { imageOrientation: "flipY", colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const asItIs = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
+  const [data, image] = await Promise.all([loadHeights(profile), fromSpace("world.webp", asItIs)]);
   const texture = Object.assign(new T.Texture(), { flipY: false, colorSpace: T.SRGBColorSpace, anisotropy: 4 });
   await sendInBands(renderer, send, texture, image);
   const group = new T.Group();
@@ -155,10 +161,10 @@ export async function createTerrain({ scene, profile, renderer, send, pace }) {
       const i = chunk.i + offsets[k][0],
         j = chunk.j + offsets[k][1];
       positions[k * 3] = north + i * step;
-      positions[k * 3 + 1] = height(i, j) - (profile ? 0.22 : 0);
+      positions[k * 3 + 1] = height(i, j) - 0.22;
       positions[k * 3 + 2] = west - j * column;
       coords[2 * k] = j / cells;
-      coords[2 * k + 1] = 1 - i / cells;
+      coords[2 * k + 1] = i / cells;
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
@@ -207,12 +213,12 @@ export async function createTerrain({ scene, profile, renderer, send, pace }) {
     for (const chunk of chunks) chunk.mesh.geometry.dispose();
     texture.dispose();
     material.dispose();
-    if (samples?.buffer === data) samples = undefined;
+    if (city?.samples.buffer === data) city = undefined;
   }
   for (const chunk of chunks) {
     await pace.rest();
     rebuild(chunk, detail(chunk, 0, 0));
   }
   scene.add(group);
-  return { group, material, bounds, uv, chart, update, setStreetMode, dispose };
+  return { group, material, bounds, uv, update, setStreetMode, dispose };
 }
