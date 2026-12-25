@@ -114,7 +114,7 @@ const fragmentShader = `
     return mat2x4(textureGrad(earth, vec3(at, layer), dx, dy), textureGrad(earth, vec3(turn * at, layer), turn * dx, turn * dy));
   }
   // the light that a piece of ground sends to the eye, with the share of the sun that reaches it.
-  vec3 land(vec3 albedo, vec4 face, float direct) {
+  vec3 land(vec3 albedo, vec4 face, float direct, float paving) {
     vec2 lean = face.xy * (255. / 127.) - 128. / 127.;
     lean *= abs(lean);
     vec3 up = vec3(lean.x, sqrt(max(.04, 1. - dot(lean, lean))), lean.y);
@@ -139,14 +139,14 @@ const fragmentShader = `
           mat2x4 soil = scan(at, dx, dy, 0.);
           float grown = smoothstep(.3, .7, green + .5 * (soil[0].w - soil[0].y)), steep = smoothstep(.3, .55, length(lean));
           vec2 small = mix(soil[0].xy, soil[0].zw, grown), large = mix(soil[1].xy, soil[1].zw, grown);
-          if (steep > 0.) {
-            mat2x4 rock = scan(at * .5, dx * .5, dy * .5, 1.);
-            float bare = smoothstep(.3, .7, steep + .5 * (rock[0].y - small.y));
-            small = mix(small, rock[0].xy, bare);
-            large = mix(large, rock[1].xy, bare);
+          if (steep + paving > 0.) {
+            mat2x4 hard = scan(at * .5, dx * .5, dy * .5, 1.);
+            float bare = smoothstep(.3, .7, steep + .5 * (hard[0].y - small.y));
+            small = mix(mix(small, hard[0].xy, bare), hard[0].zw, paving);
+            large = mix(mix(large, hard[1].xy, bare), hard[1].zw, paving);
           }
           albedo *= mix(1., small.x * large.x * 6.25, fade);
-          bump = (small.y * .05 * fine + large.y * .16) * fade;
+          bump = (small.y * .05 * fine + large.y * .16) * fade * (1. - .7 * paving);
           open *= 1. - fade * (.45 - .6 * min(.75, small.y));
         }
         // turn the surface by the slope of the grain.
@@ -197,7 +197,8 @@ const fragmentShader = `
     #ifndef BEYOND
       direct *= roofReach(world);
     #endif
-    if (wet < 1.) lit = land(below, face, direct);
+    // far from the shore the same number says where a town has paved the ground.
+    if (wet < 1.) lit = land(below, face, direct, smoothstep(.74, .84, soil.a));
     if (wet > 0.) lit = mix(lit, water(world, below, max(0., -shore), face.z, direct), wet);
     gl_FragColor = vec4(lit * through + added, 1.);
   }`;
@@ -296,9 +297,10 @@ function layers(size, options, count = 1, depth = shelves) {
   };
 }
 
-// `earth` names the scans of bare, green and steep ground, `roofs` the colours of the houses.
+// `earth` names the scans of bare, green, steep and paved ground, `roofs` the colours of the houses.
+// `paved` is the colour of the ground between the houses of a town, if it is not bare.
 // `grass` and `stony` are shares, and `lens` is the share by which the far mountains grow.
-export async function createLand({ scene, renderer, profile, known, streets, runways, earth: scans, roofs, water, pace, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, ...plants }) {
+export async function createLand({ scene, renderer, profile, known, streets, runways, earth: scans, roofs, water, pace, snowline = 1e4, lens = 0, stature = 1, dry = 0.33, paved, ...plants }) {
   await pace.walk(openWater(water));
   await loadHeights(profile);
   // ground that is still on its way hides nothing.
@@ -551,7 +553,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs } });
+    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs, paved } });
   });
 
   function update(camera) {

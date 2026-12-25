@@ -257,6 +257,7 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
     const marks = mark(flying ? all : near, strokes, size, corner);
+    if (paved) pave(pixels, cover, marks);
     crowns = plant({ level, i, j, metres }, pixels, cover, shape, marks);
     // grass is lower than anything else that stands here.
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
@@ -267,7 +268,12 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     streets(board, size, strokes, asphalt);
   }
   const painted = new Uint8Array(board.getImageData(0, 0, full, full).data.buffer);
-  for (let k = 0; k < full * full; k++) painted[4 * k + 3] = cover[plane(3, k)];
+  // the way to the shore. it only matters close to the water, so the rest of the scale is free
+  // for the pavement of a town.
+  for (let k = 0; k < full * full; k++) {
+    const shore = cover[plane(3, k)];
+    painted[4 * k + 3] = mix(Math.min(180, shore), 220, level < 0 ? town(cover[plane(2, k)]) * ramp(shore, 132, 140) : 0);
+  }
   const drawn = ground(h, level, parts, row, col, nodes);
   const standing = level === finest ? stand(crowns, corner, size, drawn.ground) : null;
   return { paint: levels(painted, full, 5), shape: levels(shape, full, 5, true), ...drawn, lush, crowns: standing };
@@ -367,7 +373,8 @@ function relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, sha
         const tilt = 1 + ledge * (step < 0.25 ? 1.6 : -0.45);
         nx = nx * tilt - bump * wild * (rough[((m + 1) & (size - 1)) * size + n] - rough[((m - 1) & (size - 1)) * size + n]);
         nz = nz * tilt + bump * wild * (rough[m * size + ((n + 1) & (size - 1))] - rough[m * size + ((n - 1) & (size - 1))]);
-        for (let p = 0; p < 3; p++) {
+        // the ground of the sea has neither.
+        for (let p = 0; p < 3 && cover[plane(3, q)] >= 128; p++) {
           const seen = share[pixels[k + p]],
             soil = Math.max((seen - covered * leaf[p]) / (1 - covered), 0.35 * seen);
           // rock is greyer than the soil between it.
@@ -379,6 +386,19 @@ function relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, sha
       shape[k + 1] = root(nz / length);
       shape[k + 2] = open;
     }
+  }
+}
+
+// how much of the ground is paved where this many of 255 parts are built up.
+const town = (built) => (paved ? ramp(built, 100, 180) : 0);
+// the pavement beside a street is light. a yard keeps the light that the satellite saw there, but not its colour.
+function pave(pixels, cover, marks) {
+  for (let q = 0, k = 0; q < full * full; q++, k += 4) {
+    const built = town(cover[plane(2, q)]);
+    if (!built) continue;
+    const seen = Math.max(0.45, Math.min(1, share[pixels[k + 1]] / (1.5 * paved[1]))),
+      light = 1.5 * mix(seen, 1, marks[k + 2] / 255);
+    for (let p = 0; p < 3; p++) pixels[k + p] = code[(4096 * mix(share[pixels[k + p]], light * paved[p], 0.8 * built)) | 0];
   }
 }
 
@@ -401,15 +421,18 @@ function plant({ level, i, j, metres }, pixels, cover, shape, marks) {
         const y = rim + (r + (d & 255) / 256) * pitch,
           x = rim + (c + ((d >> 8) & 255) / 256) * pitch;
         if (x < 0 || y < 0 || x >= full || y >= full) continue;
-        const crowns = cover[plane(0, (y | 0) * full + (x | 0))] / 255;
+        const q = (y | 0) * full + (x | 0),
+          crowns = cover[plane(0, q)] / 255;
+        // the satellite sees a crown at the shore also in the pixel of water beside it.
+        if (cover[plane(3, q)] < 134) continue;
         const wanted = -Math.log(1 - Math.min(0.97, crowns)) / wide / 2;
         const luck = ((d >> 16) & 255) / 256;
-        if (luck > wanted || marks[4 * ((y | 0) * full + (x | 0)) + 2] > 128) continue;
+        if (luck > wanted || marks[4 * q + 2] > 128) continue;
         const size = (0.62 + 0.76 * (d >>> 24) / 255) * Math.min(1.5, Math.max(1, Math.sqrt(wanted))),
           tall = (4.5 + 3 * luck) * size * stature,
           tone = 0.7 + 0.6 * ((d >> 4) & 255) / 255;
         // spruces are dark all year. where the satellite saw more light, the trees lose their leaves in autumn.
-        const light = share[pixels[4 * ((y | 0) * full + (x | 0)) + 1]];
+        const light = share[pixels[4 * q + 1]];
         crown(x, y, (3 * size) / metres[0], tall, tone, pixels, shape, marks);
         trees.push([y, x, 2.7 * size, tall, tone, (d & 4095) / 4096, 1 - ramp(light, 0.03, 0.085)]);
       }
@@ -567,18 +590,18 @@ function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
 
 // the streets of the city and its runways keep their own ground. `grass` and `stature` say how
 // well the grass and the trees grow here.
-let core, runways, grass, stature, roofing;
+let core, runways, grass, stature, roofing, paved;
 self.onmessage = async ({ data }) => {
   if (data.begin) {
-    ({ core, runways, grass, stature, roofing } = data.begin);
+    ({ core, runways, grass, stature, roofing, paved } = data.begin);
     const buffer = await load("land/far.bin");
     coarse = unpackFar(buffer);
     self.postMessage({ survey: new Uint8Array(buffer.slice(0, land.length)) });
     return;
   }
   if (data.earth) {
-    const [bare, grown, rock] = data.earth;
-    self.postMessage({ earth: await Promise.all([[bare, grown], [rock]].map(earth)) });
+    const [bare, grown, ...hard] = data.earth;
+    self.postMessage({ earth: await Promise.all([[bare, grown], hard].map(earth)) });
     return;
   }
   if (data.shade) {
