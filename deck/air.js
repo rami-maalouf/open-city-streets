@@ -55,6 +55,8 @@ export const light = {
   airThick: { value: 1e-4 },
   airLow: { value: 3e-4 },
   airEnd: { value: 1900 },
+  // the glow of the haze around a low sun gets half of its strength on the first so many metres.
+  airNear: { value: 0 },
   // daylight.js draws this map of the city: up to which height a place stands in shade,
   // and how high the roofs around it are. it counts from reachOrigin for one span. the
   // texture repeats, and its own corner lies at reachStart. near reachCentre the sharper
@@ -92,7 +94,7 @@ ShaderChunk.light = `
   uniform highp vec2 sunFlat, cloudDrift;
   uniform vec3 sunlight, skyAbove, skyBelow, skySide, skyTilt, streetLight, sunGlow, cloudSun, cloudShade;
   uniform float daylight, twilight, lamplight, overcast, wetness, snowfall, indoors, turn;
-  uniform highp float airThick, airLow, airEnd, cloudHigh;
+  uniform highp float airThick, airLow, airEnd, airNear, cloudHigh;
   uniform float cloudAmount;
   uniform float reachBeyond, reachStrength, skyShade;
   uniform highp vec2 reachOrigin, reachStart, reachSpan, reachCentre;
@@ -219,7 +221,8 @@ ShaderChunk.light = `
     vec3 ray = way / far;
     vec3 through = passes(far, cameraPosition.y, world.y);
     vec4 edge = indoors > .5 ? vec4(.1 * skyBelow, 0.) : textureLod(skyTable, skySpot(vec3(ray.x, 0., ray.z)), 0.);
-    return Air(through, (1. - through) * (edge.rgb + edge.a * glowAround(dot(ray, sun)) * sunGlow));
+    // a low sun shines over the city, and the air close to the eye lies in the shade.
+    return Air(through, (1. - through) * (edge.rgb + edge.a * glowAround(dot(ray, sun)) * far / (far + airNear) * sunGlow));
   }
   // the camera sees only so far. let the last part of the world melt into the sky behind it.
   void melt(inout Air between, vec3 world) {
@@ -227,7 +230,9 @@ ShaderChunk.light = `
     highp float far = dot(way, way) / (airEnd * airEnd);
     if (far < .3844) return;
     float gone = smoothstep(.62, .97, sqrt(far));
-    between.added = mix(between.added, skyLight(normalize(vec3(way.x, max(way.y, 0.), way.z)), 0.), gone);
+    // the small picture of the sky has the dark ground in its next row below the horizon.
+    way = normalize(way);
+    between.added = mix(between.added, skyLight(vec3(way.x, max(way.y, .0062), way.z), 0.), gone);
     between.through *= 1. - gone;
   }
   vec3 air(vec3 colour, vec3 world) {

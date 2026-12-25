@@ -386,6 +386,7 @@ export function createSky(renderer) {
     light.airLow.value = mix((place.mist ?? 2.5e-4) * damp, mix(mix(3e-4, 5e-4, rain), 7e-4, snow), cover);
     light.cloudAmount.value = (place.clouds ?? 0.56) * clear + 0.9 * (cover > 0.4 ? cover : 0);
     light.airThick.value = mix(place.haze ?? 0.5e-4, mix(mix(1.6e-4, 6e-4, rain), 1.2e-3, snow), cover);
+    light.airNear.value = 900 * min(1, max(0, (0.42 - high) / 0.25));
 
     draw();
   }
