@@ -137,7 +137,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | [ / ] | Previous or next station while driving. These keys still control simulation speed in flight. |
 | Z or Horn in the tuner | Sound the car horn. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
-| J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
+| J | Enter the place shown nearby, ride the lift, take the ferry or go up the CN Tower. Escape returns to the street, and on the tower J does. |
 | L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
 | C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
@@ -217,6 +217,16 @@ Open **Menu** in free drive or on foot. **Jet ski** starts off Centre Island fac
 Use **W/S** for power and reverse, **A/D** to steer and **Space** to stop. On touchscreens, drag **Steer** up or down for power and sideways to turn. Turn on **Cruise** with **R** to hold power while you steer. Reverse or stop to cancel it. The ferry takes more room to turn and slows on approach. **C** cycles through chase, helm and side views. **X** resets at the departure dock.
 
 At the dock, choose **Sail back** for the return leg. At Centre Island you can also **Step ashore** to walk the promenade if you launched from street level. **Street** or **U** brings you back to your original car or walking position anytime on the water. On a gamepad, use Menu for cruise, X to sail back, Y to disembark and B to return to the street.
+
+### Walking around the CN Tower
+
+Open **Menu** and choose **Tower walk**, or stop near the foot of the tower and press **J**. A link with `?view=tower` goes straight up. You stand on a steel grate on the outside of the pod, 356 metres above the street, on a rope that hangs from a rail. The city below is the one you drive through, with its traffic, its weather and its clock.
+
+**A/D** walk around the tower and **Shift** is faster. Hold **Space** to lean out over the edge. Drag to look, and use the wheel, two fingers or **+/-** to zoom. The place in the middle of your view shows its name and how far away it is. **L** hides the names. **C** changes to a camera in the air beside you: drag to fly around, zoom to come closer. **P** takes a photo without the controls. **N** or the clock changes the hour. **Street** or **J** brings you back to your car or to where you walked.
+
+On touchscreens, hold an arrow to walk and tap **Lean out**. With reduced motion set on your device, the walk starts on the ledge without the ride up, and nothing sways.
+
+`deck/tower-walk.js` runs the walk, `deck/tower-walk-path.js` moves it, and `deck/tower-sights.js` lists the names. The game loads them, with the regional map, when you choose the walk.
 
 ### Driving the Gardiner
 
@@ -477,6 +487,7 @@ bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs
+bun scene/check-tower-walk.mjs
 bun scene/check-watercraft.mjs
 # include a real-time ferry crossing, a walk ashore and the return to driving
 CROSSING=1 bun scene/check-watercraft.mjs

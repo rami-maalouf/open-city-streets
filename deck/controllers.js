@@ -28,7 +28,7 @@ function snapshot(pose, flight, boat, mode, world, view) {
     x: p.x,
     z: p.z,
     speed: Math.abs(p.speed) * 3.6,
-    ...(boat ? {
+    ...(boat && p.kind !== "tower" ? {
       watercraft: p.kind,
       gear: p.speed < -0.14 ? "R" : p.speed > 0.14 ? "F" : "N",
       cruise: p.cruise,
@@ -37,8 +37,8 @@ function snapshot(pose, flight, boat, mode, world, view) {
     } : {
       gear: pose.gear < 0 ? "R" : String(pose.gear),
       RPM: pose.rpm,
-      near: world.dataset.near === "true",
-      location: view.querySelector(".street").textContent,
+      near: !boat && world.dataset.near === "true",
+      location: boat ? boat.name : view.querySelector(".street").textContent,
     }),
     heading: ((((p.heading * 180) / Math.PI + 90) % 360) + 360) % 360,
     altitude: flight?.y || 0,
@@ -217,6 +217,11 @@ export function controllers(world, view, { signal, focus, read, move, glance, ac
       if (!boat && !flight && pose?.walking && world.hasAttribute("data-greet")) tapKey(world, "KeyQ");
       return;
     }
+    if (boat?.pose.kind === "tower") {
+      const code = { camera: "KeyC", interact: "KeyJ", plane: "KeyJ", tower: "KeyL", reset: "KeyP" }[action];
+      if (code) tapKey(world, code);
+      return;
+    }
     if (boat) {
       // keep cruise and sail back distinct if a phone tap arrives just after docking.
       if (action === "tower" && boat.pose.docked) return view.querySelector(".roundtrip").click();
@@ -236,8 +241,8 @@ export function controllers(world, view, { signal, focus, read, move, glance, ac
     frameId = requestAnimationFrame(tick);
     const { pose, flight, boat } = read();
     if (!pose) return;
-    const mode = flight ? "fly" : boat || !pose.walking ? "drive" : "walk";
-    const canGreet = mode === "walk" && world.hasAttribute("data-greet");
+    const mode = flight ? "fly" : boat ? (boat.pose.kind === "tower" ? "walk" : "drive") : pose.walking ? "walk" : "drive";
+    const canGreet = mode === "walk" && !boat && world.hasAttribute("data-greet");
     const active = enabled();
     menuLabel = (padName || panel.connected) && active ? menu() : null;
     const padFrame = pad.sample(menuLabel ? "menu" : mode, active, canGreet);
@@ -282,7 +287,7 @@ export function controllers(world, view, { signal, focus, read, move, glance, ac
       lastSend = now;
       const state = snapshot(pose, flight, boat, mode, world, view);
       if (mode === "walk") state.greet = canGreet;
-      state.map = chart(now, !!boat);
+      state.map = chart(now, !!world.dataset.watercraft);
       state.menu = world.hasAttribute("data-paused") ? "Paused" : menuLabel;
       panel.send(state);
     }

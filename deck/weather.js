@@ -290,7 +290,9 @@ export function createWeather(scene, renderer, city) {
     // a road is wet within half a minute, and it needs minutes to dry.
     wet = snow ? 0 : towards(wet, +rain, rain ? 9 : 75, dt);
     active = kind;
-    if (!flight || !cloudy) {
+    // a lookout is as high as an aircraft, but it stands below the clouds.
+    const flying = flight && !flight.lookout;
+    if (!flying || !cloudy) {
       if (cloudSession) stopClouds();
     } else if (!cloudSession && renderer.isWebGLRenderer && (navigator.deviceMemory ?? 8) > 2) {
       cloudSession = new AbortController();
@@ -299,7 +301,7 @@ export function createWeather(scene, renderer, city) {
         if (!signal.aborted) drawClouds = createFlightClouds(scene, renderer, signal);
       }).catch(() => { /* keep the original weather if the optional module is unavailable */ });
     }
-    const above = flight && cloudy ? smooth(cloudBase + 15, cloudTop, camera.position.y) : 0;
+    const above = flying && cloudy ? smooth(cloudBase + 15, cloudTop, camera.position.y) : 0;
     drawClouds?.(camera, flight, dt, kind, wind);
     particles.count = Math.round(particleCount * (1 - above));
     particles.visible = (snow || rain) && particles.count > 0;

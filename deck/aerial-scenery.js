@@ -35,13 +35,21 @@ async function toronto(signal) {
   return { region: { ...data, airports }, ...models, createAirfield, createAirTraffic };
 }
 
-function loadingDialog(island, watching) {
+const journeys = {
+  flight: ["Preparing your flight", "Toronto and both airports"],
+  island: ["Crossing to Centre Island", "the harbour and islands"],
+  runway: ["Walking to the runway", "the island airport"],
+  tower: ["Riding up the CN Tower", "the city and the lake"],
+};
+
+function loadingDialog(destination) {
+  const [heading, scenery] = journeys[destination];
   const dialog = document.createElement("dialog");
   dialog.className = "aerial-loading";
   dialog.setAttribute("aria-labelledby", "aerial-heading");
   dialog.innerHTML = `
-    <h2 id="aerial-heading">${island ? "Crossing to Centre Island" : watching ? "Walking to the runway" : "Preparing your flight"}</h2>
-    <p role="status">Loading ${island ? "the harbour and islands" : watching ? "the island airport" : "Toronto and both airports"}…</p>
+    <h2 id="aerial-heading">${heading}</h2>
+    <p role="status">Loading ${scenery}…</p>
     <progress aria-label="Loading scenery"></progress>
     <footer><button type="button" class="aerial-back">Back to street</button>
     <button type="button" class="aerial-retry" hidden>Try again</button></footer>`;
@@ -50,8 +58,8 @@ function loadingDialog(island, watching) {
   return dialog;
 }
 
-// all inputs, including a departure link, publish the same flight or island
-// state. keep the street scene intact until the entire destination is ready.
+// all inputs, including a departure link, publish the same flight, island or
+// tower state. keep the street scene intact until the entire destination is ready.
 export function aerialScenery({ signal, pause, attach, resume, leave, releaseChart }) {
   let region, dialog, request, eviction;
   let returning = false;
@@ -139,8 +147,9 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     dialog?.remove();
   }, { once: true });
 
-  return (flying, island, watching) => {
-    if (!flying && !island) {
+  // destination is one of the journeys, or nothing on the street.
+  return (destination) => {
+    if (!destination) {
       returning = false;
       if (dialog) close();
       // allow quick trips back to the runway without a second decode.
@@ -154,7 +163,7 @@ export function aerialScenery({ signal, pause, attach, resume, leave, releaseCha
     }
     if (region?.tiles[0].image) return true;
     pause(true);
-    dialog = loadingDialog(island, watching);
+    dialog = loadingDialog(destination);
     dialog.querySelector(".aerial-back").onclick = cancel;
     dialog.oncancel = event => {
       event.preventDefault();

@@ -93,6 +93,13 @@ export function hero() {
   return clothes;
 }
 
+// the same person in the suit that everybody gets for the walk around the tower.
+export function climber() {
+  const clothes = hero();
+  clothes.bottom = tint(colours("d9541f")[0], bodies[player].shade[1]);
+  return clothes;
+}
+
 // two of three people have an umbrella with them when it rains, and most of these are black.
 const umbrellas = colours("15161a 15161a 15161a 1a2336 1a2336 5a5f66 6e1420 1d4a3a c9a227 e8e6df").map((colour) => tint(colour, 1));
 export const umbrellaOf = (seed) => (seed % 3 ? umbrellas[(seed >>> 5) % umbrellas.length] : 0);

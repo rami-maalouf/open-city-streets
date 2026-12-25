@@ -37,7 +37,18 @@ const skyline = `<svg class="pause-skyline" aria-hidden="true" viewBox="0 0 216 
 </svg>`;
 
 function guide(world, flight) {
-  const { transit, walking, room, watercraft } = world.dataset;
+  const { transit, walking, room, watercraft, tower } = world.dataset;
+  if (tower !== undefined) return ["Tower walk", [
+    ["Walk around", "A D", "Hold an arrow"],
+    ["Walk faster", "Shift", "Not on touch"],
+    ["Lean over the edge", "Space", "Lean out"],
+    ["Look around", "Drag", "Drag"],
+    ["Zoom", "+ -", "Pinch"],
+    ["Switch camera", "C", "Camera"],
+    ["Take a photo", "P", "Photo button"],
+    ["Place names", "L", "Names button"],
+    ["Return to street", "J", "Street"],
+  ]];
   if (watercraft) return [watercraft === "ski" ? "Jet ski" : "Island ferry", [
     ["Power / reverse", "W S", "Stick up / down"],
     ["Steer", "A D", "Stick left / right"],

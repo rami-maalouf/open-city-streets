@@ -9,6 +9,7 @@ const icons = {
   garage: "M2 11V7l10-5 10 5v4M4 18v3m16-3v3M3 18v-4l2-2 2-4h10l2 4 2 2v4zM5 12h14M6 15h2m8 0h2",
   fly: "M10 9l1-6q1-2 2 0l1 6 8 5v2l-8-2v4l2 2v2l-4-1-4 1v-2l2-2v-4l-8 2v-2z",
   ski: "M3 12h6l3-4h4l5 3-5 5H7zM10 5h3l1 3M2 20q2-2 5 0t5 0 5 0 5 0",
+  tower: "M12 2v6M8 8h8l2 3-2 3H8l-2-3zM11 14l-1.500 8M13 14l1.500 8M3 11h3m12 0h3",
   ferry: "M5 17l-2-5 9-3 9 3-2 5M6 11V5h12v6M10 5V2h4v3M12 9v8M2 20q2-2 5 0t5 0 5 0 5 0",
   transit: "M5 16V6q0-3 3-3h8q3 0 3 3v10q0 2-2 2H7q-2 0-2-2ZM5 11h14M8 14h1m6 0h1M9 18l-3 4m9-4 3 4M12 3v8",
   car: "M3 20v-7l6-9h12v16zM3 13h18m-6 3h2",
@@ -103,6 +104,7 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
     if (launch && !racing) {
       item("ski", "Jet ski", () => launch("ski"), "U");
       item("ferry", "Island ferry", () => launch("ferry"), "Shift U");
+      item("tower", "Tower walk", () => launch("tower"));
     }
     if (world.dataset.near !== "false") item("car", walking ? "Get in" : "Get out", "[data-testid=interact]", "E");
     if (place.regional) {

@@ -1,0 +1,341 @@
+[data-testid="world"][data-tower] {
+  & > :is(button, [data-testid="dashboard"]),
+  & .road-view > :is(.quick-menu, .places, .atlas, .racing, .city-series, .road-help, .tach, .notice,
+    .transit, .car-radio, .vehicle-choice, .events, .guide, .timing),
+  & .road-view .tools :is(.connect-pad, .look),
+  & .rim [hidden] {
+    display: none !important;
+  }
+  & .road-view .tools {
+    right: var(--hud-right);
+  }
+  & .road-view .tools .camera {
+    display: flex !important;
+  }
+  & .rim {
+    --low: max(28px, env(safe-area-inset-bottom));
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 0.6s;
+  }
+  &[data-clean] .rim {
+    visibility: hidden;
+  }
+  /* the ride up shows the city alone. */
+  &[data-tower="arriving"] .rim > :not(.rim-back, .rim-hint) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  & .rim > * {
+    position: absolute;
+    transition: opacity 0.6s;
+  }
+  & .rim button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    border-radius: 14px;
+    font-weight: 600;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  &[data-tower="arriving"] .rim > :not(.rim-back) button {
+    pointer-events: none;
+  }
+  & .rim svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & .rim-back {
+    top: var(--hud-top);
+    left: var(--hud-left);
+  }
+  & .rim-compass {
+    top: var(--hud-top);
+    left: 50%;
+    width: 300px;
+    height: 44px;
+    margin-left: -150px;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--glass);
+    box-shadow: var(--rim);
+  }
+  & .rim-compass::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 2px;
+    height: 13px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: #86f5d8;
+  }
+  & .rim-compass div {
+    position: absolute;
+    left: 50%;
+    top: 0;
+  }
+  & .rim-compass i {
+    position: absolute;
+    top: 8px;
+    width: 40px;
+    margin-left: -20px;
+    height: 36px;
+    text-align: center;
+    font: 600 13px/18px system-ui;
+    color: #a9c3d2;
+  }
+  & .rim-compass i.main {
+    color: #fff;
+    font-size: 15px;
+  }
+  & .rim-compass i::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 1px;
+    width: 1px;
+    height: 7px;
+    background: #ffffff59;
+  }
+  & .rim-height {
+    left: var(--hud-left);
+    bottom: var(--low);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1;
+    text-shadow: 0 1px 10px #06101ccc, 0 0 2px #06101c99;
+  }
+  & .rim-height b {
+    font-size: 46px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+  }
+  & .rim-height small {
+    display: block;
+    margin-top: 7px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  & .rim-walk {
+    left: 50%;
+    bottom: var(--low);
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 22px;
+    background: var(--glass);
+    box-shadow: var(--rim);
+    transform: translateX(-50%);
+  }
+  & .rim-walk button {
+    height: 52px;
+    border-radius: 16px;
+    box-shadow: none;
+    background: transparent !important;
+  }
+  & .rim-walk :is(.rim-left, .rim-right) {
+    width: 60px;
+    padding: 0 !important;
+  }
+  & .rim-walk :is(.rim-left, .rim-right):active {
+    background: #ffffff2b !important;
+  }
+  & .rim-walk .rim-lean {
+    min-width: 148px;
+    padding: 0 18px 0 14px !important;
+    font-size: 16px;
+    color: #082635;
+    background: #86f5d8 !important;
+  }
+  & .rim-walk .rim-lean svg {
+    width: 24px;
+    height: 24px;
+  }
+  & .rim-walk .rim-lean[aria-pressed="true"] {
+    color: #fff;
+    background: #ffffff24 !important;
+  }
+  & .rim-extra {
+    right: var(--hud-right);
+    bottom: calc(var(--low) + 6px);
+    display: flex;
+    gap: 8px;
+  }
+  & .rim-extra button {
+    width: 52px;
+    height: 52px;
+    padding: 0 !important;
+    border-radius: 26px;
+  }
+  & .rim-names[aria-pressed="true"] {
+    color: #87ffe0;
+  }
+  & .rim-sight {
+    left: 0;
+    top: 0;
+    transition: none;
+  }
+  /* the ring marks the place, and the line leads up to its name. */
+  & .rim-sight > span {
+    position: absolute;
+    left: -7px;
+    top: -7px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #ffffff40;
+    box-shadow: 0 0 0 1px #0a152059, 0 0 12px #0a152080;
+  }
+  & .rim-sight > span::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    bottom: 12px;
+    width: 2px;
+    height: var(--line);
+    background: #ffffffd9;
+    box-shadow: 0 0 6px #0a152080;
+  }
+  & .rim-sight.rim-below > span::after {
+    bottom: auto;
+    top: 12px;
+    height: calc(var(--line) - 6px);
+  }
+  & .rim-sight > div {
+    position: absolute;
+    width: max-content;
+    max-width: min(330px, 78vw);
+    padding: 10px 15px 11px;
+    border-radius: 14px;
+    background: var(--glass);
+    box-shadow: var(--rim);
+    text-align: center;
+  }
+  & .rim-sight strong {
+    display: block;
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  & .rim-sight small {
+    display: block;
+    margin-top: 2px;
+    color: #c8deea;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  & .rim-sight.rim-new > * {
+    animation: rim-in 0.22s ease-out;
+  }
+  & .rim-hint {
+    left: 50%;
+    bottom: calc(var(--low) + 82px);
+    margin: 0;
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: var(--glass);
+    box-shadow: var(--rim);
+    font-size: 14px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+  & .rim[data-told] .rim-hint {
+    opacity: 1;
+  }
+  & .rim-flash {
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    transition: none;
+  }
+}
+@keyframes rim-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 1110px), (pointer: coarse) {
+  [data-testid="world"][data-tower] .rim-compass {
+    width: 210px;
+    margin-left: -105px;
+  }
+}
+/* a narrow phone has one row for the buttons and one below for the compass. */
+@media (max-width: 650px) {
+  [data-testid="world"][data-tower] {
+    & .rim {
+      --low: max(22px, env(safe-area-inset-bottom));
+    }
+    & .rim-compass {
+      top: calc(var(--hud-top) + 54px);
+      height: 38px;
+    }
+    & .rim-compass i {
+      top: 5px;
+      height: 33px;
+    }
+    & .rim-walk {
+      left: var(--hud-left);
+      right: var(--hud-right);
+      transform: none;
+    }
+    & .rim-walk .rim-lean {
+      flex: 1;
+    }
+    & .rim-height {
+      left: calc(var(--hud-left) + 6px);
+      bottom: calc(var(--low) + 82px);
+    }
+    & .rim-height b {
+      font-size: 38px;
+    }
+    & .rim-extra {
+      bottom: calc(var(--low) + 80px);
+    }
+    & .rim-hint {
+      bottom: calc(var(--low) + 156px);
+    }
+  }
+}
+@media (max-height: 450px) {
+  [data-testid="world"][data-tower] {
+    & .rim {
+      --low: max(12px, env(safe-area-inset-bottom));
+    }
+    & .rim-height b {
+      font-size: 34px;
+    }
+    & .rim-walk button {
+      height: 46px;
+    }
+    & .rim-hint {
+      bottom: calc(var(--low) + 68px);
+    }
+    & .rim-extra {
+      bottom: calc(var(--low) + 20px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="world"][data-tower] .rim :is(*, .rim-new > *) {
+    animation: none;
+    transition: none;
+  }
+}
