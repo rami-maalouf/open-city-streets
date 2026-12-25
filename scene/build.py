@@ -35,6 +35,7 @@ from shapely.ops import substring
 
 # blender brings mathutils along, so this one comes after it.
 import architecture  # isort: skip
+import overhead  # isort: skip
 import street_set  # isort: skip
 
 rng = random.Random(647)
@@ -1063,6 +1064,7 @@ def lamp(p, angle, side, look=None):
 
 
 signal_sites = []
+rig = overhead.Overhead(city)
 
 
 def signals(base, angle, street, width):
@@ -1447,15 +1449,17 @@ def streets():
         crossings(name, width, one, line)
         street_end(line, width, 0)
         street_end(line, width, line.length)
-        for s in range(20, int(line.length) - 8, 35):
-            if name == "Bremner Boulevard" and city.bremner.dwithin(
-                line.interpolate(s), 20
-            ):
-                continue
-            side = 1 if one or (s // 35) % 2 else -1
-            p, angle = pose(line, s, side * (width / 2 + 1.08))
+        places = [
+            s
+            for s in range(20, int(line.length) - 8, 35)
+            if name != "Bremner Boulevard"
+            or not city.bremner.dwithin(line.interpolate(s), 20)
+        ]
+        for p, angle, side, look in rig.lamps(
+            name, width, one, line, places, looks.get(name)
+        ):
             if not city.near_crossing(Point(p), 14):
-                lamp(point(p), angle, side, looks.get(name))
+                lamp(point(p), angle, side, look)
 
 
 def waterfront():
@@ -1725,6 +1729,7 @@ else:
 # append after the other props to preserve their ids in saved replays.
 for base, angle, street, look in signal_sites:
     city.prop("signal", base, angle, look=look, sign=street)
+rig.hang(track_clear)
 
 for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):

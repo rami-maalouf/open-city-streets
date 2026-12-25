@@ -4,6 +4,7 @@ import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, points, readLife, reach, units } from "../../deck/life-file.js";
 import { kinds as fences } from "../../deck/barriers.js";
+import { kinds as hung } from "../../deck/wires.js";
 import { spots } from "../../deck/furniture.js";
 import { polesOf } from "../../deck/poles.js";
 import { floor, furniture } from "../../deck/props.js";
@@ -117,9 +118,10 @@ export function write({ tables, names, x: i, z: j }, name, row, places) {
   }
   if (!places) return;
   put(points, places.length);
-  for (const [x, z] of places) {
+  for (const [x, z, y] of places) {
     put("x", x);
     put("z", z);
+    if (y !== undefined) put("y", y);
   }
 }
 
@@ -141,7 +143,7 @@ export function cutLife({ key = "toronto-drive", district, footways, planted = {
       if (!places || list.length > 2) write(cell(i, j), name, row, list);
     }
   }
-  const { roads = [], buildings = [], water = [], parks = [], barriers = [], obstacles = [], props = [] } = district ?? {};
+  const { roads = [], buildings = [], water = [], parks = [], barriers = [], wires = [], obstacles = [], props = [] } = district ?? {};
   const { trees = [], parking = [] } = planted;
   const margin = 2 * carGap;
   for (const [name, outlines] of Object.entries({ buildings, water, parks })) for (const outline of outlines) {
@@ -184,6 +186,14 @@ export function cutLife({ key = "toronto-drive", district, footways, planted = {
   }
   for (const [kind, height, ...line] of barriers) for (const { i, j, points: part } of pieces(line)) {
     write(cell(i, j), "barriers", { kind: fences.indexOf(kind), height }, part);
+  }
+  // a wire is in the cell where it starts. it goes when one of the poles that hold it falls.
+  for (const [kind, [prop = -1, other = -1], ...line] of wires) {
+    for (let from = 0, to; from < line.length - 1; from = to) {
+      const [i, j] = [cellOf(line[from][0]), cellOf(line[from][1])];
+      for (to = from + 1; to < line.length - 1 && cellOf(line[to][0]) === i && cellOf(line[to][1]) === j;) to++;
+      write(cell(i, j), "wires", { kind: hung.indexOf(kind), prop: prop ?? -1, other: other ?? -1 }, line.slice(from, to + 1));
+    }
   }
   for (const line of viaducts) {
     const pad = highway / 2 + 2 * brim, xs = line.map(p => p[0]), zs = line.map(p => p[1]);

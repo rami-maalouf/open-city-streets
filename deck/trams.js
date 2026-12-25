@@ -1,7 +1,7 @@
 import { createStreetcar } from "./streetcar.js";
 import { createPeople } from "./pedestrians.js";
 import { railService, clamp, separation } from "./rail-service.js";
-import { overhead } from "./overhead.js";
+import { tramStops } from "./tram-stops.js";
 import { aroundEye } from "./motion.js";
 
 function passenger(car, j) {
@@ -43,8 +43,7 @@ export function createTrams(scene, renderer, data, sound) {
     obstacles = [],
     queue = [];
   const boarding = createPeople(scene, renderer, () => queue);
-  const wires = overhead(service.lines);
-  scene.add(wires);
+  scene.add(tramStops(service.lines));
   // one streetcar that nobody sees, so the lights and the shaders are ready for the others.
   const sample = createStreetcar();
   sample.group.visible = false;

@@ -131,6 +131,13 @@ const cast = (wide, thin, high) => [
 const plain = (thick, thin, high) => [[0, 0, thick + 0.03], [0, 0.32, thick + 0.025], [0, 0.38, thick], [0, high, thin]];
 
 const amber = { body: yellow, board: iron }, dark = { body: iron, board: 0x23272a }, framed = { body: iron, board: iron, rim: white };
+// it holds the wire over a track beside the street.
+const mast = (colour) => [[4.4, -0.6], (k) => {
+  k.post(plain(0.13, 0.1, 7.7), colour);
+  k.arm([[0, 6.35, 0.045], [-2.55, 6.35, 0.035]], colour);
+  k.trim([[0, 7.5, 0.018], [-2.2, 6.4, 0.018]], colour, 5);
+  k.trim([[-2.35, 6.35, 0.03], [-2.35, 5.64, 0.03]], iron, 5);
+}];
 const twice = (first, x, y, look) => [first[0], (k) => { first[1](k); k.head(x, y, look); }];
 // each design has the place of its weight and what the workshop has to do. the first one of a kind is the ordinary one.
 const designs = {
@@ -147,6 +154,15 @@ const designs = {
       k.name(sign);
       k.head(-6.6, 6.25, amber);
     }];
+    const bark = 0x6d6152, glazed = 0x55483f;
+    const wood = (k) => {
+      k.post([[0, 0, 0.17], [0, 11, 0.115]], bark, 9);
+      k.box(2.4, 0.12, 0.1, 0, 10.42, 0.13, 0x7b6f5f);
+      for (const x of [-1.05, 1.05]) k.trim([[x, 10.48, 0.05], [x, 10.64, 0.03]], glazed, 6);
+      k.trim([[0, 11, 0.05], [0, 11.22, 0.03]], glazed, 6);
+      k.arm([[0, 8.1, 0.04], [-1.2, 8.75, 0.035], [-2.3, 8.86, 0.03]], zinc);
+      k.cobra(-2.7, 8.84, zinc, { long: 0.9, wide: 0.34 });
+    };
     return {
       sign,
       lamp: {
@@ -158,6 +174,14 @@ const designs = {
           for (const y of [4.55, 6.55]) k.trim([[0, y, 0.036], [0.96, y, 0.036]], 0x252b31);
           k.banner(0.78, 1.98, 0.52, 5.55);
         }],
+        // the streets of houses, see scene/overhead.py. some of the poles carry a transformer.
+        wood: [[5.3, -0.3], wood],
+        can: [[5.6, -0.2], (k) => {
+          wood(k);
+          k.trim([[0.44, 9.06, 0.24], [0.44, 9.9, 0.24], [0.44, 9.96, 0.16]], 0x8f979b, 10);
+          for (const y of [9.3, 9.75]) k.box(0.3, 0.06, 0.09, 0.22, y, 0, iron);
+        }],
+        mast: mast(zinc),
       },
       signal: { plain: signal, wide: twice(signal, 0, 4.6, amber) },
     };
@@ -255,6 +279,8 @@ const designs = {
             k.bulb(x, y + 0.5);
           }
         }],
+        // along the embarcadero.
+        mast: mast(0x3b4a43),
       },
       signal: {
         plain: [[2.4], (k) => {
@@ -310,6 +336,7 @@ const designs = {
           }
           k.bulb(0, 5.22);
         }],
+        mast: mast(zinc),
       },
       signal: { plain: signal, wide: twice(signal, 0, 3.7, { body: yellow, board: yellow }) },
     };

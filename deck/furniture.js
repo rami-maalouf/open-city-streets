@@ -455,8 +455,9 @@ export const spots = {
   chair: [["sit", 0, 0.45, 0]],
   shelter: [["sit", -1.15, 0.47, 0.2], ["sit", -0.1, 0.47, 0.2], ["wait", 1.1, 0, 0.05], ["wait", -2.4, 0, 0.1]],
 };
-// no car can knock these down. scene/street_set.py puts something solid into them.
-export const fixed = new Set(["shelter", "generator"]);
+// no car can knock these down: some kinds, and the looks of a wooden pole. scene/street_set.py and overhead.py put something
+// solid into them.
+export const fixed = new Set(["shelter", "generator", "wood", "can"]);
 
 // all of them around the player are one mesh, so a full corner costs one draw. each thing has some
 // blocks of triangles in it, and writes itself again when it comes near, goes away or gets a hit.

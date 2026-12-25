@@ -1,25 +1,14 @@
-// contact wire, cross spans, stop flags and poles share just two batches.
+// the poles and flags at the stops of the streetcars share two batches. their wires hang in deck/wires.js.
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 
-export function overhead(lines) {
+export function tramStops(lines) {
   const bars = [],
     uv = [],
     signs = [],
-    seen = new Set(),
-    markers = new Set(),
-    spans = new Set();
+    markers = new Set();
   function strip(a, b, c, d) {
     for (const v of [a, b, c, c, d, a]) bars.push(...v);
-  }
-  function cable(a, b, w) {
-    const [x, y, z] = a,
-      [u, v, t] = b;
-    const m = Math.hypot(x - u, z - t) || 1;
-    const dx = ((z - t) * w) / m,
-      dz = ((u - x) * w) / m;
-    strip([x, y - w, z], [u, v - w, t], [u, v + w, t], [x, y + w, z]);
-    strip([x + dx, y, z + dz], [u + dx, v, t + dz], [u - dx, v, t - dz], [x - dx, y, z - dz]);
   }
   function pole(x, z, h, r) {
     strip([x - r, 0, z], [x + r, 0, z], [x + r, h, z], [x - r, h, z]);
@@ -39,26 +28,6 @@ export function overhead(lines) {
     }
   }
   for (const line of lines) {
-    for (let i = 1; i < line.points.length; i++) {
-      const [x, z, y] = line.points[i - 1],
-        [u, t, v] = line.points[i];
-      const key = x + ":" + z + ":" + u + ":" + t;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      cable([x, 5.6 + y, z], [u, 5.6 + v, t], 0.019);
-    }
-    for (let s = 15; s < line.length; s += 37) {
-      const { x, z, dx, dz, y } = line.sample(s),
-        key = Math.round(x / 22) + "," + Math.round(z / 22);
-      if (spans.has(key)) continue;
-      spans.add(key);
-      const a = [x - dz * 12, 6.8, z + dx * 12],
-        b = [x + dz * 15, 6.8, z - dx * 15],
-        mid = [x, 5.6 + y, z];
-      cable(a, mid, 0.013);
-      cable(mid, b, 0.013);
-      pole(a[0], a[2], 6.94, 0.061);
-    }
     for (const [at, , side] of line.stops) {
       // mark the rear of a narrow boarding island so the pole clears the front door.
       const { x, z, dx, dz } = line.sample(at + (side < 3 ? -14.6 : 15.9)),

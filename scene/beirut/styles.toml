@@ -78,6 +78,10 @@ generator = 0.25
 [barriers]
 stone = 2.1
 
+[overhead]
+# cables from lamp to lamp and from house to house, see scene/overhead.py.
+tangle = true
+
 [lamps]
 # the streets with lamps of their own, see deck/poles.js.
 lantern = ["Avenue de Paris", "Général de Gaulle Avenue", "Paris Avenue"]

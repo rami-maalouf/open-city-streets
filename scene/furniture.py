@@ -9,8 +9,10 @@ usage: uv run scene/furniture.py <folder with a folder of .csv lists for each ci
 each list has the columns lat, lon, kind, detail, size and source, and a .lines.geojson has the lines
 of its fences and walls. the result is a street.json beside the facts of each city, in metres:
 { "kinds": [name, ...], "things": [[south, east, kind], ...],
-  "lines": [[kind, height or null, [south, east], ...], ...], "gates": [[south, east], ...] }
-scene/street_set.py moves the things onto the pavement, and scene/barriers.py raises the lines.
+  "lines": [[kind, height or null, [south, east], ...], ...], "gates": [[south, east], ...],
+  "trolleys": [[[south, east], ...], ...] }
+scene/street_set.py moves the things onto the pavement, scene/barriers.py raises the lines, and over the
+streets of the trolley buses scene/overhead.py hangs their wires.
 sources and licences are in NOTICES.md.
 """
 
@@ -64,6 +66,15 @@ def lines(folder, place, inside):
                     yield [made, high, *spots]
 
 
+def trolleys(folder, place, inside):
+    """the streets with the wires of trolley buses."""
+    path = folder / "wire_trolley.lines.geojson"
+    for shape in json.loads(path.read_text())["features"] if path.exists() else ():
+        spots = [place(lat, lon) for lon, lat, *_ in shape["geometry"]["coordinates"]]
+        if any(inside(*p) for p in spots):
+            yield spots
+
+
 def main(lists):
     for folder, east in (("toronto", 80450), ("nyc", 84440), ("sf", 88080), ("calgary", 70100), ("beirut", 92220), ("dubai", 100800)):
         (lat, lon), (x0, y0, x1, y1) = limits(folder)
@@ -90,7 +101,10 @@ def main(lists):
         rows = [[x, y, kind] for kind, x, y in sorted(things)]
         target = HERE / ("" if folder == "toronto" else folder) / "street.json"
         barriers = list(lines(lists / folder, place, inside))
-        text = json.dumps({"kinds": kinds, "things": rows, "lines": barriers, "gates": sorted(gates)}, separators=(",", ":"))
+        wired = list(trolleys(lists / folder, place, inside))
+        text = json.dumps(
+            {"kinds": kinds, "things": rows, "lines": barriers, "gates": sorted(gates), **({"trolleys": wired} if wired else {})}, separators=(",", ":")
+        )
         target.write_text(text.replace("],[", "],\n[") + "\n")
         count = {k: sum(r[2] == i for r in rows) for i, k in enumerate(kinds)}
         print(folder, count, len(barriers), "lines", len(gates), "gates", target.stat().st_size // 1000, "kB")

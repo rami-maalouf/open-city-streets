@@ -36,6 +36,8 @@ test("a traffic light over the road leaves room for a truck, and shows its lamps
 
 test("a lamp shines from its own glass, over the road or above its post, and turns with its pole", () => {
   for (const { poles, look, model } of each("lamp")) {
+    // a mast holds only a wire.
+    if (model.name === "mast-lamp") continue;
     expect(model.bulbs.length).toBeGreaterThan(0);
     const [here] = poles.bulbs({ x: 0, z: 0, angle: 0, look }), [there] = poles.bulbs({ x: 0, z: 0, angle: 0, side: -1, look });
     expect(there.x).toBeCloseTo(-here.x);

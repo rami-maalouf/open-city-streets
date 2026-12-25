@@ -91,6 +91,10 @@ planter = 0.7
 newsbox = 0.4
 bike = 0.3
 
+[overhead]
+# lamps on wooden poles with cables stand in the streets of low houses, see overhead.py.
+wooden = true
+
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], names = "shops" }

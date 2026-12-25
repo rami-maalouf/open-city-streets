@@ -78,7 +78,7 @@ function construction(scene, name) {
   const ropes = new Map();
   const rope = (a, b, wide, color) => {
     if (!ropes.has(color)) ropes.set(color, []);
-    ropes.get(color).push([a, b, wide]);
+    ropes.get(color).push(...a.toArray(), ...b.toArray(), wide, 0);
   };
   const lamp = (a, b, w, h, color = amber) => add(a, b, w, h, color, 2);
   const geometry = new T.BoxGeometry();
@@ -107,7 +107,7 @@ function construction(scene, name) {
         group.add(mesh);
         entries.length = 0;
       });
-      for (const [color, rows] of ropes) group.add(strands("ropes", rows, { color }));
+      for (const [color, rows] of ropes) group.add(strands("ropes", Float32Array.from(rows), { color }));
       scene.add(group);
     },
     update(night) {

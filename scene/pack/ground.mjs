@@ -86,9 +86,9 @@ export function cutBlocks(district, parking = []) {
     if (r <= 0) throw Error("invalid obstacle radius");
     if (!cars.has(n)) touch("obstacles", x - r, z - r, x + r, z + r, [x, z, r]);
   });
-  props.forEach(({ kind, x, z }, id) => {
+  props.forEach(({ kind, x, z, look }, id) => {
     if (!furniture.includes(kind)) throw Error("unknown breakable kind " + kind);
-    if (!fixed.has(kind)) touch("props", x, z, x, z, [id, x, z, furniture.indexOf(kind)]);
+    if (!fixed.has(kind) && !fixed.has(look)) touch("props", x, z, x, z, [id, x, z, furniture.indexOf(kind)]);
   });
   parking.forEach(([x, z, angle], id) => touch("parking", x, z, x, z, [id, x, z, angle]));
   for (const { name, width, points } of roads) {
