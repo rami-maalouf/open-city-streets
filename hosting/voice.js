@@ -71,8 +71,10 @@ function speaker({ audio, voices }, track) {
       this.gain = loudness(metres);
       move(direction.positionX, x, 0.05);
       move(direction.positionY, y, 0.05);
+      // a phone only shares a voice between the two ears. somebody beside you would speak into one of them.
+      const ahead = mobile ? -Math.abs(z) - 0.6 * Math.abs(x) : z;
       // somebody who stands where you stand is in front of you, not at a random side.
-      move(direction.positionZ, z - Math.max(0, 2 - metres), 0.05);
+      move(direction.positionZ, ahead - Math.max(0, 2 - metres), 0.05);
       move(travel.delayTime, Math.min(metres, reach) / soundSpeed, 0.2);
       move(air.frequency, clamp(14000 - 130 * metres, 2500, 14000), 0.1);
       level.gain.setTargetAtTime(this.muted ? 0 : this.gain, now, 0.06);
@@ -130,8 +132,8 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
   bubble.hidden = true;
 
   const people = new Map(), muted = savedMutes(), lines = new Map();
-  // who was heard here, when each plate spoke last, and the reports that wait for their answer.
-  const met = new Set(), spoke = new Map(), reports = new Map();
+  // pending reports use seat ids. confirmed reports follow the plate across socket renewals.
+  const met = new Set(), spoke = new Map(), reports = new Map(), reported = new Set();
   let state = "off", open = true, present = false, turn = 0, failures = 0;
   let output, pc, mic, own, silence, retry, deadline, steady, broken, meters, problem, held, greeted, quiet;
 
@@ -277,8 +279,8 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     if (here === pc) send({ type: "voice", offer: here.localDescription.sdp, mutes: mutes(), turn: mine });
   }
 
-  async function packet({ answer, offer, hears, gone, lost, off, paused, reported, turn: theirs }) {
-    if (reported) return reports.get(reported)?.(true);
+  async function packet({ answer, offer, hears, gone, lost, off, paused, reported: id, turn: theirs }) {
+    if (id) return reports.get(id)?.resolve(true);
     if (off) return stop(paused ? news.paused : news.busy);
     // another tab left a voice on this seat.
     if (state === "off") return send({ type: "voice", off: true });
@@ -388,11 +390,25 @@ export function driveVoice({ sound, send, focus, schedule, signal }) {
     muted: player => !button.hidden && muted.has(plate(player)),
     met: id => met.has(id),
     recent: player => performance.now() - spoke.get(plate(player)) < recentMs,
+    reported: player => reported.has(plate(player)),
     // true as soon as the server has it.
-    report: id => new Promise(resolve => {
-      reports.set(id, resolve);
-      setTimeout(resolve, send({ type: "voice", report: id }) ? 5000 : 0, false);
-    }),
+    async report(player) {
+      const { id } = player;
+      if (reported.has(plate(player))) return true;
+      if (reports.has(id)) return reports.get(id).promise;
+      const pending = Promise.withResolvers();
+      reports.set(id, pending);
+      const timer = setTimeout(pending.resolve, 5000, false);
+      if (!send({ type: "voice", report: id })) pending.resolve(false);
+      const done = await pending.promise;
+      clearTimeout(timer);
+      reports.delete(id);
+      if (done) {
+        reported.add(plate(player));
+        schedule();
+      }
+      return done;
+    },
     talk: id => people.get(id)?.talk ?? 0,
     // positions come from the picture of this moment, the direction from the camera.
     update(local, camera, peers) {

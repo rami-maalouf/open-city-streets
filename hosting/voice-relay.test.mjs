@@ -133,6 +133,16 @@ test("a person with a new connection is opened again, and a closed microphone ge
   expect([...met.keys()]).toEqual(["a"]);
 });
 
+test("a reconnect during a track request never asks the discarded browser connection to answer", async () => {
+  await connect();
+  const pending = voice.near(ana, [person("a", 5)]);
+  expect(calls.at(-1).tracks[0].location).toBe("remote");
+  await voice.start(offer, 2);
+  await pending;
+  expect(said).toEqual([{ answer: "answer", turn: 1 }, { answer: "answer", turn: 2 }]);
+  expect(calls.find(c => c.path.endsWith("tracks/close")).tracks).toEqual([{ mid: "0" }, { mid: "1" }]);
+});
+
 test("a late answer of an older connection is ignored, and the new one takes over", async () => {
   await connect();
   voice.tell = message => said.push(message);

@@ -77,7 +77,7 @@ export function place(actor, pose, y) {
     walking: speed / 1.6, moving: speed > 0.1 });
 }
 
-function panel(view, signal, voice) {
+export function panel(view, signal, voice) {
   const dock = document.createElement("div");
   dock.className = "online-drive";
   dock.innerHTML = `
@@ -96,7 +96,9 @@ function panel(view, signal, voice) {
   const solo = new URL(location.href);
   solo.searchParams.set("online", "0");
   sheet.querySelector(".play-solo").href = solo.href;
+  let lastReport;
   const toggle = (open) => {
+    if (!open) lastReport = undefined;
     sheet.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
@@ -125,12 +127,20 @@ function panel(view, signal, voice) {
     row.classList.toggle("muted", muted);
     mute.title = mute.ariaLabel = (muted ? "Unmute " : "Mute ") + player.name;
     more.hidden = !muted;
-    more.lastChild.hidden = !voice.met(player.id);
+    const button = more.lastChild, done = voice.reported(player);
+    button.hidden = !done && !voice.met(player.id);
+    // the list starts anew with each socket.
+    if (done && button.textContent !== "Reported") {
+      button.textContent = "Reported";
+      button.disabled = true;
+      if (!sheet.hidden && muted && player.number === lastReport) more.scrollIntoView({ block: "nearest" });
+    }
   }
   async function report({ player, lastChild: { lastChild: button } }) {
+    lastReport = player.number;
     button.disabled = true;
     button.textContent = "Sending";
-    const done = await voice.report(player.id);
+    const done = await voice.report(player);
     button.textContent = done ? "Reported" : "Try again";
     button.disabled = done;
   }

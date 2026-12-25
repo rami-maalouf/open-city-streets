@@ -216,7 +216,7 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
 <script type="module">
   import { createAudio } from "/deck/audio.js";
   import { driveVoice } from "/voice.js";
-  import { Motion } from "/online.js";
+  import { Motion, panel } from "/online.js";
   // noise suppression would remove a steady tone.
   const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   let unplugged = false;
@@ -251,9 +251,9 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
     return socket?.readyState === WebSocket.OPEN && (socket.send(JSON.stringify(message)), true);
   };
   const voice = driveVoice({ sound, send, signal, focus() {}, schedule() {} });
-  view.append(voice.button, voice.card);
+  const display = panel(view, signal, voice);
   const camera = { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
-  let me, local = null, course = null, sent = 0;
+  let me, local = null, course = null, sent = 0, welcomes = 0;
   // as in online.js, the old socket stays until the new one has its welcome, and a busy host may refuse a seat.
   function enter(late = 0) {
     const next = new WebSocket("/drive");
@@ -276,6 +276,8 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
         socket = next;
         old?.close();
         me = m.me;
+        welcomes++;
+        display.status("Connecting");
         note("welcome", { voice: m.players[0].voice });
         send({ type: "view", limit: 31 });
         voice.welcome(m.voice, Boolean(m.players[0].voice));
@@ -286,6 +288,7 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
         return voice.packet(m);
       }
       if (m.players) {
+        display.roster(m.players, me);
         for (const id of peers.keys()) if (!m.players.some(p => p.id === id)) peers.delete(id);
         for (const p of m.players) if (p.id !== me) peers.set(p.id, { motion: peers.get(p.id)?.motion ?? new Motion(), ...p });
       }
@@ -336,7 +339,7 @@ const playerPage = `<!doctype html><link rel="stylesheet" href="/deck/city.css">
     },
     unplug(value) { unplugged = value; },
     mute(value) { for (const peer of peers.values()) voice.mute(peer, value); },
-    report: () => voice.report([...peers.keys()][0]),
+    welcomes: () => welcomes,
     called: () => voice.button.hasAttribute("data-near"),
     state: () => voice.button.dataset.voice,
     others: () => [...peers.values()].map(peer => peer.voice ?? 0),
@@ -381,12 +384,15 @@ if (import.meta.main) {
       }
       return best;
     };
-    const until = (page, test, value) => page.waitForFunction(test, value, { polling: 50 }).catch(async () => {
-      for (const player of players) console.log((player === page ? "waiting " : "other ") +
+    const explain = async () => {
+      for (const player of players) console.log((player === ana ? "ana " : "bo ") +
         await player.evaluate(() => [window.player.state(), "others", ...window.player.others(), JSON.stringify(window.player.where())].join(" ") +
           "\n" + window.player.trail.slice(-25).join("\n")));
       console.log("lines", site.lines(), "calls\n" + site.calls.map(call => call.join(" ")).join("\n"));
-      throw Error("waited in vain for " + test);
+    };
+    const until = (page, test, value) => page.waitForFunction(test, value, { polling: 50 }).catch(async () => {
+      await explain();
+      throw Error((page === ana ? "ana" : "bo") + " waited in vain for " + test);
     });
     await go(ana, 0, -500);
     await go(bo, 0, -700);
@@ -470,6 +476,7 @@ if (import.meta.main) {
     await Promise.any(players.map(page => page.waitForFunction(() => window.player.state() === "joining")));
     for (const page of players) await until(page, () => window.player.state() === "open" && window.player.talks());
     console.log("a broken connection came back after", ((performance.now() - broken) / 1000).toFixed(1), "s");
+    if (performance.now() - broken > 14000) await explain();
 
     // each seat takes a new socket after nine minutes. the voices do not notice.
     const changes = site.log.length;
@@ -498,9 +505,25 @@ if (import.meta.main) {
     for (const page of players) await until(page, () => window.player.state() === "open" && window.player.others()[0] === 2);
     await Bun.sleep(700);
     assert(await closed(), "a new seat undid a mute");
-    await ana.evaluate(() => window.player.mute(false));
+    await ana.locator('[aria-controls="drive-players"]').click();
+    const unmute = ana.getByRole("button", { name: "Unmute Bo" });
+    await unmute.click();
     for (const page of players) await until(page, () => window.player.talks());
-    assert(await ana.evaluate(() => window.player.report()), "the server did not take a report");
+    await ana.getByRole("button", { name: "Mute Bo", exact: true }).click();
+    await ana.getByRole("button", { name: "Report", exact: true }).click();
+    const reported = ana.getByRole("button", { name: "Reported" });
+    await reported.waitFor();
+    const welcomes = await ana.evaluate(() => window.player.welcomes());
+    await ana.evaluate(() => window.player.enter());
+    await until(ana, count => window.player.welcomes() > count && window.player.others()[0] === 2, welcomes);
+    await reported.waitFor();
+    assert(await reported.isDisabled(), "a renewed socket allowed a second report");
+    assert(await reported.evaluate(button => {
+      const list = button.closest("ul").getBoundingClientRect(), rect = button.getBoundingClientRect();
+      return rect.top >= list.top && rect.bottom <= list.bottom;
+    }), "the report confirmation was clipped after renewal");
+    await unmute.click();
+    for (const page of players) await until(page, () => window.player.talks());
 
     // a driver in a menu is nobody's neighbour, and the switch ends every line at the relay.
     await go(bo, null);

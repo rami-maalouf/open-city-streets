@@ -159,7 +159,9 @@ export class Voice {
       if (!this.met.has(id)) this.met.set(id, { number });
       if (this.met.size > mostMet) this.met.delete(this.met.keys().next().value);
     }
-    if (sessionDescription?.type !== "offer") return true;
+    // a reconnect or stop can arrive during the pull. release the new mids too, but the old browser
+    // connection is gone and cannot answer another offer.
+    if (this.offer || this.over || sessionDescription?.type !== "offer") return true;
     const answer = await this.#ask({ offer: sessionDescription.sdp, hears });
     await this.#call("PUT", this.session + "/renegotiate", { sessionDescription: { type: "answer", sdp: answer } });
     return true;
