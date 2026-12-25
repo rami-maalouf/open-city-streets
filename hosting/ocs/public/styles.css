@@ -270,7 +270,8 @@ h2 { font-size: clamp(42px, 4.8vw, 78px); line-height: 1.04 }
 [data-city="other"] .city-art { background: url(/media/driver-river.webp) 80% 50% / cover }
 [data-city="Toronto"] .city-art { background: url(/media/toronto-day.webp) 75% 50% / cover; height: 101cqh }
 @media (scripting: enabled) {
-  #next:not(:target) .destinations:not(.illustrated) .city-art { background-image: none }
+  #next:not(:target) .destinations:not(.illustrated) .city-art,
+  .track:not(:target):not(.illustrated) .track-art { background-image: none }
 }
 .destinations a::after, .city-postcard::after {
   content: "";
@@ -283,6 +284,36 @@ h2 { font-size: clamp(42px, 4.8vw, 78px); line-height: 1.04 }
 .destinations span { margin: 7% }
 .destinations small { display: block; font: 660 clamp(14px, 4.5cqw, 20px)/1.2 Nunito, sans-serif; margin-top: 6px; letter-spacing: normal }
 .destinations svg { padding: 3cqw; margin: 0 6% 6% 0; border-radius: 50%; background: white; width: 12cqw; height: 12cqw }
+.track { padding-bottom: clamp(42px, 6vw, 108px); scroll-margin-top: clamp(20px, 4vw, 60px) }
+.track-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: clamp(420px, 38vw, 600px);
+  border-radius: clamp(20px, 2vw, 36px);
+  background: #061b37;
+  color: white;
+}
+.track-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 26%;
+  background: url(/media/race.webp) 50% 62% / cover no-repeat;
+}
+.track-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #061b37, #061b37b8 22%, transparent 48%);
+}
+.track-copy { width: 45%; padding: clamp(28px, 4.4vw, 72px) 0 clamp(28px, 4.4vw, 72px) clamp(28px, 4.4vw, 72px) }
+.track em { color: var(--gold); white-space: nowrap }
+.track p { max-width: 24em; margin: 1.1em 0 1.5em; font-size: clamp(16px, 1.4vw, 22px); color: #dae8ff; text-wrap: pretty }
+.track-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 22px }
+.track-actions span { font-weight: 760; font-size: clamp(14px, 1.1vw, 17px); color: #dae8ff }
+.track .btn:focus-visible { outline-color: white }
 .build { padding: clamp(54px, 6vw, 108px) 0; background: #caedff; text-align: center }
 .build p { margin-inline: auto; max-width: 30em }
 footer { min-height: 102px; font-weight: 850 }
@@ -403,6 +434,11 @@ fieldset label:has(:checked) { background: var(--ink); color: white }
   .destinations span { font-size: 11.6cqw }
   .destinations svg { width: 16cqw; height: 16cqw; padding: 3.5cqw; align-self: flex-start; margin-top: 7% }
   .destinations small { font-size: clamp(12px, 5.8cqw, 16px) }
+  .track-card { flex-direction: column; align-items: stretch; min-height: 0 }
+  .track-art { position: relative; inset: auto; aspect-ratio: 1.5; background-position: 45% 50% }
+  .track-art::after { background: linear-gradient(0deg, #061b37, transparent 34%) }
+  .track-copy { width: auto; padding: 8px 6.5% 30px }
+  .track p { max-width: none }
   .build p { font-size: 16px }
   footer.bar { flex-direction: column; justify-content: center; gap: 4px; padding-block: 22px }
   footer nav { font-size: 14px; gap: 5vw }
@@ -419,6 +455,9 @@ fieldset label:has(:checked) { background: var(--ink); color: white }
   .city-field input { padding: 11px 13px }
   .city-panel .btn { margin-top: 17px; min-height: 49px; font-size: 16px }
 }
+@media (max-width: 800px) {
+  header .contribute { display: none }
+}
 @media (min-width: 560px) and (max-width: 760px) {
   .brand { font-size: clamp(20px, 3.35vw, 25px) }
   header nav { gap: 13px }
@@ -429,7 +468,7 @@ fieldset label:has(:checked) { background: var(--ink); color: white }
 }
 @media (max-width: 600px) {
   header nav { gap: 13px; font-size: 14px }
-  header .contribute, header .github { display: none }
+  header .racing, header .github { display: none }
   #lighting { width: 35px; height: 35px }
   #account { padding: 9px 14px; margin-left: 0; max-width: 20vw }
   .tour { --height: max(646px, 100svh) }
@@ -460,6 +499,7 @@ fieldset label:has(:checked) { background: var(--ink); color: white }
   #watch { font-size: 13px }
   .story p { font-size: 14px }
   .destinations { gap: 10px }
+  footer nav { gap: 3.4vw }
 }
 @media (orientation: landscape) and (max-height: 630px) and (min-width: 575px) {
   .tour { --height: max(360px, 100svh) }

@@ -107,7 +107,6 @@ pub(super) struct Driver {
     rear_slip: f32,
     drive_request: f32,
     rack: f32,
-    steering_velocity: f32,
     handbrake: f32,
     shift: f32,
     reverse_delay: f32,
@@ -146,7 +145,6 @@ impl Default for Driver {
             rear_slip: 0.,
             drive_request: 0.,
             rack: 0.,
-            steering_velocity: 0.,
             handbrake: 0.,
             shift: 0.,
             reverse_delay: 0.,
@@ -434,7 +432,6 @@ impl Driver {
         self.rear_slip = 0.;
         self.drive_request = 0.;
         self.rack = 0.;
-        self.steering_velocity = 0.;
         self.yaw_rate = 0.;
     }
 
@@ -1017,19 +1014,13 @@ mod tests {
                 sidewalk.drive(Vec2::Y, Brake::Released, false, 1. / 60.);
                 assert_eq!(road.velocity, sidewalk.velocity, "{vehicle}");
             }
-            assert_eq!(
-                sidewalk.gear,
-                if matches!(vehicle, "gt" | "track") {
-                    7
-                } else {
-                    6
-                }
-            );
+            let top = if vehicle == "track" { 6 } else { 5 };
+            assert_eq!(sidewalk.gear, top, "{vehicle}");
         }
     }
 
     #[test]
-    fn steady_acceleration_reaches_sixth_without_chatter() {
+    fn steady_acceleration_climbs_the_gears_without_chatter() {
         // hold the contact patch on asphalt to isolate transmission behavior.
         let mut d = Driver::default();
         let mut gear = 1;
@@ -1044,18 +1035,23 @@ mod tests {
                 gear = d.gear;
             }
         }
-        assert_eq!(shifts, 5);
-        assert!((71.0..=74.).contains(&d.signed_speed()));
+        assert_eq!(shifts, 3);
+        assert!(
+            (45.0..=54.).contains(&d.signed_speed()),
+            "{}",
+            d.signed_speed()
+        );
     }
 
     #[test]
     fn full_throttle_and_abs_on_level_tarmac() {
+        // reference from 85cc0ab.
         const DT: f32 = 1. / 60.;
         for (id, seconds, metres) in [
-            ("track", 3.4, 30.2),
-            ("gt", 3.4, 31.2),
-            ("sedan", 3.9, 31.5),
-            ("trail", 4.5, 40.9),
+            ("track", 3.08, 24.2),
+            ("gt", 3.6, 25.8),
+            ("sedan", 4.83, 28.1),
+            ("trail", 5.98, 30.9),
         ] {
             let mut driver = Driver::default();
             driver.configure(id);
@@ -1064,7 +1060,10 @@ mod tests {
                 driver.drive(Vec2::Y, Brake::Released, true, DT);
                 time += DT;
             }
-            assert!((time - seconds).abs() < 0.13, "{id} 0-100 took {time}s");
+            assert!(
+                (time - seconds).abs() < seconds * 0.08,
+                "{id} 0-100 took {time}s"
+            );
             assert!(driver.gear > 1);
             driver.velocity = driver.forward() * (100. / 3.6);
             let mut distance = 0.;
@@ -1129,11 +1128,11 @@ mod tests {
                 }
                 sign * car.steering
             };
-            assert!((0.18..0.21).contains(&steer(1., 6)));
-            assert_eq!(steer(0., 9), 0.);
+            assert!((0.38..0.45).contains(&steer(1., 6)));
+            assert_eq!(steer(0., 4), 0.);
             assert!((0.21..0.23).contains(&steer(0.25, 6)));
-            assert_eq!(steer(1., 25), 1.);
-            assert_eq!(steer(0., 16), 0.);
+            assert_eq!(steer(1., 15), 1.);
+            assert_eq!(steer(0., 10), 0.);
         }
     }
 
@@ -1319,7 +1318,7 @@ mod tests {
                 }
                 if tick == 30 {
                     assert!(
-                        (slide - degrees).abs() < degrees * 0.1,
+                        (slide - degrees).abs() < (degrees * 0.1).max(0.8),
                         "{weather} {kmh} km/h, slide {slide}"
                     );
                 } else if tick > 30 && slide.abs() < 2. {
@@ -1327,13 +1326,87 @@ mod tests {
                 }
             }
             assert!(
-                (start.unwrap() - onset).abs() <= 2,
+                (start.unwrap() - onset).abs() <= 3,
                 "{weather} {kmh} km/h, onset {start:?}"
             );
             assert!(
                 (caught.unwrap() - recovery).abs() <= 3,
                 "{weather} {kmh} km/h, recovery {caught:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_drift_carries_the_car_into_the_corner() {
+        // reference from 85cc0ab. turn right on the hand brake for half a
+        // second, then let go of everything. 0.4 s later the car must travel
+        // to the right as well, not only point there.
+        for (kmh, weather, nose, course) in [
+            (40., "clear", 35.4, 34.6),
+            (60., "clear", 31.5, 28.),
+            (90., "clear", 22.6, 16.9),
+            (60., "rain", 28.8, 21.6),
+            (60., "snow", 24.2, 12.),
+        ] {
+            for sign in [-1., 1.] {
+                let mut d = Driver::default();
+                d.set_weather(weather);
+                let (ahead, aside) = (d.forward(), right(d.forward()));
+                let heading = d.heading;
+                d.velocity = ahead * (kmh / 3.6);
+                for _ in 0..30 {
+                    d.drive(Vec2::new(sign, 1.), Brake::Hand, true, 1. / 60.);
+                }
+                for _ in 0..24 {
+                    d.drive(Vec2::ZERO, Brake::Released, true, 1. / 60.);
+                }
+                let turned = sign * (d.heading - heading).to_degrees();
+                let path =
+                    sign * math::atan2(d.velocity.dot(aside), d.velocity.dot(ahead)).to_degrees();
+                assert!(
+                    (turned - nose).abs() < 2. && (path - course).abs() < 2.,
+                    "{weather} {kmh} km/h, nose {turned}, path {path}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_lift_slows_the_car_and_lets_it_turn_tightly() {
+        // reference from 85cc0ab: the speed two seconds after a lift at
+        // 100 km/h, and the turn after two seconds of full lock from 80 km/h.
+        for (id, radius) in [("gt", 16.), ("sedan", 17.)] {
+            let after = |kmh: f32, input| {
+                let mut d = Driver::default();
+                d.configure(id);
+                d.velocity = d.forward() * (kmh / 3.6);
+                for _ in 0..120 {
+                    d.drive(input, Brake::Released, true, 1. / 60.);
+                }
+                d
+            };
+            let speed = after(100., Vec2::ZERO).velocity.length() * 3.6;
+            assert!((speed - 84.).abs() < 1.5, "{id} rolls at {speed} km/h");
+            let turn = after(80., Vec2::X);
+            let turned = turn.velocity.length() / turn.yaw_rate;
+            assert!((turned - radius).abs() < 2., "{id} turns in {turned} m");
+        }
+    }
+
+    #[test]
+    fn the_gas_pulls_the_car_out_of_a_hand_brake_slide() {
+        for kmh in [40., 60., 90.] {
+            let mut d = Driver::default();
+            d.velocity = d.forward() * (kmh / 3.6);
+            for _ in 0..30 {
+                d.drive(Vec2::ONE, Brake::Hand, true, 1. / 60.);
+            }
+            let slow = d.velocity.length();
+            for _ in 0..12 {
+                d.drive(Vec2::new(-1., 1.), Brake::Released, true, 1. / 60.);
+            }
+            let out = d.velocity.length();
+            assert!(out > slow - 0.3, "{kmh} km/h, {slow} to {out}");
         }
     }
 

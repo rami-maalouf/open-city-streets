@@ -4,12 +4,12 @@ import { drawNumberPlate } from "./number-plate.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
-import { createDents } from "./dents.js";
 import { aroundEye, follow } from "./motion.js";
 import { canvasMap } from "./surfaces.js";
 import { vehicleShadow } from "./vehicle-shadow.js";
 import { tyreEffects } from "./tyre-effects.js";
 import { packs } from "./character-packs.js";
+import { characters } from "./vehicle-options.js";
 import { motor } from "./vector.js";
 import { createRide } from "./ride.js";
 import { puddles, underfoot } from "./street-finish.js";
@@ -90,43 +90,8 @@ function contactShadow() {
   return patch;
 }
 
-// copy a part only when a hit reaches it. the rest of each buffer
-// stays shared, including when a driver joins after the player crashes.
-function crumple(body, tag, dents) {
-  const point = new T.Vector3();
-  let shown = 0, parts;
-  return () => {
-    if (shown === dents.version) return;
-    shown = dents.version;
-    dents.move(tag.position, ...body.userData.plate);
-    parts ??= body.children
-      .filter((mesh) => mesh !== tag && mesh.isMesh && !mesh.isInstancedMesh)
-      .map((mesh) => ({ mesh, sound: mesh.geometry }));
-    for (const part of parts) {
-      const { position, normal } = part.sound.attributes, count = position.count;
-      if (!part.bent) {
-        let i = 0;
-        while (i < count && !dents.touch(position.getX(i), position.getY(i), position.getZ(i))) i++;
-        if (i === count) continue;
-        part.bent = part.mesh.geometry = new T.BufferGeometry().setIndex(part.sound.index);
-        const copy = () => new T.Float32BufferAttribute(count * 3, 3);
-        Object.assign(part.bent.attributes, part.sound.attributes, { position: copy(), normal: copy() });
-      }
-      const { position: place, normal: facing } = part.bent.attributes;
-      for (let i = 0; i < count; i++) {
-        const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-        dents.move(point, x, y, z);
-        place.setXYZ(i, point.x, point.y, point.z);
-        dents.lean(point.fromBufferAttribute(normal, i), x, y, z);
-        facing.setXYZ(i, point.x, point.y, point.z);
-      }
-      place.needsUpdate = facing.needsUpdate = true;
-    }
-  };
-}
-
 export function createVehicle(scene, cars, camera, gt, { remote = false, renderer } = {}) {
-  const models = {}, dents = createDents();
+  const models = {};
   const ground = surfaceHeight(scene);
   const car = new T.Object3D();
   car.name = "player-car";
@@ -147,37 +112,55 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       assigned.paint(reward);
     }
     plateMaterial = reward ? assigned.material : standard.material;
-    for (const model of Object.values(models)) model.tag.material = plateMaterial;
+    for (const model of Object.values(models)) if (model.tag) model.tag.material = plateMaterial;
   }
   const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   function select(name, character) {
-    const custom = character && packs.model(character);
+    const definition = characters.find((entry) => entry.id === character);
+    const custom = definition && packs.model(character);
+    const fixedLivery = !!custom && !!definition.fixedLivery;
     const key = custom ? character : name === "gt" && gt ? "gt" : name === "trail" && cars[1] ? "trail" : "sedan";
     if (models[key]) return models[key];
     const tag = standard.clone();
     tag.material = plateMaterial;
     const source = custom || (key === "gt" ? gt : cars[key === "trail" ? 1 : 0].parent);
-    const model = motor(source, tag);
-    model.tag = tag;
+    const model = motor(source, fixedLivery ? null : tag, null, fixedLivery);
+    model.tag = fixedLivery ? null : tag;
+    model.fixedLivery = fixedLivery;
     model.root = new T.Group();
     model.root.add(model.body, ...model.wheels);
+    const bounds = new T.Box3().setFromObject(model.root), { min, max } = bounds;
+    const size = bounds.getSize(new T.Vector3());
+    model.frame = {
+      custom: !!custom,
+      length: size.z,
+      height: size.y,
+      roof: max.y,
+      centre: (min.y + max.y) / 2,
+    };
+    // the room of the whole car for the picture, also while it leans on its springs. it ends above the road.
+    model.room = [[(min.x + max.x) / 2, max.y / 2 + 0.125, (min.z + max.z) / 2], [size.x / 2 + 0.11, max.y / 2 + 0.075, size.z / 2 + 0.2]];
     if (remote) model.root.add(model.tyres);
     else {
       model.shadow = vehicleShadow(scene, model);
       model.root.add(model.shadow);
     }
     if (custom) {
-      const eyes = model.body.getObjectByName("Eyes");
-      eyes.geometry.computeBoundingBox();
-      const { min, max } = eyes.geometry.boundingBox;
-      const centre = (min.y + max.y) / 2;
-      let clock = 0;
-      model.blink = (dt) => {
-        clock = (clock + dt) % 4.2;
-        const t = Math.max(0, 1 - Math.abs(clock - 2.9) / 0.105);
-        eyes.scale.y = reducedMotion?.matches ? 1 : 1 - 0.9 * t * t * (3 - 2 * t);
-        eyes.position.y = centre * (1 - eyes.scale.y);
-      };
+      const eyes = model.body.getObjectByName("Eyes") || model.driver;
+      if (eyes?.geometry) {
+        eyes.geometry.computeBoundingBox();
+        const { min, max } = eyes.geometry.boundingBox;
+        const centre = (min.y + max.y) / 2;
+        const mount = eyes.position.y, scale = eyes.scale.y;
+        let clock = 0;
+        model.blink = (dt) => {
+          clock = (clock + dt) % 4.2;
+          const t = Math.max(0, 1 - Math.abs(clock - 2.9) / 0.105);
+          const factor = reducedMotion?.matches ? 1 : 1 - 0.9 * t * t * (3 - 2 * t);
+          eyes.scale.y = scale * factor;
+          eyes.position.y = mount + centre * scale * (1 - factor);
+        };
+      }
       custom.addEventListener("uninstall", () => {
         car.remove(model.root);
         model.paint.dispose();
@@ -188,7 +171,6 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       });
     }
     model.root.visible = false;
-    model.crumple = crumple(model.body, tag, dents);
     car.add(model.root);
     models[key] = model;
     return model;
@@ -196,12 +178,12 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
   let current = remote ? null : select(gt ? "gt" : "sedan");
   if (remote) car.add((shared.shadow ??= contactShadow()).clone());
   scene.add(car);
+  car.userData.own = !!camera;
   const effects = !remote && camera ? tyreEffects(scene, camera) : null;
   // the wheels of the player's car roll over the road one by one.
   const ride = remote ? null : createRide(underfoot(), puddles());
   // how far the body leans when the car brakes and turns, and where it is with that.
   const lean = { x: 0, z: 0 }, sprung = new T.Matrix4();
-  let shape = 0;
   let velocity = 0,
     acceleration = 0,
     pitchRate = 0,
@@ -219,14 +201,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     current.root.visible = true;
     if (remote) current.distance(distance);
     else current.shadow.userData.indoors = pose.room === "garage";
-    if (current.driver) current.driver.visible = !walking && !current.tyres.visible;
+    if (current.driver) current.driver.visible = current.fixedLivery || (!walking && !current.tyres.visible);
     const { body, wheels, paint, lights, radius } = current;
-    paint.color.set(pose.paint || "#8eacc5");
+    paint.color.set(current.fixedLivery ? "#ffffff" : pose.paint || "#8eacc5");
     if (current.wing) current.wing.visible = !!pose.track;
-    dents.read(pose);
-    current.crumple();
-    const bent = dents.version !== shape;
-    shape = dents.version;
     const speed = walking ? 0 : pose.speed;
     const delta = (speed - velocity) / Math.max(dt, 1 / 120);
     velocity = speed;
@@ -283,10 +261,9 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       body.rotation.x += ride.pitch;
       body.rotation.z += ride.roll;
     }
-    // the picture has to know how the body shakes on its springs too, or it breaks into dots on a
-    // rough road. the cabin that the driver sees is inside the same box.
+    // the picture has to know how the body shakes on its springs too, or it breaks into dots on a rough road.
     sprung.makeRotationFromEuler(body.rotation).setPosition(0, body.position.y, 0).premultiply(car.matrix);
-    follow(car, sprung, [0, 0.97, 0], [1.15, 0.92, 2.6], bent, car.matrix);
+    follow(car, sprung, ...current.room, car.matrix);
     const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
     const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;
@@ -314,6 +291,9 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     reset,
     lean,
     ride,
+    get frame() {
+      return current.frame;
+    },
     get body() {
       return current.body;
     },

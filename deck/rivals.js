@@ -6,7 +6,7 @@ import { drivers, rivalField, tierFor } from "./rival-drivers.js";
 
 export { drivers };
 
-// the stripes are in body space, so they follow deformed painted panels.
+// the stripes are in body space, so they follow the painted panels.
 function livery(material, driver, number) {
   material.color.setHex(0xffffff);
   material.roughness = 0.45;

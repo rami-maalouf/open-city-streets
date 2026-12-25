@@ -400,7 +400,10 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             const base = 2.55;
             for (const q of [-1.64, 1.64])
               put(posts, x + dz * q, y + 1.8, z - dx * q, 0.135, 3.6, 0.135, 0, 0x75818a);
-            put(bars, x, y + base + 0.9, z, 5.44, 1.85, 0.12, yaw, 0x647277);
+            put(bars, x, y + base + 0.9, z, 5.44, 1.85, 0.12, yaw, 0xa3abad);
+            // from behind it is bare metal, and two rails hold it.
+            for (const up of [0.42, 1.38])
+              put(bars, x + dx * side * 0.1, y + base + up, z + dz * side * 0.1, 5.2, 0.13, 0.1, yaw, 0x788184);
             panel(
               x - dx * side * 0.075,
               y + base,

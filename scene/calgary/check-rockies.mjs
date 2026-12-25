@@ -66,7 +66,7 @@ async function travel(name, flight) {
   console.log(name, flight ? "flight" : "road", pose.slice(0, 58));
 }
 try {
-  await page.goto(process.env.CALGARY_URL ?? "http://127.0.0.1:8815/");
+  await page.goto(process.env.CALGARY_URL || "http://127.0.0.1:8815/");
   await page.locator(".journey-open").waitFor({ state: "attached", timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
   await land;

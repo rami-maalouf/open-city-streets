@@ -847,8 +847,8 @@ mod tests {
 
     #[test]
     fn a_drive_on_the_pieces_of_the_page_is_the_drive_through_the_whole_city() {
-        let whole = record(false, &away(), "pose", &["KeyW"], 900);
-        assert_eq!(record(true, &away(), "pose", &["KeyW"], 900), whole);
+        let whole = record(false, &away(), "pose", &["KeyW"], 1100);
+        assert_eq!(record(true, &away(), "pose", &["KeyW"], 1100), whole);
         let at = |pose: &String| {
             let mut fields = pose.split(',').map(|s| s.parse::<f32>().unwrap());
             Vec2::new(fields.next().unwrap(), fields.next().unwrap())

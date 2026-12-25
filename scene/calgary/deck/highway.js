@@ -112,6 +112,34 @@ export function highways({ scene, data, height, roads, signal }) {
   const material = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.62, metalness: 0.05 });
   const boards = new Set();
   let glow = 0.05;
+  // the picture of a board, and the rectangle on which it stands.
+  function picture(canvas) {
+    return Object.assign(new T.CanvasTexture(canvas), { colorSpace: T.SRGBColorSpace, anisotropy: 8 });
+  }
+  function pane(own, corners, normal) {
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(corners.flat(), 3));
+    geometry.setAttribute("normal", new T.Float32BufferAttribute(corners.flatMap(() => normal), 3));
+    geometry.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    return Object.assign(new T.Mesh(geometry, own), { receiveShadow: true });
+  }
+  // one of each surface is there from the start and never shows. so the card has the shaders before the first rail
+  // and the first sign come, and keeps them when the last one is gone.
+  const blank = picture(new OffscreenCanvas(1, 1));
+  const pattern = new T.MeshStandardMaterial({ map: blank, emissiveMap: blank, emissive: 0xffffff, roughness: 0.5, alphaTest: 0.5 });
+  const samples = [shape().mesh(material), pane(pattern, Array(4).fill([0, 0, 0]), [0, 1, 0])];
+  samples[0].castShadow = samples[0].receiveShadow = true;
+  for (const sample of samples) sample.visible = false;
+  group.add(...samples);
+  // every board has a picture of its own, and takes the shader of the sample. what stands there before the region
+  // comes into view is prepared together with the sample, see surroundings.js.
+  function printed(map) {
+    const own = Object.assign(pattern.clone(), { map, emissiveMap: map, emissiveIntensity: glow });
+    if (scene.early) return own;
+    const { defines, onBeforeCompile, customProgramCacheKey } = pattern;
+    return Object.assign(own, { defines: { ...defines }, onBeforeCompile, customProgramCacheKey });
+  }
 
   // a profile that follows a line, piece by piece.
   function* sweep(to, spots, profile, tone, out = () => 0) {
@@ -204,16 +232,8 @@ export function highways({ scene, data, height, roads, signal }) {
       const { canvas, wide, high, base } = board(...what), [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
       const y = height(x, z) + (roads.nearest(x, z).rise || 0) + base, half = wide / 2;
       const at = (right, up, back) => [x - dz * right + dx * back, y + up, z + dx * right + dz * back];
-      const map = new T.CanvasTexture(canvas);
-      Object.assign(map, { colorSpace: T.SRGBColorSpace, anisotropy: 8 });
-      const geometry = new T.BufferGeometry(), corners = [[-half, 0], [half, 0], [half, high], [-half, high]];
-      geometry.setAttribute("position", new T.Float32BufferAttribute(corners.flatMap(([a, b]) => at(a, b, 0)), 3));
-      geometry.setAttribute("normal", new T.Float32BufferAttribute(corners.flatMap(() => [-dx, 0, -dz]), 3));
-      geometry.setAttribute("uv", new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-      geometry.setIndex([0, 1, 2, 0, 2, 3]);
-      const face = new T.Mesh(geometry, new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: glow, roughness: 0.5, alphaTest: 0.5 }));
-      face.receiveShadow = true;
-      squares.push(face);
+      const corners = [[-half, 0], [half, 0], [half, high], [-half, high]].map(([a, b]) => at(a, b, 0));
+      squares.push(pane(printed(picture(canvas)), corners, [-dx, 0, -dz]));
       // the back of the board is bare metal, below the number of an exit.
       const top = what[0] === "ahead" || what[0] === "exit" ? high - 0.64 : high;
       to.quad(at(-half, 0, 0.02), at(-half, top, 0.02), at(half, top, 0.02), at(half, 0, 0.02), steel);
@@ -297,9 +317,11 @@ export function highways({ scene, data, height, roads, signal }) {
   }
   function dispose() {
     for (const id of [...built.keys()]) drop(id);
-    material.dispose();
+    for (const { geometry } of samples) geometry.dispose();
+    for (const own of [material, pattern, blank]) own.dispose();
     group.removeFromParent();
   }
   signal?.addEventListener("abort", dispose, { once: true });
-  return { update, dispose, join: ({ roadside = {} }) => Object.entries(roadside).forEach(([name, square]) => known.set(name, square)) };
+  // busy says that something around the player is on its way.
+  return { update, dispose, busy: () => !!work || queue.length > 0, join: ({ roadside = {} }) => Object.entries(roadside).forEach(([name, square]) => known.set(name, square)) };
 }

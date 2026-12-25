@@ -267,8 +267,8 @@ One [check](../scene/calgary/check-canmore.mjs) holds the right lane over the ol
 | Scott Lake Hill, west and east | 680 m and 770 m behind the top, 680 m and 840 m in the survey |
 | Highway against the survey | 0.4 m lower on average, 95 of 100 points within 3.3 m |
 | Things beside the road on the second lap | all 1,896 that a driver sees stand where they stood |
-| Memory of the scripts, at most in each lap | 102 MB and 102 MB |
-| Longest work for one frame at 110 km/h | 6.9 ms at the edge, 8.1 and 8.8 ms where the first two strips arrive, 7.6 ms on the old map |
+| Memory of the scripts, at most in each lap | 96 MB and 100 MB |
+| Longest work for one frame at 110 km/h | 6.4 ms at the edge and 5.3 ms where the next strips arrive, on a phone 7.8 ms and 5.3 ms |
 | Far mountains against their finest tiles | up to 0.05 degrees too low on a desktop, up to 0.34 degrees on a phone |
 | Route from Lac des Arcs to Calgary Tower | 87 km, found in 0.2 s |
 

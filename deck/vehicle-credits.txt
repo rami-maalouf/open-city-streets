@@ -10,3 +10,17 @@ Racing. The interiors, performance and handling are game interpretations.
 
 These are unofficial depictions. Vehicle names and marks belong to their
 respective owners.
+
+Lightning McQueen and the Cars crew
+
+The optional Cars crew packs contain unofficial fan-made character models,
+not Pixar production assets. The cars, eyes, liveries and character names
+belong to their respective creators and Disney/Pixar. No endorsement is
+implied.
+
+The pack includes Lightning McQueen, Tow Mater, Sally Carrera, Doc Hudson,
+Sarge, Fillmore, Guido, Cruz Ramirez, Jackson Storm, Snot Rod, DJ, Shu
+Todoroki, Bobby Swift, Larry RV, Claude Scruggs and Winford Rutherford.
+Model creators, original listings and provenance notes are catalogued in
+docs/cars-character-references.md in the Open City Streets source repository.
+The source archives are not redistributed.

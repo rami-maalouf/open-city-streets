@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { follow } from "./motion.js";
 import { canvasMap, randomStream } from "./surfaces.js";
 import { sunlight } from "./time.js";
 import { cabinColours, cluster, dashboardGPS } from "./cockpit-displays.js";
@@ -368,9 +369,15 @@ function steeringWheel(root, body, m) {
   return wheel;
 }
 
+// the whole cabin lies in this box: its middle and its half size in metres, from the eye.
+export const bounds = [[0.32, -0.34, 0.3], [1.08, 0.745, 1.35]];
+const shell = new T.Matrix4(), metre = new T.Vector3(1, 1, 1);
+
 export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
   const root = new T.Object3D();
   root.name = "driver-cockpit";
+  // the cabin is a part of the own car.
+  root.userData.own = true;
   root.visible = false;
   root.scale.setScalar(0.001);
   scene.add(root);
@@ -425,6 +432,8 @@ export function createCockpit(scene, camera, mapCanvas, mirrorMap) {
       root.position.y += y;
       root.rotation.set((pose.roadPitch || 0) - nod, -pose.carHeading, -sway, "YXZ");
       root.visible = true;
+      // letters on the displays stay sharp only when the picture knows how the cabin shakes before the eye.
+      follow(root, shell.compose(root.position, root.quaternion, metre), ...bounds);
       if (lastPaint !== pose.paint) {
         lastPaint = pose.paint;
         m.paint.color.set(lastPaint || 0x6788a3);

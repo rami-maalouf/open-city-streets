@@ -68,12 +68,11 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
     });
     dress(waiting);
     // also what stands around the player, until nothing new comes.
-    for (let still = 0; still < 3 || region.busy();) {
+    await pace.settle(() => {
       const { length } = waiting.children;
       look(region);
-      still = waiting.children.length === length ? still + 1 : 0;
-      await pace.rest();
-    }
+      return waiting.children.length !== length;
+    }, region.busy);
     const kinds = new Map();
     for (const node of drawn(waiting)) {
       const known = [node.material].flat()[0];
