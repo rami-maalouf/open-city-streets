@@ -7,7 +7,7 @@ import itertools
 import math
 
 from mathutils import Vector
-from shapely import LineString, Point
+from shapely import LineString, Point, Polygon
 
 TURNTABLE, RADIUS = (-40.4, 449.7), 17.2
 # the two silos of the coaling tower, and what holds water on the other side of the park.
@@ -410,7 +410,9 @@ def build(g, city):
     turntable(g, city)
     coaling_tower(g, city)
     water_tower(g, city)
-    g.extrude(g.footprint(CANOPY), "entryglass", 3.3, 4, roof="concrete")
+    canopy = Polygon(next(b["points"] for b in city.data["buildings"] if b["id"] == CANOPY))
+    g.edges("entryglass", canopy, 0, 3.3, 4)
+    g.surface("concrete", canopy, 3.3)
     steam(Car(g, city, ENGINE, 2.5, 28.3))
     crane(Car(g, city, UNDER, 1.0, 9.2))
     sleeper(Car(g, city, STRAIGHT, 6, 25.6))
