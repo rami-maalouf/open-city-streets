@@ -15,7 +15,7 @@ export const scanCode = `
 `;
 
 // lines and joints that stay calm when they are thinner than a pixel.
-const lineCode = `
+export const lineCode = `
   float cover(float inside, float size, float px) { return clamp(inside + px * .5, 0., min(size, px)) / px; }
   float stripe(float off, float wide, float px) { return cover(wide * .5 - abs(off), wide, px); }
   float painted(float x, float every, float wide) { float e = x / every; return floor(e) * wide + min(fract(e) * every, wide); }
@@ -24,7 +24,8 @@ const lineCode = `
   }
   // a line every so many metres.
   float joints(float x, float every, float wide, float px) { return stripe((fract(x / every + .5) - .5) * every, wide, px); }
-
+`;
+const laneCode = `
   // the size of a pixel on the ground, along the road and across it.
   vec2 pixelOn(vec2 way, vec2 gx, vec2 gy) {
     return vec2(abs(dot(gx, way)) + abs(dot(gy, way)), abs(dot(gx, way.yx * vec2(-1., 1.))) + abs(dot(gy, way.yx * vec2(-1., 1.)))) + 1e-4;
@@ -41,6 +42,7 @@ const lineCode = `
 export const lookCode = `
   ${scanCode}
   ${lineCode}
+  ${laneCode}
 
   // rows of stones. returns the metres to the joints and leaves the number of the stone.
   ivec2 stone;
@@ -508,6 +510,7 @@ export function walkLook(city) {
 export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, kerb }) {
   return `
   ${lineCode}
+  ${laneCode}
   vec3 streetTone(vec2 at, int deck) {
     Street street = streetAt(at, deck);
     vec2 px = pixelOn(street.way, dFdx(at), dFdy(at));

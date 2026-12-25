@@ -247,6 +247,9 @@ export function paving(shader, yards) {
   groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 
+// the ground pictures for something that stands beside the street.
+export const scanned = { streetScans: street.streetScans };
+
 // the lines that do not belong to a road: parking bays, paths, the expressway.
 export function roadPaint(shader) {
   Object.assign(shader.uniforms, street);

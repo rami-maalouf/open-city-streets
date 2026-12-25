@@ -11,6 +11,7 @@ import tomllib
 from collections import defaultdict
 
 import numpy as np
+from barriers import raise_lines
 from footways import stripes
 from shapely import LineString, STRtree, contains_xy, linestrings, points, prepare
 
@@ -48,6 +49,7 @@ class Pavement:
         self.kerbs = STRtree(linestrings(np.stack([self.a, self.b], 1)))
         self.crossings = STRtree([zebra(*stripe) for stripe in stripes()])
         self.taken = defaultdict(list)
+        self.fences = STRtree([])
         for shape in (city.walk, city.asphalt, city.structures):
             prepare(shape)
         for x, z, r in city.obstacles:
@@ -82,6 +84,8 @@ class Pavement:
                     if math.hypot(x - u, y - v) < room + r + apart:
                         return False
         spot = points(x, y)
+        if self.fences.query(spot, predicate="dwithin", distance=room + 0.2).size:
+            return False
         return not (self.city.structures.dwithin(spot, room) or self.crossings.query(spot, predicate="dwithin", distance=room + 1.1).size)
 
     def put(self, kind, x, y, angle, apart=0.25):
@@ -218,6 +222,7 @@ def zebra(pose, width):
 def dress(city):
     before, rng = len(city.props), random.Random(416)
     pavement = Pavement(city)
+    raise_lines(pavement)
     surveyed(pavement, city.tables, rng)
     gather(pavement, tomllib.loads((city.tables / "styles.toml").read_text()), rng)
     count = defaultdict(int)

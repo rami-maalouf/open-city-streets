@@ -3,6 +3,7 @@
 import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, points, readLife, reach, units } from "../../deck/life-file.js";
+import { kinds as fences } from "../../deck/barriers.js";
 import { spots } from "../../deck/furniture.js";
 import { floor, furniture, signalHeads } from "../../deck/props.js";
 import { brim, layers } from "../../deck/map-streets.js";
@@ -139,7 +140,7 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
       if (!places || list.length > 2) write(cell(i, j), name, row, list);
     }
   }
-  const { roads = [], buildings = [], water = [], parks = [], obstacles = [], props = [] } = district ?? {};
+  const { roads = [], buildings = [], water = [], parks = [], barriers = [], obstacles = [], props = [] } = district ?? {};
   const { trees = [], parking = [] } = planted;
   const margin = 2 * carGap;
   for (const [name, outlines] of Object.entries({ buildings, water, parks })) for (const outline of outlines) {
@@ -177,6 +178,9 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
         const [x, z] = [u * cellSize, v * cellSize];
         for (const run of runs(part, x - pad, z - pad, x + cellSize + pad, z + cellSize + pad)) write(cell(u, v), "brims", { width }, run);
       }
+  }
+  for (const [kind, height, ...line] of barriers) for (const { i, j, points: part } of pieces(line)) {
+    write(cell(i, j), "barriers", { kind: fences.indexOf(kind), height }, part);
   }
   for (const line of viaducts) {
     const pad = highway / 2 + 2 * brim, xs = line.map(p => p[0]), zs = line.map(p => p[1]);

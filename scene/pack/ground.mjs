@@ -4,6 +4,7 @@
 // a shape is in every cell that it reaches, so a question about one place needs one block.
 // places are whole centimetres, each written as the step from the last one.
 import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
+import { thick } from "../../deck/barriers.js";
 import { fixed } from "../../deck/furniture.js";
 import { furniture } from "../../deck/props.js";
 
@@ -47,6 +48,14 @@ export function writer() {
 export const within = ([north, east, south, west]) => ({ x, z }) =>
   x >= cellOf(north) && x <= cellOf(south) && z >= cellOf(east) && z <= cellOf(west);
 
+// a fence or a wall stops a car like a house: a thin box along each of its straight pieces.
+const boxes = ([kind, , ...line]) => line.slice(1).flatMap(([x, z], i) => {
+  const [u, v] = line[i], long = Math.hypot(x - u, z - v), half = thick[kind] / 2;
+  if (long < 0.05) return [];
+  const [a, b] = [(-half * (z - v)) / long, (half * (x - u)) / long];
+  return [[[u + a, v + b], [x + a, z + b], [x - a, z - b], [u - a, v - b]].map((p) => p.map((n) => Math.round(n * coarse) / coarse))];
+});
+
 // district.json and the parked cars of planted.json as blocks: { x, z, bytes }.
 export function cutBlocks(district, parking = []) {
   const cells = new Map();
@@ -58,8 +67,8 @@ export function cutBlocks(district, parking = []) {
       cells.get(id)[kind].push(shape);
     }
   }
-  const { bounds, buildings, water = [], parks = [], obstacles, props, roads } = district;
-  for (const [kind, outlines] of [["faces", [...buildings, ...water]], ["parks", parks]]) for (const outline of outlines) {
+  const { bounds, buildings, water = [], parks = [], barriers = [], obstacles, props, roads } = district;
+  for (const [kind, outlines] of [["faces", [...buildings, ...water, ...barriers.flatMap(boxes)]], ["parks", parks]]) for (const outline of outlines) {
     if (outline.length < 3) throw Error("missing polygon vertices");
     const xs = outline.map(p => p[0]), zs = outline.map(p => p[1]);
     touch(kind, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), outline);

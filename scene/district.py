@@ -326,6 +326,8 @@ def add_obstacle(p, radius):
 
 # trees with a kind and a height of their own. build.py plants all others.
 planted = []
+# fences and walls: what each is made of, its height and its line, see barriers.py.
+barriers = []
 
 
 def tree(p, kind, height):
@@ -391,6 +393,7 @@ def write_map():
         ],
         "props": props,
         "obstacles": obstacles,
+        "barriers": [[kind, height, *map(local, line.coords)] for kind, height, line in barriers],
     }
     path = ROOT / "deck/district.json"
     path.write_text(json.dumps(output, separators=(",", ":")))

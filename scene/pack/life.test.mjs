@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { kinds } from "../../deck/barriers.js";
 import { cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, readLife } from "../../deck/life-file.js";
@@ -36,6 +37,16 @@ test("a chair and a bench say where people can sit, and which way they look", ()
   const rows = Array.from({ length: spots.count }, (_, i) => ["x", "y", "z", "dx", "dz", "prop"].map((key) => spots[key][i]));
   expect(rows).toEqual([[100, 0.6, 100, -1, 0, 1], [110, 0.6, 99.5, -1, 0, 2], [110, 0.6, 100.5, -1, 0, 2]]);
   expect(names[spots.use[0]]).toBe("sit");
+});
+
+test("a fence keeps its height and its whole line in the cells that it runs through", () => {
+  const barriers = [["stone", 2.1, [500, 40], [530, 40], [530, 60]]], long = { chain: 0, stone: 0 };
+  for (const { barriers: b } of read({ district: { barriers } })) for (let i = 0; i < b.count; i++) {
+    expect(b.height[i]).toBeCloseTo(2.1);
+    for (let k = b.start[i] + 1; k < b.start[i + 1]; k++) long[kinds[b.kind[i]]] += Math.hypot(b.x[k] - b.x[k - 1], b.z[k] - b.z[k - 1]);
+  }
+  expect(long.chain).toBe(0);
+  expect(long.stone).toBeCloseTo(50, 1);
 });
 
 test("around any place the cells know every wall and every round thing of the whole map", () => {

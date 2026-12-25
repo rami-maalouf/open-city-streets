@@ -107,6 +107,6 @@ export function readLife(text, x, z) {
   round(props, () => 0);
   round(raccoons, () => 0);
   round(signals, () => reach.signals);
-  for (const name of ["streets", "paths", "parks", "brims", "viaducts"]) if (life[name]) lines(life[name]);
+  for (const name of ["streets", "paths", "parks", "brims", "viaducts", "barriers"]) if (life[name]) lines(life[name]);
   return life;
 }

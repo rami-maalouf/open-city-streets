@@ -72,6 +72,10 @@ board = 0.5
 bench = 0.6
 bin = 0.6
 
+# how high the walls between the plots are when nobody has measured them, in metres. see scene/barriers.py.
+[barriers]
+stone = 2.2
+
 [streets]
 shops = { wide = ["bazaar", "bazaar", "bazaar", "bazaar"], narrow = ["booth", "booth", "booth", "booth"], door = "lobby", hang = ["awning", 0.12], names = "shops" }
 souk = { wide = ["souk", "souk", "souk", "souk"], narrow = ["souk", "souk", "souk", "souk"], door = "souk", single = true, names = "shops" }
