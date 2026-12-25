@@ -69,7 +69,7 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of [...fleet, ...characterAssets]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
-  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp", "world.json.gz"]) {
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "dents.js", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp", "world.json.gz"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
   }
   for (const name of await readdir(join(import.meta.dir, "world")))
