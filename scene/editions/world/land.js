@@ -42,6 +42,7 @@ const vertexShader = `
   flat varying float stride;
   varying float clear;
   uniform float pixel, lens;
+  uniform bool beyond;
   const float cells = ${posts - 1}.;
   // the drawn relief, and the plain facets that the wheels feel.
   vec2 height(ivec2 at, float layer) { return texelFetch(ground, ivec3(at.yx, int(layer)), 0).rg; }
@@ -50,7 +51,7 @@ const vertexShader = `
     float merged = abs(before.w);
     vec2 spot = floor(position.xy / merged + .5) * merged;
     float hem = min(position.z, 1.);
-    #ifdef BEYOND
+    if (beyond) {
       // the mesh begins with its far corner for an eye in the north-west. turn it for the others.
       // an eye beside it sees the columns one behind the other, not the rows.
       vec2 eye = vec2(cameraPosition.x - place.x, place.y - cameraPosition.z) / (place.zw * ${quarter}.);
@@ -60,7 +61,7 @@ const vertexShader = `
       // to cover the hem of either end. the second one lies in the mesh before and after it.
       bool beside = abs(eye.x - .5) < .5 || abs(eye.y - .5) < .5;
       if (position.z > 1. && beside != position.z < 2.5) hem = 0.;
-    #endif
+    }
     vec2 at = spot + tile.yz;
     vec2 old = before.xy + at * .5;
     vec2 y = height(ivec2(at), tile.x);
@@ -90,13 +91,13 @@ const vertexShader = `
     through = between.through;
     added = between.added;
     gl_Position = projectionMatrix * viewMatrix * vec4(world.x, drawn, world.z, 1.);
-    #ifdef BEYOND
+    if (beyond) {
       // behind all that is near and before the sky. the clouds hang behind it for an eye below
       // them, and in front of it for one above them. the quarters hide each other by their order
       // alone, so every corner has the same depth to the last bit.
       float behind = cameraPosition.y < cloudHigh ? .9999985 : .9999995;
       gl_Position = gl_Position.w > 0. ? vec4(gl_Position.xy / gl_Position.w, behind, 1.) : vec4(gl_Position.xy, behind * gl_Position.w, gl_Position.w);
-    #endif
+    }
   }`;
 
 const fragmentShader = `
@@ -106,6 +107,7 @@ const fragmentShader = `
   ${hillShade}
   uniform sampler2DArray paint, shape, earth;
   uniform float close, snowline, dry;
+  uniform bool beyond;
   varying vec3 world, through, added;
   varying vec2 coord, coordBefore;
   flat varying vec3 which;
@@ -135,43 +137,39 @@ const fragmentShader = `
       // on high mountains it stays, longer where the slope looks away from the sun and in the gullies.
       white = max(white, smoothstep(0., 500., world.y - snowline - 700. * up.x + 900. * (open - .8)) * smoothstep(.45, .8, up.y));
     }
-    #ifndef BEYOND
-      if (close > 0.) {
-        float bump = 0., away = distance(world, cameraPosition);
-        // the straw that stands on the grass near by goes on as a colour where no blade is drawn.
-        float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * (1. - smoothstep(400., 1500., away));
-        albedo = mix(albedo, mix(albedo * 1.25, vec3(${straw}), .5), straw);
-        vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
-        if (away < close) {
-          // the satellite gives the colour. the scans say how each stone and each blade differs from it.
-          float green = smoothstep(.03, .2, (2. * albedo.g - albedo.r - albedo.b) / (albedo.r + albedo.g + albedo.b + .01)),
-            fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
-          mat2x4 soil = scan(at, dx, dy, 0.);
-          float grown = smoothstep(.3, .7, green + .5 * (soil[0].w - soil[0].y)), steep = smoothstep(.3, .55, length(lean));
-          vec2 small = mix(soil[0].xy, soil[0].zw, grown), large = mix(soil[1].xy, soil[1].zw, grown);
-          if (steep + paving > 0.) {
-            mat2x4 hard = scan(at * .5, dx * .5, dy * .5, 1.);
-            float bare = smoothstep(.3, .7, steep + .5 * (hard[0].y - small.y));
-            small = mix(mix(small, hard[0].xy, bare), hard[0].zw, paving);
-            large = mix(mix(large, hard[1].xy, bare), hard[1].zw, paving);
-          }
-          albedo *= mix(1., small.x * large.x * 6.25, fade);
-          bump = (small.y * .05 * fine + large.y * .16) * fade * (1. - .7 * paving);
-          open *= 1. - fade * (.45 - .6 * min(.75, small.y));
+    if (!beyond && close > 0.) {
+      float bump = 0., away = distance(world, cameraPosition);
+      // the straw that stands on the grass near by goes on as a colour where no blade is drawn.
+      float straw = dry * smoothstep(.05, .2, top) * step(top, 1.1) * smoothstep(${grassReach * 0.7}, ${grassReach}., away) * (1. - smoothstep(400., 1500., away));
+      albedo = mix(albedo, mix(albedo * 1.25, vec3(${straw}), .5), straw);
+      vec2 at = world.xz / 2.2, dx = dFdx(at), dy = dFdy(at);
+      if (away < close) {
+        // the satellite gives the colour. the scans say how each stone and each blade differs from it.
+        float green = smoothstep(.03, .2, (2. * albedo.g - albedo.r - albedo.b) / (albedo.r + albedo.g + albedo.b + .01)),
+          fade = 1. - smoothstep(.5 * close, close, away), fine = 1. - smoothstep(20., 90., away);
+        mat2x4 soil = scan(at, dx, dy, 0.);
+        float grown = smoothstep(.3, .7, green + .5 * (soil[0].w - soil[0].y)), steep = smoothstep(.3, .55, length(lean));
+        vec2 small = mix(soil[0].xy, soil[0].zw, grown), large = mix(soil[1].xy, soil[1].zw, grown);
+        if (steep + paving > 0.) {
+          mat2x4 hard = scan(at * .5, dx * .5, dy * .5, 1.);
+          float bare = smoothstep(.3, .7, steep + .5 * (hard[0].y - small.y));
+          small = mix(mix(small, hard[0].xy, bare), hard[0].zw, paving);
+          large = mix(mix(large, hard[1].xy, bare), hard[1].zw, paving);
         }
-        // turn the surface by the slope of the grain.
-        vec3 px = dFdx(world), py = dFdy(world), slope = vec3(dFdx(bump), dFdy(bump), 0.);
-        if (away < close) {
-          vec3 r1 = cross(py, up), r2 = cross(up, px);
-          float det = dot(px, r1);
-          up = normalize(abs(det) * up - sign(det) * (slope.x * r1 + slope.y * r2));
-        }
+        albedo *= mix(1., small.x * large.x * 6.25, fade);
+        bump = (small.y * .05 * fine + large.y * .16) * fade * (1. - .7 * paving);
+        open *= 1. - fade * (.45 - .6 * min(.75, small.y));
       }
-      bool near = metre.x > 0.;
-    #else
-      // nothing that throws a shadow of its own stands out there.
-      const bool near = false;
-    #endif
+      // turn the surface by the slope of the grain.
+      vec3 px = dFdx(world), py = dFdy(world), slope = vec3(dFdx(bump), dFdy(bump), 0.);
+      if (away < close) {
+        vec3 r1 = cross(py, up), r2 = cross(up, px);
+        float det = dot(px, r1);
+        up = normalize(abs(det) * up - sign(det) * (slope.x * r1 + slope.y * r2));
+      }
+    }
+    // nothing that throws a shadow of its own stands out there.
+    bool near = !beyond && metre.x > 0.;
     // rain makes the ground dark.
     albedo = mix(albedo * (1. - .4 * wetness), vec3(.8), white);
     direct *= max(0., dot(up, sun));
@@ -204,9 +202,7 @@ const fragmentShader = `
     vec3 below = soil.rgb / 1.5, lit = vec3(0.);
     float shore = (soil.a - .5) * stride, wet = clamp(.5 - shore / max(1., fwidth(shore)), 0., 1.);
     float direct = clear * overHills(world);
-    #ifndef BEYOND
-      direct *= roofReach(world);
-    #endif
+    if (!beyond) direct *= roofReach(world);
     // far from the shore the same number says where a town has paved the ground.
     if (wet < 1.) lit = land(below, face, direct, smoothstep(.74, .84, soil.a));
     if (wet > 0.) lit = mix(lit, water(world, below, max(0., -shore), face.z, direct), wet);
@@ -336,8 +332,14 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     straws = { value: dry },
     pixel = { value: 0 };
   const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline }, lens: { value: lens }, dry: straws };
-  const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
-    behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide });
+  // the near land and the far land run the same shader, so the card builds it once. three would write the side of a
+  // surface into its text.
+  const surface = (beyond, side) => {
+    const onBeforeCompile = (shader) => void (shader.doubleSided = false);
+    return new T.ShaderMaterial({ uniforms: { ...uniforms, beyond: { value: beyond } }, vertexShader, fragmentShader, side, onBeforeCompile });
+  };
+  const material = surface(false, T.FrontSide),
+    behind = surface(true, T.DoubleSide);
   const quarters = patch(),
     near = sheet(quarters, material),
     flat = sheet(patch(merges[0]), material),
