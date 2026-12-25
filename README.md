@@ -136,6 +136,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | O or the radio dial | Open the tuner, skip the song, switch the radio off or adjust music and effects separately. |
 | [ / ] | Previous or next station while driving. These keys still control simulation speed in flight. |
 | Z or Horn in the tuner | Sound the car horn. |
+| Microphone button, then . | Online, talk to players within 90 m where nearby voice is available. The button turns voice on. After that, tap the key to open or close your microphone, or hold it while you speak. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
 | J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
 | L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |

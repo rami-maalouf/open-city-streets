@@ -14,7 +14,10 @@ import { openLife } from "./pack/life.mjs";
 
 readPoses(new Uint8Array(gunzipSync(readFileSync(new URL("../deck/people/moves.gz", import.meta.url)))));
 // the server of the rooms gives the page both folders under one address.
-plugin({ name: "deck", setup: (build) => build.onResolve({ filter: /^\/deck\// }, ({ path }) => ({ path: new URL(".." + path, import.meta.url).pathname })) });
+plugin({ name: "deck", setup(build) {
+  build.onResolve({ filter: /^\/deck\// }, ({ path }) => ({ path: new URL(".." + path, import.meta.url).pathname }));
+  build.onResolve({ filter: /^\/voice\.js$/ }, ({ path }) => ({ path: new URL("../hosting" + path, import.meta.url).pathname }));
+} });
 const { Motion, place } = await import("../hosting/online.js");
 const out = new Float32Array(8 * bones);
 const steps = Object.entries(moves).filter(([name, { men }]) => men[3] && !/jog|run/.test(name));

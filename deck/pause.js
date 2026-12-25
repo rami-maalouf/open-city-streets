@@ -94,6 +94,9 @@ function guide(world, flight) {
   if (foot && placeAction) rows.push([placeAction, "J", "Tap prompt"]);
   if (room) rows.push(["Return to street", "Esc", room === "island" ? "Return ferry" : "Street"]);
   else rows.push(["Open map", "M", "Tap map"]);
+  if (world.querySelector('.voice:is([data-voice="open"], [data-voice="closed"])')) {
+    rows.push(["Microphone", ".", "Tap microphone"]);
+  }
   if (menu) rows.push(["Open menu", "/", "Tap top left"]);
   return [foot ? "Walking" : "Driving", rows];
 }

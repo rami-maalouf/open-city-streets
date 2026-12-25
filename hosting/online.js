@@ -7,6 +7,7 @@ import { surfaceHeight } from "/deck/spatial.js";
 import { canvasMap } from "/deck/surfaces.js";
 import { trafficPaint } from "/deck/wheels.js";
 import { mobile } from "/deck/mobile.js";
+import { driveVoice } from "/voice.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const viewLimit = mobile ? 12 : 31;
@@ -76,7 +77,7 @@ export function place(actor, pose, y) {
     walking: speed / 1.6, moving: speed > 0.1 });
 }
 
-function panel(view, signal) {
+function panel(view, signal, voice) {
   const dock = document.createElement("div");
   dock.className = "online-drive";
   dock.innerHTML = `
@@ -89,7 +90,7 @@ function panel(view, signal) {
       <ul></ul>
       <nav><a href="/account/">Account</a><a class="play-solo" href="/play/?online=0">Play solo</a></nav>
     </section>`;
-  const button = dock.querySelector("button"), message = dock.querySelector("span");
+  const button = dock.querySelector("[aria-controls]"), message = dock.querySelector("span");
   const sheet = dock.querySelector("section"), list = dock.querySelector("ul");
   const heading = sheet.querySelector("strong");
   const solo = new URL(location.href);
@@ -100,6 +101,8 @@ function panel(view, signal) {
     button.setAttribute("aria-expanded", String(open));
   };
   button.onclick = () => toggle(sheet.hidden);
+  dock.prepend(voice.button);
+  sheet.querySelector("nav").prepend(voice.card);
   dock.addEventListener("pointerdown", e => e.stopPropagation());
   window.addEventListener("pointerdown", e => {
     if (!sheet.hidden && !dock.contains(e.target)) toggle(false);
@@ -115,6 +118,11 @@ function panel(view, signal) {
   signal.addEventListener("abort", () => dock.remove(), { once: true });
   const rows = new Map();
   let total = 0;
+  function hush(row) {
+    const muted = voice.muted(row.player), label = (muted ? "Hear " : "Mute ") + row.player.name;
+    row.lastChild.setAttribute("aria-pressed", String(muted));
+    row.lastChild.title = row.lastChild.ariaLabel = label;
+  }
   function population(value = total) {
     total = value;
     const label = total ? "Toronto · " + Math.max(total, rows.size) + " online" : "Toronto";
@@ -122,6 +130,10 @@ function panel(view, signal) {
   }
   return {
     population,
+    // the list shows who speaks, so that one knows whom to mute.
+    talk() {
+      if (!sheet.hidden) for (const [id, row] of rows) row.classList.toggle("talks", voice.talk(id) > 0);
+    },
     status(text) {
       message.textContent = text;
       dock.removeAttribute("data-connected");
@@ -144,12 +156,20 @@ function panel(view, signal) {
         let row = rows.get(player.id);
         if (!row) {
           row = document.createElement("li");
+          row.innerHTML = `<span></span><button type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="closed" d="m16 9 6 6m0-6-6 6"/></svg></button>`;
+          row.lastChild.onclick = () => {
+            voice.mute(row.player, !voice.muted(row.player));
+            hush(row);
+          };
           rows.set(player.id, row);
           if (player.id === me) list.prepend(row);
           else list.append(row);
         }
         const name = player.name + (player.id === me ? " (you)" : "");
-        if (row.textContent !== name) row.textContent = name;
+        if (row.firstChild.textContent !== name) row.firstChild.textContent = name;
+        row.player = player;
+        row.lastChild.hidden = !player.voice || player.id === me;
+        hush(row);
         if (row.style.getPropertyValue("--paint") !== player.color) row.style.setProperty("--paint", player.color);
       }
       population();
@@ -220,7 +240,7 @@ function connect(signal, receive, status, solo) {
       const final = { 4001: "Sign in again", 4002: "Playing in another tab", 1008: "Offline" }[code];
       if (final) {
         stop();
-        status(final);
+        status(final, true);
         return;
       }
       if (failures >= 4) return solo();
@@ -271,7 +291,7 @@ function nameplate(scene) {
   const tag = new T.Mesh(new T.PlaneGeometry(1, 0.25), mat);
   tag.visible = false;
   scene.add(tag);
-  function paint({ name, color }) {
+  function paint({ name, color, voice }) {
     const ctx = map.image.getContext("2d");
     ctx.clearRect(0, 0, 384, 96);
     ctx.fillStyle = "#081523eb";
@@ -285,11 +305,22 @@ function nameplate(scene) {
     ctx.strokeStyle = "#ffffff88";
     ctx.lineWidth = 2;
     ctx.stroke();
+    // two waves next to the dot for an open microphone, weak ones for somebody who only listens.
+    if (voice) {
+      ctx.strokeStyle = voice === 2 ? "white" : "#ffffff70";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      for (const r of [25, 36]) {
+        ctx.beginPath();
+        ctx.arc(43, 45, r, -0.7, 0.7);
+        ctx.stroke();
+      }
+    }
     ctx.fillStyle = "white";
     ctx.font = "bold 47px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(name, 212, 44, 278);
+    ctx.fillText(name, voice ? 226 : 212, 44, voice ? 262 : 278);
     map.needsUpdate = true;
   }
   return { tag, paint };
@@ -331,10 +362,13 @@ function distantCars(scene, cars, ground) {
   };
 }
 
-export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, setDriverNumber, view, signal, schedule }) {
+export function sixOnline({
+  scene, camera, renderer, cars, gt, suggestPaint, setDriverNumber, view, signal, schedule, sound, focus,
+}) {
   const session = new AbortController();
   const drive = AbortSignal.any([signal, session.signal]);
-  const display = panel(view, drive);
+  const voice = driveVoice({ sound, focus, schedule, signal: drive, send: message => send(message) });
+  const display = panel(view, drive, voice);
   const seenCharacters = new Set();
   const peers = new Map(), vehicles = [], plates = [], walkers = [], visible = [];
   const labels = [], placed = [];
@@ -357,9 +391,11 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
     }
     peers.delete(peer.id);
   }
-  function clear(text) {
+  function clear(text, final) {
     for (const peer of peers.values()) remove(peer);
     me = null;
+    // a voice comes back by itself with the next welcome.
+    if (final) voice.stop();
     display.status(text);
     schedule();
   }
@@ -368,6 +404,7 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
       display.population(m.total);
       return;
     }
+    if (m.type === "voice") return voice.packet(m);
     if (m.type === "welcome" || m.type === "state") {
       if (m.type === "welcome") {
         if (me !== m.me) for (const peer of peers.values()) remove(peer);
@@ -377,6 +414,7 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
         const driver = m.players.find(player => player.id === me);
         suggestPaint?.(driver?.color);
         if (driver?.number) setDriverNumber?.(driver.number);
+        voice.welcome(m.voice === true, Boolean(driver?.voice));
       }
       const active = new Set(m.players.map(p => p.id));
       for (const peer of peers.values()) if (!active.has(peer.id)) remove(peer);
@@ -388,8 +426,9 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
             current.number = player.number;
             current.vehicle?.setDriverNumber(player.number);
           }
-          if (current.name === player.name && current.color === player.color) continue;
+          if (current.name === player.name && current.color === player.color && current.voice === player.voice) continue;
           current.plate?.paint(player);
+          current.voice = player.voice;
           current.name = player.name;
           current.color = player.color;
           current.actor.paint.set(player.color);
@@ -442,6 +481,8 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
   }
   return (local, now) => {
     publish(local, now);
+    voice.update(local, camera, peers);
+    display.talk();
     const dt = clamp((now - previous) / 1000, 0, 0.08);
     previous = now;
     visible.length = walkers.length = labels.length = placed.length = 0;
@@ -507,7 +548,10 @@ export function sixOnline({ scene, camera, renderer, cars, gt, suggestPaint, set
       tag.visible = true;
       tag.position.set(peer.pose.x, peer.labelHeight, peer.pose.z);
       tag.quaternion.copy(camera.quaternion);
-      tag.scale.setScalar(peer.scale);
+      // the name of a person who speaks lights up and moves a little.
+      const talk = voice.talk(peer.id);
+      tag.material.color.setRGB(1 - 0.5 * talk, 1, 1 - 0.14 * talk);
+      tag.scale.setScalar(peer.scale * (1 + 0.1 * talk));
       tag.material.opacity = clamp((115 - peer.distance) / 30, 0, 1);
     }
     // recycle articulated models before taking any new slots. a four metre

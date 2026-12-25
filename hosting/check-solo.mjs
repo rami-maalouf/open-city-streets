@@ -17,8 +17,8 @@ try {
     if (path === "/play/") return route.fulfill({ contentType: "text/html", body: `
       <link rel="stylesheet" href="/deck/city.css"><link rel="stylesheet" href="/online.css">
       <div class="road-view"></div>` });
-    if (path === "/online.js" || path === "/online.css") return route.fulfill({ path: join(import.meta.dir, path) });
-    if (/^\/deck\/[\w.-]+\.(js|css)$/.test(path)) return route.fulfill({ path: join(import.meta.dir, "..", path) });
+    if (["/online.js", "/online.css", "/voice.js"].includes(path)) return route.fulfill({ path: join(import.meta.dir, path) });
+    if (/^\/deck\/(?:\w+\/)?[\w.-]+\.(js|css)$/.test(path)) return route.fulfill({ path: join(import.meta.dir, "..", path) });
     return route.abort();
   });
   let seat, attempts = 0, reject = false;

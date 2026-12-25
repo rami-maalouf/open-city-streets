@@ -55,7 +55,7 @@ const landing = [...files].map(name => "/" + name);
 await tree(game);
 const page = Bun.file(join(assets, "play/index.html"));
 await Bun.write(page, await namePreloads(await page.text(), (name) => Bun.file(join(game, name)).text()));
-for (const file of ["online.js", "online.css", "world-ready.js"]) {
+for (const file of ["online.js", "online.css", "voice.js", "world-ready.js"]) {
   await stage(join(import.meta.dir, file), file);
 }
 for (const file of ["index.html", "controller.css", "controller.js", "link.js"]) {

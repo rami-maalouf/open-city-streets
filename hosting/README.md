@@ -155,6 +155,18 @@ New peers enter within 240 m and leave beyond 270 m. In a crowd, the nearest 31 
 
 From the game root, run `bun hosting/check-crowd.mjs 100` to test real loopback WebSockets and local Durable Objects. The optional count accepts 2 to 500. Drivers cross four districts, converge at an intersection and disperse. The check validates the final visible peers, position updates and population, and reports latency and traffic. These local tests exclude public Internet latency, real device rendering and hosted capacity. District calls and active Durable Object duration contribute to the Cloudflare bill.
 
+### Nearby voice
+
+Players within 90 m of each other can talk. A voice gets weaker with distance, comes from the direction of its speaker and changes pitch when a car drives past. It stays off until a player turns it on. Players hear others only while their own voice is on, so the list always shows who can listen. Someone without a microphone can still listen. A mute follows the plate number, so it also lasts after the other player reconnects.
+
+[Cloudflare's media relay](https://developers.cloudflare.com/realtime/sfu/) carries the sound. [voice-relay.js](voice-relay.js) runs in the socket host and holds the key. It opens a voice when two players come within 110 m and closes it beyond 135 m, for the nearest eight at most. A browser cannot choose whom it hears, and players never learn each other's IP addresses. [voice.js](voice.js) opens the microphone and gives each voice its place in the city.
+
+The button appears only when the Worker has both secrets. Create an application with `npx cf realtime sfu apps create --name <name>` or under Realtime in the Cloudflare dashboard. Save its `uid` as `VOICE_APP_ID` and its `secret` as `VOICE_APP_SECRET` in the ignored deployment secrets file next to the signing keys, or in `.dev.vars` for a local preview.
+
+Cloudflare [charges for the data that the relay sends](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), after 1,000 free gigabytes in each month. One voice for one listener moves about 50 kbit in a second. The hosts count how long players hear each other, without names. At 40,000 hours in a billing period the voices stop and the drive goes on.
+
+Run `bun test hosting/voice-relay.test.mjs hosting/drive-rooms.test.mjs` for the rules. Run `bun hosting/check-voice.mjs` for two Chromium players with real WebRTC. It measures loudness, direction and pitch, and it plays the relay itself, so it needs no account. The WebKit build of Playwright finds no network path for WebRTC, so test Safari on a physical iPhone. Echo needs a test with real loudspeakers.
+
 ### Multiplayer spending guardrails
 
 The game pauses Toronto multiplayer when it estimates 80 million Durable Object requests or 750 hours of active socket hosts in a billing period. Drivers sharing a host share that time. At [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/), the request threshold represents $11.85 after included usage. The time threshold leaves room for district activity before the first $12.50 duration charge. [Check the thresholds and renewal day](drive-budget.js) if pricing or the subscription changes.

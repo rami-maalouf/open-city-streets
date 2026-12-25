@@ -3,6 +3,7 @@ import { characters, isPaint, vehicles } from "../deck/vehicle-options.js";
 import { coverage, home } from "./district.js";
 import { presence, withDeadline } from "./drive-budget.js";
 import { city, distanceSquared, exitRadius } from "./neighborhood.js";
+import { hasVoice, oneVoice, Voice } from "./voice-relay.js";
 
 const models = new Set(vehicles.map(([id]) => id).filter(id => id !== "track"));
 const idleMs = 25_000;
@@ -43,11 +44,15 @@ const socketLimit = 56;
 const frameMs = 80;
 // allow a short network stall to drain in one burst. sustained input stays at 20 hz.
 const burst = 24;
-const publicInfo = ({ id, name, color, number }) => ({ id, name, color, number });
+// others learn that a voice is on, and whether its microphone is open (2) or closed (1). the
+// session at the relay stays between the hosts.
+const publicInfo = ({ id, name, color, number, voice }) =>
+  ({ id, name, color, number, voice: voice && (voice.open ? 2 : 1) });
 
 function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
+const teller = socket => message => send(socket, { type: "voice", ...message });
 
 // a single socket follows the driver through the city. only public snapshots
 // cross into districts. private identity and session deadlines stay here.
@@ -61,6 +66,7 @@ export class DriveRooms extends DurableObject {
   messages = 0;
   requests = 0;
   activeSince = null;
+  metered = Date.now();
   misses = 0;
 
   constructor(ctx, env) {
@@ -72,10 +78,16 @@ export class DriveRooms extends DurableObject {
     if (this.clients.size) this.schedule(0);
   }
 
-  attach(socket, driver) {
+  attach(socket, driver, voice) {
     this.activeSince ??= Date.now();
     // derived subscriptions are rebuilt on wake. keep socket attachments small.
-    const entry = { socket, driver, seen: new Map(), roster: "", synced: Date.now() };
+    const entry = { socket, driver, voice, seen: new Map(), roster: "", synced: Date.now() };
+    if (voice) voice.tell = teller(socket);
+    // a host that slept has forgotten its open voices. the browser connects again.
+    else if (driver.voice) {
+      driver.voice = undefined;
+      send(socket, { type: "voice", lost: true });
+    }
     this.clients.set(socket, entry);
     this.accounts.set(driver.account, entry);
     this.nextCount = 0;
@@ -159,13 +171,21 @@ export class DriveRooms extends DurableObject {
       account, name, id, color, number: number || previous?.number,
       pose: previous?.pose ?? null, timestamp: previous?.timestamp ?? 0,
       idle: now + idleMs, refresh: now + refreshMs, credits: burst, updated: now, limit: 12, frames: false,
+      voice: old?.voice && previous.voice,
     };
     const [browser, socket] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(socket);
     socket.serializeAttachment(driver);
-    if (old) this.remove(old.socket, 4002, "connected elsewhere");
-    this.attach(socket, driver);
-    send(socket, { type: "welcome", nearby: true, me: driver.id, now, players: [publicInfo(driver)], poses: [] });
+    // a renewed socket keeps the open voice of its seat.
+    const voice = old?.voice;
+    if (old) {
+      old.voice = undefined;
+      this.remove(old.socket, 4002, "connected elsewhere");
+    }
+    this.attach(socket, driver, voice);
+    send(socket, {
+      type: "welcome", nearby: true, voice: hasVoice(this.env), me: driver.id, now, players: [publicInfo(driver)], poses: [],
+    });
     this.schedule(10);
     if (this.clients.size === 1) await this.ctx.storage.setAlarm(driver.idle);
     return new Response(null, { status: 101, webSocket: browser });
@@ -181,7 +201,9 @@ export class DriveRooms extends DurableObject {
     player.credits = Math.min(burst, player.credits + (now - player.updated) / 50) - 1;
     player.updated = now;
     const invalid = () => this.remove(socket, 1008, "invalid drive message");
-    if (player.credits < 0 || typeof raw !== "string" || raw.length > 768) return invalid();
+    // the description of a voice connection is longer than a pose, with a line for each person.
+    const most = typeof raw === "string" && raw.startsWith('{"type":"voice"') ? 98304 : 768;
+    if (player.credits < 0 || typeof raw !== "string" || raw.length > most) return invalid();
     let msg;
     try {
       msg = JSON.parse(raw);
@@ -206,9 +228,37 @@ export class DriveRooms extends DurableObject {
       player.timestamp = Math.max(now, player.timestamp + 1);
       if (pose.paint) player.color = pose.paint;
       this.schedule(frameMs);
-    } else return invalid();
+    } else if (msg?.type !== "voice" || !this.speak(entry, msg, now)) return invalid();
     player.idle = now + idleMs;
     socket.serializeAttachment(player);
+  }
+
+  speak(entry, { offer, answer, open, off, turn }, now) {
+    const { driver, socket } = entry;
+    if (off === true) this.hush(entry);
+    else if (!Number.isSafeInteger(turn)) return false;
+    else if (typeof offer === "string" && oneVoice(offer)) {
+      driver.voice = undefined;
+      if (!hasVoice(this.env)) send(socket, { type: "voice", off: true, turn });
+      // each connection costs three calls to the relay. a page in a hurry tries again later.
+      else if (now - entry.asked < 500) send(socket, { type: "voice", lost: true, turn });
+      else {
+        entry.asked = now;
+        entry.voice ??= new Voice(this.env, teller(socket));
+        this.ctx.waitUntil(entry.voice.start(offer, turn));
+      }
+    } else if (typeof answer === "string") entry.voice?.answer(answer, turn);
+    else if (typeof open === "boolean" || open === null) {
+      // somebody without a microphone only listens, so there is nothing to fetch from them.
+      const session = entry.voice?.connected(turn);
+      if (session) driver.voice = { session: open === null ? null : session, open: open === true };
+    } else return false;
+    return true;
+  }
+
+  hush(entry) {
+    if (entry.voice) this.ctx.waitUntil(entry.voice.end());
+    entry.voice = entry.driver.voice = undefined;
   }
 
   // coalesce movement from a socket host into one exchange per touched district.
@@ -234,7 +284,9 @@ export class DriveRooms extends DurableObject {
       const district = home(pose);
       for (const key of coverage(pose)) {
         if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push({ ...publicInfo(driver), pose, timestamp, limit: key === district ? limit : 0 });
+        groups.get(key).push({
+          ...publicInfo(driver), voice: driver.voice, pose, timestamp, limit: key === district ? limit : 0,
+        });
       }
     }
     // explicitly withdraw a host's last driver from a district on exit.
@@ -317,6 +369,19 @@ export class DriveRooms extends DurableObject {
       entry.total = total;
       send(entry.socket, { type: "population", total });
     }
+    await this.meter(now);
+  }
+
+  // the relay bills for each voice that somebody hears. at the limit the voices stop, the drive goes on.
+  async meter(now) {
+    const speakers = [...this.clients.values()].filter(entry => entry.voice);
+    const heard = speakers.reduce((sum, { voice }) => sum + voice.hears.size, 0) * (now - this.metered);
+    this.metered = now;
+    if (!heard || await withDeadline(presence(this.env).voice(heard)).catch(() => true)) return;
+    for (const entry of speakers) {
+      send(entry.socket, { type: "voice", off: true });
+      this.hush(entry);
+    }
   }
 
   async exchange(key, group, viewers, link) {
@@ -338,9 +403,10 @@ export class DriveRooms extends DurableObject {
   deliver(entry, visible, now) {
     const { socket, driver, seen } = entry;
     entry.synced = now;
+    if (entry.voice) this.ctx.waitUntil(entry.voice.near(driver.pose, visible));
     // keep the roster stable when two nearby cars trade places.
-    const roster = driver.color + driver.name + "|" +
-      visible.map(p => p.id + p.color + p.name + ":" + (p.number || "")).sort().join("|");
+    const roster = driver.color + driver.name + "|" + visible.map(p =>
+      p.id + p.color + p.name + ":" + (p.number || "") + (p.voice ? "v" + p.voice.open : "")).sort().join("|");
     if (roster !== entry.roster) {
       entry.roster = roster;
       const ids = new Set(visible.map(p => p.id));
@@ -374,6 +440,7 @@ export class DriveRooms extends DurableObject {
   remove(socket, code = 1000, reason = "") {
     const entry = this.clients.get(socket);
     if (!entry) return;
+    this.hush(entry);
     this.clients.delete(socket);
     this.accounts.delete(entry.driver.account);
     this.nextCount = 0;

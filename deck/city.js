@@ -1414,7 +1414,7 @@ function mount(world) {
       const { sixOnline } = await import("/online.js");
       if (signal.aborted) return;
       online = sixOnline({
-        scene, camera, renderer, cars, gt: gt.scene, view, signal, schedule,
+        scene, camera, renderer, cars, gt: gt.scene, view, signal, schedule, sound, focus,
         suggestPaint: garage.suggestPaint, setDriverNumber: roadRig.setDriverNumber,
       });
     }

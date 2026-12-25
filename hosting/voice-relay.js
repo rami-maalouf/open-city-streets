@@ -1,0 +1,202 @@
+// the voices of nearby players travel through cloudflare's media relay. a browser holds one
+// connection to it and never learns the key. it cannot ask for a person either: the socket host
+// knows who stands where, so it opens a voice when two people come close and closes it when they part.
+const track = "voice";
+const nearest = 8;
+// people hear each other within 90 metres. open a voice earlier, so that it is there in time, and
+// close it later, so that two cars at the edge do not switch it on and off.
+const openRadius = 110;
+const closeRadius = 135;
+// a voice leaves its line in the description of the connection after it closed. take a fresh
+// connection in a quiet moment, and at the latest before the list becomes slow.
+const manyLines = 24;
+const mostLines = 64;
+const answerMs = 10_000;
+const retryMs = 3000;
+
+export const hasVoice = env => Boolean(env.VOICE_APP_ID && env.VOICE_APP_SECRET);
+
+// a browser brings one microphone. a changed page could offer a film instead, and the relay bills by size.
+export const oneVoice = sdp => sdp.match(/^m=/gm)?.length === 1 && /^m=audio /m.test(sdp) && /^a=mid:\S/m.test(sdp);
+
+// the voice of one seat. it survives the renewal of the socket, which only changes who gets told.
+export class Voice {
+  hears = new Map();
+  #wanted = new Map();
+  #refused = new Map();
+  #lines = 0;
+  #reply;
+
+  constructor(env, tell) {
+    this.env = env;
+    this.tell = tell;
+  }
+
+  // a browser offers its microphone, for the first time or after it lost the connection. it counts
+  // its connections, so that a late message never reaches a newer one.
+  start(offer, turn) {
+    this.offer = { sdp: offer, turn };
+    this.#reply?.();
+    return this.settle();
+  }
+
+  // the relay needs the first packets of a voice before it can hand them on.
+  connected(turn) {
+    if (turn !== this.turn || !this.session) return;
+    this.live = true;
+    this.settle();
+    return this.session;
+  }
+
+  answer(sdp, turn) {
+    if (turn === this.turn) this.#reply?.(sdp);
+  }
+
+  end() {
+    this.over = true;
+    this.#reply?.();
+    return this.settle();
+  }
+
+  // the parked car of a walker is visible to others, but the voice stays with the person.
+  near(self, peers) {
+    const found = [];
+    for (const { id, voice, pose } of peers) {
+      if (!voice?.session) continue;
+      const known = this.hears.has(id);
+      const metres = Math.hypot(pose.x - self.x, pose.z - self.z);
+      if (metres > (known ? closeRadius : openRadius)) continue;
+      // in a crowd, a small lead keeps two people at the same distance from taking turns.
+      found.push({ id, session: voice.session, rank: metres - (known ? 12 : 0) });
+    }
+    found.sort((a, b) => a.rank - b.rank);
+    this.#wanted = new Map(found.slice(0, nearest).map(({ id, session }) => [id, session]));
+    return this.settle();
+  }
+
+  // the relay takes one change of a connection at a time, together with the reply of the browser.
+  async settle() {
+    if (this.busy) return;
+    this.busy = true;
+    for (let more = true; more;) {
+      try {
+        more = await this.#step();
+      } catch {
+        // nobody can trust a connection after a change with an unknown end. a new one is quick.
+        if (!this.offer && !this.over) await this.#lose();
+      }
+    }
+    this.busy = false;
+  }
+
+  async #step() {
+    if (this.over) return this.#release();
+    if (this.offer) return this.#open();
+    if (!this.live) return false;
+    const gone = [...this.hears.keys()].filter(id => this.#wanted.get(id) !== this.hears.get(id).session);
+    if (gone.length) return this.#drop(gone);
+    if (this.#lines > mostLines || (this.#lines > manyLines && !this.#wanted.size)) return this.#lose();
+    const now = Date.now();
+    const fresh = [...this.#wanted].filter(([id]) => !this.hears.has(id) && !(this.#refused.get(id) > now));
+    return fresh.length > 0 && this.#add(fresh);
+  }
+
+  async #open() {
+    await this.#release();
+    const { sdp, turn } = this.offer;
+    this.offer = null;
+    this.turn = turn;
+    this.#refused.clear();
+    const mid = /^a=mid:(\S+)/m.exec(sdp)?.[1];
+    const { sessionId } = await this.#call("POST", "new");
+    const { sessionDescription } = await this.#call("POST", sessionId + "/tracks/new", {
+      sessionDescription: { type: "offer", sdp },
+      tracks: [{ location: "local", mid, trackName: track }],
+    });
+    this.session = sessionId;
+    this.mid = mid;
+    this.#lines = 1;
+    this.#say({ answer: sessionDescription.sdp });
+    return true;
+  }
+
+  async #add(fresh) {
+    const { tracks = [], sessionDescription } = await this.#call("POST", this.session + "/tracks/new", {
+      tracks: fresh.map(([, sessionId]) => ({ location: "remote", sessionId, trackName: track })),
+    });
+    const hears = {};
+    for (const [id, session] of fresh) {
+      const line = tracks.find(t => t.sessionId === session && t.mid && !t.errorCode);
+      // the other microphone may have closed a moment ago. ask again a little later.
+      if (!line) {
+        this.#refused.set(id, Date.now() + retryMs);
+        continue;
+      }
+      this.#lines++;
+      this.hears.set(id, { session, mid: line.mid });
+      hears[line.mid] = id;
+    }
+    if (sessionDescription?.type !== "offer") return true;
+    const answer = await this.#ask({ offer: sessionDescription.sdp, hears });
+    await this.#call("PUT", this.session + "/renegotiate", { sessionDescription: { type: "answer", sdp: answer } });
+    return true;
+  }
+
+  async #drop(gone) {
+    const mids = gone.map(id => this.hears.get(id).mid);
+    for (const id of gone) this.hears.delete(id);
+    this.#say({ gone });
+    await this.#close(mids);
+    return true;
+  }
+
+  // a page could keep its old connection open and listen on. so the relay stops every voice in it.
+  async #release() {
+    if (!this.session) return false;
+    await this.#close([this.mid, ...Array.from(this.hears.values(), voice => voice.mid)]).catch(() => {});
+    this.hears.clear();
+    this.session = null;
+    this.live = false;
+    return false;
+  }
+
+  async #lose() {
+    await this.#release();
+    this.#say({ lost: true });
+    return false;
+  }
+
+  #close(mids) {
+    return this.#call("PUT", this.session + "/tracks/close", { tracks: mids.map(mid => ({ mid })), force: true });
+  }
+
+  #say(message) {
+    this.tell({ ...message, turn: this.turn });
+  }
+
+  #ask(message) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.#reply?.(), answerMs);
+      this.#reply = sdp => {
+        clearTimeout(timer);
+        this.#reply = null;
+        if (sdp) resolve(sdp);
+        else reject(Error("no answer from the browser"));
+      };
+      this.#say(message);
+    });
+  }
+
+  async #call(method, path, body) {
+    const { VOICE_RELAY = "https://rtc.live.cloudflare.com/v1", VOICE_APP_ID, VOICE_APP_SECRET } = this.env;
+    const response = await fetch(VOICE_RELAY + "/apps/" + VOICE_APP_ID + "/sessions/" + path, {
+      method,
+      headers: { Authorization: "Bearer " + VOICE_APP_SECRET, ...(body && { "Content-Type": "application/json" }) },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || result.errorCode) throw Error("voice relay " + (result?.errorCode ?? response.status));
+    return result;
+  }
+}

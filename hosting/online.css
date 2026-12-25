@@ -26,16 +26,105 @@
   top: 72px;
   right: 20px;
   z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
   cursor: default;
   color: #fff;
 }
 .road-view .online-drive button {
-  margin-left: auto;
   height: 36px;
   padding: 0 14px !important;
   font-size: 13px !important;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.road-view .online-drive .voice {
+  --level: 0;
+  width: 36px;
+  padding: 0 !important;
+}
+.online-drive .voice[hidden], .online-drive .voice-card[hidden], .online-drive li button[hidden] {
+  display: none !important;
+}
+.online-drive .voice svg, .online-drive li svg {
+  height: 18px;
+  width: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.online-drive .voice[data-voice="open"] {
+  color: #78f6d5;
+  box-shadow: 0 0 0 calc(1px + 5px * var(--level)) #78f6d5b0;
+}
+.online-drive .voice[data-voice="closed"], .online-drive .voice[data-voice="listening"] {
+  color: #ffc472;
+}
+.online-drive .voice[data-voice="asking"] svg, .online-drive .voice[data-voice="joining"] svg {
+  animation: voice-wait 1s ease-in-out infinite alternate;
+}
+.online-drive .voice[data-voice="open"] .closed,
+.online-drive .voice[data-voice="asking"] .closed,
+.online-drive .voice[data-voice="joining"] .closed,
+.online-drive li button[aria-pressed="false"] .closed,
+.online-drive li button[aria-pressed="true"] .waves {
+  display: none;
+}
+@keyframes voice-wait {
+  to { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-drive .voice svg { animation: none !important; }
+}
+/* the switch and its sentence take a row each, above the two links. */
+.online-drive .voice-card {
+  display: contents;
+}
+.online-drive section:has(.voice-card:not([hidden])) {
+  --voice-room: 86px;
+}
+.road-view .online-drive .voice-card button {
+  flex: 1 0 100%;
+  max-width: none;
+  border-radius: 13px;
+  background: #46d7bd20 !important;
+  color: #87f9dc;
+  font-weight: 600;
+}
+.online-drive .voice-card p {
+  flex: 1 0 100%;
+  margin: 0 1px 4px;
+  color: #baccdd;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.online-drive .voice-card kbd {
+  padding: 1px 7px 2px;
+  border-radius: 5px;
+  background: #4b736e5c;
+  color: #7dffdc;
+  font: 650 12px system-ui;
+}
+.online-drive li span {
+  flex: 1;
+}
+.road-view .online-drive li button {
+  flex: none;
+  height: 28px;
+  width: 28px;
+  padding: 0 !important;
+  margin: -4px 0;
+  background: none !important;
+  box-shadow: none;
+}
+.online-drive li.talks button {
+  color: #78f6d5;
+}
+.online-drive li button[aria-pressed="true"] {
+  color: #ffc472;
 }
 .online-drive i, .online-drive li::before {
   content: "";
@@ -104,6 +193,7 @@
 .online-drive nav {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .road-view .online-drive a {
@@ -127,6 +217,31 @@
     right: 11px;
   }
 }
+@media (pointer: coarse) {
+  .online-drive .voice-card p span {
+    display: none;
+  }
+}
+/* a low screen has space for one row of buttons, above the speed. the sentence stays for screen readers. */
+@media (max-height: 520px) {
+  .online-drive section {
+    max-height: calc(100dvh - 182px);
+  }
+  .online-drive section:has(.voice-card:not([hidden])) {
+    width: 284px;
+  }
+  .road-view .online-drive .voice-card button {
+    flex: 1 0 auto;
+  }
+  .online-drive .voice-card p {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 @media (max-width: 560px) {
   .road-view .online-drive {
     right: 58px;
@@ -145,7 +260,7 @@
     right: -47px;
   }
   .online-drive ul {
-    max-height: clamp(60px, round(down, 100dvh - 409px, 30px), 270px);
+    max-height: clamp(60px, round(down, 100dvh - 409px - var(--voice-room, 0px), 30px), 270px);
   }
 }
 @media (max-width: 357px) {
@@ -161,7 +276,7 @@
     max-height: calc(100dvh - 242px);
   }
   .online-drive ul {
-    max-height: clamp(60px, round(down, 100dvh - 500px, 30px), 270px);
+    max-height: clamp(60px, round(down, 100dvh - 500px - var(--voice-room, 0px), 30px), 270px);
   }
 }
 @media (pointer: coarse) and (max-height: 520px) {
