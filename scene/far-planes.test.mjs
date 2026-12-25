@@ -64,7 +64,8 @@ test("they are of the same two kinds as surfaces that the street draws from its 
     const { material } = mesh;
     expect(layout(mesh)).toEqual(layout({ geometry: new T.PlaneGeometry() }));
     if (mesh.isInstancedMesh) {
-      expect(mesh.instanceColor).toBeTruthy();
+      // the lamps of a car have room for four. the card builds the shader once more for a buffer with room for one.
+      expect([mesh.count, mesh.instanceMatrix.count, mesh.instanceColor?.count]).toEqual([1, 4, 4]);
       expect([material.vertexShader, material.fragmentShader, material.blending, material.transparent]).toEqual([lamp.vertexShader, lamp.fragmentShader, lamp.blending, lamp.transparent]);
     } else {
       expect([material.type, material.transparent, material.vertexColors, mesh.castShadow]).toEqual(["MeshStandardMaterial", false, false, false]);

@@ -77,7 +77,8 @@ export async function createFarPlanes({ scene, camera, signal, notify, prepare }
   // there are never more than four of them. each has numbers of its own, and all are ready before the first one flies.
   const hangar = Array.from({ length: 4 }, () => {
     const plane = new T.Mesh(shapes[0], new T.MeshStandardMaterial({ map, roughness: 0.5, polygonOffset: true }));
-    const lamp = new T.InstancedMesh(new T.PlaneGeometry(), lensGlow(), 1);
+    // one lamp with room for four, as a car has it. with room for one the card builds its shader once more, for 8 ms.
+    const lamp = Object.assign(new T.InstancedMesh(new T.PlaneGeometry(), lensGlow(), 4), { count: 1 });
     lamp.setMatrixAt(0, new T.Matrix4());
     lamp.setColorAt(0, new T.Color(1, 0.96, 0.88));
     lamp.material.polygonOffset = true;
