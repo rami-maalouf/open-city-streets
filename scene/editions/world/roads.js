@@ -16,6 +16,10 @@ export const isFreeway = (name) =>
   /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
 // so far goes a bank of earth out for each metre that it comes down, beside a road that climbs to a bridge.
 const slope = 2.2;
+// a road is drawn in flat pieces from edge to edge, and a freeway has longer ones.
+const fast = ([name, , layer, one]) => !!name && !!one && layer >= 0 && isFreeway(name);
+const piecesOf = (road, length) => Math.ceil(length / (fast(road) ? 12 : 10));
+
 // sorted is what a worker found in each chunk, see region-worker.js.
 export function roadIndex(data, height, sorted = sortChunks(data, place.customBuilding)) {
   const {
@@ -108,6 +112,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       shoulder,
       layer,
       heading: Math.atan2(dx, -dz),
+      length: Math.hypot(dx, dz),
       distance: Math.hypot(x - u, z - v),
       rise: rise(r, k, t, x, z),
       r,
@@ -115,31 +120,52 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       t,
     };
   }
-  // how far the road or the pavement at a distance from a road stands above the ground.
-  function lift({ r, k, distance, width, shoulder = 0, rise }) {
-    const paved = index.neighborhoods?.paves?.(r, k), beside = distance - width / 2 - shoulder;
-    if (beside < (paved ? 0 : 0.7)) return 0.12 + rise;
-    if (r >= 0 && roads.at(r)[5] && !roads.at(r)[2]) return Math.max(0, rise - (beside - 0.7) / slope);
-    return paved && beside < depth ? topAt(beside) : 0;
+  // how high the drawn road lies at a place. it is flat from edge to edge and for some metres along, while the land below
+  // is round: the land can lie a hand above or below it.
+  function paving({ r, k }, x, z) {
+    const road = roads.at(r), [, width, , , p] = road, dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], length = Math.hypot(dx, dz);
+    const ex = dx / length, ez = dz / length, pieces = piecesOf(road, length);
+    const [left, right] = fast(road) && openRoad(road, p[k + 1]) ? shoulders : [0, 0], from = -width / 2 - left, to = width / 2 + right;
+    const along = (((x - p[k]) * ex + (z - p[k + 1]) * ez) / length) * pieces, n = Math.max(0, Math.min(pieces - 1, Math.floor(along)));
+    const u = along - n, v = ((z - p[k + 1]) * ex - (x - p[k]) * ez - from) / (to - from);
+    const corner = (n, q) => {
+      const t = n / pieces, a = p[k] + t * dx - q * ez, b = p[k + 1] + t * dz + q * ex;
+      return height(a, b) + rise(r, k, t, a, b) + 0.12;
+    };
+    // each piece has two triangles, and the line between them runs from its first left corner to its last right one.
+    const first = corner(n, from), last = corner(n + 1, to), other = v > u ? corner(n, to) : corner(n + 1, from);
+    return v > u ? first + v * (other - first) + u * (last - other) : first + u * (other - first) + v * (last - other);
   }
-  const surface = (x, z) => height(x, z) + lift(nearest(x, z));
+  // how high the road, its pavement or the ground beside them stands at a place.
+  function level({ r, k, distance, width, shoulder = 0, rise }, x, z) {
+    const paved = index.neighborhoods?.paves?.(r, k), beside = distance - width / 2 - shoulder;
+    if (beside < (paved ? 0 : 0.7)) return paving({ r, k }, x, z);
+    const bank = r >= 0 && roads.at(r)[5] && !roads.at(r)[2];
+    return height(x, z) + (bank ? Math.max(0, rise - (beside - 0.7) / slope) : paved && beside < depth ? topAt(beside) : 0);
+  }
+  const surface = (x, z) => level(nearest(x, z), x, z);
   function position(pose) {
     if (!pose || gap(pose.x, pose.z) < 0 || pose.room) return;
-    const { x, z, heading } = pose;
+    const { x, z, heading, carX = x, carZ = z, carHeading = heading } = pose;
     const point = nearest(x, z, heading);
     const paved = point.distance < point.width * 0.5 + (point.shoulder || 0) + 0.7;
     pose.street = point.name;
     // the simulation remembers the selected level through stacked crossings.
     if (pose.carriageway && pose.roadY != null) return;
     if (index.highways?.position?.(pose, point)) return;
-    pose.roadY = height(x, z) + lift(point);
+    pose.roadY = level(point, x, z);
     pose.tunnel = paved && point.rise < -1;
     // the level of the road under the wheels, as the street map counts them.
     pose.deck = paved ? deckOf(point.layer) : 0;
-    const dx = Math.sin(heading) * 1.8,
-      dz = -Math.cos(heading) * 1.8;
-    pose.roadPitch = Math.atan2(surface(x + dx, z + dz) - surface(x - dx, z - dz), 3.6);
-    if (pose.walking) pose.carY = surface(pose.carX, pose.carZ);
+    // the car takes the slope under its axles, and the one from its left wheels to its right wheels: a road on a hillside
+    // leans with the land. well inside one stretch of road all of them stand on it, so nothing has to be looked for.
+    const inside = Math.min(point.t, 1 - point.t) * point.length > 2 && point.distance < point.width / 2 - 1;
+    const under = inside && !pose.walking ? (x, z) => paving(point, x, z) : surface;
+    const lean = (dx, dz) => Math.atan2(under(carX + dx, carZ + dz) - under(carX - dx, carZ - dz), 2 * Math.hypot(dx, dz));
+    const s = Math.sin(carHeading), c = Math.cos(carHeading);
+    pose.roadPitch = lean(1.8 * s, -1.8 * c);
+    pose.roadRoll = lean(0.8 * c, 0.8 * s);
+    if (pose.walking) pose.carY = surface(carX, carZ);
   }
   // the pieces of road and the footprints in a square, in metres south and east of its corner.
   function within(x0, z0, [south, east], roofs) {
@@ -195,7 +221,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     return byCell(rows).get(i + "," + j) ?? [];
   }
   const shoulder = (r, z, right) => (openRoad(roads.at(r), z) ? shoulders[+right] : 0);
-  const index = { chunks, gap, nearest, rise, shoulder, position, streetRows, within, join };
+  const index = { chunks, gap, nearest, rise, paving, shoulder, position, streetRows, within, join };
   return index;
 }
 
@@ -321,8 +347,8 @@ export function createRoads(scene, data, height, index, maps) {
         sz = dx / length;
       const name = !trail && data.roads.at(r)[0];
       const ramp = name === "Interchange";
-      const freeway = name && one && layer >= 0 && isFreeway(name);
-      const count = Math.ceil(length / (freeway ? 12 : 10));
+      const freeway = !trail && fast(data.roads.at(r));
+      const count = trail ? Math.ceil(length / 10) : piecesOf(data.roads.at(r), length);
       const open = freeway && openRoad(data.roads.at(r), z), up = !trail && data.roads.at(r)[5];
       // a road in the fields has no pavement, only gravel.
       const rural = !freeway && !trail && !!place.openLand?.(z) && !inTown(index, x, z);
