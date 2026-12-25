@@ -3,7 +3,8 @@
 import { cellNumber, cellOf, cellSize } from "../../deck/cells.js";
 import { createLife } from "../../deck/life.js";
 import { carGap, points, readLife, reach, units } from "../../deck/life-file.js";
-import { furniture, signalHeads } from "../../deck/props.js";
+import { spots } from "../../deck/furniture.js";
+import { floor, furniture, signalHeads } from "../../deck/props.js";
 import { brim, layers } from "../../deck/map-streets.js";
 import { habitat } from "./habitat.mjs";
 import { signalDelays } from "./phases.mjs";
@@ -155,6 +156,13 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
   // the simulation knows a prop and a parked car by its number.
   props.forEach(({ kind, x, z, angle = 0, side = 1, detailed = false, sign = "" }, id) =>
     own("props", { id, kind: furniture.indexOf(kind), x, z, angle, side, detailed, sign }));
+  // where people can sit or wait, and the way that they look. who uses a thing goes when it falls.
+  props.forEach(({ kind, x, z, angle, detailed }, prop) => {
+    for (const [use, along, y, out] of spots[kind] ?? []) {
+      const dx = Math.cos(angle), dz = -Math.sin(angle);
+      own("spots", { x: x + out * dx - along * dz, y: y + floor(detailed), z: z + out * dz + along * dx, dx: -dx, dz: -dz, use, prop });
+    }
+  });
   parking.forEach(([x, z, angle], id) => own("parking", { id, x, z, angle }));
   // a tree without a kind gets one from the streets of its city, see deck/trees.js.
   for (const [x, z, kind = "", height = 0] of trees) own("trees", { x, z, kind, height });
@@ -185,11 +193,8 @@ export function cutLife({ district, footways, planted = {}, raccoons, crowd = ()
     const [x, z] = between(a, b, 0.5);
     write(cell(cellOf(x), cellOf(z)), "paths", { from: first, to: last, density: crowd(x, z) }, [a, b]);
   }
-  // a light that falls takes its lamps with it. some cities have theirs in the model.
-  const heads = [
-    ...props.flatMap((prop, id) => prop.kind === "signal" ? signalHeads(prop).map(head => ({ ...head, prop: id })) : []),
-    ...(planted.signals ?? []).map(head => ({ ...head, prop: -1 })),
-  ];
+  // a light that falls takes its lamps with it.
+  const heads = props.flatMap((prop, id) => prop.kind === "signal" ? signalHeads(prop).map(head => ({ ...head, prop: id })) : []);
   const near = (name, row) => touch(name, row.x - reach[name], row.z - reach[name], row.x + reach[name], row.z + reach[name], row);
   signalDelays(roads, heads).forEach((delay, i) => {
     const { x, y, z, dx, dz, prop } = heads[i];

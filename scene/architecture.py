@@ -112,6 +112,7 @@ class Look:
         name, street, pick = styles.choose(key, high, shops)
         style = self.style = styles[name]
         self.street = styles.streets.index(street)
+        self.trades = "names" in styles.table["streets"][street]
         self.roof = "flat" if high > 22 else style.get("roof", "flat")
         colours = (reflect(pick.choice(style[k])) for k in ("walls", "trims", "accents", "roofs"))
         self.wall, self.trim, self.accent, self.cover = colours
@@ -233,7 +234,7 @@ def build(g, city, plots, folder):
     level = (np.maximum(covered, [w[3] for w in walls]) + [max(w[4]) for w in walls]) / 2
     far = np.array([44 if w[0].foot else 28 for w in walls])
     kinds = facing(middle, out, level, tree, eaves, city.roadway, far)
-    seed_shops(folder, looks, walls, owners, covered, kinds, lengths)
+    city.shops = seed_shops(folder, looks, walls, owners, covered, kinds, lengths)
     for (roof, a, b, low, tops), key, cover, kind, length, face in zip(walls, owners, covered, kinds, lengths, out):
         look = looks[key]
         low = max(low, cover)
@@ -251,16 +252,23 @@ def build(g, city, plots, folder):
 
 
 def seed_shops(folder, looks, walls, owners, covered, kinds, lengths):
-    """give the buildings seeds that keep the shops of a street apart, where people walk past them."""
-    fronts = defaultdict(list)
+    """give the buildings seeds that keep the shops of a street apart, where people walk past them.
+
+    all shops of the city come back, for what they put on the pavement, see street_set.py.
+    """
+    fronts, near = defaultdict(list), defaultdict(list)
     for (roof, a, b, low, _), key, cover, kind, length in zip(walls, owners, covered, kinds, lengths):
-        if kind == front and max(low, cover) < 1 and a.length < downtown:
+        if kind == front and max(low, cover) < 1:
             street = looks[key].street
             for p, q, bays, code in looks[key].pieces(a, b, length, front):
-                fronts[key, roof.top].append((p, q, street, bays, pack(front, street, bays, code)))
+                wall = p, q, street, bays, pack(front, street, bays, code)
+                fronts[key, roof.top].append(wall)
+                if a.length < downtown:
+                    near[key, roof.top].append(wall)
     shops = Shops(book(folder))
-    for (key, top), streets in fronts.items():
+    for (key, top), streets in near.items():
         looks[key].seeds[top] = shops.seed(streets, looks[key].seed)
+    return [shop for (key, top), walls in fronts.items() if looks[key].trades for shop in shops.open(walls, looks[key].seeds.get(top, looks[key].seed))]
 
 
 def book(folder):
