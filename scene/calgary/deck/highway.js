@@ -106,11 +106,14 @@ function walk(line, step) {
 const beam = [[0, 0.43], [0.08, 0.49], [0.08, 0.53], [0, 0.585], [0.08, 0.64], [0.08, 0.68], [0, 0.74]];
 const wall = [[0.29, 0], [0.29, 0.08], [0.13, 0.33], [0.08, 0.81], [-0.08, 0.81], [-0.13, 0.33], [-0.29, 0.08], [-0.29, 0]];
 
-export function highways({ scene, data, height, roads, signal }) {
-  const known = new Map(Object.entries(data.roadside ?? {})), built = new Map(), group = new T.Group();
+export function highways({ scene, data, height, roads, trees, signal }) {
+  const known = new Map(), built = new Map(), group = new T.Group();
   group.name = "roadside";
   scene.add(group);
-  const material = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.62, metalness: 0.05 });
+  // snow lies on what has this name. see weather.js.
+  const material = new T.MeshStandardMaterial({ name: "concrete", vertexColors: true, side: T.DoubleSide, roughness: 0.62, metalness: 0.05 });
+  // a big wall in the sun would show the grid of its own shadow. the sides that look away from the sun throw it.
+  const walls = Object.assign(material.clone(), { shadowSide: T.BackSide });
   const boards = new Set();
   let glow = 0.05;
   // the picture of a board, and the rectangle on which it stands.
@@ -129,14 +132,14 @@ export function highways({ scene, data, height, roads, signal }) {
   // and the first sign come, and keeps them when the last one is gone.
   const blank = picture(new OffscreenCanvas(1, 1));
   const pattern = new T.MeshStandardMaterial({ map: blank, emissiveMap: blank, emissive: 0xffffff, roughness: 0.5, alphaTest: 0.5 });
-  const samples = [shape().mesh(material), pane(pattern, Array(4).fill([0, 0, 0]), [0, 1, 0])];
-  samples[0].castShadow = samples[0].receiveShadow = true;
+  const samples = [shape().mesh(material), shape().mesh(walls), pane(pattern, Array(4).fill([0, 0, 0]), [0, 1, 0])];
+  for (const sample of samples.slice(0, 2)) sample.castShadow = sample.receiveShadow = true;
   for (const sample of samples) sample.visible = false;
   group.add(...samples);
   // every board has a picture of its own, and takes the shader of the sample. what stands there before the region
   // comes into view is prepared together with the sample, see surroundings.js.
-  function printed(map) {
-    const own = Object.assign(pattern.clone(), { map, emissiveMap: map, emissiveIntensity: glow });
+  function printed(map, light = map) {
+    const own = Object.assign(pattern.clone(), { map, emissiveMap: light, emissiveIntensity: glow });
     return scene.early ? own : runLike(own, pattern);
   }
 
@@ -186,10 +189,12 @@ export function highways({ scene, data, height, roads, signal }) {
     *fences(to, line) {
       // a fence has no level of its own.
       const flat = [0, ...line.slice(1).flatMap((v, k) => (k % 2 ? [v, 0] : [v]))], spots = walk(flat, 5);
-      if (!mobile) for (const high of [0.3, 0.56, 0.82, 1.08]) yield* sweep(to, spots, ribbon(high, 0.006), wire);
+      // in the national park it is twice as high, so that no elk jumps over it.
+      const tall = line[0] & 1;
+      if (!mobile) for (const high of tall ? [0.25, 0.6, 0.95, 1.3, 1.65, 2, 2.36] : [0.3, 0.56, 0.82, 1.08]) yield* sweep(to, spots, ribbon(high, 0.006), wire);
       for (const [n, { x, z, way }] of spots.entries()) {
-        const y = height(x, z), strong = n % 9 === 0 ? 0.085 : 0.05;
-        to.box([x, z], way, strong, strong, y - 0.2, y + (strong > 0.06 ? 1.42 : 1.24), wood);
+        const y = height(x, z), strong = n % 9 === 0 ? 0.085 : tall ? 0.07 : 0.05;
+        to.box([x, z], way, strong, strong, y - 0.2, y + (tall ? 2.45 : strong > 0.06 ? 1.42 : 1.24), wood);
       }
     },
     *masts(to, line) {
@@ -234,7 +239,7 @@ export function highways({ scene, data, height, roads, signal }) {
       const corners = [[-half, 0], [half, 0], [half, high], [-half, high]].map(([a, b]) => at(a, b, 0));
       squares.push(pane(printed(picture(canvas)), corners, [-dx, 0, -dz]));
       // the back of the board is bare metal, below the number of an exit.
-      const top = what[0] === "ahead" || what[0] === "exit" ? high - 0.64 : high;
+      const top = (what[0] === "ahead" || what[0] === "exit") && what[1] !== "-" ? high - 0.64 : high;
       to.quad(at(-half, 0, 0.02), at(-half, top, 0.02), at(half, top, 0.02), at(half, 0, 0.02), steel);
       for (const leg of wide > 2.2 ? [-0.3 * wide, 0.3 * wide] : [0]) {
         const foot = at(leg, 0, 0.1), size = wide > 2.2 ? 0.09 : 0.055;
@@ -271,6 +276,20 @@ export function highways({ scene, data, height, roads, signal }) {
     }
   }
 
+  // some squares hold a single thing, like a hotel or a bridge for animals. the file with its name draws it.
+  const models = [];
+  async function model(name, about) {
+    const { [name]: build } = await import(`./${name}.js`);
+    if (!signal?.aborted) models.push(build(about, { scene, height, shape, material: walls, printed, trees }));
+  }
+  function learn(squares) {
+    for (const [name, square] of Object.entries(squares)) {
+      known.set(name, square);
+      for (const [file, about] of square.models ?? []) model(file, about);
+    }
+  }
+  learn(data.roadside ?? {});
+
   let queue = [], work, was;
   // which squares are wanted around a place, the nearest first.
   function plan({ x, z }, above) {
@@ -303,6 +322,7 @@ export function highways({ scene, data, height, roads, signal }) {
       for (const own of boards) own.emissiveIntensity = glow;
     }
     const deadline = performance.now() + 1.5;
+    for (const each of models) each.update(p, hour, deadline);
     while ((work || queue.length) && performance.now() < deadline) {
       if (!work) {
         const [id, { layer, name }] = queue.shift(), squares = new T.Group();
@@ -316,11 +336,17 @@ export function highways({ scene, data, height, roads, signal }) {
   }
   function dispose() {
     for (const id of [...built.keys()]) drop(id);
+    for (const each of models) each.dispose();
     for (const { geometry } of samples) geometry.dispose();
-    for (const own of [material, pattern, blank]) own.dispose();
+    for (const own of [material, walls, pattern, blank]) own.dispose();
     group.removeFromParent();
   }
   signal?.addEventListener("abort", dispose, { once: true });
   // busy says that something around the player is on its way.
-  return { update, dispose, busy: () => !!work || queue.length > 0, join: ({ roadside = {} }) => Object.entries(roadside).forEach(([name, square]) => known.set(name, square)) };
+  return {
+    update,
+    dispose,
+    busy: () => !!work || queue.length > 0 || models.some((each) => each.busy()),
+    join: ({ roadside = {} }) => learn(roadside),
+  };
 }
