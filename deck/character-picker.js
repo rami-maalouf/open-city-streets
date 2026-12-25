@@ -24,7 +24,8 @@ export function characterPicker(panel, { signal: lifetime, select, busy }) {
     const button = row.querySelector("[data-character]");
     const remove = row.querySelector("[data-remove]");
     const action = row.querySelector(".pack-action");
-    const size = Math.ceil(characterFiles[car.id].size / 1000);
+    const bytes = characterFiles[car.id].size;
+    const downloadSize = bytes >= 1_000_000 ? (bytes / 1_000_000).toFixed(1) + " MB" : Math.ceil(bytes / 1000) + " KB";
     let status = "available";
     function paint() {
       const active = current === car;
@@ -36,8 +37,8 @@ export function characterPicker(panel, { signal: lifetime, select, busy }) {
       remove.disabled = !!pending;
       if (loading) action.textContent = pending.label;
       else if (ready) action.textContent = active ? "Selected" : "Ready";
-      else action.innerHTML = `${arrow}${size} KB`;
-      button.setAttribute("aria-label", `${car.name}, ${car.role}, ${ready || loading ? action.textContent : "download " + size + " KB"}`);
+      else action.innerHTML = `${arrow}${downloadSize}`;
+      button.setAttribute("aria-label", `${car.name}, ${car.role}, ${ready || loading ? action.textContent : "download " + downloadSize}`);
     }
     async function refresh() {
       const img = row.querySelector("img");

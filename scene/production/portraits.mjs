@@ -30,20 +30,31 @@ try {
     sun.position.set(3, 6, 3);
     scene.add(sun, new T.HemisphereLight(0xe9f5ff, 0x998684, 0.8));
     const result = {};
-    for (const { id, paint } of cars) {
+    for (const { id, paint, fixedLivery } of cars) {
       const asset = await carLoader().loadAsync("/characters/" + id + ".glb");
-      const car = motor(asset.scene);
-      car.paint.color.set(paint);
+      const car = motor(asset.scene, null, null, fixedLivery);
+      car.paint.color.set(fixedLivery ? "#ffffff" : paint);
       scene.add(car.body, ...car.wheels);
-      let top = 0;
-      car.body.traverse((part) => {
-        if (!part.geometry) return;
-        part.geometry.computeBoundingBox();
-        top = Math.max(top, part.geometry.boundingBox.max.y);
-      });
-      const centre = top / 2;
-      camera.position.set(4.4, centre + 1.44, 5.96);
-      camera.lookAt(0, centre, 0.47);
+      scene.updateMatrixWorld(true);
+      const bounds = new T.Box3().setFromObject(car.body);
+      for (const wheel of car.wheels) bounds.union(new T.Box3().setFromObject(wheel));
+      const centre = bounds.getCenter(new T.Vector3());
+      const direction = new T.Vector3(4.4, 1.44, 5.96).normalize();
+      let distance = Math.max(1, bounds.getSize(new T.Vector3()).length());
+      for (let attempt = 0; attempt < 6; attempt++) {
+        camera.position.copy(centre).addScaledVector(direction, distance);
+        camera.lookAt(centre);
+        camera.updateMatrixWorld();
+        const { min, max } = bounds;
+        let extent = 0;
+        for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+          const point = new T.Vector3(x, y, z).project(camera);
+          extent = Math.max(extent, Math.abs(point.x), Math.abs(point.y));
+        }
+        distance *= extent / 0.82;
+      }
+      camera.position.copy(centre).addScaledVector(direction, distance);
+      camera.lookAt(centre);
       renderer.render(scene, camera);
       const image = renderer.domElement.toDataURL("image/webp", 0.92);
       if (!image.startsWith("data:image/webp;base64,")) throw Error("webp unavailable");
