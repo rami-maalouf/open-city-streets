@@ -46,9 +46,9 @@ def parts(`,
   await put(
     "scene/district.py",
     replace(
-      replace(district, "parts(area.intersection(lake))", "layout.water_faces(area.intersection(lake))"),
-      "lake = reserved = Polygon()",
-      "lake = layout.coast(data, roadway)\n    reserved = Polygon()",
+      district,
+      "parts(area.intersection(lake).difference(tunnels))",
+      "layout.water_faces(area.intersection(lake).difference(tunnels))",
     ),
   );
   const build = (await read("scene/build.py")).replaceAll("from nyc", "from geography");

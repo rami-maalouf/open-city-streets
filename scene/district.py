@@ -140,7 +140,8 @@ roadway = union_all(
     [line.buffer(width / 2, quad_segs=4) for _, width, _, line in roads]
 )
 if midtown:
-    lake = reserved = Polygon()
+    lake = layout.coast(data, roadway)
+    reserved = Polygon()
     special = []
 else:
     import cn_tower
@@ -170,6 +171,7 @@ else:
 
 
 clearance = roadway.buffer(1.2)
+tunnels = union_all([LineString(p).buffer(9) for p in data.get("tunnels", [])])
 
 
 for shape in (extent, reserved, clearance, roadway, lake, core):
@@ -381,8 +383,10 @@ def write_map():
         ],
         "tracks": tracks(),
         "buildings": [outline(shape.simplify(0.25)) for shape in footprints],
+        # nobody drives into the water. but a car that comes out of a tunnel below it has to get ashore.
         "water": [
-            outline(shape.simplify(0.4)) for shape in parts(area.intersection(lake))
+            outline(shape.simplify(0.4))
+            for shape in parts(area.intersection(lake).difference(tunnels))
         ],
         "parks": [
             outline(shape.simplify(0.5))
