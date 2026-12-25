@@ -56,6 +56,7 @@ export async function geography(city, root, source, place) {
     await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
     own = { ...survey, ...city, lines };
     delete own.valley;
+    delete own.models;
   }
   const runwayPairs = {};
   const scenicApproaches = [];
@@ -155,7 +156,7 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
   for (const [key, list] of groups) {
     const corner = [bounds[0] + size * Math.floor(key / cols), bounds[1] + size * (key % cols), 0, 0, 0];
     for (const [i, b] of list.entries()) {
-      const small = b.map((n, k) => Math.round(k < 5 ? 10 * (n - corner[k]) : 1e4 * Math.atan2(Math.sin(n), Math.cos(n))));
+      const small = b.slice(0, 6).map((n, k) => Math.round(k < 5 ? 10 * (n - corner[k]) : 1e4 * Math.atan2(Math.sin(n), Math.cos(n))));
       assert.ok(small.every((n) => Math.abs(n) < 32768), "a house does not fit: " + b);
       blocks.set(small, 6 * (offsets[key] + i));
     }

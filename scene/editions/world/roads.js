@@ -7,7 +7,7 @@ import { createGrowth, whole } from "./pace.js";
 import { depth, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
-import { cell, chunkMap, joinSurvey, key, lotsOf, sortChunks, tile } from "./region-survey.js";
+import { cell, chunkMap, joinSurvey, key, lotsOf, partsOf, sortChunks, tile } from "./region-survey.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad, shoulders } from "./open-road.js";
 
@@ -42,7 +42,11 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     return slopes.get(r);
   }
   // a strip of the country beyond the city, see strips.js.
-  const join = (strip) => joinSurvey(chunks, data, strip, place.customBuilding);
+  const join = (strip) => {
+    const fresh = joinSurvey(chunks, data, strip, place.customBuilding);
+    for (const lot of strip.buildings) if (place.customBuilding?.(lot)) (chunks.get(key(cell(lot[0]), cell(lot[1]))).homes ??= []).push(lot);
+    return fresh;
+  };
   function rise(r, k, t, x, z) {
     const deck = index.highways?.rise?.(r, k, t, x, z);
     if (deck != null) return deck;
@@ -150,7 +154,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       for (let j = cell(z0 - east - 30); j <= cell(z0 + 30); j++) {
         const chunk = chunks.get(key(i, j));
         if (!chunk) continue;
-        const { refs, blocks } = chunk;
+        const { refs, blocks, homes = [] } = chunk;
         for (let a = 0; a < refs.length; a += 2) {
           const [, width, layer, , p] = roads.at(refs[a]),
             k = refs[a + 1],
@@ -163,9 +167,15 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
             const [left, right] = shoulders, off = (right - left) / 2 / (Math.hypot(u - x, v - z) || 1), dx = (u - x) * off, dz = (v - z) * off;
             [x, z, u, v, wide, open] = [x - dz, z + dx, u - dz, v + dx, width + left + right, 1];
           }
+          // nothing grows out of the stone beside a street in a town that says how far it goes.
+          const stone = index.neighborhoods?.paves?.(refs[a], k);
+          if (stone > 1) wide += 2 * stone;
           strokes.push(x - x0, z0 - z, u - x0, z0 - v, wide, open);
         }
-        if (roofs) for (const [x, z, ...box] of blocks) boxes.push(x - x0, z0 - z, ...box);
+        if (!roofs) continue;
+        // a house with a model of its own covers its ground like any other.
+        const own = homes.filter((lot) => place.customBuilding?.(lot));
+        for (const [x, z, w, d, h, angle] of [...blocks, ...own]) boxes.push(x - x0, z0 - z, w, d, h, angle);
       }
     return { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
   }
@@ -320,8 +330,9 @@ export function createRoads(scene, data, height, index, maps) {
       const name = !trail && data.roads.at(r)[0];
       const ramp = name === "Interchange";
       const freeway = name && one && layer >= 0 && isFreeway(name);
-      const count = Math.ceil(length / (freeway ? 12 : 10));
       const open = freeway && openRoad(data.roads.at(r), z), up = !trail && data.roads.at(r)[5];
+      const pieces = Math.ceil(length / (freeway ? 12 : 10)), fine = trail || layer || freeway ? 1 : partsOf(height, p.slice(k, k + 4), width / 2 + 0.5, pieces);
+      const count = pieces * fine;
       // a road in the fields has no pavement, only gravel.
       const rural = !freeway && !trail && !!place.openLand?.(z) && !inTown(index, x, z);
       const quad = (a, b, c, d, tone) => {
@@ -409,7 +420,8 @@ export function createRoads(scene, data, height, index, maps) {
         const apron = inset && (t * length < inset[0] || (1 - u) * length < inset[1]) ? w + 0.68 : w;
         // the shader draws the road and its lines where a vertex has neither red nor green.
         const deck = deckOf(layer) / 2, [left, right] = open ? shoulders : [0, 0];
-        strip(-apron - left, apron + right, 0.12, [0, 0, deck], 0.12, ext);
+        const wide = (2 * apron + left + right) / fine;
+        for (let n = 0; n < fine; n++) strip(n * wide - apron - left, (n + 1) * wide - apron - left, 0.12, [0, 0, deck], 0.12, ext);
         // ramp splays share pavement with the mainline until the fork.
         // a second pair of shoulders here would paint over the through lane.
         if (up) {
