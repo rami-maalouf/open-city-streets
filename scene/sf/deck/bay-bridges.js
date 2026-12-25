@@ -3,6 +3,7 @@ import * as T from "./three.js";
 import { sunlight } from "./time.js";
 import { necklace } from "./east-bay-parks.js";
 import { bayLandmarks } from "./bay-landmarks.js";
+import { airside } from "./street-finish.js";
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const amber = 0xffd699,
@@ -13,6 +14,7 @@ const amber = 0xffd699,
   light = 0xd9e0e1,
   slate = 0x4c5a63,
   concrete = 0xbcbab4;
+const tones = { asphalt: 0x5a5856, white: 0xf4f1e6, yellow: 0xf0b429 };
 const up = new T.Vector3(0, 1, 0);
 
 function frame(a, b) {
@@ -42,6 +44,13 @@ function construction(scene, name) {
     layers[layer].push([dummy.matrix.clone(), color]);
   };
   const road = (a, b, w, h, color) => add(a, b, w, h, color, 1);
+  // a deck and its lines wear the look of a runway. one mesh holds all that has the same colour.
+  const flats = { asphalt: [], white: [], yellow: [] };
+  const flat = (name, a, b, w) => {
+    const side = new T.Vector3(a.z - b.z, 0, b.x - a.x).setLength(w / 2);
+    const [p, q, r, s] = [a.clone().sub(side), a.clone().add(side), b.clone().add(side), b.clone().sub(side)];
+    for (const { x, y, z } of [p, q, r, p, r, s]) flats[name].push(x, y, z);
+  };
   const lamp = (a, b, w, h, color = amber) => add(a, b, w, h, color, 2);
   const geometry = new T.BoxGeometry();
   const materials = [
@@ -52,9 +61,23 @@ function construction(scene, name) {
   return {
     add,
     road,
+    flat,
     lamp,
     group,
     finish() {
+      for (const [name, points] of Object.entries(flats)) {
+        if (!points.length) continue;
+        const sheet = new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(points, 3));
+        sheet.computeVertexNormals();
+        const lift = name === "asphalt" ? 1 : 2;
+        const material = new T.MeshStandardMaterial({
+          name, color: tones[name], roughness: 0.77, vertexColors: true, onBeforeCompile: airside[name],
+          polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -4 * lift,
+        });
+        const mesh = new T.Mesh(sheet, material);
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
       layers.forEach((entries, i) => {
         const mesh = new T.InstancedMesh(geometry, materials[i], entries.length);
         const tint = new T.Color();
@@ -74,7 +97,12 @@ function construction(scene, name) {
     },
     dispose() {
       group.removeFromParent();
-      for (const m of group.children) m.dispose();
+      for (const m of group.children)
+        if (m.isInstancedMesh) m.dispose();
+        else {
+          m.geometry.dispose();
+          m.material.dispose();
+        }
       geometry.dispose();
       for (const m of materials) m.dispose();
     },
@@ -82,7 +110,7 @@ function construction(scene, name) {
 }
 
 function roadway(batch, section, chainage) {
-  const { add, road, lamp } = batch,
+  const { add, road, flat, lamp } = batch,
     { a, b, width, lane } = section;
   const gate = lane < 3,
     len = a.distanceTo(b),
@@ -95,6 +123,7 @@ function roadway(batch, section, chainage) {
   // edge thickness is visible from below. the two decks of the west span
   // share their structural truss but have independent traffic surfaces.
   road(at(-extension, 0, -0.44), at(1 + extension, 0, -0.44), 2 * width + 0.16, 1.12, 0x42464b);
+  flat("asphalt", at(-extension, 0, 0.124), at(1 + extension, 0, 0.124), 2 * width + 0.16);
   for (const sign of [-1, 1]) {
     const side = gate && sign < 0 ? -4.29 : sign * (width - 0.16);
     if (gate && sign === -1) {
@@ -105,13 +134,7 @@ function roadway(batch, section, chainage) {
       for (let step = 0; step < len; step += 3.4)
         add(at(step / len, side, 0.66), at(step / len, side, 1.18), 0.09, 0.09, barrier);
     }
-    road(
-      at(0, side - sign * 0.35, 0.134),
-      at(1, side - sign * 0.35, 0.134),
-      0.14,
-      0.013,
-      sign < 0 ? 0xeab441 : 0xe0e0d8,
-    );
+    flat(sign < 0 ? "yellow" : "white", at(0, side - sign * 0.35, 0.13), at(1, side - sign * 0.35, 0.13), 0.14);
     if (tunnel) {
       add(at(0, side, 3.62), at(1, side, 3.62), 0.36, 7.5, concrete);
       lamp(at(0, side * 0.93, 5.97), at(0.6, side * 0.93, 5.97), 0.18, 0.14);
@@ -123,7 +146,7 @@ function roadway(batch, section, chainage) {
     for (let m = Math.floor(chainage / 11) * 11; m < chainage + len; m += 11) {
       const t = Math.max(0, (m - chainage) / len),
         u = Math.min(1, (m + 4.1 - chainage) / len);
-      if (u > t) road(at(t, q, 0.137), at(u, q, 0.137), 0.136, 0.013, 0xededdb);
+      if (u > t) flat("white", at(t, q, 0.13), at(u, q, 0.13), 0.136);
     }
   }
   const pole = gate ? red : steel;
@@ -315,6 +338,12 @@ export async function bridges({ scene, data, height, signal, roads, pace }) {
     for (const s of field) {
       const batch = id <= 2 ? gold : id === 4 && s.a.z > -740 ? lip : bay;
       chainage = roadway(batch, s, chainage);
+      // the deck lies a hand higher than the street, so a wedge leads up to it at either end.
+      for (const [end, from] of [[s.a, s.b], [s.b, s.a]])
+        if (end === field[0].a || end === field.at(-1).b) {
+          const foot = end.clone().sub(from).setY(0).setLength(2.4).add(end);
+          batch.flat("asphalt", foot.setY(end.y + 0.012), end.clone().setY(end.y + 0.124), 2 * s.width + 0.16);
+        }
       await pace.rest();
     }
   }
