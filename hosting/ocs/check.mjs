@@ -23,7 +23,7 @@ async function check(browser, device, width, height) {
   let globeRequests = 0;
   page.on("request", request => {
     const { pathname } = new URL(request.url());
-    const image = pathname.match(/^\/media\/(cities|calgary|toronto-day)\./);
+    const image = pathname.match(/^\/media\/(cities|calgary|toronto-day|race)\./);
     if (image) artwork.add(image[1]);
     if (/^\/globe\..*js$/.test(pathname)) globeRequests++;
   });
@@ -104,7 +104,20 @@ async function check(browser, device, width, height) {
         return image.decode();
       }));
     });
-    assert.deepEqual([...artwork].sort(), ["calgary", "cities", "toronto-day"]);
+    // the track sits just below the cards, so its picture may already be on the way.
+    assert.deepEqual([...artwork].filter(name => name !== "race").sort(), ["calgary", "cities", "toronto-day"]);
+  }
+  async function expectTrack() {
+    const art = page.locator(".track-art");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".track-art")).backgroundImage.startsWith("url("));
+    await art.evaluate(async el => {
+      const image = new Image();
+      image.src = getComputedStyle(el).backgroundImage.slice(4, -1).replace(/^["']|["']$/g, "");
+      await image.decode();
+    });
+    assert.ok(artwork.has("race"));
+    assert.equal(await page.locator("#race .btn").getAttribute("href"), "https://race.opencitystreets.com/");
+    assert.equal(await page.locator('footer a[href="https://race.opencitystreets.com/"]').count(), 1);
   }
 
   await page.goto(origin);
@@ -154,6 +167,8 @@ async function check(browser, device, width, height) {
   await page.locator(".marker").waitFor();
   await inspect("beirut");
   await expectCards();
+  await page.locator("#race").scrollIntoViewIfNeeded();
+  await expectTrack();
   await page.locator("#forward").click();
 
   await page.locator("#watch").click();
@@ -204,6 +219,12 @@ async function check(browser, device, width, height) {
   await page.goto(origin + "/#next");
   await expectCards();
   await inspect("cards");
+
+  await page.goto("about:blank");
+  artwork.clear();
+  await page.goto(origin + "/#race");
+  await expectTrack();
+  await inspect("track");
 
   await page.goto("about:blank");
   await page.emulateMedia({ reducedMotion:"reduce" });
