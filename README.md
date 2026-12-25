@@ -220,7 +220,7 @@ At the dock, choose **Sail back** for the return leg. At Centre Island you can a
 
 ### Walking around the CN Tower
 
-Open **Menu** and choose **Tower walk**, or stop near the foot of the tower and press **J**. A link with `?view=tower` goes straight up. You stand on a steel grate on the outside of the pod, 356 metres above the street, on a rope that hangs from a rail. The city below is the one you drive through, with its traffic, its weather and its clock.
+Open **Menu** and choose **Tower walk**, or stop near the foot of the tower and press **J**. A link with `?view=tower` goes straight up. The ride takes about three seconds, and the next visits skip most of it. You stand on a steel grate on the outside of the pod, 356 metres above the street, on a rope that hangs from a rail. The city below is the one you drive through, with its traffic, its weather and its clock.
 
 **A/D** walk around the tower and **Shift** is faster. Hold **Space** to lean out over the edge. Drag to look, and use the wheel, two fingers or **+/-** to zoom. The place in the middle of your view shows its name and how far away it is. **L** hides the names. **C** changes to a camera in the air beside you: drag to fly around, zoom to come closer. **P** takes a photo without the controls. **N** or the clock changes the hour. **Street** or **J** brings you back to your car or to where you walked.
 

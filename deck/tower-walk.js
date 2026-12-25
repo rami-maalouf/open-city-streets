@@ -10,7 +10,9 @@ import { climber } from "./wardrobe.js";
 import { wind as air } from "./wind.js";
 
 const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
-const rise = 6.2;
+// the ride up takes this many seconds. it is a surprise only once, so a later visit begins with its last part.
+const rise = 2.8, last = 0.9;
+let seenBefore = false;
 
 export function embark(kind, controls) {
   const { world, view, scene, camera, renderer, picture, airfield, airTraffic, lighting, weather, conditions,
@@ -24,7 +26,7 @@ export function embark(kind, controls) {
   const orbit = { side: 0.95, up: 0.2, range: 8.5 };
   const eye = new T.Vector3(), aim = new T.Vector3(), from = new T.Vector3(), target = new T.Vector3();
   const head = new T.Object3D(), towards = new T.Matrix4();
-  let outside = false, ride = reduced.matches ? rise : 0, seen = null, snap = false, wide = 1, roll = 0, blink = 0;
+  let outside = false, ride = reduced.matches ? rise : seenBefore ? rise - last : 0, seen = null, snap = false, wide = 1, roll = 0, blink = 0;
 
   scene.add(floor.group, gear.group, stage);
   world.dataset.tower = "arriving";
@@ -34,7 +36,7 @@ export function embark(kind, controls) {
 
   function act() {
     // whoever touches the controls is in a hurry.
-    if (ride < rise - 1) ride = Math.max(ride, rise - 1);
+    if (ride < rise - last) ride = rise - last;
   }
   const hud = towerControls({ ...controls, touch }, p, {
     act, camera: cycle,
@@ -101,6 +103,7 @@ export function embark(kind, controls) {
     camera.quaternion.slerp(head.quaternion, into);
     if (ride >= rise) {
       world.dataset.tower = "";
+      seenBefore = true;
       hud.tell(touch ? "Drag to look · Pinch to zoom" : "Drag to look · Scroll to zoom · Hold Space to lean out", 6);
     }
     return 52 + (fov - 52) * into;

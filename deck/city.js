@@ -1111,9 +1111,10 @@ function mount(world) {
         if (sheet) return;
         climbing = kind === "tower" && canLaunch();
         if (!canLaunch()) return;
-        // the walk goes on by itself when the regional pictures are here.
-        if (climbing && !ensureScenery("tower")) return;
         const [loading, name, style, load] = loads[kind] || loads.boat;
+        // the walk comes together with the regional pictures, and goes on by itself when they are here.
+        if (climbing) load().catch(() => {});
+        if (climbing && !ensureScenery("tower")) return;
         const notice = document.createElement("div");
         notice.className = "notice";
         notice.setAttribute("role", "status");

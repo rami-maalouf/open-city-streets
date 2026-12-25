@@ -4,7 +4,7 @@ export const axis = [-209, -357];
 // the floor hangs outside the roof of the pod: a solid kerb, then a grate that ends in the air.
 export const ledge = { floor: 355.95, wall: 19.6, kerb: 20.3, grate: 21.45, lip: 23.35, rail: 22.9, railHeight: 359.1 };
 export const deck = 356;
-const stands = 22.35, eyes = 1.66, pace = 1.15, hurry = 2.1;
+const stands = 22.35, eyes = 1.66, pace = 2.6, hurry = 5.2;
 // how far a walker leans out, and how far the feet then go towards the lip.
 const tilt = 0.62, forward = 0.62;
 
@@ -18,7 +18,7 @@ export const start = Math.atan2(-895 - axis[0], -(-791 - axis[1]));
 export function arrive(angle = start) {
   const p = {
     kind: "tower", angle: turn(angle), look: 0, pitch: -0.2, wide: 1, way: 0, lean: 0, body: 0,
-    stride: 0, steps: 0, walked: 0, time: 0, speed: 0, throttle: 0, cruise: false, docked: false,
+    stride: 0, trod: 0, steps: 0, walked: 0, time: 0, speed: 0, throttle: 0, cruise: false, docked: false,
     x: 0, z: 0, heading: 0, feet: stands, eye: [0, 0, 0],
   };
   place(p);
@@ -59,11 +59,11 @@ export function zoom(p, factor) {
 
 export function advance(p, { walk = 0, lean = false, fast = false }, dt) {
   p.time += dt;
-  p.lean = clamp(p.lean + (lean ? dt / 1.15 : -dt / 0.85), 0, 1);
+  p.lean = clamp(p.lean + (lean ? dt / 0.6 : -dt / 0.5), 0, 1);
   // a walker who hangs over the edge stands still.
   const goal = clamp(walk, -1, 1) * (fast ? hurry : pace) * (1 - clamp(p.lean * 3, 0, 1));
   const before = p.way;
-  p.way = damp(p.way, goal, goal ? 5 : 8, dt);
+  p.way = damp(p.way, goal, goal ? 9 : 14, dt);
   if (!goal && Math.abs(p.way) < 0.01) p.way = 0;
   // the mean of both ends gives the same way at any number of frames.
   const step = (before + p.way) * 0.5 * dt;
@@ -71,12 +71,14 @@ export function advance(p, { walk = 0, lean = false, fast = false }, dt) {
   p.walked += Math.abs(step);
   p.speed = Math.abs(p.way);
   p.throttle = p.speed / hurry;
-  // a pair of steps is this long. each foot that lands counts once.
-  p.stride += (step / 1.36) * 2 * Math.PI;
-  p.steps = Math.floor(p.walked / 0.68);
+  // whoever goes faster takes longer steps. each foot that lands counts once.
+  const pair = 1.2 + 0.32 * p.speed, phase = (step / pair) * 2 * Math.PI;
+  p.stride += phase;
+  p.trod += Math.abs(phase);
+  p.steps = Math.floor(p.trod / Math.PI);
   // the body turns to the way it goes, and otherwise to where the eyes look, but never into the wall.
   const aim = p.speed > 0.15 ? Math.sign(p.way) * 1.15 : clamp(p.look, -0.9, 0.9) * (1 - leaning(p));
-  p.body = damp(p.body, aim, 5, dt);
+  p.body = damp(p.body, aim, 9, dt);
   place(p);
   return p;
 }

@@ -269,7 +269,7 @@ function createBody() {
   }
   group.userData.pose = (p) => {
     // the feet go along the rim, also when the body looks somewhere else.
-    const way = Math.PI / 2 - p.body, reach = 0.29 * clamp(p.speed / 0.7, 0, 1);
+    const way = Math.PI / 2 - p.body, reach = clamp(p.speed / 0.7, 0, 1) * (0.27 + 0.035 * p.speed);
     const bob = 0.012 * Math.cos(2 * p.stride) * clamp(p.speed, 0, 1);
     for (const { side, upper, lower, foot } of legs) {
       const phase = p.stride + (side > 0 ? 0 : Math.PI);

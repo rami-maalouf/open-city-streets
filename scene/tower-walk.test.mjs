@@ -36,8 +36,10 @@ test("one walk around the tower comes back to the start and never leaves the led
   }
   expect(turned).toBeGreaterThanOrEqual(2 * Math.PI);
   expect(Math.abs(p.angle - start)).toBeLessThan(0.01);
-  // a step is as long as a step, and each one counts.
-  expect(p.steps).toBe(Math.floor(p.walked / 0.68));
+  // nobody waits long for the other side, and each step is as long as a step.
+  expect(p.time).toBeLessThan(60);
+  expect(p.walked / p.steps).toBeGreaterThan(0.6);
+  expect(p.walked / p.steps).toBeLessThan(1.1);
 });
 
 test("a walker goes both ways, faster with shift, and stops soon", () => {
@@ -47,7 +49,7 @@ test("a walker goes both ways, faster with shift, and stops soon", () => {
   const { walked } = right;
   run(right, 2);
   expect(right.speed).toBe(0);
-  expect(right.walked - walked).toBeLessThan(0.2);
+  expect(right.walked - walked).toBeLessThan(0.25);
 });
 
 test("leaning brings the eyes over the edge and the ground into view, and stepping back undoes it", () => {
