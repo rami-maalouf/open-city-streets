@@ -3,81 +3,48 @@
 import * as T from "./three.js";
 import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
+import { createGrowth, whole } from "./pace.js";
 import { depth, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
+import { cell, chunkMap, key, lotsOf, sortChunks, tile } from "./region-survey.js";
 
-const tile = 560;
-const cell = (n) => Math.floor(n / tile);
-const key = (i, j) => i * 4096 + j;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const isFreeway = (name) =>
   /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
-export function roadIndex(data, height) {
+// sorted is what a worker found in each chunk, see region-worker.js.
+export function roadIndex(data, height, sorted = sortChunks(data, place.customBuilding)) {
   const {
     roads,
     core: [north, east, south, west],
   } = data;
   const gap = (x, z) => Math.max(north - x, east - z, x - south, z - west);
-  const chunks = new Map(),
+  const chunks = chunkMap(sorted),
     slopes = new Map();
-  function add(i, j) {
-    const id = key(i, j);
-    if (!chunks.has(id)) chunks.set(id, { id, i, j, refs: [], blocks: [] });
-    return chunks.get(id);
-  }
-  for (let r = 0; r < roads.length; r++) {
-    const [, , layer, , p] = roads[r];
-    if (layer) {
-      const lengths = new Float32Array(p.length / 2);
+  for (const lots of lotsOf(data))
+    for (const lot of lots) {
+      const chunk = chunks.get(key(cell(lot[0]), cell(lot[1])));
+      (chunk.homes ??= []).push(lot);
+    }
+  // the way along a road to each of its points.
+  function lengthsOf(r) {
+    if (!slopes.has(r)) {
+      const p = roads.at(r)[4],
+        lengths = new Float32Array(p.length / 2);
       for (let k = 2; k < p.length; k += 2)
         lengths[k / 2] = lengths[k / 2 - 1] + Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
       slopes.set(r, lengths);
     }
-    for (let k = 0; k < p.length - 2; k += 2) {
-      const x = p[k],
-        z = p[k + 1],
-        u = p[k + 2],
-        v = p[k + 3];
-      if (u === x && v === z) continue;
-      const steps = 2 * Math.ceil(Math.max(Math.abs(u - x), Math.abs(v - z)) / (tile * 1.2));
-      let prev;
-      for (let a = 0; a <= steps; a++) {
-        const t = a / steps,
-          i = cell(x + t * (u - x)),
-          j = cell(z + t * (v - z));
-        if (prev !== key(i, j)) add(i, j).refs.push(r, k);
-        prev = key(i, j);
-      }
-    }
-  }
-  const runways = data.airports.flatMap((s) => s.runways);
-  function airside(x, z) {
-    for (const [, , a, b, c, d] of runways) {
-      const dx = c - a,
-        dz = d - b;
-      const t = Math.max(-0.25, Math.min(1.25, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
-      if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < 122 ** 2) return true;
-    }
-    return false;
-  }
-  for (const lots of [data.hills?.homes, data.eastBay?.lots, data.campus?.lots])
-    for (const lot of lots ?? []) {
-      const chunk = add(cell(lot[0]), cell(lot[1]));
-      (chunk.homes ??= []).push(lot);
-    }
-  for (const b of data.buildings) {
-    const [x, z] = b;
-    if (gap(x, z) > 5 && !airside(x, z) && !place.customBuilding?.(b)) add(cell(x), cell(z)).blocks.push(b);
+    return slopes.get(r);
   }
   function rise(r, k, t, x, z) {
     const deck = index.highways?.rise?.(r, k, t, x, z);
     if (deck != null) return deck;
-    const cum = slopes.get(r);
-    if (!cum) return 0;
-    const a = cum[k / 2],
+    const layer = roads.at(r)[2];
+    if (!layer) return 0;
+    const cum = lengthsOf(r),
+      a = cum[k / 2],
       along = a + t * (cum[k / 2 + 1] - a);
-    const layer = roads[r][2];
     return (
       Math.sign(layer) *
       Math.min(6.4 * Math.min(3, Math.abs(layer)), Math.min(along, cum.at(-1) - along) * 0.078)
@@ -95,7 +62,7 @@ export function roadIndex(data, height) {
           const refs = chunks.get(key(i, j))?.refs;
           if (!refs) continue;
           for (let a = 0; a < refs.length; a += 2) {
-            const road = roads[refs[a]], p = road[4], at = refs[a + 1];
+            const road = roads.at(refs[a]), p = road[4], at = refs[a + 1];
             const dx = p[at + 2] - p[at], dz = p[at + 3] - p[at + 1], sq = dx * dx + dz * dz;
             if (!sq) continue;
             const along = clamp(((x - p[at]) * dx + (z - p[at + 1]) * dz) / sq);
@@ -122,7 +89,7 @@ export function roadIndex(data, height) {
         width: 0,
         rise: 0,
       };
-    const [name, width, layer, , p] = roads[r], dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+    const [name, width, layer, , p] = roads.at(r), dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
     const u = p[k] + t * dx, v = p[k + 1] + t * dz;
     return {
       x: u,
@@ -174,7 +141,7 @@ export function roadIndex(data, height) {
         if (!chunk) continue;
         const { refs, blocks } = chunk;
         for (let a = 0; a < refs.length; a += 2) {
-          const [, width, layer, , p] = roads[refs[a]],
+          const [, width, layer, , p] = roads.at(refs[a]),
             k = refs[a + 1],
             id = refs[a] * 65536 + k;
           if (layer < 0 || seen.has(id)) continue;
@@ -198,7 +165,7 @@ export function roadIndex(data, height) {
         }
       }
     const parts = [...near].map(([r, [from, to]]) => {
-      const [name, width, layer, one, p] = roads[r], points = [];
+      const [name, width, layer, one, p] = roads.at(r), points = [];
       let start = 0;
       for (let k = 2; k <= from; k += 2) start += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
       for (let k = from; k <= to + 2; k += 2) points.push([p[k], p[k + 1]]);
@@ -222,7 +189,7 @@ function meetings({ chunks, neighborhoods }, roads) {
       const points = new Map(), refs = chunks.get(id).refs;
       known.set(id, points);
       for (let n = 0; n < refs.length; n += 2) {
-        const [r, k] = [refs[n], refs[n + 1]], [, width, layer, , p] = roads[r];
+        const [r, k] = [refs[n], refs[n + 1]], [, width, layer, , p] = roads.at(r);
         if (layer) continue;
         for (const [at, to] of [[k, k + 2], [k + 2, k]]) {
           const name = pointKey(p[at], p[at + 1]), arm = { r, k, half: width / 2, angle: Math.atan2(p[to + 1] - p[at + 1], p[to] - p[at]), paved: neighborhoods.paves(r, k) };
@@ -242,7 +209,7 @@ export function createRoads(scene, data, height, index, maps) {
   // shops open beside a wide street.
   const trades = ({ refs }) => (x, z, deep) => {
     for (let a = 0; a < refs.length; a += 2) {
-      const [, width, layer, , p] = data.roads[refs[a]], k = refs[a + 1];
+      const [, width, layer, , p] = data.roads.at(refs[a]), k = refs[a + 1];
       if (layer || width < 9 || width > 24) continue;
       const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
       const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz || 1));
@@ -250,7 +217,8 @@ export function createRoads(scene, data, height, index, maps) {
     }
     return false;
   };
-  const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
+  // the light and the weather know it by its name.
+  const asphalt = new T.MeshStandardMaterial({ name: "asphalt", vertexColors: true, side: T.DoubleSide });
   asphalt.onBeforeCompile = regionRoad;
   const paint = new T.MeshBasicMaterial({
     color: 0x47ede4,
@@ -262,7 +230,22 @@ export function createRoads(scene, data, height, index, maps) {
   const buildings = new Map(),
     streets = new Map();
   let route;
-  function ribbons(chunk, trail) {
+  function surface(points, shades) {
+    const geometry = new T.BufferGeometry().setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    if (shades) geometry.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
+    geometry.computeVertexNormals();
+    const mesh = new T.Mesh(geometry, shades ? asphalt : paint);
+    mesh.receiveShadow = true;
+    // the district may hold all roads of a chunk.
+    mesh.visible = points.length > 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  // it stands for both from the start on, so the card has their shaders before the first road comes.
+  surface([], []);
+  surface([]);
+  // the roads of a chunk grow piece by piece, so that they never hold up a frame.
+  function* ribbons(chunk, trail) {
     const refs = chunk?.refs;
     const points = [],
       shades = [];
@@ -282,7 +265,7 @@ export function createRoads(scene, data, height, index, maps) {
       if (length < 0.02) return;
       const sx = -dz / length,
         sz = dx / length;
-      const name = !trail && data.roads[r][0];
+      const name = !trail && data.roads.at(r)[0];
       const ramp = name === "Interchange";
       const freeway = name && one && layer >= 0 && isFreeway(name);
       const count = Math.ceil(length / (freeway ? 12 : 10));
@@ -365,21 +348,15 @@ export function createRoads(scene, data, height, index, maps) {
       for (let a = 0; a < refs.length; a += 2) {
         const r = refs[a],
           k = refs[a + 1],
-          [, width, layer, one, p] = data.roads[r];
+          [, width, layer, one, p] = data.roads.at(r);
         if (cell((p[k] + p[k + 2]) * 0.5) !== chunk.i || cell((p[k + 1] + p[k + 3]) * 0.5) !== chunk.j)
           continue;
         if (index.highways?.replaces?.(r, k) || index.neighborhoods?.replaces(r, k)) continue;
         segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
+        yield;
       }
     }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    if (!trail) geo.setAttribute("color", new T.Float32BufferAttribute(shades, 3));
-    geo.computeVertexNormals();
-    const mesh = new T.Mesh(geo, trail ? paint : asphalt);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    return mesh;
+    return surface(points, !trail && shades);
   }
   function onRoute(points) {
     if (route) {
@@ -387,20 +364,24 @@ export function createRoads(scene, data, height, index, maps) {
       route.geometry.dispose();
       route = null;
     }
-    if (points?.length > 1) route = ribbons(null, points);
+    if (points?.length > 1) route = whole(ribbons(null, points));
   }
+  function* houses(chunk) {
+    const mesh = raise(chunk.blocks, trades(chunk));
+    scene.add(mesh);
+    return mesh;
+  }
+  const tend = createGrowth();
+  let busy = false;
   // the squares around the view in which every road and every house stands.
   let done = {};
-  function update(p, flight, weather) {
-    const snow =
-      weather === "snow" || (place.city === "Beirut" && height(p.x, p.z) > 1880 && weather === "overcast");
-    asphalt.vertexColors = !snow;
-    if (asphalt.userData.snow !== snow) {
-      asphalt.userData.snow = snow;
-      asphalt.color.setHex(snow ? 0xc5cdd3 : 0xffffff);
-      asphalt.needsUpdate = true;
-    }
-    asphalt.roughness = weather === "rain" ? 0.43 : 0.91;
+  // true if there is time left for the next one.
+  function grow(build, chunk, cache, id, end) {
+    const mesh = tend(build.name + id, () => build(chunk), end);
+    if (mesh) cache.set(id, mesh);
+    return mesh && performance.now() < end;
+  }
+  function update(p, flight) {
     const i = cell(p.x),
       j = cell(p.z);
     const high = flight && flight.y - height(p.x, p.z) > 850;
@@ -420,7 +401,9 @@ export function createRoads(scene, data, height, index, maps) {
           cache.delete(id);
         }
       }
+    // the nearest first. the chunk below the player stands at once.
     const deadline = performance.now() + 3;
+    busy = true;
     for (let n = 0; n <= radius; n++)
       for (let a = i - n; a <= i + n; a++)
         for (let b = j - n; b <= j + n; b++) {
@@ -428,17 +411,12 @@ export function createRoads(scene, data, height, index, maps) {
           const id = key(a, b),
             chunk = chunks.get(id);
           if (!chunk) continue;
-          if (n <= roadRange && !streets.has(id) && chunk.refs.length) {
-            streets.set(id, ribbons(chunk));
-          }
-          if (chunk.blocks.length && !buildings.has(id)) {
-            const houses = raise(chunk.blocks, trades(chunk));
-            scene.add(houses);
-            buildings.set(id, houses);
-          }
-          if (n > 0 && performance.now() > deadline) return;
+          const end = n || scene.early ? deadline : Infinity;
+          if (n <= roadRange && chunk.refs.length && !streets.has(id) && !grow(ribbons, chunk, streets, id, end)) return;
+          if (chunk.blocks.length && !buildings.has(id) && !grow(houses, chunk, buildings, id, end)) return;
         }
+    busy = false;
     done = { i, j, radius, roadRange };
   }
-  return { update, onRoute, asphalt };
+  return { update, onRoute, busy: () => busy };
 }

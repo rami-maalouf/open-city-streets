@@ -39,7 +39,7 @@ async function roadNetwork(roads, signal) {
       if (signal.aborted) return;
       deadline = performance.now() + 5;
     }
-    const [, , , one, p] = roads[r];
+    const [, , , one, p] = roads.at(r);
     let prev;
     for (let j = 0; j < p.length; j += 2) {
       const key = Math.round(p[j] * 10) * 1e7 + Math.round(p[j + 1] * 10);
@@ -120,7 +120,7 @@ async function roadNetwork(roads, signal) {
       if (score > cost[id] + distance(id, goal)) continue;
       for (let e = head[id]; e; e = link[e]) {
         const next = to[e],
-          width = roads[way[e]][1];
+          width = roads.at(way[e])[1];
         const value = cost[id] + distance(id, next) * (1 + Math.max(0, 9 - width) * 0.085);
         if (value >= cost[next]) continue;
         cost[next] = value;
@@ -144,7 +144,7 @@ async function roadNetwork(roads, signal) {
       const c = nodes[i - 1];
       const angle = Math.atan2(x[b] - x[a], z[a] - z[b]) - Math.atan2(x[a] - x[c], z[c] - z[a]);
       const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
-      if (Math.abs(delta) > 0.58) turns.push({ i, right: delta > 0, name: roads[street[b]][0] });
+      if (Math.abs(delta) > 0.58) turns.push({ i, right: delta > 0, name: roads.at(street[b])[0] });
     }
     return { points, remaining, turns: turns.reverse(), index: 0, off: 0 };
   };
@@ -173,6 +173,7 @@ function progress(route, pose) {
 export function createAtlas({
   data,
   view,
+  dock,
   signal,
   travel,
   nearest,
@@ -204,15 +205,6 @@ export function createAtlas({
     .map(([name, x, z]) => ({ name, x, z }));
   const islands = (data.flyovers ?? []).map(([name, x, z]) => ({ name, x, z, flyOnly: true }));
   const pins = [...airportsList, ...towns, ...islands];
-  const dock = document.createElement("div");
-  dock.className = "journey-dock";
-  dock.innerHTML = `
-    <button class="journey-open" type="button" aria-haspopup="dialog" title="Open regional map (O)" aria-label="Open regional map">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg>
-      <span>Atlas</span><kbd>O</kbd>
-    </button>
-    <button class="journey-guide" type="button" hidden><strong></strong><small></small></button>
-    <button class="journey-stop" type="button" aria-label="Cancel route" hidden>×</button>`;
   const panel = document.createElement("dialog");
   panel.className = "journey";
   panel.setAttribute("aria-label", "Regional map");
@@ -247,7 +239,7 @@ export function createAtlas({
       <div class="journey-status" role="status"></div>
       <button type="button" data-do="cancel" hidden>Clear route</button>
     </section>`;
-  view.append(dock, panel);
+  view.append(panel);
   const $ = (selector) => panel.querySelector(selector);
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d");
