@@ -2,6 +2,7 @@
 // gives all of it in squares, see region/roadside.py, and every post has its place on its line. so a driver who
 // comes back finds the same things. only the squares around the eye are built, and each of them is one mesh.
 import * as T from "./three.js";
+import { runLike } from "./layers.js";
 import { mobile } from "./mobile.js";
 import { sunlight } from "./time.js";
 import { board } from "./highway-signs.js";
@@ -136,9 +137,7 @@ export function highways({ scene, data, height, roads, signal }) {
   // comes into view is prepared together with the sample, see surroundings.js.
   function printed(map) {
     const own = Object.assign(pattern.clone(), { map, emissiveMap: map, emissiveIntensity: glow });
-    if (scene.early) return own;
-    const { defines, onBeforeCompile, customProgramCacheKey } = pattern;
-    return Object.assign(own, { defines: { ...defines }, onBeforeCompile, customProgramCacheKey });
+    return scene.early ? own : runLike(own, pattern);
   }
 
   // a profile that follows a line, piece by piece.

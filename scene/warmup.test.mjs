@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { darkens, glows } from "../deck/air.js";
 import * as T from "../deck/three.js";
+import { addLayer, runLike } from "../deck/layers.js";
 import { share } from "../deck/shader-families.js";
 import { createWarmup } from "../deck/warmup.js";
 
@@ -318,6 +319,26 @@ test("opaque surfaces, glass, prints and glows run one shader, and a number says
   // a surface can become glass later.
   list[0].transparent = true;
   expect(shaders[0].uniforms.way.value).toBe(0);
+});
+
+// the first take-off gives the light of the sky to all surfaces that do not have it yet, also to a sign that came later.
+test("a copy that comes later runs the shader of the first one and takes no layer a second time", () => {
+  const first = new T.MeshStandardMaterial(), text = { vertexShader: T.ShaderChunk.meshphysical_vert, fragmentShader: T.ShaderChunk.meshphysical_frag };
+  const layer = (shader) => (shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "// once"));
+  const built = (material) => {
+    const shader = { uniforms: {}, ...text };
+    material.onBeforeCompile(shader);
+    return [material.customProgramCacheKey(), shader.vertexShader, shader.fragmentShader];
+  };
+  addLayer(first, "uv", {}, layer);
+  const early = runLike(first.clone(), first), once = built(first);
+  addLayer(early, "uv", {}, () => expect.unreachable());
+  expect(built(early)).toEqual(once);
+  share([first]);
+  const late = runLike(first.clone(), first);
+  addLayer(late, "uv", {}, () => expect.unreachable())();
+  expect(built(late)).toEqual(built(first));
+  expect(built(late)[0]).toBe("plain");
 });
 
 // three.js writes these settings into the text of a shader, and the card knows a shader by its text.
