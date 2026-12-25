@@ -125,6 +125,9 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     model.tag = tag;
     model.root = new T.Group();
     model.root.add(model.body, ...model.wheels);
+    // the room of the whole car, also while it leans on its springs. it ends above the road.
+    const { min, max } = new T.Box3().setFromObject(model.root);
+    model.room = [[0, max.y / 2 + 0.125, (min.z + max.z) / 2], [max.x + 0.11, max.y / 2 + 0.075, (max.z - min.z) / 2 + 0.2]];
     if (remote) model.root.add(model.tyres);
     else {
       model.shadow = vehicleShadow(scene, model);
@@ -242,10 +245,9 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       body.rotation.x += ride.pitch;
       body.rotation.z += ride.roll;
     }
-    // the picture has to know how the body shakes on its springs too, or it breaks into dots on a
-    // rough road. the cabin that the driver sees is inside the same box.
+    // the picture has to know how the body shakes on its springs too, or it breaks into dots on a rough road.
     sprung.makeRotationFromEuler(body.rotation).setPosition(0, body.position.y, 0).premultiply(car.matrix);
-    follow(car, sprung, [0, 0.97, 0], [1.15, 0.92, 2.6], car.matrix);
+    follow(car, sprung, ...current.room, car.matrix);
     const wading = wheels.filter((_, i) => ride?.corners[i].wading).map((wheel) => wheel.position);
     const smoking = effects?.update(pose, dt, surface, wheels[0].position, wading);
     const braking = brake > 0.02 || impact > 0.08;

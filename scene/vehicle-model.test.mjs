@@ -4,6 +4,7 @@ import { carLoader } from "../deck/vector.js";
 import { packs } from "../deck/character-packs.js";
 import { characters, trafficFiles, vehicleFiles } from "../deck/vehicle-options.js";
 import { createVehicle } from "../deck/vehicle.js";
+import { moving } from "../deck/motion.js";
 
 // the models contain vertex finishes, so the actual materials load without a dom.
 const loader = carLoader();
@@ -172,6 +173,24 @@ for (const dir of ["", "mobile/"]) {
         expect([...paint(car).geometry.attributes.position.array]).toEqual(vertices);
       };
       for (const vehicle of ["gt", "sedan", "trail"]) for (const car of [local, blue]) intact(car, vehicle);
+      // the picture knows the whole body, also while it leans in a bend with the brakes on. the box ends above the road.
+      for (const vehicle of ["gt", "sedan", "trail"]) for (const longitudinal of [-11, 11]) {
+        for (let i = 0; i < 40; i++) {
+          moving.frame++;
+          moving.count = 0;
+          drive(local, { vehicle, longitudinal, lateral: 11, carX: 0.1 * i });
+        }
+        scene.updateMatrixWorld(true);
+        const { min, max } = new T.Box3().setFromObject(local.body, true);
+        expect([moving.count, moving.things[0].own]).toEqual([1, false]);
+        for (const [i, axis] of ["x", "y", "z"].entries()) {
+          const half = Math.abs(moving.boxes[5 * i]), centre = moving.boxes[4 * i + 3];
+          expect(centre + half).toBeGreaterThan(max[axis]);
+          if (axis !== "y") expect(centre - half).toBeLessThan(min[axis]);
+          else expect(centre - half).toBeGreaterThan(0.04);
+        }
+      }
+      moving.count = 0;
       drive(local, {});
       for (const vehicle of ["sedan", "trail"]) {
         drive(red, { vehicle });
