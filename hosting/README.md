@@ -161,7 +161,7 @@ Players within 90 m of each other can talk. A voice gets weaker with distance, c
 
 [Cloudflare's media relay](https://developers.cloudflare.com/realtime/sfu/) carries the sound. [voice-relay.js](voice-relay.js) runs in the socket host and holds the key. It opens a voice when two players come within 110 m and closes it beyond 135 m, for the nearest eight at most. A browser cannot choose whom it hears, and players never learn each other's IP addresses. [voice.js](voice.js) opens the microphone and gives each voice its place in the city.
 
-The button appears only when the Worker has both secrets. Create an application with `npx cf realtime sfu apps create --name <name>` or under Realtime in the Cloudflare dashboard. Save its `uid` as `VOICE_APP_ID` and its `secret` as `VOICE_APP_SECRET` in the ignored deployment secrets file next to the signing keys, or in `.dev.vars` for a local preview.
+The button appears only when the Worker has both secrets. Create an application with `bunx cf realtime sfu apps create --name <name>` or under Realtime in the Cloudflare dashboard. Save its `uid` as `VOICE_APP_ID` and its `secret` as `VOICE_APP_SECRET` in the ignored deployment secrets file next to the signing keys, or in `.dev.vars` for a local preview.
 
 Cloudflare [charges for the data that the relay sends](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), after 1,000 free gigabytes in each month. One voice for one listener moves about 50 kbit in a second. The hosts count how long players hear each other, without names. At 40,000 hours in a billing period the voices stop and the drive goes on.
 
