@@ -5,7 +5,7 @@ import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { light } from "./air.js";
 import { moveWater, openWater, sea } from "./water.js";
-import { side, rim, relief, far, quarter, posts, merges, top, finest, scan, floorOver, landGrid, key, survey } from "./land-grid.js";
+import { side, rim, relief, far, quarter, posts, merges, top, finest, scan, createShelves, floorOver, landGrid, key, survey } from "./land-grid.js";
 import { charted, corners, loadHeights, terrainHeight } from "./terrain.js";
 import { createHorizon, foot, lensFrom, lensTo } from "./land-horizon.js";
 import { hillShade, shadeLevel, shadeSize, shadeTiles } from "./land-shade.js";
@@ -355,7 +355,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
   scene.add(group);
 
   const tiles = new Map(),
-    free = Array.from({ length: shelves }, (_, k) => shelves - 1 - k),
+    shelve = createShelves(shelves, tiles),
     arrived = [];
   let grid,
     index,
@@ -553,34 +553,22 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     maps.hillsAll.value.set(frame(far, 0, 0, 128 >> far));
   }
 
-  // the tile that nobody has looked at for the longest time makes room.
-  function layer() {
-    if (free.length) return free.pop();
-    let oldest = null;
-    for (const tile of tiles.values()) if (tile.layer >= 0 && tile.level < top && tile.used < chosen && (!oldest || tile.used < oldest.used)) oldest = tile;
-    if (!oldest) return -1;
-    const spot = oldest.layer;
-    tiles.delete(oldest.id);
-    return spot;
-  }
-
   function settle(now) {
     const deadline = performance.now() + 2;
     while (arrived.length && performance.now() < deadline) {
       const data = arrived[0],
         tile = tiles.get(data.id);
-      const spot = tile ? layer() : -1;
-      if (spot < 0) {
+      if (!tile || !shelve(tile, chosen, frame)) {
         // the view has changed since, and everything on the card is in it.
         if (tile) tile.asked = false;
         arrived.shift();
         continue;
       }
-      paint.put(renderer, spot, data.paint);
-      shape.put(renderer, spot, data.shape);
-      ground.put(renderer, spot, [data.ground]);
+      paint.put(renderer, tile.layer, data.paint);
+      shape.put(renderer, tile.layer, data.shape);
+      ground.put(renderer, tile.layer, [data.ground]);
       const { ranges, flaws, lush, crowns } = data;
-      Object.assign(tile, { layer: spot, ranges, flaws, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
+      Object.assign(tile, { ranges, flaws, low: Math.min(...ranges), high: Math.max(...ranges), lush, crowns, share: 0, seen: now });
       arrived.shift();
     }
   }
