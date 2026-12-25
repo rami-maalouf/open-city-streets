@@ -79,6 +79,8 @@ function construction(scene, name) {
         group.add(mesh);
       }
       layers.forEach((entries, i) => {
+        // a mesh without boxes shows nothing, but its first frame would wait for a shader of its own.
+        if (!entries.length) return;
         const mesh = new T.InstancedMesh(geometry, materials[i], entries.length);
         const tint = new T.Color();
         for (let j = 0; j < entries.length; j++) {
