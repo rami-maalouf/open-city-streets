@@ -6,6 +6,7 @@ import * as T from "./three.js";
 import { setPaused } from "./drive-controls.js";
 import { ahead, beside, heardAt, inboundPose, inboundText, stopped } from "./inbound-path.js";
 import { follow } from "./motion.js";
+import { say as label } from "./words.js";
 
 // a real service with an example aircraft, see the guide. its times belong to the game, so each
 // text about it says "simulated". nobody else has a route here: a live aircraft sends its place
@@ -115,9 +116,6 @@ function seenBy(mesh, camera) {
 export function createInbound(view, { scene, camera, free, busy, read, focus, schedule }) {
   const due = timetable(), spot = new T.Vector3(), way = new T.Vector3();
   let time = null, sight, mark, card, pane, shown = false, chosen = false, away = 9, watching = false, stand = 0, holding = false, craft = null, written = "";
-  const label = (element, text) => {
-    if (element.textContent !== text) element.textContent = text;
-  };
   function build() {
     const css = document.createElement("link");
     css.rel = "stylesheet";

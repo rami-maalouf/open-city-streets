@@ -41,6 +41,7 @@ import { createTownMap } from "./town-map.js";
 import { eye as sight } from "./motion.js";
 import { cityTransit } from "./transit.js";
 import { createAudio } from "./audio.js";
+import { say as label, steady } from "./words.js";
 
 const loadingStreets = "Loading streets";
 
@@ -251,9 +252,6 @@ function mount(world) {
   function again() {
     clearTimeout(timer);
     if (ready && pausedAt === null && !frame) frame = requestAnimationFrame(draw);
-  }
-  function label(element, text) {
-    if (element.textContent !== text) element.textContent = text;
   }
   // after a jump the last picture stays until the new streets are here.
   function held() {
@@ -591,7 +589,10 @@ function mount(world) {
   const told = new Map();
   function tell(name) {
     let node = told.get(name);
-    if (!node?.isConnected) told.set(name, (node = world.querySelector(`[data-testid=${name}]`)));
+    if (!node?.isConnected) {
+      node = world.querySelector(`[data-testid=${name}]`);
+      told.set(name, node && steady(node));
+    }
     return node?.textContent;
   }
   // this list follows the page by itself.
@@ -616,6 +617,8 @@ function mount(world) {
     const nextBroken = tell("broken") || "";
     const damage = Number(tell("damage")) || 0;
     const ticks = Number(tell("ticks")) || 0;
+    // nobody reads the speedometer here, but its number changes as often as the others.
+    tell("speed");
     if (
       !raw ||
       (raw === lastPose &&
