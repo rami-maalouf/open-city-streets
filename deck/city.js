@@ -204,7 +204,7 @@ function mount(world) {
     }
   }
   // a dialog covers the city while something large gets ready.
-  function prepare(paused) {
+  function curtain(paused) {
     world.toggleAttribute("data-preparing", paused);
     warmup.rest(paused);
     changePause(paused, "scenery");
@@ -1101,7 +1101,7 @@ function mount(world) {
           past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal });
         },
       },
-      pause: prepare,
+      pause: curtain,
       resume: () => relaunch(),
       leave() {
         openPast();
@@ -1315,7 +1315,7 @@ function mount(world) {
       ensureScenery = aerialScenery({
         signal,
         scenery,
-        pause: prepare,
+        pause: curtain,
         resume(why) {
           if (why === "atlas") regional.toggle(true);
           readPose();
