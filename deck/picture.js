@@ -3,9 +3,9 @@
 // the scene draws linear light into a target with fewer pixels than the screen. each
 // frame looks between the samples of the frame before it, and the frames add up to one
 // calm and sharp picture. `arrange` does the work of one sample once, so that `add`, which has
-// to fill every pixel of the screen, has little to do. `shrink` finds everything that needs
-// few pixels: the glow of bright things, the dark corners and what the eye is used to.
-// `finish` sets the exposure and turns light into colours.
+// to fill every pixel of the screen, has little to do. `shrink` and `soften` find everything
+// that needs few pixels: the dark corners, the glow of bright things and what the eye is used
+// to. `finish` sets the exposure and turns light into colours.
 import * as T from "./three.js";
 import { light } from "./air.js";
 import { beneath, flyer, flyerFrom } from "./airliner-ground.js";
@@ -358,22 +358,21 @@ const develop = `
     c *= c;
     // add the glow, set the exposure and look up the colour.
     float dim = max(1. - peak(c), .0025);
-    c = c * .965 + textureLod(glare, glow, 0.).rgb * (.035 * dim);
+    c = c * .9825 + textureLod(glare, glow, 0.).rgb * (.035 * dim);
     c = sqrt(c * (gain / (dim + gain * peak(c))));
     c = textureLod(table, c * ${(1 - 1 / 32).toFixed(5)} + ${(0.5 / 32).toFixed(6)}, 0.).rgb;
     // half a step of grain hides the steps of a slow gradient.
     gl_FragColor = vec4(c + (noise(gl_FragCoord.xy + 5.588238 * turn) - .5) / 255., 1.);
   }`;
 
-// the small pass writes three pictures at once. bright is the last picture and how far away
+// the small pass writes two pictures at once. bright is the last picture and how far away
 // each thing stands: its smaller and smaller copies make the glow, and wet roads mirror it. the distance of the own car is
 // less than nought when it moves, so that its paint does not take its own lamps for a piece of the road beside it.
-// glare is the glow, and what the eye is used to. corners is how much of the sky and of the street a place sees: first
-// what stands still leaves of it, and then what moves. the glow comes from the copies of the time before, which are ready.
+// corners is how much of the sky and of the street a place sees: first what stands still leaves of it, and then what
+// moves.
 const small = `
   layout(location = 0) out vec4 bright;
-  layout(location = 1) out vec4 glare;
-  layout(location = 2) out vec4 corners;
+  layout(location = 1) out vec4 corners;
   uniform sampler2D picture, last, lastCorners;
   uniform highp sampler2D depth;
   uniform highp vec4 frame, lens;
@@ -383,8 +382,6 @@ const small = `
   // which box is the own car.
   uniform int ownBox;
   varying vec2 at;
-  varying highp vec3 turned;
-  varying highp float met;
   ${squeeze}
   ${boxes}
   highp float deep(ivec2 p) { return texelFetch(depth, clamp(p, ivec2(0), ivec2(frame.xy) - 1), 0).r; }
@@ -423,15 +420,6 @@ const small = `
     }
     return sum / float(rounds);
   }
-  // a level of the last copy through a wide and soft filter, because it has few pixels.
-  vec3 wide(vec2 at, int level) {
-    vec2 size = vec2(textureSize(last, level)), p = at * size - .5, c = floor(p), f = p - c, g = 1. - f;
-    vec2 a = g * g * g / 6., d = f * f * f / 6., b = 2. / 3. - f * f * (1. - .5 * f), s = a + b, u = 1. - s;
-    vec4 o = vec4(c - .5 + b / s, c + 1.5 + d / u) / size.xyxy;
-    float l = float(level);
-    return s.y * (s.x * textureLod(last, o.xy, l).rgb + u.x * textureLod(last, o.zy, l).rgb)
-      + u.y * (s.x * textureLod(last, o.xw, l).rgb + u.x * textureLod(last, o.zw, l).rgb);
-  }
   // a few looks around in each picture add up, as long as the same thing stood there. z is the share of the old ones.
   vec3 kept(highp vec3 then, highp float away, float slack) {
     vec3 sum = vec3(0.);
@@ -450,8 +438,6 @@ const small = `
     }
     ivec2 mid = ivec2(at * frame.xy + frame.zw);
     highp float d = reach(mid);
-    vec2 was = turned.xy / turned.z;
-    glare = vec4(.5 * textureLod(last, was, 0.).rgb + .25 * wide(was, 1) + .125 * wide(was, 2) + .0625 * (wide(was, 3) + wide(was, 4)), met);
     highp vec4 place = spot(mid, deep(mid));
     highp vec3 then = (older * place).xyw, moved = vec3(0.);
     // a car takes its darkness with it. two pictures lie between two copies.
@@ -476,20 +462,32 @@ const small = `
     vec2 looks = open(mid, d, inside, near ? riders : uvec4(${nobody}u), min(stands.z, goes.z) > 0. || d > 16. ? 1 : 3);
     corners = vec4(mix(looks.r, stands.r, stands.z), mix(looks.g, goes.g, goes.z), 0., 1.);
   }`;
+// the glow of bright things, from the smaller and smaller copies. the first copy still shows what stands where. it must
+// not be in the glow, which is always a little old: at speed each bright line would stand a second time beside itself.
+const halo = `
+  uniform sampler2D last;
+  varying vec2 at;
+  varying highp float met;
+  // a copy through a wide and soft filter, because it has few pixels.
+  vec3 wide(int level) {
+    vec2 size = vec2(textureSize(last, level)), p = at * size - .5, c = floor(p), f = p - c, g = 1. - f;
+    vec2 a = g * g * g / 6., d = f * f * f / 6., b = 2. / 3. - f * f * (1. - .5 * f), s = a + b, u = 1. - s;
+    vec4 o = vec4(c - .5 + b / s, c + 1.5 + d / u) / size.xyxy;
+    float l = float(level);
+    return s.y * (s.x * textureLod(last, o.xy, l).rgb + u.x * textureLod(last, o.zy, l).rgb)
+      + u.y * (s.x * textureLod(last, o.xw, l).rgb + u.x * textureLod(last, o.zw, l).rgb);
+  }
+  void main() { gl_FragColor = vec4(.25 * wide(1) + .125 * wide(2) + .0625 * (wide(3) + wide(4)), met); }`;
 // how bright the view is, for the eye. a mean of logarithms, so that one lamp or a piece of
 // sky does not blind it. the road ahead counts most. the alpha of the glow remembers it.
 const measure = `
   uniform sampler2D last, lastGlare;
   uniform highp vec2 pace;
-  uniform highp mat4 older;
   varying vec2 at;
-  varying highp vec3 turned;
   varying highp float met;
   void main() {
     at = position.xy * .5 + .5;
     gl_Position = vec4(position.xy, 0., 1.);
-    // where the end of the world was in the copy before.
-    turned = (older * vec4(at, 1., 1.)).xyw;
     float sum = 0., total = 0.;
     for (int i = 0; i < 70; i++) {
       vec2 p = (vec2(i % 10, i / 10) + .5) / vec2(10., 7.), d = (p - vec2(.5, .34)) / vec2(.42, .24);
@@ -546,12 +544,12 @@ export function createPicture(renderer) {
   Object.assign(way, { format: T.RGFormat, type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   const history = [0, 1].map(() => buffer(T.LinearFilter, tenBits));
   const copies = [0, 1].map(() => {
-    const target = buffer(T.LinearFilter, { count: 3, type: undefined }), [bright, glare, corners] = target.textures;
-    glare.type = T.HalfFloatType;
+    const target = buffer(T.LinearFilter, { count: 2, type: undefined }), [bright, corners] = target.textures;
     Object.assign(bright, { type: T.HalfFloatType, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true });
     corners.format = T.RGFormat;
     return target;
   });
+  const halos = [0, 1].map(() => buffer(T.LinearFilter));
   const heaps = [0, 1].map(() => {
     const target = buffer(T.LinearFilter, { count: 2 });
     Object.assign(target.textures[1], { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
@@ -605,8 +603,8 @@ export function createPicture(renderer) {
   const past = { value: null }, picture = { value: null }, size = { value: new T.Vector2() };
   const add = pass({ sampled: { value: sampled }, way: { value: way }, past, frame, size, turn: turned }, gather);
   const source = {
-    ...movers, picture, last: { value: null }, lastGlare: { value: null }, lastCorners: { value: null }, depth, frame: { value: null },
-    lens: { value: null }, ends: { value: null }, older: { value: new T.Matrix4() }, pace: { value: new T.Vector2() }, turn: turned,
+    ...movers, picture, last: { value: null }, lastCorners: { value: null }, depth, frame: { value: null },
+    lens: { value: null }, ends: { value: null }, older: { value: new T.Matrix4() }, turn: turned,
     ownBox: { value: -1 },
   };
   // a wet road mirrors the cars. the last copy is one picture old or two, and they stood somewhere else then.
@@ -641,7 +639,8 @@ export function createPicture(renderer) {
       }
     }
   }
-  const shrink = pass(source, small, measure, { glslVersion: "300 es" });
+  const shrink = pass(source, small, everywhere, { glslVersion: "300 es" });
+  const lit = { last: { value: null }, lastGlare: { value: null }, pace: { value: new T.Vector2() } }, soften = pass(lit, halo, measure);
   const glare = { value: null };
   const finish = pass({ picture, glare, table: { value: table.texture }, copied: between, size, turn: turned, lamplight: light.lamplight }, develop, eye);
   const before = { value: null }, beforeFar = { value: null }, beforeLens = { value: new T.Matrix4() }, squares = { value: 0 };
@@ -658,7 +657,7 @@ export function createPicture(renderer) {
       size.value.set(w, h);
       for (const target of history) target.setSize(w, h);
       for (const target of heaps) target.setSize(w >> 1, h >> 1);
-      for (const target of copies) target.setSize(w >> 2, h >> 2);
+      for (const target of [...copies, ...halos]) target.setSize(w >> 2, h >> 2);
       from = null;
     }
     part = share * scale;
@@ -687,9 +686,10 @@ export function createPicture(renderer) {
   function make(taken, whole, fresh) {
     const time = performance.now(), passed = Math.min(0.1, (time - clock) / 1000);
     clock = time;
-    if (fresh) source.pace.value.set(1, 1);
-    else source.pace.value.set(1 - Math.exp(-passed / blinded), 1 - Math.exp(-passed / opened));
-    [source.last.value, source.lastGlare.value, source.lastCorners.value] = copies[copy].textures;
+    if (fresh) lit.pace.value.set(1, 1);
+    else lit.pace.value.set(1 - Math.exp(-passed / blinded), 1 - Math.exp(-passed / opened));
+    [source.last.value, source.lastCorners.value] = copies[copy].textures;
+    lit.lastGlare.value = halos[copy].texture;
     copy = 1 - copy;
     picture.value = whole.texture;
     source.frame.value = taken.frame;
@@ -698,7 +698,10 @@ export function createPicture(renderer) {
     source.older.value.multiplyMatrices(copied.lens, taken.inverse);
     shrink(copies[copy]);
     copied.lens.copy(taken.lens);
-    [light.lastPicture.value, glare.value, given.corners.value] = copies[copy].textures;
+    [light.lastPicture.value, given.corners.value] = copies[copy].textures;
+    lit.last.value = light.lastPicture.value;
+    soften(halos[copy]);
+    glare.value = halos[copy].texture;
     light.lastLens.value.copy(copied.lens);
   }
 
@@ -774,7 +777,7 @@ export function createPicture(renderer) {
         renderer.clear();
         last.lens.copy(now.lens);
         copied.lens.copy(now.lens);
-        given.corners.value = copies[copy].textures[2];
+        given.corners.value = copies[copy].textures[1];
       }
       frame.value = now.frame;
       unlens.value = now.inverse;
@@ -805,11 +808,8 @@ export function createPicture(renderer) {
       }
       past.value = history[1 - k].texture;
       add(history[k]);
-      // a new place has no last copy for the glow and the eye. make that one first.
-      if (fresh) {
-        make(now, history[k], true);
-        make(now, history[k], true);
-      }
+      // a new place has no copy for the glow and the eye.
+      if (fresh) make(now, history[k], true);
       picture.value = history[k].texture;
       finish(null);
     },
