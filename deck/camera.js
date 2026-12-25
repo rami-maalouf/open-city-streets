@@ -179,13 +179,15 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     if (!inSeat) cockpit.hide();
     const slope = pose.roadPitch || 0;
     const showcase = mode === "showroom";
-    const tall = !walking && pose.vehicle === "trail";
+    const frame = vehicle.frame, custom = !walking && pose.character && frame.custom;
+    const tall = !walking && (pose.vehicle === "trail" || (custom && frame.height > 1.8));
     if (!showcase && camera.view?.enabled) camera.clearViewOffset();
     const chase = !walking && perspective === "chase";
     const cinematic = !walking && perspective === "cinematic";
     const follow = chase && mode === "chase" && !arrivalView && !glance;
     if (!follow || pan === undefined) boom.reset();
     const lens = chaseLens(pose.vehicle, pace, camera.aspect, reducedMotion.matches);
+    const stockRoof = pose.vehicle === "trail" ? 1.97 : pose.vehicle === "gt" ? 1.28 : 1.43;
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
     if (walking && perspective === "follow" && !arrivalView) return followWalker(pose, dt, portrait, speaker);
     const fast = walking ? 0 : Math.min(1, pace / 42);
@@ -236,7 +238,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
         pitch = -0.039 - 0.079 * Math.sin(orbit * 2);
       } else {
         yaw = walking || chase ? 0 : 0.037 * steering * Math.min(1, pace / 14);
-        pitch = walking ? -0.025 : chase ? lens.pitch : -0.055;
+        pitch = walking ? -0.025 : chase ? lens.pitch - (custom ? 0.12 * clamp(3.2 - frame.length, 0, 1.8) : 0) : -0.055;
         // keep the rear tyres above the speed and gear display on short phones.
         if (chase && shortPhone.matches) pitch -= clamp((660 - window.innerHeight) / 1300, 0, 0.11);
       }
@@ -251,14 +253,14 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
         : cinematic
           ? 1.74 + 0.68 * Math.sin(orbit * 2)
           : chase
-            ? lens.eye
+            ? lens.eye + (custom ? 0.6 * (frame.roof - stockRoof) : 0)
             : tall ? 1.79 : 1.55;
     const reach = showcase
-      ? 6.45 + 2.7 * portrait
+      ? (6.45 + 2.7 * portrait) * (custom ? clamp(frame.length / 4.6, 0.65, 1.6) : 1)
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? lens.reach + (follow ? 0 : 0.27 * slip)
+          ? (custom ? Math.max(3.6, lens.reach + 1.25 * (frame.length - 4.6)) : lens.reach) + (follow ? 0 : 0.27 * slip)
           : 0;
     const fov = showcase
       ? camera.fov
@@ -357,12 +359,14 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
       const w = stacked ? width : Math.max(1, panel.left - bounds.left);
       const h = stacked ? Math.max(1, panel.top - bounds.top) : height;
       const elevation = clamp(tilt, -0.72, 0.04);
-      const target = tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : pose.character ? 0.93 : 0.72;
+      const target = custom ? frame.centre : tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : pose.character ? 0.93 : 0.72;
       camera.position.y = road + target - arm * Math.tan(elevation);
       camera.rotation.set(elevation, -pan, 0, "YXZ");
+      const horizontal = custom ? frame.length * 0.65 : 2.99;
+      const vertical = custom ? frame.height * 1.18 : 1.53;
       const radius = Math.max(
-        (2.99 * height) / w,
-        ((1.53 + 1.85 * Math.abs(Math.sin(elevation))) * height) / h,
+        (horizontal * height) / w,
+        ((vertical + 1.85 * Math.abs(Math.sin(elevation))) * height) / h,
       );
       camera.fov = (360 / Math.PI) * Math.atan(radius / Math.max(3.2, arm));
       camera.setViewOffset(width, height, (width - w) / 2, (height - h) / 2, width, height);

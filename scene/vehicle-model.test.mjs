@@ -17,7 +17,7 @@ async function model(path) {
   return scene;
 }
 
-const panel = (car, name) => car.body.children.find((mesh) => mesh.material.name === name);
+const panel = (car, name) => car.body.children.find((mesh) => mesh.material?.name === name);
 const paint = (car) => panel(car, "Paint");
 const plate = (car) => car.body.getObjectByName("driver-plate").material.map;
 const front = (car) => car.body.parent.children.find((node) => node.userData.hub && node.position.z > 0);
@@ -221,7 +221,7 @@ for (const dir of ["", "mobile/"]) {
       expect(blue.body.getObjectByName("gt-wing").visible).toBe(false);
 
       // nearby players use the base car until a local install and after removal.
-      for (const { id, vehicle, paint: finish } of characters) {
+      for (const { id, vehicle, paint: finish, fixedLivery } of characters) {
         const choice = { character: id, vehicle, paint: finish };
         drive(blue, choice);
         const fallback = blue.body;
@@ -229,12 +229,30 @@ for (const dir of ["", "mobile/"]) {
         await packs.load(id, { install: true });
         drive(blue, choice);
         drive(local, choice);
-        const eyes = blue.body.getObjectByName("Eyes");
-        expect(eyes.geometry).toBe(local.body.getObjectByName("Eyes").geometry);
-        expect(paint(blue).material.color.getHex()).toBe(parseInt(finish.slice(1), 16));
-        for (let frame = 1; frame < 174; frame++) drive(blue, choice);
-        expect(eyes.scale.y).toBeCloseTo(0.1);
-        expect(local.body.getObjectByName("Eyes").scale.y).toBe(1);
+        const eyes = blue.body.getObjectByName("Eyes") || blue.body.getObjectByName("Driver");
+        if (eyes?.geometry) {
+          expect(eyes.geometry).toBe((local.body.getObjectByName("Eyes") || local.body.getObjectByName("Driver")).geometry);
+          const scale = eyes.scale.y, mount = eyes.position.y;
+          const centre = (eyes.geometry.boundingBox.min.y + eyes.geometry.boundingBox.max.y) / 2;
+          for (let frame = 1; frame < 400 && eyes.scale.y > scale * 0.101; frame++) drive(blue, choice);
+          expect(eyes.scale.y).toBeCloseTo(scale * 0.1);
+          expect(eyes.position.y).toBeCloseTo(mount + centre * scale * 0.9);
+          const localEyes = local.body.getObjectByName("Eyes") || local.body.getObjectByName("Driver");
+          expect(localEyes.scale.y).toBe(scale);
+          expect(localEyes.position.y).toBe(mount);
+        }
+        expect(paint(blue).material.color.getHex()).toBe(fixedLivery ? 0xffffff : parseInt(finish.slice(1), 16));
+        expect(blue.frame.custom).toBe(true);
+        expect(blue.frame.length).toBeGreaterThan(0);
+        expect(blue.frame.height).toBeGreaterThan(0);
+        for (const wheel of [front(blue), blue.body.parent.children.find((node) => node.userData.hub && node.position.z < 0)]) {
+          for (const mesh of wheel.userData.hub.children) {
+            if (mesh.material?.name === "Rubber" && !mesh.material.map && !mesh.geometry.attributes.color) {
+              expect(mesh.material.color.r).toBeLessThan(0.1);
+            }
+          }
+        }
+        if (fixedLivery) expect(blue.body.getObjectByName("driver-plate")).toBeUndefined();
         await packs.remove(id);
         drive(blue, choice);
         drive(local, choice);

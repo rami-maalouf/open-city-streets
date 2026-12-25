@@ -31,14 +31,17 @@ In the garage, orbit both ends of each car. Check the 911's central exhaust, the
 
 ## Optional character packs
 
-The released roster is empty. The garage hides its collection switcher until [vehicle-options.js](../../deck/vehicle-options.js) lists a character. A saved selection that leaves the roster falls back to the regular car and its saved paint. Each pack uses a single compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection can download a model. A restored selection or another driver can use an existing local copy.
+The **Cars crew** garage tab lists 16 film characters from [vehicle-options.js](../../deck/vehicle-options.js). Each pack uses a single compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection downloads a model. A restored selection or another driver can use an existing local copy; without it, the regular car from the character's borrowed handling profile appears instead. Film packs keep their original textured liveries and do not use the paint swatches or an EXACT number plate. Separate eye or driver meshes blink when the source topology supports it.
 
-For a new pack, add its model module to CHARACTERS in [build.py](build.py), including a separate Eyes mesh for blinking. Register its ID, a free handling profile and a finish in the roster and its exhaust position in [tyre-effects.js](../../deck/tyre-effects.js). Regenerate the model manifest and portraits from the game root before rebuilding every city.
+The checked-in GLBs and portraits need no Blender installation. Regenerate their integrity manifest and thumbnails from the game root, then run the pack and vehicle tests. The build command delegates to the same manifest tool for this film-only roster.
 
 ```sh
 uv run scene/production/build.py --characters
 bun scene/production/portraits.mjs
-bun test scene/character-packs.test.mjs
+bun test scene/character-packs.test.mjs scene/vehicle-model.test.mjs
+bun scene/production/film-cars.mjs --check
 ```
 
-With the empty roster, run `bun scene/check-characters.mjs` against the local Toronto game to check saved garages on desktop and touch.
+To refresh the derived models from an Exact Racing checkout containing the film exports, run `EXACT_RACING=/path/to/exact-racing bun scene/production/film-cars.mjs --sync`, then regenerate the portraits. Add a new character to the roster before syncing its asset. Mater's source eye material loses its pupils on export, so follow every sync with `uv run scene/production/film-details.py` and `bun scene/production/film-cars.mjs` before generating the portraits. The repair is idempotent and needs the same Blender 5.3 installation as the regular car builds.
+
+The source research and creator references live in [cars-character-references.md](../../docs/cars-character-references.md). Run `bun scene/check-characters.mjs` against the local Toronto game to check retired saved characters on desktop and touch.
