@@ -67,7 +67,7 @@ const samples = `
   layout(location = 0) out vec4 sampled;
   // the way from here to its place in the last picture.
   layout(location = 1) out highp vec2 way;
-  uniform sampler2D light, corners;
+  uniform sampler2D light, corners, bright;
   uniform highp sampler2D depth, depthBefore;
   uniform highp vec4 frame;
   // how the samples of the last picture were shifted, and the nearest and the farthest that the lens sees.
@@ -101,6 +101,18 @@ const samples = `
       least = min(least, abs(((1. - z) / ends.x + z / ends.y) * from.z / w - 1.));
     }
     return least;
+  }
+  // how much light the copy leaves to a place of the street. where it shows something nearer, such as the dark underside
+  // of a car that has gone on since, look around that.
+  vec2 leftAt(vec2 at, highp float away) {
+    highp float least = away * (.985 - .0006 * min(away, 200.));
+    if (textureLod(bright, at, 0.).a > least) return textureLod(corners, at, 0.).rg;
+    vec3 sum = vec3(0.);
+    for (int i = 0; i < 4; i++) {
+      vec2 p = at + (vec2(i & 1, i >> 1) * 3. - 1.5) / vec2(textureSize(bright, 0));
+      sum += step(least, textureLod(bright, p, 0.).a) * vec3(textureLod(corners, p, 0.).rg, 1.);
+    }
+    return sum.z > 0. ? sum.xy / sum.z : vec2(1.);
   }
   #define beside(map, x, y) textureLodOffset(map, here, 0., ivec2(x, y))
   void main() {
@@ -195,8 +207,11 @@ const samples = `
     }
     // what the street makes dark stands where the street is, and what a car makes dark goes with the car. the copy that
     // knows both may be one picture older than the last one.
-    float open = small.z > 0. && on < 0 ? textureLod(corners, small.xy / small.z, 0.).r : 1.;
-    if (dark && moved.z > 0.) open = max(open + textureLod(corners, place.xy + age * (moved.xy / moved.z - place.xy), 0.).g - 1., 0.);
+    float open = small.z > 0. && on < 0 ? leftAt(small.xy / small.z, small.z / w).r : 1.;
+    if (dark && moved.z > 0.) {
+      vec2 there = place.xy + age * (moved.xy / moved.z - place.xy);
+      open = max(open + (on < 0 ? leftAt(there, (1. + age * (moved.z - 1.)) / w) : textureLod(corners, there, 0.).rg).g - 1., 0.);
+    }
     #ifdef ALOFT
     float jitter = grain(gl_FragCoord.xy), brightest = 0., darkest = 1.;
     highp vec3 places[5];
@@ -575,7 +590,7 @@ export function createPicture(renderer) {
   const movers = { nearest: { value: -1 }, nearestRides: { value: new Float32Array(4 * rows) }, rides: { value: rides }, tileRiders: { value: tileRiders } };
 
   const given = {
-    ...movers, light: { value: drawn.texture }, corners: { value: null }, depth, depthBefore: { value: null }, frame,
+    ...movers, light: { value: drawn.texture }, corners: { value: null }, bright: light.lastPicture, depth, depthBefore: { value: null }, frame,
     shiftBefore: { value: new T.Vector2() }, age: { value: 1 }, ends, back: { value: new T.Matrix4() }, copied: between, unlens,
   };
   const arrange = pass(given, samples, undefined, { glslVersion: "300 es" });
