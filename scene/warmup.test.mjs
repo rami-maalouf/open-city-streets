@@ -321,6 +321,16 @@ test("opaque surfaces, glass, prints and glows run one shader, and a number says
   expect(shaders[0].uniforms.way.value).toBe(0);
 });
 
+test("snow and rain lie on a surface without a relief too", () => {
+  const stone = new T.MeshStandardMaterial(), { meshphysical_vert: vertexShader, meshphysical_frag: fragmentShader } = T.ShaderChunk;
+  share([stone]);
+  const shader = { uniforms: {}, vertexShader, fragmentShader };
+  stone.onBeforeCompile(shader);
+  const [, relief, after] = shader.fragmentShader.match(/if \(traits\.z > 0\.\) \{([^{}]*)\}([^]*)/);
+  expect(relief.trim()).toBe("#include <normal_fragment_maps>");
+  expect(after).toContain("if (snow>.5 || rain>0.)");
+});
+
 // the first take-off gives the light of the sky to all surfaces that do not have it yet, also to a sign that came later.
 test("a copy that comes later runs the shader of the first one and takes no layer a second time", () => {
   const first = new T.MeshStandardMaterial(), text = { vertexShader: T.ShaderChunk.meshphysical_vert, fragmentShader: T.ShaderChunk.meshphysical_frag };
