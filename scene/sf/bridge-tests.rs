@@ -82,7 +82,7 @@ fn cross(lane: u8, minimum_distance: f32) {
         let speed = driver.signed_speed();
         let throttle = (38. - speed).clamp(0., 1.);
         let axis = Vec2::new(steer, throttle).clamp_length_max(1.);
-        driver.step(axis, false, false, DT);
+        driver.step(axis, Brake::Released, false, DT);
         assert_eq!(
             driver.highway, lane,
             "lost deck at {p:?} after {distance} m"
@@ -119,11 +119,10 @@ fn cross(lane: u8, minimum_distance: f32) {
             }
             // cross the last seam under power, then verify the handoff to land.
             for _ in 0..8 {
-                driver.step(Vec2::Y, false, false, DT);
+                driver.step(Vec2::Y, Brake::Released, false, DT);
                 if driver.highway == 0 {
                     let p = driver.position;
-                    let ground =
-                        driver.ground.terrain(p.x, p.y);
+                    let ground = driver.ground.terrain(p.x, p.y);
                     assert!((ground - height).abs() < 0.35, "exit step on deck {lane}");
                     assert!(driver.signed_speed() > 30., "blocked exit on deck {lane}");
                     eprintln!("deck {lane}: {distance:.0} m, peak {:.1} km/h", peak * 3.6);
@@ -172,7 +171,7 @@ fn rail_strikes_keep_the_car_on_its_own_deck() {
     for lane in 1..=4 {
         for side in [-1., 1.] {
             let (mut car, _) = start(lane);
-            car.step(Vec2::Y, false, false, DT);
+            car.step(Vec2::Y, Brake::Released, false, DT);
             assert_eq!(car.highway, lane);
             let s = surface(car.position, car.forward(), lane).unwrap();
             let normal = right(s.tangent) * side;
@@ -180,7 +179,7 @@ fn rail_strikes_keep_the_car_on_its_own_deck() {
             car.heading += side * 0.32;
             car.velocity = car.forward() * 27.;
             for _ in 0..12 {
-                car.step(Vec2::Y, false, false, DT);
+                car.step(Vec2::Y, Brake::Released, false, DT);
                 assert_eq!(car.highway, lane);
                 let s = surface(car.position, car.forward(), lane).unwrap();
                 assert!(s.side.abs() + CAR_RADIUS <= s.limit);
@@ -218,7 +217,7 @@ fn hyde_street_grade_changes_acceleration_and_coasting() {
     for (speed, pedal) in [(0., Vec2::Y), (9., Vec2::ZERO)] {
         let [up, flat, down] = street_cars(speed).map(|mut car| {
             for _ in 0..120 {
-                car.step(pedal, false, false, DT);
+                car.step(pedal, Brake::Released, false, DT);
             }
             assert_eq!(car.highway, 0);
             assert_eq!(car.impact, 0.);
@@ -238,14 +237,18 @@ fn hyde_street_braking_distance_depends_on_grade() {
     for handbrake in [false, true] {
         let [up, flat, down] = street_cars(17.).map(|mut car| {
             let start = car.position;
-            let pedal = if handbrake { Vec2::ZERO } else { -Vec2::Y };
+            let (pedal, brake) = if handbrake {
+                (Vec2::ZERO, Brake::Hand)
+            } else {
+                (-Vec2::Y, Brake::Released)
+            };
             for _ in 0..180 {
-                car.step(pedal, handbrake, false, DT);
+                car.step(pedal, brake, false, DT);
                 if car.signed_speed().abs() <= 0.05 {
                     assert_eq!(car.impact, 0.);
                     let end = car.position;
                     for _ in 0..60 {
-                        car.step(Vec2::ZERO, false, false, DT);
+                        car.step(Vec2::ZERO, Brake::Released, false, DT);
                     }
                     assert!(car.position.distance(end) < 0.01, "rolled after braking");
                     return end.distance(start);
@@ -266,14 +269,14 @@ fn stopped_car_holds_on_hyde_until_the_driver_selects_a_direction() {
     for direction in [-1., 1.] {
         for mut car in street_cars(0.) {
             let start = car.position;
-            car.step(Vec2::ZERO, true, false, DT);
+            car.step(Vec2::ZERO, Brake::Hand, false, DT);
             for _ in 0..120 {
-                car.step(Vec2::ZERO, false, false, DT);
+                car.step(Vec2::ZERO, Brake::Released, false, DT);
             }
             assert_eq!(car.position, start);
             assert_eq!(car.velocity, Vec2::ZERO);
             for _ in 0..60 {
-                car.step(Vec2::Y * direction, false, false, DT);
+                car.step(Vec2::Y * direction, Brake::Released, false, DT);
             }
             assert!(car.signed_speed() * direction > 1.);
         }

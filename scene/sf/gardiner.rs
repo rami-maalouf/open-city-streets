@@ -80,42 +80,11 @@ impl Driver {
         format!("{},{:.3},{:.5}", s.lane, s.height + 0.12, pitch)
     }
 
-    // the shared drivetrain already applies grade under power and while
-    // coasting. its braking path uses tyre force alone, even on steep streets.
-    fn street_braking(&mut self, last: Vec2, dt: f32) {
-        if self.highway != 0 || self.throttle > 0. {
-            return;
-        }
-        let stopped = self.velocity.length_squared() < 0.05 * 0.05;
-        if !stopped && self.brake == 0. {
-            return;
-        }
-        let facing = self.forward();
-        let a = last + facing * 3.;
-        let b = last - facing * 3.;
-        let height = |p: Vec2| self.ground.terrain(p.x, p.y);
-        let grade = (height(a) - height(b)) / 6.;
-        if grade.abs() < 0.01 {
-            return;
-        }
-        if stopped {
-            // hold the car at rest until a pedal requests drive or reverse.
-            self.velocity = Vec2::ZERO;
-        } else {
-            let gravity = 9.81 * grade.clamp(-0.26, 0.26) * dt;
-            if self.velocity.dot(facing).abs() > gravity.abs() {
-                self.velocity -= facing * gravity;
-            }
-        }
-        self.position = last + self.velocity * dt;
-    }
-
     pub(super) fn on_highway(&mut self, last: Vec2, dt: f32) -> bool {
         if self.walking || !self.visit.room.is_empty() {
             return false;
         }
         let Some(s) = surface(self.position, self.forward(), self.highway) else {
-            self.street_braking(last, dt);
             self.highway = 0;
             return false;
         };
