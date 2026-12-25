@@ -133,9 +133,10 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Q on foot | Say hello to the pedestrian marked by the prompt. |
 | V or Garage | When stopped in free drive, choose a car, change its paint or repair damage. |
 | I | Switch between the driver's seat and chase view. |
-| O or the radio dial | Open the tuner, skip the song, switch the radio off or adjust music and effects separately. |
+| O or the radio dial | Open the tuner, see who is playing, skip the song, switch the radio off or adjust music and effects separately. |
 | [ / ] | Previous or next station while driving. These keys still control simulation speed in flight. |
 | Z or Horn in the tuner | Sound the car horn. |
+| Microphone button, then . | Online, talk to players within 90 m where nearby voice is available. The button turns voice on. After that, tap the key to open or close your microphone, or hold it while you speak. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
 | J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
 | L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
@@ -163,20 +164,19 @@ To get back in, follow the gold dot on the map to your car and press **E** or ch
 
 Start driving or tap the speaker to enable sound. The speaker mutes everything. The power button inside the tuner turns off just the music. The browser remembers your mix, station and song. Music pauses when you leave your car, fly or ride transit, then resumes when you return. Pausing the game or leaving the tab silences both music and effects.
 
-| Station | Style | Original tracks |
+| Station | Style | Songs |
 | --- | --- | --- |
-| 88.6 Afterhours | House and synthwave | Gardiner Glow, Last Ferry |
-| 94.9 Junction | Hip-hop and R&B | Westbound Glass, Warm Signal |
-| 103.5 Islands | Funk and soul | Hanlan’s Point, Lanterns on the Lake |
-| 96.7 Mixtape | Alt R&B and cloud rap | Sunroof Tape, Rearview Lullaby |
-| 90.3 Boom Bap | Boom bap and jazz rap | Dufferin Cypher, Rewind Mile |
-| 98.1 Dub Harbour | Reggae and dub | Ferry Dub, Bathurst Riddim |
-| 92.5 Lakeshore Lounge | Bossa and lounge | Sunday Ferry Bossa, Canoe Slow |
-| 107.1 Club Lines | Techno and electro | Union Line Drive, Blue Night Platform |
+| 88.6 Ravine | Ambient | Water Fountain and Big Tree Blue Light by Natural Empath |
+| 94.8 Night Bus | Pop and R&B | Watch and Learn and The Struggle by Mise Darling |
+| 102.6 Queen West | Alternative rock | Keep It Down and Washout Dreamer by Untimely Dosage |
 
-The other five cities play the same recordings on a station of their own, with names from the place. They stand under `radio` in `scene/<city>/location.js`.
+These are recordings by Toronto artists who released them under Creative Commons licenses. The tuner names the song and artist, and links to the song's page and its license. New York, Beirut, Dubai, San Francisco and Calgary each have a radio of their own. Where a city had few openly licensed songs, artists from the wider region fill the dial, and the tuner shows where each artist is from. The [music credits](NOTICES.md#car-radio) list every song.
 
-Each station cycles through two original instrumentals. The game streams one track at a time. The in-game artist names are fictional, and the music is synthesized from scratch rather than sampled from existing recordings. The [scores and synthesizers](scene/music/) need only uv and FFmpeg to render again. For example, run `uv run scene/music/islands.py` from the checkout to rebuild the Islands tracks, or `uv run scene/music/mixtapes.py` for the five newer stations.
+The game streams one song at a time. [The catalog](deck/radio-dial.js) holds the stations of all cities, and each build ships only its own songs. Toronto's files are in `deck/radio/` and the others in `scene/<city>/radio/`. To change a song, edit the catalog and run `bun scene/music/songs.mjs` with FFmpeg and yt-dlp installed, then update the credits.
+
+**Hits** plays well-known songs by artists from the city or its region. Toronto opens with Drake's "Know Yourself" and Kardinal Offishall's "The Anthem". Some tracks have explicit lyrics. The game holds no copy of them. They play as official videos in YouTube's own player, on a screen beside the road. The game contacts YouTube only after you choose this station. The video stops when you leave the car, pause, switch tabs or cover the screen. On a phone it also waits while the tuner is open. If YouTube is blocked or offline, the radio returns to your last station.
+
+**My music** plays audio files from your own device. They are not uploaded, and you choose them again on each visit.
 
 For a quieter ride, switch off the radio and leave **Effects** on. You'll hear Toronto street recordings underneath the simulated traffic. Step outside for the full sound of the sidewalk, then press **N** to hear the city settle down at night. Nearby pedestrians influence where you hear voices and footsteps. The driver's seat muffles the street through the windows.
 

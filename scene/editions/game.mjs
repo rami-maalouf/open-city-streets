@@ -58,7 +58,9 @@ export async function stageGame(repo, root, city) {
   }
   await cp(join(repo, "deck/materials"), join(root, "deck/materials"), { recursive: true });
   await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
-  await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
+  // each city ships its own songs only. start clean, so no song of an older dial or city stays.
+  await rm(join(root, "deck/radio"), { recursive: true, force: true });
+  await cp(source("radio"), join(root, "deck/radio"), { recursive: true });
   await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
   await cp(join(repo, "deck/people"), join(root, "deck/people"), { recursive: true });
   // incremental city builds must drop assets that have left the roster.
@@ -69,7 +71,7 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of [...fleet, ...characterAssets, ...flightDeck]) await copy(join(repo, "deck", name), "deck/" + name);
   // incremental builds keep their deck. retire both copies before exact inventories it.
-  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp", "world.json.gz"]) {
+  for (const name of ["vector-gt.glb", "realistic-modern-car.glb", "red-crossover-suv.glb", "bremner.glb", "dents.js", "rockies.js", "rockies.bin", "prairie.js", "foothills.webp", "world.json.gz"]) {
     for (const folder of ["deck", "deck/mobile"]) await rm(join(root, folder, name), { force: true });
   }
   for (const name of await readdir(join(import.meta.dir, "world")))

@@ -38,7 +38,6 @@ async function tree(source, prefix = "") {
 await checkRuntime(game);
 for (const name of [
   "city/index.json", "ambience/day.mp3", "ambience/night.mp3", "ambience/sidewalk.mp3",
-  ...(await readdir(join(root, "deck/radio"))).filter(name => name.endsWith(".mp3")).map(name => "radio/" + name),
 ]) {
   const source = Bun.file(join(root, "deck", name));
   const output = Bun.file(join(game, "deck", name));
@@ -55,7 +54,7 @@ const landing = [...files].map(name => "/" + name);
 await tree(game);
 const page = Bun.file(join(assets, "play/index.html"));
 await Bun.write(page, await namePreloads(await page.text(), (name) => Bun.file(join(game, name)).text()));
-for (const file of ["online.js", "online.css", "world-ready.js"]) {
+for (const file of ["online.js", "online.css", "voice.js", "world-ready.js"]) {
   await stage(join(import.meta.dir, file), file);
 }
 for (const file of ["index.html", "controller.css", "controller.js", "link.js"]) {

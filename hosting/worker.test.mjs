@@ -163,7 +163,7 @@ test("the old signup and guest cookie cannot launch a game or grant asset access
   for (const path of ["/play/", "/play/?online=1", "/play/?online=0", "/account/?online=1"]) {
     expect((await entry(await visit(path, cookie))).player).toBeNull();
   }
-  for (const path of ["/app.wasm", "/online.js", "/flights"]) expect((await visit(path, cookie)).status).toBe(403);
+  for (const path of ["/app.wasm", "/online.js", "/voice.js", "/flights"]) expect((await visit(path, cookie)).status).toBe(403);
   expect((await visit("/play/index.html", cookie)).status).toBe(404);
   const request = new Request(origin + "/drive", {
     headers: { Origin: origin, Cookie: cookie, Upgrade: "websocket", "X-Player-Id": crypto.randomUUID() },

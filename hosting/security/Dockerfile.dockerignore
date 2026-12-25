@@ -4,6 +4,7 @@
 !hosting/*.js
 !hosting/*.mjs
 !hosting/gate.html
+!hosting/voice-reports.sql
 !hosting/world-report.sql
 !hosting/wrangler.jsonc
 !hosting/migrations/*.sql
@@ -30,6 +31,7 @@
 !deck/still*.webp
 !deck/cockpit-light.webp
 !deck/people/cast.js
+!deck/radio/*.mp3
 !deck/district.json
 !deck/city/index.json
 !deck/facades.json
@@ -41,6 +43,8 @@
 !scene/live-air.test.mjs
 !scene/phone-relay*.mjs
 !scene/editions/runtime.mjs
+!scene/music/library.mjs
+!scene/*/radio/*.mp3
 !scene/editions/world/*.js
 !scene/editions/world/*.css
 !scene/*/location.js

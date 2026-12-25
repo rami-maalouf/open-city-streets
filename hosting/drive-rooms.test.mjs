@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { driveKey } from "./drive-routing.js";
+import { playersDatabase, playersModule } from "./players-fixture.mjs";
 
 // these talk to a real room over the network, and other work may fill the machine.
 setDefaultTimeout(60000);
@@ -14,6 +16,41 @@ const pose = {
 };
 let dir, worker, base;
 
+// the media relay as far as a host can see it: sessions, lines and who may use them.
+const offer = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\n";
+const relay = { sessions: new Map(), closed: [] };
+relay.server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+  const [, , , app, , session, ...rest] = new URL(req.url).pathname.split("/");
+  if (app !== "app" || req.headers.get("Authorization") !== "Bearer secret") return Response.json({}, { status: 401 });
+  if (session === "new") {
+    const sessionId = "relay-session-" + crypto.randomUUID();
+    relay.sessions.set(sessionId, { hears: new Map(), answered: 0 });
+    return Response.json({ sessionId }, { status: 201 });
+  }
+  const lines = relay.sessions.get(session);
+  const { tracks, sessionDescription } = await req.json();
+  const action = rest.join("/");
+  if (action === "renegotiate") {
+    lines.answered++;
+    return Response.json({});
+  }
+  if (action === "tracks/close") {
+    for (const { mid } of tracks) {
+      relay.closed.push(session + ":" + mid);
+      lines.hears.delete(mid);
+    }
+    return Response.json({ tracks });
+  }
+  if (sessionDescription) return Response.json({ sessionDescription: { type: "answer", sdp: "answer" }, tracks });
+  for (const line of tracks) {
+    line.mid = String(1 + (lines.count = (lines.count ?? 0) + 1));
+    lines.hears.set(line.mid, line.sessionId);
+  }
+  return Response.json({
+    requiresImmediateRenegotiation: true, sessionDescription: { type: "offer", sdp: "offer" }, tracks,
+  });
+} });
+
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "drive-rooms-"));
   const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
@@ -23,18 +60,21 @@ beforeAll(async () => {
   await mkdir(join(dir, "hosting"));
   await mkdir(join(dir, "deck"));
   for (const path of [
-    "hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/district.js", "hosting/neighborhood.js", "deck/vehicle-options.js",
+    "hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/drive-routing.js", "hosting/district.js",
+    "hosting/neighborhood.js", "hosting/voice-relay.js", "hosting/voice-reports.js", "deck/vehicle-options.js",
   ]) {
     await copyFile(join(import.meta.dir, "..", path), join(dir, path));
   }
+  await Bun.write(join(dir, "players.mjs"), await playersModule());
   // only this loopback fixture accepts identity headers directly and can advance deadlines.
   await Bun.write(join(dir, "fixture.mjs"), `
+    import { createPlayers, enroll } from "./players.mjs";
     import { characters } from "./deck/vehicle-options.js";
     characters.push({ id: "sample", vehicle: "sedan", paint: "#ffca28" });
     import { DriveRooms as Relay } from "./hosting/drive-rooms.js";
     import { DriveDistrict as District } from "./hosting/district.js";
     export class DriveDistrict extends District {
-      resetUsage() { this.ctx.storage.sql.exec("DELETE FROM drive_usage"); }
+      resetUsage() { this.ctx.storage.sql.exec("DELETE FROM drive_usage; DELETE FROM voice_usage"); }
     }
     export class DriveRooms extends Relay {
       async count() {
@@ -63,6 +103,12 @@ beforeAll(async () => {
           if (path === "/exhaust") {
             await presence.population("fixture", [], { requests: 80000000, hostMs: 0, messages: 0 });
           } else await presence.resetUsage();
+          return new Response(null, { status: 204 });
+        }
+        if (path === "/exhaust-voice") {
+          await this.env.DISTRICTS.getByName("toronto:presence").voice(40000 * 3600000);
+          this.nextCount = 0;
+          this.schedule(0);
           return new Response(null, { status: 204 });
         }
         if (path === "/hold") {
@@ -94,8 +140,19 @@ beforeAll(async () => {
         return super.fetch(req);
       }
     }
-    export default { fetch(req, env) {
-      if (new URL(req.url).pathname === "/ready") return new Response("ready");
+    export default { async fetch(req, env) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/ready") {
+        await createPlayers(env.PLAYERS);
+        return new Response("ready");
+      }
+      if (pathname === "/enroll") {
+        await enroll(env.PLAYERS, req.headers.get("X-Player-Id"), req.headers.get("X-Driver-Number"));
+        return new Response(null, { status: 204 });
+      }
+      if (pathname === "/reports") {
+        return Response.json((await env.PLAYERS.prepare("SELECT player_id, reporter_id FROM voice_reports").all()).results);
+      }
       return env.DRIVES.getByName(req.headers.get("X-Test-Shard") || "test").fetch(req);
     }};
   `);
@@ -105,7 +162,9 @@ beforeAll(async () => {
       { name: "DRIVES", class_name: "DriveRooms" },
       { name: "DISTRICTS", class_name: "DriveDistrict" },
     ] },
+    d1_databases: [playersDatabase],
     migrations: [{ tag: "v1", new_sqlite_classes: ["DriveRooms", "DriveDistrict"] }],
+    vars: { VOICE_APP_ID: "app", VOICE_APP_SECRET: "secret", VOICE_RELAY: relay.server.url + "v1" },
   }));
   worker = Bun.spawn([
     join(import.meta.dir, "node_modules/.bin/wrangler"), "dev", "--local",
@@ -133,11 +192,11 @@ afterAll(async () => {
     worker.kill();
     await worker.exited;
   }
+  await relay.server.stop(true);
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-function shard() {
-  const id = crypto.randomUUID();
+function shard(id = crypto.randomUUID()) {
   async function open(name, account = crypto.randomUUID(), path = "/drive", number) {
     const headers = { "X-Player-Id": account, "X-Driver-Name": name, "X-Test-Shard": id };
     if (number !== undefined) headers["X-Driver-Number"] = String(number);
@@ -156,10 +215,12 @@ function shard() {
       socket.onopen = resolve;
       socket.onerror = () => reject(Error("upgrade denied"));
     });
+    let players = [];
     async function next(type, matches = () => true) {
       for (;;) {
         const { value, done } = await messages.read();
         if (done) throw Error("unexpected end of socket");
+        players = value.players ?? players;
         if ((!type || value.type === type) && matches(value)) return value;
       }
     }
@@ -168,7 +229,7 @@ function shard() {
     expect(welcome.nearby).toBe(true);
     expect(JSON.stringify(welcome)).not.toContain(account);
     return {
-      account, welcome, next, socket,
+      account, welcome, next, socket, players: () => players,
       send: (type, data) => socket.send(JSON.stringify({ type, ...data })),
       post: async path => (await fetch(base + path, { method: "POST", headers })).status,
     };
@@ -433,6 +494,9 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
   const car = { vehicle: "gt", track: false, paint: "#dc283a" };
   for (const data of [
     JSON.stringify({ type: "rename", name: "Pilot" }),
+    JSON.stringify({ type: "voice", offer: offer.replace("audio", "video"), turn: 1 }),
+    JSON.stringify({ type: "voice", offer }), JSON.stringify({ type: "voice", open: true, turn: "1" }),
+    JSON.stringify({ type: "voice", mutes: ["1"] }), JSON.stringify({ type: "voice", mutes: Array(201).fill(1) }),
     JSON.stringify({ type: "view", limit: 32 }), "invalid", "x".repeat(769), new Uint8Array([0]), JSON.stringify({ type: "chat", text: "hello" }),
     ...[
       { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
@@ -447,7 +511,212 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     b.socket.send(data);
     expect(await b.next("close-event")).toEqual({ type: "close-event", code: 1008 });
   }
+  // the network of a driver stood still for 17 seconds. then all poses arrive at once, and the drive goes on.
+  const late = await open("Driver");
+  for (let i = 0; i < 238; i++) late.send("pose", { pose: { ...pose, ...car } });
+  late.send("ping", { echo: 7 });
+  expect((await late.next("pong", m => m.echo === 7)).echo).toBe(7);
   const b = await open("Driver");
-  for (let i = 0; i < 32; i++) b.send("away");
+  for (let i = 0; i < 300; i++) b.send("away");
   expect(await b.next("close-event")).toEqual({ type: "close-event", code: 1008 });
+});
+
+// open the microphone of a driver, as a browser does.
+async function talk(driver, turn = 1) {
+  driver.send("voice", { offer, turn });
+  expect((await driver.next("voice", m => m.answer)).turn).toBe(turn);
+  driver.send("voice", { open: true, turn });
+}
+// the state may have arrived already, while the test waited for another message.
+async function sees(driver, other, level) {
+  while (!driver.players().some(p => p.id === other.welcome.me && p.voice === level)) await driver.next("state");
+}
+
+test("a voice opens when two people come close, and closes when they part", async () => {
+  const open = shard();
+  const a = await open("Ana"), b = await open("Bo");
+  expect(a.welcome.voice).toBe(true);
+  a.send("pose", { pose: at(0) });
+  b.send("pose", { pose: at(200) });
+  await a.next("state", has(b));
+  const before = relay.sessions.size;
+  await talk(a);
+  await talk(b);
+  // everybody near can see an open microphone, long before they can hear it.
+  await sees(a, b, 2);
+  await sees(b, a, 2);
+  await Bun.sleep(500);
+  const [first, second] = [...relay.sessions.values()].slice(before);
+  expect(first.hears.size + second.hears.size).toBe(0);
+
+  b.send("pose", { pose: at(100) });
+  for (const [driver, other] of [[a, b], [b, a]]) {
+    const message = await driver.next("voice", m => m.offer);
+    expect(Object.values(message.hears)).toEqual([other.welcome.me]);
+    // a browser never learns the address of a voice.
+    expect(JSON.stringify(message)).not.toContain("relay-session");
+    driver.send("voice", { answer: "answer", turn: 1 });
+  }
+  // the edge is wider for a voice that is open already.
+  b.send("pose", { pose: at(125) });
+  await a.next("pose", m => m.pose.x === 125);
+  expect(first.hears.size).toBe(1);
+  b.send("pose", { pose: at(200) });
+  expect((await a.next("voice", m => m.gone)).gone).toEqual([b.welcome.me]);
+  expect((await b.next("voice", m => m.gone)).gone).toEqual([a.welcome.me]);
+  for (let i = 0; i < 40 && first.hears.size + second.hears.size; i++) await Bun.sleep(25);
+  expect(first.hears.size + second.hears.size).toBe(0);
+  expect([first.answered, second.answered]).toEqual([1, 1]);
+});
+
+test("a voice stays with the walker, survives a new socket and ends with the seat", async () => {
+  const open = shard();
+  const a = await open("Ana"), b = await open("Bo");
+  a.send("pose", { pose: at(0) });
+  // the car stands next to ana. its driver is far down the street.
+  b.send("pose", { pose: { ...at(0), x: 220, carX: 10, walking: true, speed: 1 } });
+  const before = relay.sessions.size;
+  await talk(a);
+  await talk(b);
+  await sees(a, b, 2);
+  await Bun.sleep(500);
+  const [session, lines] = [...relay.sessions].slice(before)[0];
+  expect(lines.hears.size).toBe(0);
+  b.send("pose", { pose: at(20) });
+  await a.next("voice", m => m.offer);
+  a.send("voice", { answer: "answer", turn: 1 });
+
+  const renewed = await open("Ana", a.account);
+  expect(renewed.welcome.players[0].voice).toBe(2);
+  renewed.send("voice", { open: false, turn: 1 });
+  await sees(b, a, 1);
+  expect(relay.closed.filter(line => line.startsWith(session))).toEqual([]);
+  expect(lines.hears.size).toBe(1);
+
+  // somebody without a microphone still shows as a listener, but the relay has nothing to fetch.
+  b.send("voice", { open: null, turn: 1 });
+  expect((await renewed.next("voice", m => m.gone)).gone).toEqual([b.welcome.me]);
+  await sees(renewed, b, 1);
+  for (let i = 0; i < 40 && lines.hears.size; i++) await Bun.sleep(25);
+  expect(lines.hears.size).toBe(0);
+
+  renewed.send("leave");
+  for (let i = 0; i < 40 && !relay.closed.includes(session + ":0"); i++) await Bun.sleep(25);
+  expect(relay.closed).toContain(session + ":0");
+});
+
+// two people next to each other, on two hosts, with a voice each that the other one hears.
+async function pair(number) {
+  const accounts = [crypto.randomUUID(), crypto.randomUUID()];
+  const drivers = await Promise.all(accounts.map((account, i) => shard(driveKey(account) + i)("Driver", account, "/drive", number + i)));
+  for (const [i, driver] of drivers.entries()) {
+    driver.send("pose", { pose: at(i * 20) });
+    await talk(driver);
+  }
+  for (const driver of drivers) await hears(driver);
+  return drivers;
+}
+async function hears(driver) {
+  const { hears } = await driver.next("voice", m => m.offer);
+  driver.send("voice", { answer: "answer", turn: 1 });
+  return Object.values(hears);
+}
+
+test("a mute reaches the host of the other person and closes both directions until it ends", async () => {
+  const [a, b] = await pair(2001);
+  a.send("voice", { mutes: [2002] });
+  expect((await a.next("voice", m => m.gone)).gone).toEqual([b.welcome.me]);
+  expect((await b.next("voice", m => m.gone)).gone).toEqual([a.welcome.me]);
+  // the others see an open microphone, but never who muted whom.
+  expect(JSON.stringify([a.players(), b.players()])).not.toContain("mutes");
+  a.send("voice", { mutes: [] });
+  expect(await hears(a)).toEqual([b.welcome.me]);
+  expect(await hears(b)).toEqual([a.welcome.me]);
+  // the list also counts from the first moment of a new connection.
+  await Bun.sleep(500);
+  a.send("voice", { offer, mutes: [2002], turn: 2 });
+  await a.next("voice", m => m.answer);
+  a.send("voice", { open: true, turn: 2 });
+  expect((await b.next("voice", m => m.gone)).gone).toEqual([a.welcome.me]);
+  await sees(a, b, 2);
+  await Bun.sleep(600);
+  a.send("ping", { echo: 5 });
+  while (true) {
+    const message = await a.next();
+    expect(message.offer).toBeUndefined();
+    if (message.echo === 5) break;
+  }
+});
+
+test("a voice pauses after three people who heard it reported it, and the drive goes on", async () => {
+  const account = crypto.randomUUID(), loud = shard(driveKey(account));
+  const reports = async () => (await fetch(base + "/reports")).json();
+  const enroll = (account, number) => fetch(base + "/enroll", {
+    method: "POST", headers: { "X-Player-Id": account, "X-Driver-Number": String(number) },
+  });
+  await enroll(account, 3001);
+  const b = await loud("Bo", account, "/drive", 3001);
+  b.send("pose", { pose: at(0) });
+  // without a voice there is nothing to mute and nobody to report, and the seat stays.
+  b.send("voice", { mutes: [3002] });
+  b.send("voice", { report: crypto.randomUUID() });
+  await talk(b);
+  const strangers = await Promise.all([3002, 3003, 3004].map(async number => {
+    const id = crypto.randomUUID();
+    await enroll(id, number);
+    const driver = await shard()("Driver", id, "/drive", number);
+    driver.send("pose", { pose: at(200) });
+    await talk(driver);
+    await sees(driver, b, 2);
+    // nobody can report a voice from afar that they never heard.
+    driver.send("voice", { report: b.welcome.me });
+    driver.send("pose", { pose: at(20) });
+    while (!(await hears(driver)).includes(b.welcome.me));
+    return driver;
+  }));
+  // a seat closes after 25 quiet seconds, and a busy machine may need them.
+  for (const driver of [b, ...strangers]) driver.send("ping", { echo: 1 });
+  expect(await reports()).toEqual([]);
+  // the first one switches the voice off and drives away before the report.
+  strangers[0].send("voice", { off: true });
+  strangers[0].send("pose", { pose: at(-300) });
+  await strangers[0].next("state", missing(b));
+  for (const [i, driver] of strangers.entries()) {
+    for (const other of [b, ...strangers]) other.send("ping", { echo: 2 });
+    if (i === 2) expect((await reports()).map(r => r.player_id)).toEqual([account, account]);
+    for (let twice = 0; twice < 2; twice++) {
+      driver.send("voice", { report: b.welcome.me });
+      expect((await driver.next("voice", m => m.reported)).reported).toBe(b.welcome.me);
+    }
+  }
+  expect(await b.next("voice", m => m.off)).toEqual({ type: "voice", off: true, paused: true });
+  await sees(strangers[1], b, undefined);
+  await Bun.sleep(500);
+  b.send("voice", { offer, turn: 2 });
+  expect(await b.next("voice", m => m.off)).toEqual({ type: "voice", off: true, paused: true, turn: 2 });
+  b.send("ping", { echo: 9 });
+  expect((await b.next("pong")).echo).toBe(9);
+});
+
+test("a host that slept asks for the voice again, and the free allowance stops voices but not the drive", async () => {
+  const open = shard();
+  const a = await open("Ana"), b = await open("Bo");
+  a.send("pose", { pose: at(0) });
+  b.send("pose", { pose: at(20) });
+  await talk(a);
+  await talk(b);
+  await a.next("voice", m => m.offer);
+  a.send("voice", { answer: "answer", turn: 1 });
+  try {
+    expect(await a.post("/exhaust-voice")).toBe(204);
+    expect((await a.next("voice", m => m.off)).off).toBe(true);
+    b.send("pose", { pose: at(24) });
+    await a.next(undefined, m => (m.poses ?? [m]).some(p => p.pose?.x === 24));
+  } finally {
+    await a.post("/reset");
+  }
+  await Bun.sleep(550);
+  await talk(a, 2);
+  expect(await a.post("/restore")).toBe(204);
+  expect((await a.next("voice", m => m.lost)).lost).toBe(true);
 });

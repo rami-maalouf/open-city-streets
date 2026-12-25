@@ -2,6 +2,7 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
+import { radioFiles, radioFolder } from "../music/library.mjs";
 
 export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
@@ -20,6 +21,15 @@ export async function checkRuntime(site, city) {
   for (const name of installed) {
     if (/\.(glb|webp)$/.test(name) && !characterAssets.includes("characters/" + name))
       throw Error("refresh " + (city || "toronto") + " build, retired character asset " + name);
+  }
+  // a build carries the songs of its own city and no others.
+  const songs = radioFiles(city || "toronto").sort();
+  const packed = await readdir(join(site, "deck/radio")).catch(() => []);
+  if (packed.sort().join() !== songs.join()) throw Error("refresh " + (city || "toronto") + " build, stale radio songs");
+  for (const name of songs) {
+    const [source, output] = [radioFolder(city || "toronto"), join(site, "deck/radio")].map((folder) => Bun.file(join(folder, name)));
+    if (!Buffer.from(await source.bytes()).equals(await output.bytes()))
+      throw Error("refresh " + (city || "toronto") + " build, stale deck/radio/" + name);
   }
   const shared = [...(await code()), ...characterAssets, ...flightDeck, ...fleet, ...fleet.map((name) => "mobile/" + name)];
   const regional = city ? await code("scene/editions/world") : [];
