@@ -7,7 +7,7 @@ import { photograph, wide } from "./photographs.js";
 import { place } from "./location.js";
 import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
 import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
-import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
+import { cities, grounds, groundAt, kindOf, num, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
 
@@ -197,22 +197,60 @@ const airfieldLook = `
     return soaked(Look(colour, line ? .62 : .77, 0., vec2(0.), 0.), line ? .19 : .32, 0.);
   }
 `, onAirfield = "if (around > 1.) look = airfieldAt(diffuseColor.rgb, spot.xz, around > 2.);\n    else";
+// a tunnel has no sky, but a row of lamps on each of its walls: so many metres apart, so long and so high above the road.
+// the colours of its vertices say how far the daylight has gone. a wall has two and that share in red, then its height above
+// the road and the metres along it. the ceiling is higher than any wall, and the road has the share in the half step of blue
+// after its deck.
+export const inTunnel = { wall: (deep, high, along) => [2 + deep, high, along], ceiling: 9, road: (deep) => 0.24 * deep };
+const lamp = { apart: 12, long: 1.9, tall: 0.15, high: 4.5 };
+const tunnelLook = `
+  // how far the daylight has gone, the metres along the tunnel and above its road.
+  vec3 within = vec3(0.);
+  float fromLamp(float along) { return (fract(along / ${num(lamp.apart)}) - .5) * ${num(lamp.apart)}; }
+  // panels that somebody washes stand below the lamps, and bare concrete above them.
+  Look tunnelAt(vec2 at) {
+    float up = max(fwidth(at.y), .001), on = max(fwidth(at.x), .001), old = scan(WEAR, at / 7.3).b, dirt = scan(WEAR, at.yx / 3.1).g;
+    if (at.y > 3.6) return Look(vec3(.118, .114, .107) * (.7 + .6 * old), .92, 0., vec2(0.), 0.);
+    float gap = max(joints(at.x, 1.5, .02, on), joints(at.y, .9, .02, up));
+    vec3 tone = mix(vec3(.5, .485, .43), vec3(.12, .2, .24), stripe(at.y - 3.42, .2, up));
+    return Look(tone * (.8 + .3 * old) * (1. - .55 * gap) * (1. - .45 * dirt * exp(-1.1 * at.y)), .5, 0., vec2(0.), 0.);
+  }
+  // what the lamps throw on a place. far below them their pools run into each other.
+  vec3 lampsOn(vec3 within) {
+    float beside = max(0., abs(fromLamp(within.y)) - ${num(lamp.long / 2)}), off = within.z - ${num(lamp.high)};
+    float pool = within.z > ${num(8)} ? .5 : .82 + .16 * cos(${num(2 * Math.PI)} * (within.y / ${num(lamp.apart)} - .5)) + (within.z > 0. ? 1.5 / (1. + 5. * (beside * beside + off * off)) : 0.);
+    return vec3(.3, .262, .2) * pool * min(1., 4. * within.x);
+  }
+  // the light of a lamp itself.
+  vec3 lampAt(vec3 within) {
+    vec2 px = max(fwidth(within.yz), .001);
+    return vec3(5., 4.3, 3.2) * stripe(fromLamp(within.y), ${num(lamp.long)}, px.x) * stripe(within.z - ${num(lamp.high)}, ${num(lamp.tall)}, px.y);
+  }
+`;
 const road = (numbers) => (shader) => {
   Object.assign(shader.uniforms, numbers);
   if (!place.regional)
     return groundShader(shader, airfieldLook + roadLook(city()), onAirfield + " look = roadAt(spot, spot.y > 5. ? 1 : 0);");
   const { flags: { tone }, steep } = city();
-  groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `
+  groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${tunnelLook}${steep ? walkLook(city()) : ""}`, `
     vec3 own = around * vColor.rgb;
-    ${onAirfield} if (own.r > .001) {
+    ${onAirfield} if (own.r > 1.9) {
+      within = vec3(own.r - 2., own.b, own.g);
+      look = tunnelAt(own.bg);
+    }
+    else if (own.r > .001) {
       // gravel, earth and concrete are never quite even.
       float grain = scan(WORN, spot.xz / 1.9).b, patches = scan(WEAR, spot.zx / 11.).b;
       look = Look(own * (.62 + .5 * grain + .26 * patches), .9, 0., vec2(0.), 0.);
     }
     else {
-      Street street = streetAt(spot.xz, around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0);
-      if (own.g > .5 && street.kerb < .05)
-        look = ${steep ? "walkOn(street, vec3(spot.x, own.g - 1., spot.z))" : `Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.)`};
+      int deck = around > 0. ? int(own.b * 2. + .5) : spot.y > 5. ? 1 : 0;
+      Street street = streetAt(spot.xz, deck);
+      within = vec3(clamp((own.b - .5 * float(deck)) * 4.2 - .008, 0., 1.), street.along, 0.);
+      if (own.g > .5 && street.kerb < .05) {
+        look = Look(${vec(tone)} * (.7 + .6 * scan(WEAR, spot.zx / 37.).b), .86, 0., vec2(0.), 0.);
+        ${steep ? "if (own.b < .1) look = walkOn(street, vec3(spot.x, own.g - 1., spot.z));" : ""}
+      }
       else look = roadOn(street, pixelOn(street.way, dFdx(spot.xz), dFdy(spot.xz)), spot);
     }`);
   shader.fragmentShader = shader.fragmentShader
@@ -223,6 +261,19 @@ const road = (numbers) => (shader) => {
         float level = abs(fract(spot.y * .015625 - pools.b) - .5) * 64.;
         float reach = (1. - smoothstep(360., 620., length(spot - cameraPosition))) * (1. - smoothstep(2.3, 5.5, level));
         totalEmissiveRadiance += diffuseColor.rgb * (pools.r * vec3(1.50, .78, .28) + pools.g * vec3(1.26, 1.07, .80)) * reach * lampDusk;
+      }
+      if (within.x > 0.) {
+        // no snow falls in here.
+        diffuseColor.rgb = mix(diffuseColor.rgb, look.colour, min(1., 4. * within.x));
+        totalEmissiveRadiance += diffuseColor.rgb * lampsOn(within) + (own.r > 1.9 ? lampAt(within) : vec3(0.));
+      }`)
+    .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      if (within.x > 0.) {
+        float day = (1. - within.x) * (1. - within.x);
+        reflectedLight.directDiffuse *= day;
+        reflectedLight.directSpecular *= day;
+        reflectedLight.indirectDiffuse *= day;
+        reflectedLight.indirectSpecular *= day;
       }`);
 };
 // around: nought in the district, one on a mesh around it, two for the asphalt of an airfield, three for its lines.

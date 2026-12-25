@@ -23,6 +23,9 @@ export const planes = [
   { x: 2.5 * half, y: 0, scale: 4 }, // the open sky
   { x: 2.5 * half, y: half / 2, scale: 4 }, // the open water
 ];
+// one number says how open the sky is above the land, and how high the waves run on the water. water without any wave has
+// this one, because only the ground and the water below a deck lie darker.
+export const still = 90;
 // a tile is drawn in four quarters, so that a finer tile can stand in for one of them.
 // a cell of a quarter is about ten pixels wide on the screen. the pictures hold the finer slopes.
 export const quarter = 16,
@@ -46,6 +49,25 @@ export function landGrid({ bounds: [north, east, south, west], cells: [rows, col
 }
 
 export const key = (level, i, j) => ((level + 8) * 4096 + i) * 4096 + j;
+
+// the card has so many shelves for tiles. a tile that arrives takes a free one, or the one of the tile that nobody has looked
+// at for the longest time. what the last look has shown stays, and so does everything that has arrived after it.
+export function createShelves(count, tiles) {
+  const free = Array.from({ length: count }, (_, k) => count - 1 - k);
+  return function place(tile, look, now) {
+    if (!free.length) {
+      let oldest = null;
+      for (const one of tiles.values()) if (one.layer >= 0 && one.level < top && one.used < look && (!oldest || one.used < oldest.used)) oldest = one;
+      if (!oldest) return false;
+      tiles.delete(oldest.id);
+      free.push(oldest.layer);
+    }
+    tile.layer = free.pop();
+    // nobody has looked at it yet. without a date the next one would take its shelf at once.
+    tile.used = now;
+    return true;
+  };
+}
 
 // far.bin opens with the place of the tiles on the physics, then one bit for each tile of
 // the levels that travel in packs.

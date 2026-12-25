@@ -28,8 +28,9 @@ const joint = 0.12;
 
 // what a piece of road says about itself, besides its lanes, its kind and its deck.
 export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4, highway: 8 };
-// a road crosses over or under another one on a deck of its own.
-export const deckOf = (layer) => (layer > 0 ? 1 : layer < 0 ? 2 : 0);
+// a road crosses over or under another one on a deck of its own. the streets have nought, each level above them an odd number
+// and each one below them an even number.
+export const deckOf = (layer) => (layer > 0 ? 2 * layer - 1 : -2 * layer);
 // the lanes of a highway leave a shoulder at each side.
 export const laneOf = (width, lanes, highway) => (highway ? Math.min(3.6, (width - 0.45) / lanes) : width / lanes);
 
@@ -55,8 +56,9 @@ const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map((
 // between two junctions start and end. two roads meet where they share a point, and the
 // widest street that crosses there sets the gap, as it does for scene/build.py. nobody
 // stops on a highway. a part of a longer road brings its number and the metres before it.
-// the kind of a road can change from block to block: kindOf(road, from, to).
-export function roadRows(roads, kindOf = () => 0) {
+// the kind of a road can change from block to block: kindOf(road, from, to). nobody crosses where roads only join, split or
+// take another name, if the caller has no signals there either.
+export function roadRows(roads, kindOf = () => 0, joins = false) {
   const met = new Map(), key = ([x, z]) => pointKey(x, z);
   roads.forEach((road) => road.points.forEach((point, i) => {
     const at = key(point), here = met.get(at);
@@ -68,10 +70,15 @@ export function roadRows(roads, kindOf = () => 0) {
     const [[u, v]] = legs(points, i);
     return legs(other.points, k).some(([a, b]) => Math.abs(u * b - v * a) > 0.5);
   };
+  // everything that leaves this place runs on along the road.
+  const runsOn = (points, i, here) => {
+    const [[u, v]] = legs(points, i), arms = here.flatMap(([other, k]) => legs(other.points, k));
+    return arms.length < 4 && arms.every(([a, b]) => Math.abs(u * b - v * a) < 0.5);
+  };
   function crossed({ name, points }, i) {
     const here = met.get(key(points[i]));
     let width = 0;
-    if (here.length > 1)
+    if (here.length > 1 && !(joins && runsOn(points, i, here)))
       for (const meeting of here)
         if (meeting[0].points !== points && (meeting[0].name !== name || turns(points, i, meeting)))
           width = Math.max(width, meeting[0].width);
@@ -279,12 +286,14 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
 
 export function streetMap() {
   // most pieces near a square own nothing in it. keep the four that own the most.
-  const found = {}, votes = new Uint8Array(24), { texel } = streetSize;
+  const found = {}, votes = new Uint8Array(24), decks = new Set(), { texel } = streetSize;
   const table = cellTable(streetSize, beside, (rows, base, near, from, count, x, z) => {
     votes.fill(0);
+    decks.clear();
+    for (let k = 0; k < count; k++) decks.add(rows[base + (near[from + k] - 1) * rowWidth + 7] >> 11);
     for (let u = 0.5; u < texel; u++)
       for (let v = 0.5; v < texel; v++)
-        for (let deck = 0; deck < 3; deck++) {
+        for (const deck of decks) {
           const { row } = choose(rows, base, near, from, count, x + u, z + v, found, deck);
           if (row >= 0) votes[near.indexOf((row - base) / rowWidth + 1, from) - from]++;
         }

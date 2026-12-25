@@ -1,9 +1,11 @@
 """midtown street and plaza details. blender horizontal axes point south, east."""
 
+import itertools
 import math
 import random
 
 from shapely import LineString, Point, Polygon, union_all
+from shapely.geometry.polygon import orient
 
 
 def width(road):
@@ -68,9 +70,18 @@ def trees(city, plant):
 
 
 def ground(b, city):
-    # the floor ends with the streets of the city. the land of the region goes on around it, with its rivers.
-    b.surface("path", city.extent.difference(city.lake), -0.055, 3.5)
-    b.edges("concrete", city.lake, -0.88, 0)
+    # the floor ends with the streets of the city. the land of the region goes on around it, with its rivers. all streets here
+    # lie at one height, so a tunnel that comes from below the river goes on over a pier.
+    river = city.extent.intersection(city.lake).difference(city.tunnels.intersection(city.area))
+    b.surface("path", city.extent.difference(river), -0.055, 3.5)
+    border = city.extent.boundary.buffer(0.1)
+    for shape in city.parts(river):
+        # these walls face the water.
+        shape = orient(shape, -1)
+        for ring in (shape.exterior, *shape.interiors):
+            for start, end in itertools.pairwise(ring.coords):
+                if not border.contains(LineString([start, end])):
+                    b.wall("concrete", start, end, -0.88, 0, 3)
     b.surface("grass", city.parks.difference(city.asphalt), 0.012, 6)
     city.paths = union_all(
         [LineString(p).buffer(1.15) for p in city.data.get("paths", [])]

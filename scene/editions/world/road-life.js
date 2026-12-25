@@ -7,6 +7,7 @@ import { splitWheels } from "./wheels.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad } from "./open-road.js";
 import { place } from "./location.js";
+import { lifted, roofed } from "./decks.js";
 import { canvasMap } from "./surfaces.js";
 import { sunlight } from "./time.js";
 
@@ -179,7 +180,6 @@ function neighborhood(pose, roads, data, clear) {
           u = line[k + 2],
           v = line[k + 3];
         if (
-          layer < 0 ||
           Math.max(x, u) < pose.x - reach ||
           Math.min(x, u) > pose.x + reach ||
           Math.max(z, v) < pose.z - reach ||
@@ -196,6 +196,9 @@ function neighborhood(pose, roads, data, clear) {
           width,
           layer,
           bridge: sf && roads.highways?.replaces(r, k),
+          // a ramp, a bridge or a tunnel, and a stretch of road with a roof.
+          lifted: lifted(data.roads.at(r), k),
+          deep: roads.rise(r, k, 0.5) < roofed,
           trafficSpeed: roads.neighborhoods?.trafficSpeed(r),
           one,
           x,
@@ -222,7 +225,8 @@ function neighborhood(pose, roads, data, clear) {
         if (!one) connect(end, start, -1);
       }
     }
-  const available = (x, z) => roads.gap(x, z) > 6 && !clear(x, z);
+  // an aircraft needs its runway for itself, and not the tunnel below it.
+  const available = (x, z, deep) => roads.gap(x, z) > 6 && (deep || !clear(x, z));
   return { near: [...segments.values()].sort((a, b) => a.distance - b.distance), graph, blocks, available, open };
 }
 
@@ -254,7 +258,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   const lamps = new T.MeshBasicMaterial({ toneMapped: false });
   const unit = new T.Object3D(),
     color = new T.Color();
-  const capacity = place.openRoad ? 40 : 16;
+  // so many cars drive around the player, and as many can still be on their way in a tunnel that the player has just left.
+  const crowd = place.openRoad ? 40 : 16, capacity = 2 * crowd;
   function batch(geometry, material, n) {
     const mesh = new T.InstancedMesh(geometry, material, n);
     mesh.count = 0;
@@ -352,7 +357,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     let signs = 0;
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
-      if (s.layer || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
+      if (s.layer || s.lifted || s.bridge || roads.neighborhoods?.residential(s.r, s.k) || s.width < 5.1) continue;
       // in the foothills the highway has open shoulders.
       if (place.openRoad?.(s.name, s.z)) continue;
       const { dx, dz, width } = s;
@@ -367,13 +372,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
           z = s.z + d * dz + dx * offset;
         if ((x - poseX) ** 2 + (z - poseZ) ** 2 > 270 ** 2 || !available(x, z)) continue;
         if (sites.some((p) => (x - p[0]) ** 2 + (z - p[1]) ** 2 < 9 ** 2)) continue;
-        if (
-          near.some(
-            (t) =>
-              t !== s && (!t.layer || t.bridge) && dist2(t, x, z) < (t.bridge ? 14 : t.width / 2 + 1) ** 2,
-          )
-        )
-          continue;
+        // nothing stands on another road, below a bridge or in the open way to a tunnel.
+        if (near.some((t) => t !== s && !t.deep && dist2(t, x, z) < (t.bridge ? 14 : t.width / 2 + (t.lifted ? 2 : 1)) ** 2)) continue;
         if (
           blocks.some(([u, v, w, l, , a]) => {
             const c = Math.cos(a),
@@ -485,45 +485,56 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     }
     return pace * factor;
   }
+  // how high it stands, and how far that is from the ground.
+  function stand(v) {
+    v.y = roads.paving(v.on, v.x, v.z);
+    v.rise = v.y - height(v.x, v.z);
+    return v;
+  }
+  function car(lane, d) {
+    const id = ++serial;
+    return stand({ ...point(lane, d, id), id, lane, on: lane.s, d, speed: cruise(lane, d, id), yaw: Math.atan2(lane.dx, lane.dz) });
+  }
   // on a highway the cars are spread over all of the road that a driver sees. a new one comes in at its far end.
   function fill(pose, target, initial) {
     const share = target / ((4 * distant) / 62), count = [0, 0];
     for (const v of vehicles) count[+(v.lane.dz > 0)]++;
     for (const s of local.near.filter((s) => s.open).sort((a, b) => (Math.imul(a.id + serial, 0x9e3779b1) >>> 8) - (Math.imul(b.id + serial, 0x9e3779b1) >>> 8)))
       for (let d = (s.id % 47) + 1; d < s.length; d += 62) {
-        const id = serial + 1, p = point(s.forward, d, id), away = Math.hypot(p.x - pose.x, p.z - pose.z), side = +(s.dz > 0);
+        const p = point(s.forward, d, serial + 1), away = Math.hypot(p.x - pose.x, p.z - pose.z), side = +(s.dz > 0);
         if (count[side] >= target / 2 || away > distant - 20 || away < (initial ? 26 : distant - 260) || !local.available(p.x, p.z)) continue;
-        if (initial && (Math.imul(id * 31 + s.id, 0x7feb352d) >>> 0) / 2 ** 32 > share) continue;
+        if (initial && (Math.imul((serial + 1) * 31 + s.id, 0x7feb352d) >>> 0) / 2 ** 32 > share) continue;
         if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 36 ** 2)) continue;
-        serial = id;
         count[side]++;
-        vehicles.push({ ...p, id, lane: s.forward, d, speed: cruise(s.forward, d, id), yaw: Math.atan2(s.dx, s.dz) });
+        vehicles.push(car(s.forward, d));
       }
   }
-  function populate(pose, target, initial) {
-    if (local.open) return fill(pose, Math.min(capacity, Math.round(2.4 * target)), initial);
+  // nobody in the street sees the cars of a tunnel, and nobody in the tunnel those of the street. so each of the two has its own.
+  function populate(pose, target, initial, below) {
+    if (local.open) return fill(pose, Math.min(crowd, Math.round(2.4 * target)), initial);
+    let many = 0;
+    for (const v of vehicles) if (v.lane.s.deep === below) many++;
     for (const s of local.near) {
-      if (vehicles.length >= target || s.distance > 245 ** 2) break;
-      if (!s.forward) continue;
+      if (many >= target || s.distance > 245 ** 2) break;
+      if (!s.forward || s.deep !== below) continue;
       for (const lane of [s.forward, s.reverse]) {
         if (!lane) continue;
-        for (let d = (s.id % 17) + 1; d < s.length && vehicles.length < target; d += 62) {
+        for (let d = (s.id % 17) + 1; d < s.length && many < target; d += 62) {
           const p = point(lane, d, serial + 1);
           const range = (p.x - pose.x) ** 2 + (p.z - pose.z) ** 2;
-          if (range < (initial ? 22 : 92) ** 2 || range > 250 ** 2 || !local.available(p.x, p.z)) continue;
-          if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 17 ** 2)) continue;
-          const id = ++serial;
-          const speed = cruise(lane, d, id);
-          vehicles.push({ ...p, id, lane, d, speed, yaw: Math.atan2(lane.dx, lane.dz) });
+          if (range < (initial ? 22 : 92) ** 2 || range > 250 ** 2 || !local.available(p.x, p.z, s.deep)) continue;
+          if (vehicles.some((v) => v.lane.s.deep === below && (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 17 ** 2)) continue;
+          vehicles.push(car(lane, d));
+          many++;
         }
       }
     }
   }
-  function advance(v, dt, pose) {
-    let speed = Math.min(cruise(v.lane, v.d, v.id), follow(v, pose, local.open));
+  function advance(v, dt, player) {
+    let speed = Math.min(cruise(v.lane, v.d, v.id), follow(v, player, local.open));
     // near the end of its piece of road it also looks along the next one, as if it already drove there.
     const rest = v.lane.s.length - v.d, next = rest < 32 && continuation(v.lane, local.graph);
-    const soon = next && { ...point(next, -rest, v.id), lane: next };
+    const soon = next && { ...v, ...point(next, -rest, v.id), lane: next };
     for (const other of vehicles) {
       if (other === v) continue;
       speed = Math.min(speed, follow(v, other, local.open), soon ? follow(soon, other, local.open) : Infinity);
@@ -548,14 +559,15 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     // stands there with all four wheels, and its springs take the edge between the two.
     const behind = v.d + (v.x - p.x) * v.lane.dx + (v.z - p.z) * v.lane.dz < 0;
     v.on = (behind && v.last) || v.lane.s;
+    stand(v);
     const lean = (a, b) => Math.atan2(roads.paving(v.on, v.x + a, v.z + b) - roads.paving(v.on, v.x - a, v.z - b), 2);
     const settle = (now, to) => (now == null ? to : now + (to - now) * ease);
     v.pitch = settle(v.pitch, lean(Math.sin(v.yaw), Math.cos(v.yaw)));
     v.roll = settle(v.roll, lean(Math.cos(v.yaw), -Math.sin(v.yaw)));
-    return (v.x - pose.x) ** 2 + (v.z - pose.z) ** 2 < (local.open ? distant : 285) ** 2 && local.available(v.x, v.z);
+    return (v.x - player.x) ** 2 + (v.z - player.z) ** 2 < (local.open ? distant : 285) ** 2 && local.available(v.x, v.z, v.lane.s.deep);
   }
   function draw(v, dark) {
-    const { id, x, z, yaw, roll } = v, pitch = -v.pitch, y = roads.paving(v.on, x, z) + 0.04;
+    const { id, x, z, yaw, roll } = v, pitch = -v.pitch, y = v.y + 0.04;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
     if (aroundEye(x, y, z, dx, dz, 2.8, 1.35)) return;
@@ -585,14 +597,14 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   );
   let stale = false;
   function update(pose, dt, hour, flight, activity) {
+    const player = pose && { x: pose.x, z: pose.z, y: pose.roadY, rise: pose.roadY - height(pose.x, pose.z) }, below = player?.rise < roofed;
     root.visible =
       !!pose &&
       !signal?.aborted &&
       !flight &&
       !pose.room &&
-      !pose.tunnel &&
       roads.gap(pose.x, pose.z) > 0 &&
-      !clear(pose.x, pose.z);
+      (below || !clear(pose.x, pose.z));
     if (!root.visible) {
       local = null;
       vehicles.length = 0;
@@ -617,14 +629,14 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     tick -= dt;
     if (tick <= 0) {
       const target = Math.min(16, Math.max(0, Math.round(14 * (activity?.traffic ?? 1))));
-      populate(pose, target, initial);
+      populate(pose, target, initial, below);
       tick = 0.82;
     }
     const moving = [...fleet, contact];
     for (const mesh of moving) mesh.count = 0;
     for (let i = vehicles.length - 1; i >= 0; i--) {
       const v = vehicles[i];
-      if (!advance(v, Math.min(0.1, Math.max(0, dt)), pose)) {
+      if (!advance(v, Math.min(0.1, Math.max(0, dt)), player)) {
         vehicles.splice(i, 1);
         continue;
       }

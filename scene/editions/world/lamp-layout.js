@@ -165,7 +165,7 @@ export function lampLayout(data, roads, height) {
           const px = u + nx * offset,
             pz = v + nz * offset;
           if (blocked(px, pz, r, layer)) continue;
-          const y = height(px, pz) + roads.rise(r, k, t, px, pz) + 0.12;
+          const y = roads.surface(r, k, t, px, pz) + 0.12;
           const size = width < 7 ? 0.85 : width < 12 ? 1 : 1.18;
           result.push({ x: px, y, z: pz, nx, nz, size, amber });
           break;

@@ -20,14 +20,14 @@ export function packSurvey({ roads, buildings, ...rest }, custom) {
   const step = (stream, value) => put(stream, value < 0 ? -2 * value - 1 : 2 * value);
   const numbers = (list) => new Map([...new Set(list)].map((entry, n) => [entry, n]));
   const names = numbers(roads.map(([name]) => name));
-  const kindOf = ([, width, layer, one]) => JSON.stringify([width, layer, one]);
+  const kindOf = ([, width, layer, one, , highs]) => JSON.stringify([width, layer, one, ...(highs ? [1] : [])]);
   const kinds = numbers(roads.map(kindOf));
   let south = 0,
     west = 0,
     points = 0;
   for (const road of roads) {
-    const [name, , , , line, ...more] = road;
-    if (more.length) throw Error(name + " has heights of its own, and only a strip can bring them");
+    const [name, , , , line, highs, banks] = road;
+    if (banks) throw Error(name + " stands on banks of earth, and only a strip can bring them");
     put("name", names.get(name));
     put("kind", kinds.get(kindOf(road)));
     put("count", line.length / 2);
@@ -44,6 +44,10 @@ export function packSurvey({ roads, buildings, ...rest }, custom) {
       step("wests", v - z);
       [x, z] = [u, v];
     }
+    highs?.forEach((high, n) => {
+      if (Math.abs(high) > 32767) throw Error(name + " is too far from the ground: " + high / 100 + " m");
+      step("highs", high - (highs[n - 1] ?? 0));
+    });
   }
   // the houses of a chunk follow each other. the chunks keep their order, and so do the houses in them.
   const { houses } = sortChunks({ roads, buildings, ...rest }, custom);

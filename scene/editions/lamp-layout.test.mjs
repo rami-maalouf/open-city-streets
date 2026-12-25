@@ -7,8 +7,9 @@ function fixture(roads, { blocks = [], homes = 8, gap = () => 100, rise = () => 
     for (let k = 0; k < roads[r][4].length - 2; k += 2) chunk.refs.push(r, k);
   // the houses of the town stand in the cell next to it.
   const town = { blocks: Array.from({ length: homes }, (_, i) => [25 * i, 700, 12, 12, 9, 0]), refs: [] };
-  const index = { highways, gap, rise, chunks: new Map([[0, chunk], [1, town]]) };
-  const layout = lampLayout({ roads }, index, (x, z) => x * 0.045 - z * 0.02);
+  const height = (x, z) => x * 0.045 - z * 0.02, surface = (r, k, t, x, z) => height(x, z) + rise(r, k, t, x, z);
+  const index = { highways, gap, rise, surface, chunks: new Map([[0, chunk], [1, town]]) };
+  const layout = lampLayout({ roads }, index, height);
   return { chunk, layout };
 }
 

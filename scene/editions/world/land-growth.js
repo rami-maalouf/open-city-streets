@@ -117,8 +117,11 @@ const grassShader = `${common}${seek}
     spot += across * position.x * .8 * step;
     vec3 foot, soil;
     float grass, slope;
-    bool there = stand(spot, foot, soil, grass, slope) && grass < 1.1;
+    // a side of a card where nothing grows has no height, but it still stands on the ground: a streak would hang down
+    // from there into a tunnel.
+    bool there = stand(spot, foot, soil, grass, slope);
     if (!there) foot = vec3(spot.x, cameraPosition.y - 3., spot.y);
+    there = there && grass < 1.1;
     float high = there ? grass * size * (1.1 + .9 * own.y) : 0.;
     vec3 at = foot;
     at.xz += (vec2(across.y, -across.x) * (own.z - .5) * .7 + breeze(foot.xz, tuft.w)) * high * along;

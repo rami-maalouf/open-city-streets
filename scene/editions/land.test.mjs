@@ -2,11 +2,34 @@ import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { open, reliefOf, row } from "./land-pack.mjs";
-import { crest, far, flaws, floorOver, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
+import { createShelves, crest, far, flaws, floorOver, landGrid, merges, pack, planar, posts, quarter, relief, samples, side, spare, survey } from "./world/land-grid.js";
 import { shadowEdge } from "./world/land-shade.js";
 import { createHorizon } from "./world/land-horizon.js";
 
 const scene = join(import.meta.dir, "..");
+
+// after a jump many tiles arrive between two looks at the land.
+test("a tile that has arrived keeps its place on the card until the next look", () => {
+  const tiles = new Map(), place = createShelves(4, tiles);
+  const add = (id, look, now) => {
+    const tile = { id, level: 0, layer: -1, used: 0 };
+    tiles.set(id, tile);
+    return place(tile, look, now) && tile;
+  };
+  const old = [1, 2, 3, 4].map((id) => add(id, 0, id));
+  expect(old.map(({ layer }) => layer)).toEqual([0, 1, 2, 3]);
+  // the last look at frame 9 has shown one of them.
+  old[1].used = 9;
+  const fresh = [5, 6, 7].map((id) => add(id, 9, 10));
+  expect(fresh.map(({ layer }) => layer)).toEqual([0, 2, 3]);
+  expect([...tiles.keys()]).toEqual([2, 5, 6, 7]);
+  // everything on the card is in the picture or has just come, so there is no room for another one.
+  expect(add(8, 9, 10)).toBe(false);
+  // the look at frame 11 has shown only one of them.
+  fresh[0].used = 11;
+  expect([9, 10, 11].map((id) => add(id, 11, 12).layer).sort()).toEqual([1, 2, 3]);
+});
+
 const cities = {
   beirut: { bounds: [-184320, -230400, 184320, 138240], cells: [2048, 2048], raw: "lebanon/lebanon-height.bin", hills: [-39637, -46940] },
   calgary: { bounds: [-22000, -24000, 27152, 25152], cells: [1024, 1024], raw: "calgary/region/world.bin", hills: [-4500, 19000] },
