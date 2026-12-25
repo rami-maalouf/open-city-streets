@@ -7,27 +7,33 @@ pub(super) struct Powertrain {
     pub(super) damage: f32,
 }
 
-// how a car turns and slides in the streets, against the sedan.
+// how a car drives in the streets. the first four compare it with the sedan.
+// pull and air give the real engine the pace of the street rules: its share
+// of thrust, and the drag that grows with the square of the speed.
 pub(super) struct Street {
     pub grip: f32,
     pub response: f32,
     pub brakes: f32,
     pub torque: f32,
+    pub pull: f32,
+    pub air: f32,
 }
 
 impl Powertrain {
     pub(super) fn street(&self) -> Street {
-        let (grip, response, brakes, torque) = match self.selection.split(',').next() {
-            Some("track") => (1.14, 1.11, 1.16, 1.39),
-            Some("gt") => (1.07, 1.06, 1.09, 1.24),
-            Some("trail") => (0.94, 0.87, 0.91, 0.87),
-            _ => (1., 1., 1., 1.),
+        let (grip, response, brakes, torque, pull, air) = match self.selection.split(',').next() {
+            Some("track") => (1.14, 1.11, 1.16, 1.39, 1.17, 0.00028),
+            Some("gt") => (1.07, 1.06, 1.09, 1.24, 1.02, 0.0006),
+            Some("trail") => (0.94, 0.87, 0.91, 0.87, 0.83, 0.0006),
+            _ => (1., 1., 1., 1., 0.9, 0.00092),
         };
         Street {
             grip,
             response,
             brakes,
             torque,
+            pull,
+            air,
         }
     }
 

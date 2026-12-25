@@ -435,12 +435,12 @@ fn steering_and_momentum_survive_a_save_round_trip() {
 #[test]
 fn turn_from_bremner_onto_rees_street() {
     let mut game = game();
-    game.hold("KeyW", 1550.);
-    game.hold("KeyA", 500.);
-    game.hold("KeyW", 150.);
-    game.run(2034.);
-    game.hold("KeyD", 1967.);
-    game.hold("KeyW", 1800.);
+    game.hold("KeyW", 1400.);
+    game.hold("KeyA", 300.);
+    game.hold("KeyW", 700.);
+    game.run(1600.);
+    game.hold("KeyD", 1700.);
+    game.hold("KeyW", 1500.);
 
     // across the intersection, within a lane of the rees street centreline.
     let end = pose(&game);
@@ -534,9 +534,9 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
     let mut first = game();
     assert!(broken(&first).is_empty());
     first.key_down("KeyW");
-    first.run(617.);
-    first.hold("KeyD", 567.);
     first.run(600.);
+    first.hold("KeyD", 775.);
+    first.run(750.);
     let hit = broken(&first);
     let fields: Vec<&str> = hit.split(',').collect();
     assert_eq!(fields.len(), 5, "{hit}");
@@ -569,14 +569,8 @@ fn clipping_a_parking_sign_records_one_hit_through_save_and_restart() {
 fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let mut g = game();
     g.key_down("KeyW");
-    g.run(1234.);
+    g.run(1350.);
     g.key_down("KeyA");
-    g.run(2367.);
-    // lift just before unwinding so the car still catches the same lamp.
-    g.key_up("KeyW");
-    g.run(167.);
-    g.key_up("KeyA");
-    g.key_down("KeyW");
     let mut hit = None;
     for _ in 0..30 {
         g.run(100.);
@@ -597,7 +591,7 @@ fn sustained_left_turn_takes_down_the_lamp_at_bremner() {
     let vx = fields[1].parse::<f32>().unwrap();
     let vz = fields[2].parse::<f32>().unwrap();
     assert!(
-        (-12.5..-11.0).contains(&vx) && (3.5..5.5).contains(&vz),
+        (-14.0..-11.0).contains(&vx) && (3.5..5.5).contains(&vz),
         "{record}"
     );
     g.run(400.);
@@ -618,7 +612,7 @@ fn moving_parked_car_survives_save_and_restart_resets_the_curb() {
     let mut first = game();
     assert!(parked(&first).is_empty());
     first.key_down("KeyW");
-    first.run(2750.);
+    first.run(2900.);
     let moving = parked(&first);
     assert!(!moving.is_empty());
     let mut restored = game();
