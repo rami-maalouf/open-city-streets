@@ -6,6 +6,8 @@ import { cityFiles, rehouse, rooflinesOf, wallsOf } from "../deck/cell-file.js";
 import { rowPage } from "../deck/cells.js";
 import { bays, dice, partStarts, readBuilding, shopsOf, wallParts } from "../deck/facade-parts.js";
 import toronto from "../deck/facades.json";
+import { facadeDetail } from "../deck/facades.js";
+import { Vector3 } from "../deck/three.js";
 import packed from "../deck/city/index.json";
 import { shape, writeModel } from "./pack/model.mjs";
 import { openCell } from "./pack/read.mjs";
@@ -84,7 +86,7 @@ const book = {
     { height: 0.8, width: 6, parts: [[0, 1, 0, 1, 0, 1.4, 2, 0.5]] },
   ],
   styles: [{ front: [0, 0, 0], middle: -1, side: 0, base: -1, cap: -1, top: 1, edge: 1, hang: [-1, 0], loose: 0 }],
-  streets: [{}, { wide: [2, 2, 2, 2], narrow: [3, 3, 3, 3], door: 3, single: 0, hang: [4, 1] }],
+  streets: [{}, { wide: [2, 2, 2, 2], narrow: [3, 3, 3, 3], door: 3, single: 0, hang: [4, 1], names: [4, 9] }],
 };
 
 test("every bay of a wall gets its parts, inside the wall and on the floors of the building", () => {
@@ -107,6 +109,37 @@ test("every bay of a wall gets its parts, inside the wall and on the floors of t
   expect(covered.rails[1].length / 2).toBe(10);
 });
 
+test("beside towers the search for balconies ends, and the player sees those in reach", () => {
+  // one wall of this tower has more than twice as many railings as there is room for.
+  const tower = Uint32Array.from([0, 0, 0, 0, ...row(0, 300, 780, 4.2, 255, 3)]), meshes = [];
+  let arrive;
+  const detail = facadeDetail({
+    buildings: { image: { data: tower } }, lamps: { shine() {} },
+    join: (...both) => meshes.push(...both), watch: (see) => (arrive = see),
+  }, { facades: { list: { ...book, boards: [], trades: [], notes: 0 } } });
+  const wall = new Float32Array([0, 10, 120, 0, 0, 780, 0]);
+  new Uint32Array(wall.buffer)[6] = (number(front, 40) << 16 | 1) >>> 0;
+  const heights = (eye) => {
+    detail.update(new Vector3(...eye));
+    const { instanceCount, attributes: { spot } } = meshes[1].geometry;
+    return Array.from({ length: instanceCount }, (_, i) => spot.getY(i));
+  };
+  const file = { x: 0, z: 0, walls: wall };
+  arrive(file, true);
+  const street = heights([60, 1.6, 20]);
+  expect(street.length % 40).toBe(0);
+  expect(Math.min(...street)).toBeCloseTo(4.2, 1);
+  expect(Math.max(...street)).toBeGreaterThan(1.6 + 92);
+  expect(Math.max(...street)).toBeLessThan(1.6 + 92 + 10);
+  // from the air the floors at the height of the eye have theirs, and the street has none.
+  const air = heights([60, 400, 20]);
+  expect(Math.min(...air)).toBeLessThan(400 - 92);
+  expect(Math.min(...air)).toBeGreaterThan(400 - 92 - 10);
+  // so many towers at one place fill the room, and the lowest floors come first.
+  arrive({ ...file, walls: Float32Array.from(Array(30).fill([...wall]).flat()) }, true);
+  expect(heights([60, 1.6, 20]).length).toBe(4000);
+});
+
 test("shops take two bays each and leave the middle one to the door", () => {
   const seen = [], wall = { ...readBuilding(Uint32Array.from(rows.flat()), 1), count: 7, kind: front, street: 1 };
   bays(book, wall, -1, (module, first, many) => seen.push([module, first, many]));
@@ -115,7 +148,7 @@ test("shops take two bays each and leave the middle one to the door", () => {
 
 test("a shop knows its place, its name and its lamps", () => {
   const list = Uint32Array.from(rows.flat()), wall = [10, 20, 15, 0, 0, 14.4], code = (number(front, 5) << 16 | 1) >>> 0;
-  const shops = shopsOf(wall, code, list, { ...book, modules: book.modules.map((m, i) => ({ ...m, room: i === 2 ? "shop" : undefined })), streets: [{}, { ...book.streets[1], names: [4, 9] }] });
+  const shops = shopsOf(wall, code, list, { ...book, modules: book.modules.map((m, i) => ({ ...m, room: i === 2 ? "shop" : undefined })) });
   expect(shops.map(({ x, z, u, v }) => [x, z, u, v])).toEqual([[10, 20, 6, 0], [19, 20, 6, 0]]);
   for (const { name, power, cool } of shops) {
     expect(name >= 4 && name < 13).toBe(true);
