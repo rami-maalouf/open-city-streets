@@ -75,7 +75,7 @@ async function check(browser, url, touch) {
       assert(await menu.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
       assert(await menu.locator(".menu-grid").evaluate(el =>
         el.clientWidth >= el.scrollWidth && el.clientHeight > 44 &&
-        [...el.children].every(button => button.scrollWidth <= button.clientWidth && button.offsetHeight >= 44)
+        [...el.querySelectorAll("button")].every(button => button.scrollWidth <= button.clientWidth && button.offsetHeight >= 44)
       ), "menu tile overflow at " + width + "x" + height);
       await click(menu.locator(".menu-close"));
       assert(await world.evaluate(el => el === document.activeElement));

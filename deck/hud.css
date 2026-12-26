@@ -16,7 +16,7 @@
     position: absolute;
     top: var(--hud-top) !important;
     height: 44px;
-    border-radius: 14px;
+    border-radius: 14px !important;
     padding: 0 10px !important;
     transition: background-color 120ms;
   }
@@ -318,22 +318,50 @@
   border-radius: 50%;
 }
 .menu-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow: auto;
   overscroll-behavior: contain;
-  gap: 9px;
-  padding: 16px;
+  padding: 4px 16px 16px;
   scroll-padding: 12px;
+}
+.menu-grid h3 {
+  margin: 14px 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9fb4c9;
+}
+/* a row always ends at the right side, whatever number of things a city has. */
+.menu-grid section > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .menu-grid button {
   position: relative;
+  flex: 1 1 calc((100% - 32px) / 5);
+  min-width: 0;
   flex-direction: column;
   gap: 9px;
   padding: 15px 5px 12px;
   font-size: 14px;
   font-weight: 550;
-  min-height: 90px;
+  min-height: 86px;
+}
+/* the settings are used less, so they take less room. */
+.menu-grid section:last-child button {
+  flex-basis: calc((100% - 16px) / 3);
+  flex-direction: row;
+  justify-content: start;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+}
+.menu-grid section:last-child svg {
+  width: 20px;
+  height: 20px;
+}
+.menu-grid section:last-child kbd {
+  position: static;
+  margin-left: auto;
 }
 .menu-grid button:disabled {
   color: #adc0d5;
@@ -382,14 +410,20 @@
 }
 @media (max-width: 565px) {
   .menu-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    padding: 10px;
+    padding: 0 12px 12px;
+  }
+  .menu-grid h3 {
+    margin-top: 12px;
   }
   .menu-grid button {
+    flex-basis: calc((100% - 16px) / 3);
     font-size: 13px;
     padding: 10px 3px;
-    min-height: 76px;
+    min-height: 74px;
+  }
+  .menu-grid section:last-child button {
+    flex-basis: calc((100% - 8px) / 2);
+    font-size: 14px;
   }
   .city-menu header {
     padding: 15px;
@@ -410,15 +444,29 @@
     font-size: 13px;
   }
   .menu-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 9px;
+    padding: 8px 10px;
+  }
+  /* on a low screen the rows alone show the groups. */
+  .menu-grid h3 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .menu-grid section + section {
+    margin-top: 8px;
+  }
+  .menu-grid section > div {
     gap: 6px;
   }
   .menu-grid button {
-    min-height: 57px;
+    flex-basis: calc((100% - 24px) / 5);
+    min-height: 56px;
     padding: 6px 4px;
     font-size: 13px;
     gap: 5px;
+  }
+  .menu-grid section:last-child button {
+    flex-basis: calc((100% - 12px) / 3);
+    min-height: 44px;
   }
   .menu-grid svg {
     width: 21px;
@@ -428,25 +476,6 @@
     padding: 0 12px 8px;
   }
 }
-.menu-grid button:last-child:nth-child(4n+1) {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  min-height: 44px;
-  padding: 6px;
-}
-@media (max-width: 565px) and (min-height: 511px) {
-  .menu-grid button:last-child:nth-child(4n+1):not(:nth-child(3n+1)) {
-    grid-column: auto;
-    flex-direction: column;
-  }
-}
-@media (max-height: 345px) {
-  .menu-grid button {
-    min-height: 54px;
-    padding-block: 4px;
-  }
-}
-
 /* keep the map, turn cue and speed clear of the chassis and both pedals.
    on shorter phones the map sits under the event shortcut instead. */
 @media (pointer: coarse) {
