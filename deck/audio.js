@@ -17,6 +17,7 @@ export function createAudio(button, signal) {
   let audio,
     ready,
     master,
+    world,
     output,
     motor,
     exhaust,
@@ -85,11 +86,14 @@ export function createAudio(button, signal) {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
     master.connect(limiter).connect(audio.destination);
+    // everything of the game itself. it steps back while another player speaks.
+    world = audio.createGain();
+    world.connect(master);
     output = audio.createGain();
     output.gain.value = 0;
-    output.connect(master);
+    output.connect(world);
     ambience = streetAudio(audio, output, signal);
-    radio.connect(audio, master);
+    radio.connect(audio, world);
     audio.addEventListener("statechange", reflect, { signal });
     const gain = (target = output) => {
       const node = audio.createGain();
@@ -423,6 +427,17 @@ export function createAudio(button, signal) {
     source.start(start);
     source.stop(start + duration + 0.02);
   }
+  // the voices of other players join after the sound of the game.
+  function voices() {
+    enable();
+    return audio && { audio, voices: master, game: world.gain };
+  }
+  // safari has one mode for a page that plays, and another for a page that also records.
+  function recording(on) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = on ? "play-and-record" : "playback";
+    } catch {}
+  }
   function countdown(go) {
     if (!settings.enabled || !audio) return;
     tone(go ? 1050 : 525, 0.057, audio.currentTime, go ? 0.55 : 0.18);
@@ -508,6 +523,8 @@ export function createAudio(button, signal) {
     },
     leaveStreet,
     setPaused,
+    voices,
+    recording,
     radio,
     get effectsLevel() {
       return settings.enabled && !paused && audio?.state === "running" ? settings.effects : 0;

@@ -16,21 +16,6 @@ export const place = {
   longitude: 55.2744,
   timeZone: "Asia/Dubai",
   startHour: 17.5,
-  // the car radio. the songs are the same in every city, under names from the place itself.
-  radio: {
-    brand: "CREEKSIDE",
-    names: { lounge: "Marina Lounge" },
-    songs: {
-      afterhours: [["Marina Glow", "Gulf Effect Club"], ["Last Abra", "Deira Blue"]],
-      junction: [["Westbound Glass", "Jebel North"], ["Warm Signal", "Velour Index"]],
-      islands: [["Jumeirah Point", "June Palm"], ["Lanterns on the Creek", "The Dhows"]],
-      boombap: [["Satwa Cypher", "Karama Crates"], ["Rewind Mile", "Al Quoz Tape"]],
-      dub: [["Creek Dub", "Harbour Selectors"], ["Al Wasl Riddim", "Desert Road Dub Crew"]],
-      lounge: [["Sunday Abra Bossa", "The Creekside Trio"], ["Dune Slow", "Mavis Lantern"]],
-      club: [["Red Line Drive", "Rashidiya Machine"], ["Blue Night Platform", "Trade Centre Circuit"]],
-    },
-    skyline: "M0 49V38h6v-8h5v12h5l1-11h3l1-11h2l1-9 1-8 1 8 1 9h2l1 11h3l1 12h5v-9h6v5h4q1-17 14-22v35h9V72H0",
-  },
   haze: 1.3e-4,
   mist: 5e-4,
   clouds: .44,

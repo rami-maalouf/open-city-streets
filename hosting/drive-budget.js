@@ -9,6 +9,9 @@ export function billingPeriod(now) {
 // ends and cloudflare bills the first $12.50 duration block.
 const maxMessages = 80_000_000 * 20;
 const maxHostMs = 750 * 3_600_000;
+// one voice for one listener moves about 50 kbit in a second, so 40,000 hours stay below the 1,000 gb
+// that the media relay moves for free in each month.
+const maxHeardMs = 40_000 * 3_600_000;
 
 export class DriveBudget {
   constructor(sql) {
@@ -16,6 +19,7 @@ export class DriveBudget {
     sql.exec(`CREATE TABLE IF NOT EXISTS drive_usage (
       period INTEGER PRIMARY KEY, messages INTEGER NOT NULL, host_ms INTEGER NOT NULL
     )`);
+    sql.exec("CREATE TABLE IF NOT EXISTS voice_usage (period INTEGER PRIMARY KEY, heard_ms INTEGER NOT NULL)");
   }
 
   // a district rpc counts as twenty inbound websocket messages. record the
@@ -29,6 +33,13 @@ export class DriveBudget {
           RETURNING messages, host_ms`, period, usage.messages + 20 * usage.requests, usage.hostMs).toArray()
       : this.sql.exec("SELECT messages, host_ms FROM drive_usage WHERE period = ?", period).toArray();
     return !row || (row.messages < maxMessages && row.host_ms < maxHostMs);
+  }
+
+  voice(now, heardMs) {
+    const [row] = this.sql.exec(`INSERT INTO voice_usage (period, heard_ms) VALUES (?, ?)
+      ON CONFLICT(period) DO UPDATE SET heard_ms = heard_ms + excluded.heard_ms
+      RETURNING heard_ms`, billingPeriod(now), heardMs).toArray();
+    return row.heard_ms < maxHeardMs;
   }
 }
 
