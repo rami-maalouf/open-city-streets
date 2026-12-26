@@ -221,7 +221,9 @@ impl Driver {
         self.ground.open();
         self.ground.receive(messages);
         self.settle();
-        self.highway != 0 || !self.visit.room.is_empty() || self.ground.covers(self.position)
+        self.highway != 0
+            || !self.visit.room.is_empty()
+            || (self.ground.covers(self.position) && self.ground.covers_year(self.position))
     }
 
     // a start can lie where the simulation has no map yet. look at it once the map is here.
@@ -268,13 +270,14 @@ impl Driver {
     // one kilometre per hour is one year: a car that stands is in the present, and one at 123 km/h
     // is in 1904. the city needs a moment to follow the speed.
     // held is a year that stays, so that somebody can stop and look around, or nought. the old city ends some
-    // way from its middle, and everybody comes back to the present there.
-    pub fn travel(&mut self, through_time: bool, held: f32, dt: f32) {
+    // way from its middle, and everybody comes back to the present there. a plane sees all of it, so in the air
+    // only the held year counts.
+    pub fn travel(&mut self, through_time: bool, held: f32, aloft: bool, dt: f32) {
         if !through_time {
             self.ground.year = 0.;
             return;
         }
-        let speed = if self.walking {
+        let speed = if self.walking || aloft {
             0.
         } else {
             self.velocity.length() * 3.6
@@ -287,7 +290,11 @@ impl Driver {
         } else {
             (PRESENT - speed).max(FIRST)
         };
-        let inside = ((OLD_CITY - self.position.distance(KING_AND_BAY)) / 250.).clamp(0., 1.);
+        let inside = if aloft {
+            1.
+        } else {
+            ((OLD_CITY - self.position.distance(KING_AND_BAY)) / 250.).clamp(0., 1.)
+        };
         let want = PRESENT - (PRESENT - there) * inside;
         let year = &mut self.ground.year;
         *year += (want - *year) * (dt / (0.22 + dt));
@@ -950,7 +957,7 @@ mod tests {
             ..Driver::default()
         };
         let after = |d: &mut Driver, on, held| {
-            (0..240).for_each(|_| d.travel(on, held, 1. / 60.));
+            (0..240).for_each(|_| d.travel(on, held, false, 1. / 60.));
             d.year()
         };
         assert_eq!(after(&mut d, false, 0.), 0.);
@@ -963,6 +970,11 @@ mod tests {
         d.position = KING_AND_BAY;
         assert!((after(&mut d, true, 1927.) - 1927.).abs() < 0.1);
         assert_eq!(after(&mut d, true, 0.), 2027.);
+        // a plane has no speed limit for its year, and flies through it everywhere.
+        d.position = KING_AND_BAY + Vec2::Y * 9000.;
+        (0..240).for_each(|_| d.travel(true, 1927., true, 1. / 60.));
+        assert!((d.year() - 1927.).abs() < 0.1);
+        d.position = KING_AND_BAY;
         // nobody walks into another year.
         d.walking = true;
         d.velocity = Vec2::X * 5.;

@@ -409,6 +409,55 @@ enum Piece {
     Block(Block),
     Roofs(Roofs),
     Past(Past),
+    Eras(Eras),
+}
+
+// since when something stands on each square of a cell, for a plane in another year: runs of
+// [squares, year in which the roof of today came, height of an old house, year in which that left].
+struct Eras {
+    cell: Cell,
+    runs: Vec<(u32, [i32; 3])>,
+}
+
+impl Eras {
+    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        let mut r = Reader {
+            bytes,
+            corner: (0, 0),
+            place: (0, 0),
+        };
+        let (mut runs, mut end, mut era) = (Vec::new(), 0u32, [0i32; 3]);
+        while !r.bytes.is_empty() {
+            let run = u32::try_from(r.number()?).ok().filter(|&n| n > 0)?;
+            for value in &mut era {
+                *value = value.checked_add(r.number()?)?;
+            }
+            end = end.checked_add(run)?;
+            runs.push((end, era));
+        }
+        (end as usize <= ROOFS * ROOFS).then_some(Self { cell, runs })
+    }
+
+    // how high it is on a square in a year, from its height today.
+    fn roof(&self, square: usize, today: f32, year: f32) -> f32 {
+        let place = self
+            .runs
+            .partition_point(|&(end, _)| end as usize <= square);
+        let Some((_, [born, tall, gone])) = self.runs.get(place) else {
+            return today;
+        };
+        // a building needs some years for its way up, see deck/past-look.js.
+        let now = if *born == 0 || year > *born as f32 - 2.5 {
+            today
+        } else {
+            0.
+        };
+        if year < *gone as f32 {
+            now.max(*tall as f32)
+        } else {
+            now
+        }
+    }
 }
 
 impl Piece {
@@ -422,6 +471,7 @@ impl Piece {
             "ground" => Block::new(cell, &bytes).map(Self::Block),
             "roofs" => Roofs::new(cell, &bytes).map(Self::Roofs),
             "past" => Past::new(cell, &bytes).map(Self::Past),
+            "eras" => Eras::new(cell, &bytes).map(Self::Eras),
             _ => None,
         }
     }
@@ -533,6 +583,7 @@ impl Ground {
                     Piece::Roofs(roofs)
                 }
                 Some(Piece::Past(past)) if self.past(past.cell).is_none() => Piece::Past(past),
+                Some(Piece::Eras(eras)) if self.eras(eras.cell).is_none() => Piece::Eras(eras),
                 _ => continue,
             };
             if self.given.len() == KEEP {
@@ -573,6 +624,13 @@ impl Ground {
         })
     }
 
+    fn eras(&self, cell: Cell) -> Option<&Eras> {
+        self.read.iter().find_map(|piece| match piece {
+            Piece::Eras(eras) if eras.cell == cell => Some(eras),
+            _ => None,
+        })
+    }
+
     // the brick houses and the wooden poles near a place that stand in the year of the drive.
     pub fn old_houses(&self, p: Vec2) -> impl Iterator<Item = &[[f32; 2]; 4]> {
         let past = self.past(cell_of(p)).filter(|_| self.year > 0.);
@@ -597,14 +655,18 @@ impl Ground {
         self.year == 0. || self.year > PARKED
     }
 
-    // how high the city reaches at a place.
+    // how high the city reaches at a place, in the year of the drive.
     pub fn roof(&self, x: f32, z: f32) -> f32 {
         let cell = cell_of(Vec2::new(x, z));
         let square = |v: f32, edge: i32| ((v - edge as f32 * CELL) / ROOF) as usize;
         let place = square(x, cell.0).min(ROOFS - 1) * ROOFS + square(z, cell.1).min(ROOFS - 1);
         self.roofs(cell)
             .and_then(|roofs| roofs.heights.get(place))
-            .map_or(0., |&height| height.into())
+            .map_or(0., |&height| {
+                let today = f32::from(height);
+                let eras = self.eras(cell).filter(|_| self.year > 0.);
+                eras.map_or(today, |eras| eras.roof(place, today, self.year))
+            })
     }
 
     pub fn around(&self, p: Vec2) -> Option<Around<'_>> {
@@ -640,10 +702,16 @@ impl Ground {
 
     // whether everything is here that a step at this place can touch.
     pub fn covers(&self, p: Vec2) -> bool {
-        self.missing(p, NEED, |cell| {
-            self.block(cell).is_some() && (self.year == 0. || self.past(cell).is_some())
-        })
-        .is_empty()
+        self.missing(p, NEED, |cell| self.block(cell).is_some())
+            .is_empty()
+    }
+
+    // the same for what stands there in the year of the drive.
+    pub fn covers_year(&self, p: Vec2) -> bool {
+        self.year == 0.
+            || self
+                .missing(p, NEED, |cell| self.past(cell).is_some())
+                .is_empty()
     }
 
     // the same for a wing that comes this far before the next look. nothing stands above the
@@ -658,6 +726,14 @@ impl Ground {
     // what the page should send for a player on the ground.
     pub fn streets_ahead(&self, p: Vec2) -> Vec<Cell> {
         self.missing(p, AHEAD, |cell| self.block(cell).is_some())
+    }
+
+    // and what a pilot needs of another year. the plane goes on without it.
+    pub fn eras_ahead(&self, p: Vec2, height: f32) -> Vec<Cell> {
+        if self.year == 0. || height > TALLEST + 200. {
+            return Vec::new();
+        }
+        self.missing(p, SKY, |cell| self.eras(cell).is_some())
     }
 
     // and for a drive through time.
@@ -1033,5 +1109,21 @@ mod tests {
         // other cities may have none.
         let thin = || obstacles().filter(|o| o[2] < 0.21);
         assert!(thin().next().is_none() || thin().any(|o| !solid(&then, o)));
+    }
+
+    #[test]
+    fn a_plane_meets_only_the_roofs_of_its_year() {
+        let mut ground = Ground::default();
+        let cell = CITY[0].cell;
+        // four squares: a roof that nobody dates, one of 1976, one of 2015 in the place of an old house, and the rest.
+        let bytes = [2, 0, 0, 0, 2, 0xf0, 0x1e, 0, 0, 2, 78, 48, 0xb4, 0x1e];
+        assert_eq!(Eras::new(cell, &bytes).unwrap().runs.len(), 3);
+        ground.receive(&[format!("eras {} {} {}", cell.0, cell.1, base64(&bytes))]);
+        let eras = ground.eras(cell).unwrap();
+        let roofs = |year| [0, 1, 2, 3].map(|square| eras.roof(square, 90., year));
+        assert_eq!(roofs(2027.), [90.; 4]);
+        assert_eq!(roofs(1980.), [90., 90., 0., 90.]);
+        assert_eq!(roofs(1910.), [90., 0., 24., 90.]);
+        assert!(Eras::new(cell, &[1]).is_none() && Eras::new(cell, &[2, 0]).is_none());
     }
 }

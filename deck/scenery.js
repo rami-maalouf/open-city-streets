@@ -122,13 +122,19 @@ function unpacker(directory, city, signal) {
     jobs.clear();
   };
   signal.addEventListener("abort", () => worker.terminate(), { once: true });
-  return ({ name, kind, x, z }, pages, stop, extras) => new Promise((resolve, reject) => {
+  const unpack = ({ name, kind, x, z }, pages, stop, extras) => new Promise((resolve, reject) => {
     if (stop.aborted) return;
     const id = ++last;
     jobs.set(id, { resolve, reject });
     stop.addEventListener("abort", () => jobs.delete(id) && worker.postMessage({ cancel: id }), { once: true });
     worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, ...pages, ...extras });
   });
+  // the years of plain houses.
+  const date = (spots) => new Promise((resolve, reject) => {
+    jobs.set(++last, { resolve, reject });
+    worker.postMessage({ id: last, spots });
+  });
+  return Object.assign(unpack, { date });
 }
 
 // the pages of memory to set aside: all that shows from any one street, and the shells of the
@@ -431,6 +437,8 @@ export function createScenery({ index, directory }, {
       for (const mesh of [...meshes.values()]) add(mesh);
     },
     age,
+    // the years of plain houses far away, see deck/far-houses.js.
+    date: (spots) => unpack.date(spots).then(({ births }) => births),
     // take in meshes that another module fills with parts of the city. they get the same light and
     // weather.
     join(...added) {

@@ -150,23 +150,33 @@ function mount(world) {
   }
   // the old city of a drive through time, once somebody has started one, and the run that is on.
   let past, openPast, travelling = null, relaunch;
-  // a free drive through time. it steps aside while the player does something else, and comes back after that.
-  let roaming = false, yearHeld = false, journeyNow = null;
+  // a free drive or flight through time. it steps aside while the player does something else, and comes back
+  // after that. yearHeld is the year that somebody has chosen, or nought while the speed decides.
+  let roaming = false, yearHeld = 0, journeyNow = null, aloft = false;
   function followTime() {
-    const free = roaming && past && pose && !flight && !boat && !transit.active && !pose.room && !pose.carriageway &&
-      !races.closedRoad && !races.replay.active && el(".timing").hidden && el(".event-result").hidden;
-    const next = travelling ?? (free ? races.state.events.find(({ photos }) => photos) : null);
-    if (next === journeyNow && !!past?.free === !!(next && !travelling)) return;
+    const free = roaming && past && pose && !boat && !transit.active && !pose.room && (flight ? !film.active && !inbound?.watching :
+      !pose.carriageway && !races.closedRoad && !races.replay.active && el(".timing").hidden && el(".event-result").hidden);
+    const next = travelling ?? (free ? races.state.events.find(({ photos }) => photos) : null), flying = !!next && !!flight;
+    if (next === journeyNow && !!past?.free === !!(next && !travelling) && aloft === flying) return;
     if (!journeyNow !== !next) setPast(!!next);
     journeyNow = next;
-    if (yearHeld && (!next || travelling)) hold(false);
+    const landed = aloft && !flying;
+    aloft = flying;
     past?.open(next, !travelling);
+    // a plane flies in a chosen year, and that stays after the landing unless it is today.
+    if (flying) holdYear(yearHeld || everyYear);
+    else if (yearHeld && (!next || travelling || landed)) holdYear(next && landed && yearHeld < everyYear ? yearHeld : 0);
   }
-  function hold(on = !yearHeld) {
-    if (on && !past?.free) return;
-    setHeld((yearHeld = on) && pose.year);
-    past?.hold(on);
+  // the end of the present, see physics.rs.
+  const everyYear = 2027;
+  function holdYear(year) {
+    yearHeld = year;
+    setHeld(year && Math.round(year * 100) / 100);
+    past?.hold(year, aloft);
     schedule();
+  }
+  function hold() {
+    if (past?.free && !flight) holdYear(yearHeld ? 0 : pose.year);
   }
   function roam(on = !roaming) {
     if (on && !openPast("past")) {
@@ -506,7 +516,7 @@ function mount(world) {
     if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
     parking.follow(camera);
     const flying = props.update(driver, dt, camera);
-    const ageing = past?.update(driver, hour, dt, damage);
+    const ageing = past?.update(driver, hour, dt, damage, flight);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
     if (view.dataset.flying !== String(props.active)) view.dataset.flying = String(props.active);
@@ -1091,7 +1101,10 @@ function mount(world) {
     const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
     supply = supplyMap({
       pieces: index.pieces, directory, asked, signal,
-      other: { past: (cell) => import("./past.js").then(({ oldGround }) => oldGround(cell)) },
+      other: {
+        past: (cell) => import("./past.js").then(({ oldGround }) => oldGround(cell)),
+        eras: (cell) => import("./past.js").then(({ oldRoofs }) => oldRoofs(cell)),
+      },
     });
     supply();
     town = createTownMap({ index, directory, survey: city.survey, mobile, signal, changed: schedule });
@@ -1131,7 +1144,7 @@ function mount(world) {
         dispose: () => past?.dispose(),
         async load() {
           const { createPast } = await import("./past.js");
-          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal, hold: () => hold(), leave: () => roam(false) });
+          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, airspace: () => airspace, signal, hold, leave: () => roam(false), choose: holdYear });
         },
       },
       pause: curtain,
@@ -1296,6 +1309,7 @@ function mount(world) {
         instruments.setAirports(airports);
       }
       function dress(parts) {
+        past?.widen(parts);
         lighting.dress(parts);
         weather.dress(parts);
       }

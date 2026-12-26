@@ -7,8 +7,9 @@
 import * as T from "./three.js";
 import { photoAt } from "./events.js";
 import { oldTown, tower } from "./past-town.js";
-import { ageCorners, ageFilm, ageHeights, ageRows, film, present, year } from "./past-look.js";
+import { ageCorners, ageFar, ageFilm, ageHeights, ageRows, deepest, film, present, year } from "./past-look.js";
 import { say } from "./words.js";
+import { yearSlider } from "./year-slider.js";
 
 const { sin, cos, min, max, abs } = Math;
 const clamp = (v) => max(0, min(1, v));
@@ -55,7 +56,7 @@ const leaving = [
 ];
 const depth = 14;
 
-export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal, hold, leave }) {
+export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, airspace, signal, hold, leave, choose }) {
   const plates = Promise.all(Object.entries(prints).map(async ([taken, print]) => [+taken, await develop(print, signal)]));
   const [town, rows, albums] = await Promise.all([oldTown(signal), city.age(), plates]);
   signal.throwIfAborted();
@@ -69,13 +70,37 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   for (const name of ["facade-parts", "facade-rails"]) ageRows(scene.getObjectByName(name).material, rows);
   for (const { material } of lighting.heights) ageHeights(material);
   const ending = picture.age(ageFilm);
+  // the houses around the city and below a plane come with the first flight.
+  const dated = new Set();
+  function date(mesh) {
+    if (dated.has(mesh)) return;
+    dated.add(mesh);
+    const { geometry } = mesh, births = new T.InstancedBufferAttribute(new Float32Array(geometry.instanceCount * 2), 2);
+    geometry.setAttribute("birth", births);
+    geometry.addEventListener("dispose", () => dated.delete(mesh));
+    city.date(geometry.getAttribute("spot").data.array).then((years) => {
+      births.array.set(years);
+      births.needsUpdate = true;
+    }).catch((error) => signal.aborted || console.warn("the houses far away have no year", error));
+  }
+  let farthest;
+  function widen(parts) {
+    parts?.traverse(({ material }) => {
+      if (material?.name !== "far-houses" || farthest) return;
+      farthest = ageFar(material);
+    });
+    parts?.traverse((mesh) => mesh.material === farthest && farthest && date(mesh));
+  }
+  city.far.watch(date);
 
   film.print.value = albums[0][1].map;
   for (const { map } of pictures.values()) renderer.initTexture(map);
   town.show(present, false);
-  const known = [scene.getObjectByName("city"), scene.getObjectByName("facade-parts"), scene.getObjectByName("facade-rails")];
+  // the land of a flight may be here already, also while it is not in the scene.
+  widen(airspace());
+  const known = [airspace(), scene.getObjectByName("city"), scene.getObjectByName("facade-parts"), scene.getObjectByName("facade-rails")];
   const things = [];
-  for (const root of known) root.traverse((node) => node.isMesh && things.push(node));
+  for (const root of known) root?.traverse((node) => node.isMesh && things.push(node));
   warmup.pass([ending, ...lighting.heights], () => picture.draw(new T.Scene(), new T.PerspectiveCamera()));
   await Promise.all([city.join(...town.meshes), warmup.add(things)]);
   await warmup.through();
@@ -86,6 +111,7 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   ui.hidden = true;
   ui.innerHTML = `<div class="past-now"><output class="past-year" aria-label="Year"></output>
       <p class="past-hint"></p>
+      <div class="past-scale"></div>
       <div class="past-keys"><button type="button" class="past-hold" aria-pressed="false"><span>Hold the year</span> <kbd>X</kbd></button>
       <button type="button" class="past-leave">Back to today</button></div></div>
     <div class="past-print" role="status"><b></b><span></span></div>`;
@@ -93,6 +119,7 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   const hint = ui.querySelector(".past-hint"), pin = ui.querySelector(".past-hold");
   pin.onclick = () => hold();
   ui.querySelector(".past-leave").onclick = () => leave();
+  const slider = yearSlider(ui.querySelector(".past-scale"), { choose, signal, world: view.parentElement });
   const label = ui.querySelector(".past-year"), caption = ui.querySelector(".past-print"), [title, credit] = caption.children;
 
   let course = null, free = false, held = false, shaded = 0, measured = 0, stale = false, shown = null, told = null, until = 0;
@@ -175,14 +202,25 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
     get empty() {
       return !!course && year.value < 1986;
     },
-    hold(on) {
-      held = on;
-      pin.setAttribute("aria-pressed", String(on));
-      say(pin.firstElementChild, on ? "Let the year go" : "Hold the year");
+    // a year that stays, or nothing. a plane has no other kind.
+    hold(chosen, flying) {
+      held = !!chosen;
+      ui.classList.toggle("held", held);
+      ui.classList.toggle("flying", !!flying);
+      pin.setAttribute("aria-pressed", String(held));
+      say(pin.firstElementChild, held ? "Let the year go" : "Hold the year");
+      if (chosen) slider.show(chosen);
     },
+    slider,
+    // things of a flight, before the card gets them ready.
+    widen,
     // true while the picture still changes. driver is where the car stands, in the street or in a replay.
-    update(driver, hour, dt, broken) {
-      const now = course && driver.year ? driver.year : present;
+    update(driver, hour, dt, broken, flight) {
+      const now = course && driver.year ? driver.year : present, { plane } = film;
+      if (flight) plane.value.set(flight.x, flight.y, flight.z, flight.jet ? 34 : 18);
+      else plane.value.w = 0;
+      deepest.value = flight ? -0.8 : -1e4;
+      slider.play(dt);
       if (!course && year.value === present && !stale) return false;
       const time = performance.now();
       move(now, time);
@@ -194,29 +232,33 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
         film.car.value.set([driver.x, driver.z, sin(driver.heading), cos(driver.heading)]);
         const facing = [sin(driver.heading), -cos(driver.heading)], ahead = [tower.x - driver.x, tower.z - driver.z];
         const north = facing[0] * ahead[0] + facing[1] * ahead[1] > 0.75 * Math.hypot(...ahead);
-        hang(north ? photoAt(course, driver) : null, dt);
+        hang(north && !flight ? photoAt(course, driver) : null, dt);
         // the present counts to its end, see physics.rs.
         const text = String(shown?.year ?? Math.round(min(present - 1, now - 0.5)));
         say(label, text);
-        if (free) say(hint, held ? "The year stays while you look around" : now > 2020 ? "Drive faster to go further back" : "One km/h is one year");
+        if (free) say(hint, flight ? "Drag through the years, or press play" : held ? "The year stays while you look around" : now > 2020 ? "Drive faster to go further back" : "One km/h is one year");
       }
       return stale || film.flash.value > 0 || film.share.value > 0 || !!told;
     },
-    dispose: () => ui.remove(),
+    dispose() {
+      slider.dispose();
+      ui.remove();
+    },
   };
 }
 
-// what the simulation needs of the old city, by the cell.
-let ground;
-export async function oldGround(cell) {
-  ground ??= fetch(new URL("./past/ground.json", import.meta.url)).then((response) => {
-    if (!response.ok) throw Error("the old ground returned " + response.status);
+// what the simulation needs of the old city, by the cell: the walls on the ground, and the roofs for a plane.
+const sheets = {};
+const sheet = (name) => async (cell) => {
+  sheets[name] ??= fetch(new URL(`./past/${name}.json`, import.meta.url)).then((response) => {
+    if (!response.ok) throw Error(`the old ${name} returned ` + response.status);
     return response.json();
   });
   try {
-    return (await ground)[cell] ?? "";
+    return (await sheets[name])[cell] ?? "";
   } catch (error) {
-    ground = null;
+    sheets[name] = null;
     throw error;
   }
-}
+};
+export const oldGround = sheet("ground"), oldRoofs = sheet("eras");

@@ -2,43 +2,38 @@
 //
 // one number, the year, moves everything. a building sinks below the street in the year in which it was
 // not there yet. a brick house does the same after the year in which it was torn down.
+import { addCode } from "./layers.js";
 import * as T from "./three.js";
 
 const uniform = (value) => ({ value });
 export const present = 2027;
 export const year = uniform(present);
+// how deep something sinks at most. from the air the lake hides nothing below it, see deck/horizon.js, so there a
+// building ends just below its street.
+export const deepest = uniform(-1e4);
 
 const sinking = `
-  uniform float yearNow;
+  uniform float yearNow, deepest;
   float sunken(vec2 birth) { return birth.x < 1. ? 0. : birth.y * smoothstep(0., 1., clamp((birth.x - yearNow) / 5., 0., 1.)); }`;
 const byCorner = "attribute vec2 birth;" + sinking;
 const byRow = "uniform highp sampler2D rowBirths;" + sinking;
 const rowOf = "texelFetch(rowBirths, ivec2(code.x & 255u, code.x >> 8u & 255u), 0).xy";
 
-// put some code around what a material does already.
-function wrap(material, name, uniforms, change) {
-  const { onBeforeCompile } = material, key = material.customProgramCacheKey();
-  material.onBeforeCompile = function (shader, renderer) {
-    onBeforeCompile.call(this, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
-    change(shader);
-  };
-  material.customProgramCacheKey = () => key + "-" + name;
-  material.needsUpdate = true;
-  return material;
-}
-const sink = (material, name, uniforms, code, birth) => wrap(material, name, { yearNow: year, ...uniforms }, (shader) => {
+const sink = (material, name, uniforms, code, birth) => addCode(material, name, { yearNow: year, deepest, ...uniforms }, (shader) => {
   shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\n" + code)
-    .replace("#include <project_vertex>", `transformed.y -= sunken(${birth});\n#include <project_vertex>`);
+    .replace("#include <project_vertex>", `transformed.y = max(transformed.y - sunken(${birth}), min(transformed.y, deepest));\n#include <project_vertex>`);
   // the lines on the road are paint of the thirties, see deck/street-look.js.
   if (material.name === "asphalt") shader.fragmentShader = "#define PAST\nuniform float yearNow;\n" + shader.fragmentShader;
 });
 export const ageCorners = (material) => sink(material, "years", {}, byCorner, "birth");
 export const ageRows = (material, rowBirths) => sink(material, "row-years", { rowBirths: uniform(rowBirths) }, byRow, rowOf);
 
+// the plain houses below a plane, once their years are known.
+export const ageFar = (material) => sink(material, "far-years", {}, byCorner, "birth");
+
 // the map of heights that says where the sun reaches, see deck/daylight.js.
 export function ageHeights(material) {
-  Object.assign(material.uniforms, { yearNow: year });
+  Object.assign(material.uniforms, { yearNow: year, deepest });
   material.vertexShader = byCorner + material.vertexShader.replace("point = position;", "point = position;\n        point.y -= sunken(birth);")
     .replace("vec4(position,1.)", "vec4(point,1.)");
   material.needsUpdate = true;
@@ -48,17 +43,20 @@ export function ageHeights(material) {
 // looks: it keeps its colours. print is an old photograph, and place says where on the screen it lies.
 export const film = {
   yearNow: year, car: uniform(new Float32Array([0, 0, 0, 1])), day: uniform(1), flash: uniform(0),
+  // a plane instead of a car: its place, and metres around it. w is nought on the street.
+  plane: uniform(new T.Vector4(0, 0, 0, 0)),
   print: uniform(null), place: uniform(new Float32Array([0, 0, 1, 1])), share: uniform(0),
 };
 const develop = `
   uniform highp sampler2D depthNow;
   uniform highp mat4 backNow;
-  uniform highp vec4 frameNow, car, place;
+  uniform highp vec4 frameNow, car, place, plane;
   uniform float yearNow, flash, share, day;
   uniform sampler2D print;
   float since(float a, float b) { return clamp((a - yearNow) / (a - b), 0., 1.); }
   // colour fades, then it is grey, and then brown on a plate of glass, with a white sky.
   vec3 film(vec3 c) {
+    bool aloft = plane.w > 0.;
     if (yearNow > 2024.5 && flash <= 0. && share <= 0.) return c;
     highp vec2 p = at * frameNow.xy - .5, low = floor(p);
     vec2 f = vec2(p - low), beside = vec2(0.);
@@ -71,9 +69,9 @@ const develop = `
       w.xyz /= w.w;
       highp vec2 d = w.xz - car.xy;
       vec2 l = abs(vec2(dot(d, car.wz), dot(d, vec2(car.z, -car.w))));
-      if (z < 1. && l.x < 1.12 && l.y < 2.5 && w.y > .05 && w.y < 1.6) own += (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y);
+      if (z < 1. && (aloft ? distance(w.xyz, plane.xyz) < plane.w : l.x < 1.12 && l.y < 2.5 && w.y > .05 && w.y < 1.6)) own += (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y);
       if (i == 0) {
-        far = z < 1. ? length(d) : 1e6;
+        far = z < 1. ? aloft ? .16 * distance(w.xyz, plane.xyz) : length(d) : 1e6;
         ground = z < 1. ? w.y : 9.;
         beside = l;
       }
@@ -82,7 +80,7 @@ const develop = `
     float dust = since(1985., 1910.), pale = clamp((1955. - yearNow) / 45., 0., 1.);
     vec3 old = c;
     // the road becomes dry earth.
-    if (ground < .1 && ground > -1.) old = mix(old, vec3(.8, .74, .64) * (.38 + .62 * dot(old, vec3(.3333))), .6 * since(1936., 1912.));
+    if (!aloft && ground < .1 && ground > -1.) old = mix(old, vec3(.8, .74, .64) * (.38 + .62 * dot(old, vec3(.3333))), .6 * since(1936., 1912.));
     old = mix(old, vec3(dot(old, vec3(.2126, .7152, .0722))), grey);
     old = mix(old, vec3(dot(old, vec3(.393, .769, .189)), dot(old, vec3(.349, .686, .168)), dot(old, vec3(.272, .534, .131))), brown);
     old = (old - .5) * (1. + .14 * since(1950., 1910.)) + .5;
@@ -108,4 +106,3 @@ export function ageFilm(material, { depth, back, frame }) {
   material.fragmentShader = "#define PAST\n" + material.fragmentShader.replace("void main()", develop + "  void main()");
   material.needsUpdate = true;
 }
-export { wrap };

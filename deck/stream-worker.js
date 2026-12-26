@@ -71,8 +71,19 @@ async function open({ id, url, kind, x, z, vertexPages, cornerPages, rowPages, b
   }
 }
 
+// the years of plain houses, see deck/far-houses.js.
+async function date({ id, spots }) {
+  try {
+    const { yearsOfSpots } = await import("./past-worker.js");
+    send({ id, births: await yearsOfSpots(spots) });
+  } catch (error) {
+    postMessage({ id, error: String(error?.message ?? error) });
+  }
+}
+
 onmessage = ({ data }) => {
   if (data.streets) ({ copied, density, streets } = data);
+  else if (data.spots) date(data);
   else if (data.cancel) running.get(data.cancel)?.abort();
   else open(data);
 };

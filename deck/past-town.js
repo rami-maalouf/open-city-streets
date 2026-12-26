@@ -4,7 +4,8 @@
 // they stand and when they were torn down. old city hall has its true outline and its tower of 103.6 m.
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
-import { ageCorners, wrap, year } from "./past-look.js";
+import { addCode } from "./layers.js";
+import { ageCorners, deepest, year } from "./past-look.js";
 
 const { sin, cos, PI, hypot, min } = Math;
 // metres from the front of a house to its back.
@@ -126,7 +127,7 @@ function crowd() {
 }
 // the same lines move a shape in the picture and in the shadow.
 function moved(material, name, code, normal, uniforms = {}, pixels) {
-  return wrap(material, name, { yearNow: year, ...uniforms }, (shader) => {
+  return addCode(material, name, { yearNow: year, deepest, ...uniforms }, (shader) => {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\n" + code)
       .replace("#include <beginnormal_vertex>", normal).replace("#include <begin_vertex>", "vec3 transformed = stand(position);");
     if (pixels) shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + pixels)
@@ -142,7 +143,7 @@ function standing(shape, name, material, rows, width, names, code, normal, unifo
 const lotCode = `
   attribute vec4 lot, trade;
   attribute float side;
-  uniform float yearNow;
+  uniform float yearNow, deepest;
   varying vec3 brick;
   varying vec4 trader;
   float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -152,7 +153,7 @@ const lotCode = `
     bool open = normal.x > .5 ? mod(floor(trade.z / 8.), 2.) > .5 : normal.x < -.5 && trade.z > 15.5;
     brick = vec3(side == 1. && normal.x != 0. ? p.z * ${deep}. : p.x * trade.x, p.y * tall, open ? 3. : side);
     trader = vec4(trade.x, tall, mod(trade.z, 8.), .84 + .3 * chance(lot.yx));
-    return vec3(lot.x + along.x * p.x * trade.x - lot.z * p.z * ${deep}., p.y * tall - (1. - up) * (tall + .5), lot.y + along.y * p.x * trade.x - lot.w * p.z * ${deep}.);
+    return vec3(lot.x + along.x * p.x * trade.x - lot.z * p.z * ${deep}., max(p.y * tall - (1. - up) * (tall + .5), deepest), lot.y + along.y * p.x * trade.x - lot.w * p.z * ${deep}.);
   }`;
 const lotNormal = "vec3 objectNormal = vec3(lot.w * normal.x + lot.z * normal.z, normal.y, -lot.z * normal.x + lot.w * normal.z);";
 // brick.z says which side it is: nought the front, one a bare wall, two the roof, three a wall with windows.
@@ -192,7 +193,7 @@ function brickHouses(rows) {
 const poleCode = `
   attribute vec4 lot;
   attribute float side;
-  uniform float yearNow;
+  uniform float yearNow, deepest;
   vec3 stand(vec3 p) {
     vec2 way = lot.zw - lot.xy;
     float l = length(way), gone = 14. * smoothstep(1919., 1926., yearNow);
@@ -205,7 +206,7 @@ const poleCode = `
       at += right * thick;
       low -= thick * .7;
     }
-    return vec3(at.x, p.y - low - gone, at.y);
+    return vec3(at.x, max(p.y - low - gone, deepest), at.y);
   }`;
 // the lamp of today that stands in the place of each pole, so the two fall together.
 function poles(numbers) {

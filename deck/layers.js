@@ -39,6 +39,22 @@ export function addLayer(material, name, uniforms, change) {
   };
 }
 
+// put more code behind everything that a material does, also when it runs a shader of its family. the layers stay
+// known, so none of them comes a second time.
+export function addCode(material, name, uniforms, change) {
+  const { onBeforeCompile } = material, key = material.customProgramCacheKey, record = records.get(material);
+  const run = function (shader, renderer) {
+    onBeforeCompile.call(this, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    change(shader);
+  };
+  if (record?.run === onBeforeCompile) records.set(material, { ...record, bare: false, run });
+  material.onBeforeCompile = run;
+  material.customProgramCacheKey = () => key.call(material) + "-" + name;
+  material.needsUpdate = true;
+  return material;
+}
+
 // true when a material has no code of its own, and no other layers than these.
 export function onlyLayers(material, names) {
   if (material.onBeforeCompile === nothing) return material.customProgramCacheKey === noName;

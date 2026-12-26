@@ -446,6 +446,12 @@ fn inside(p: Vec2) -> bool {
     (north..south).contains(&p.x) && (east..west).contains(&p.y)
 }
 
+// where a plane is and how high, while somebody flies.
+pub(super) fn aloft(w: &World) -> Option<(Vec2, f32)> {
+    let flight = w.resource::<Flight>();
+    flight.active.then_some((flight.position, flight.altitude))
+}
+
 // the parts of the map that the page should send now, on the ground and for a plane.
 pub(super) fn wanted(w: &World) -> [String; 2] {
     let driver = w.resource::<super::Driver>();

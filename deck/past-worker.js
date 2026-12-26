@@ -1,14 +1,64 @@
 // find the year in which every corner of a cell was built, away from the page. deck/stream-worker.js
 // asks this only during a drive through time.
 //
-// scene/past.mjs has drawn the buildings of the city into a map with one building per metre.
+// scene/past.mjs has drawn the buildings of the city into a map with one building per metre. each cell of it
+// is unpacked when somebody needs it, and the last ones stay.
+import { cellOf, cellSize } from "./cells.js";
+
 let atlas;
+const unpack = async (bytes) =>
+  new Uint16Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 async function openAtlas() {
   const response = await fetch(new URL("./past/years.bin", import.meta.url));
   if (!response.ok) throw Error("the years of the buildings returned " + response.status);
-  const plain = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(plain, 0, 256)));
-  return { ...head, table: new Uint16Array(plain, 256, head.rows * 3), map: new Uint16Array(plain, 256 + head.rows * 6) };
+  const packed = new Uint8Array(await response.arrayBuffer()), start = 4 + new DataView(packed.buffer).getUint32(0, true);
+  const { rows, cells } = JSON.parse(new TextDecoder().decode(packed.subarray(4, start))), sheets = new Map(), first = start + rows;
+  function sheet(key) {
+    let found = sheets.get(key);
+    sheets.delete(key);
+    if (!found) {
+      const place = cells[key];
+      found = place ? unpack(packed.subarray(first + place[0], first + place[0] + place[1])) : Promise.resolve(null);
+      if (sheets.size >= 24) sheets.delete(sheets.keys().next().value);
+    }
+    sheets.set(key, found);
+    return found;
+  }
+  return { table: await unpack(packed.subarray(start, first)), sheet };
+}
+const opened = () => (atlas ??= openAtlas().catch((error) => {
+  atlas = null;
+  throw error;
+}));
+// the number of the building at a place, for all places in this box. nought is open ground.
+async function buildingsIn([north, east, south, west]) {
+  const { table, sheet } = await opened(), here = new Map(), jobs = [];
+  for (let i = cellOf(north); i <= cellOf(south); i++) for (let j = cellOf(east); j <= cellOf(west); j++)
+    jobs.push(sheet(i + "_" + j).then((map) => map && here.set(i * 4096 + j, map)));
+  await Promise.all(jobs);
+  return { table, at(x, z) {
+    const i = cellOf(x), j = cellOf(z), map = here.get(i * 4096 + j);
+    return map ? map[Math.floor(x - i * cellSize) * cellSize + Math.floor(z - j * cellSize)] : 0;
+  } };
+}
+
+// the same for the plain houses that stand in for the rest of the city below a plane, see deck/far-houses.js.
+// spots has eight numbers for each: its place first, and its height in the seventh. beyond the map of the
+// buildings a year is a guess: the suburbs came after the war, and their towers later.
+export async function yearsOfSpots(spots) {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < spots.length; i += 8) {
+    const x = spots[i], z = spots[i + 2];
+    box.splice(0, 4, Math.min(box[0], x), Math.min(box[1], z), Math.max(box[2], x), Math.max(box[3], z));
+  }
+  const { table, at } = await buildingsIn(box), births = new Float32Array(spots.length / 4);
+  for (let i = 0; i < spots.length; i += 8) {
+    const x = spots[i], z = spots[i + 2], high = spots[i + 6] + Math.abs(spots[i + 7]), house = at(x, z);
+    const chance = (Math.imul(Math.round(x * 7), 0x9e3779b1) ^ Math.imul(Math.round(z * 7), 0x85ebca77)) >>> 0;
+    const [first, span] = high > 25 ? [1964, 50] : high > 12 ? [1950, 60] : [1925, 60];
+    births.set([house ? table[house * 3] : Math.round(first + (chance / 2 ** 32) * span), Math.ceil(high) + 2], i / 4);
+  }
+  return births;
 }
 
 // these lie on the ground, and it stays.
@@ -21,15 +71,15 @@ const count = (part) => part.counts.flat().reduce((sum, n) => sum + Math.max(0, 
 // corners has the year and the depth to which its house sinks, for each vertex. rows has the same for
 // each row of the ordinary buildings. nought is something without a year.
 export async function yearsOf({ parts, corners, codes, normals, rows }, metres) {
-  const { x0, z0, wide, high, table, map } = await (atlas ??= openAtlas().catch((error) => {
-    atlas = null;
-    throw error;
-  }));
+  let [north, east, south, west] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < metres.length; i += 3) {
+    north = Math.min(north, metres[i]);
+    south = Math.max(south, metres[i]);
+    east = Math.min(east, metres[i + 2]);
+    west = Math.max(west, metres[i + 2]);
+  }
+  const edge = rings.at(-1) + 1, { table, at } = await buildingsIn([north - edge, east - edge, south + edge, west + edge]);
   const total = metres.length / 3, solid = new Uint8Array(total), sure = new Uint8Array(total), owned = new Uint8Array(total);
-  const at = (x, z) => {
-    const r = Math.floor(x - x0), c = Math.floor(z - z0);
-    return r < 0 || c < 0 || r >= high || c >= wide ? 0 : map[r * wide + c];
-  };
   const height = (house) => table[house * 3 + 1], ten = (n) => (n << 22 >> 22) / 511;
   // the house behind a wall, some metres in.
   function behind(v, inward) {

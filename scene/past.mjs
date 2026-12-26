@@ -3,18 +3,21 @@
 //   bun scene/past.mjs [--check]
 //
 // it writes deck/past/. the game asks for these files only when somebody starts the run.
-//   years.bin   a header, a row for each building [year, height, known], and a map with one building per metre
+//   years.bin   a header, a row for each building [year, height, known], and a map with one building per metre in cells
 //   town.bin    a brick house in each row: x, z, the way it faces, width, floors, style with open walls, torn down in
 //   poles.bin   a wooden pole in each row: x, z, the place of the next one, the street lamp that stands there today
 //   ground.json what a car can touch of both, for the simulation. logic/src/ground.rs reads these bytes
+//   eras.json   for a plane: since when something stands on each square of four metres, and the brick houses there
 //   hall.json   the outline of old city hall. the map of today leaves it out, because it has a courtyard
 //
 // scene/past/years.json has the recorded years: the heritage register of toronto, openstreetmap, wikidata and wikipedia.
 // every other year is a guess, from the look of the building in looks.json or from its height. the brick houses are
 // stand-ins, because no map in the game knows the houses that were torn down.
 import { join } from "node:path";
-import { cellOf } from "../deck/cells.js";
+import { pieceFile, readText } from "../deck/cell-file.js";
+import { cellOf, cellSize } from "../deck/cells.js";
 import { writer } from "./pack/ground.mjs";
+import { readRoofs, square } from "./pack/roofs.mjs";
 
 const { max, min, hypot, round, floor, ceil, abs, sign } = Math;
 const here = import.meta.dir, json = (path) => Bun.file(join(here, path)).json();
@@ -27,7 +30,8 @@ let seed = 7;
 const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 // the map of the buildings. x runs south and z west, as in the game. the records count z to the east.
-const x0 = -4300, z0 = -2300, wide = 4400, high = 5000;
+// it covers whole cells, as far as the city goes.
+const x0 = -16 * cellSize, z0 = -7 * cellSize, wide = 12 * cellSize, high = 18 * cellSize;
 const map = new Uint16Array(wide * high), rows = [[0, 0, 0]];
 const spot = (x, z) => {
   const r = floor(x - x0), c = floor(z - z0);
@@ -66,8 +70,25 @@ for (const house of houses) {
   const known = house.id === "hall" ? 1899 : years[house.id], n = rows.push([known ?? guess(house), ceil(house.top) + 9, known ? 1 : 0]) - 1;
   fill(house.points, (at) => (map[at] = n));
 }
-const head = Buffer.from(JSON.stringify({ x0, z0, wide, high, rows: rows.length }).padEnd(256));
-files["years.bin"] = Bun.gzipSync(Buffer.concat([head, Buffer.from(Uint16Array.from(rows.flat()).buffer), Buffer.from(map.buffer)]), { level: 9 });
+// each cell is packed alone, so the game only unpacks those around the player.
+const sheets = [], places = {};
+let end = 0;
+for (let i = 0; i < high / cellSize; i++) for (let j = 0; j < wide / cellSize; j++) {
+  const sheet = new Uint16Array(cellSize ** 2);
+  for (let r = 0; r < cellSize; r++) {
+    const from = (i * cellSize + r) * wide + j * cellSize;
+    sheet.set(map.subarray(from, from + cellSize), r * cellSize);
+  }
+  if (!sheet.some(Boolean)) continue;
+  const bytes = Bun.gzipSync(new Uint8Array(sheet.buffer), { level: 9 });
+  places[`${x0 / cellSize + i}_${z0 / cellSize + j}`] = [end, bytes.length];
+  end += bytes.length;
+  sheets.push(bytes);
+}
+const table = Bun.gzipSync(new Uint8Array(Uint16Array.from(rows.flat()).buffer), { level: 9 });
+const head = Buffer.from(JSON.stringify({ rows: table.length, cells: places })), length = Buffer.alloc(4);
+length.writeUInt32LE(head.length);
+files["years.bin"] = Buffer.concat([length, head, table, ...sheets]);
 const yearAt = (at) => (at < 0 ? 0 : rows[map[at]][0]);
 
 // what the ground is already used for. a street with its pavements is no place for a house.
@@ -213,6 +234,48 @@ files["ground.json"] = Buffer.from(JSON.stringify(Object.fromEntries([...cells].
   }
   return [key, Buffer.from(bytes).toString("base64")];
 }))));
+
+// what a plane can hit. today's roofs come from the packed city, and each square of them belongs to the building there
+// that is high enough, or to the next one: some towers are models that stand a little outside their outline.
+const city = join(here, "../deck/city/"), { pieces } = await Bun.file(city + "index.json").json(), side = cellSize / square, eras = {};
+const brick = new Map(), rings = [0, 3, 5, 8, 11, 15, 20, 26];
+const lay = (points, tall, gone) => {
+  const xs = points.map(([x]) => x), zs = points.map(([, z]) => z);
+  for (let u = floor(min(...xs) / square); u <= floor(max(...xs) / square); u++) for (let v = floor(min(...zs) / square); v <= floor(max(...zs) / square); v++) {
+    const key = u * 65536 + v;
+    if (!(brick.get(key)?.[0] >= tall)) brick.set(key, [tall, gone]);
+  }
+};
+for (const [x, z, nx, nz, w, floors, , gone] of town)
+  lay([[-1, 0], [1, 0], [1, deep], [-1, deep]].map(([s, d]) => [x + (nz * s * w) / 2 - nx * d, z - (nx * s * w) / 2 - nz * d]), ceil(5.8 + floors * 3.75), gone);
+// old city hall is not on the map of today, so it stands in every year.
+lay(hall.find(({ role }) => role === "outer").points, 41, 3000);
+lay([[-1288, -792], [-1277, -781]], 104, 3000);
+for (const [i, j, hash] of pieces.roofs) {
+  const heights = readRoofs(Buffer.from(await readText(new URL("file://" + city + pieceFile("roofs", i, j, hash))), "base64")), { bytes, number } = writer();
+  const era = (at) => {
+    const u = i * side + floor(at / side), v = j * side + (at % side), x = (u + 0.5) * square, z = (v + 0.5) * square, tall = heights[at];
+    let best = 0;
+    if (tall > 0) search: for (const far of tall < 12 ? [0, 3] : rings) for (let k = 0; k < (far ? 16 : 1); k++) {
+      const spotted = spot(x + Math.cos((k / 8) * Math.PI) * far, z + Math.sin((k / 8) * Math.PI) * far), n = spotted < 0 ? 0 : map[spotted];
+      if (!n) continue;
+      if (!best || rows[n][1] > rows[best][1]) best = n;
+      if (rows[n][1] >= tall) break search;
+    }
+    return [rows[best][0], ...(brick.get(u * 65536 + v) ?? [0, 0])];
+  };
+  let last = [0, 0, 0], now = era(0);
+  for (let at = 0, run = 0; at < side * side; at++) {
+    const next = at + 1 < side * side ? era(at + 1) : null;
+    run++;
+    if (next && next.every((n, k) => n === now[k])) continue;
+    number(run);
+    now.forEach((n, k) => number(n - last[k]));
+    [last, now, run] = [now, next, 0];
+  }
+  eras[`${i}_${j}`] = Buffer.from(bytes).toString("base64");
+}
+files["eras.json"] = Buffer.from(JSON.stringify(eras));
 files["hall.json"] = Buffer.from(JSON.stringify(hall));
 
 for (const [name, content] of Object.entries(files)) {
