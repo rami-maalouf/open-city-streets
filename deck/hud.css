@@ -23,9 +23,6 @@
   & .quick-menu {
     left: var(--hud-left);
     width: var(--menu-width);
-    background: var(--mint) !important;
-    color: #092534;
-    font-weight: 700;
   }
   & .events {
     left: var(--race-x);
@@ -55,7 +52,7 @@
     gap: 0;
     padding: 0 3px;
     border-radius: 15px;
-    background: #0b1726eb;
+    background: var(--glass);
     box-shadow: var(--rim);
   }
   & .tools button {
@@ -73,14 +70,11 @@
   & .tools :is(.look, .connect-pad span) {
     display: none !important;
   }
-  & .tools :is([aria-expanded="true"], .sound[aria-pressed="true"]) {
+  & .tools [aria-expanded="true"] {
     color: var(--mint);
     background: color-mix(in srgb, var(--mint) 10%, transparent) !important;
   }
   @media (hover: hover) {
-    & .quick-menu:hover {
-      background: var(--mint-hover) !important;
-    }
     & .tools button:hover {
       background: #ffffff1c !important;
     }

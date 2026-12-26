@@ -344,8 +344,8 @@
   border-radius: 8px;
 }
 .standings .player-row {
-  background: color-mix(in srgb, var(--mint) 18%, transparent);
-  color: var(--mint);
+  background: #ffffff1f;
+  color: #fff;
 }
 .lights-out {
   position: absolute;

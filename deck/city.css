@@ -2,6 +2,7 @@
 :root {
   --mint: #86f5d8;
   --mint-hover: #aeffe9;
+  --icon: #dfe9ef;
 }
 [data-testid="world"] {
   --glass: #0b1726de;
@@ -586,9 +587,9 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--mint) 61%, transparent);
-  color: var(--mint);
-  font: 650 18px/1 system-ui;
+  background: #ffffff17;
+  color: var(--icon);
+  font: 600 18px/1 system-ui;
 }
 .tach i,
 .tach::after {
@@ -627,6 +628,9 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 [data-near="false"] .events {
   left: 20px;
+}
+.events svg {
+  stroke: var(--icon) !important;
 }
 .events svg,
 .guide svg {
@@ -697,7 +701,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.05px;
-  color: var(--mint);
+  color: var(--icon);
   line-height: 1;
 }
 .timing strong {
@@ -1090,7 +1094,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   content: "";
   width: 19px;
   height: 19px;
-  background: var(--mint);
+  background: var(--icon);
   clip-path: polygon(
     44% 4%,
     50% 0%,

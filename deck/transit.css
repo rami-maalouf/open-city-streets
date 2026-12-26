@@ -9,7 +9,7 @@
   left: 226px;
 }
 .transit svg {
-  color: #ff847f;
+  color: var(--icon);
   fill: none;
   stroke: currentColor;
 }

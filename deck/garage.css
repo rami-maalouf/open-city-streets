@@ -5,7 +5,7 @@
   gap: 9px;
 }
 .road-view .vehicle-choice svg {
-  color: var(--mint);
+  color: var(--icon);
 }
 .road-view :is(.vehicle-choice, .garage, .repair)[hidden],
 .road-view:has(.atlas[aria-expanded="true"], .time-panel:not([hidden]), .event-picker:not([hidden]))
