@@ -63,7 +63,7 @@ The [matchmaker](race/join.js) groups public grids by circuit and car class. Inv
 
 [Phone controllers](race/wheel.js) work for guests and signed-in drivers. The race screen opens a two-minute invitation. The phone can redeem a single-use QR link or enter the six digits and wait for the driver to confirm the matching number. The Worker passes only the WebSocket handshake headers to the relay. Each relay links one phone to one screen, discards its grant when connected and closes both sockets on disconnect or timeout. The phone sends controls and receives race telemetry. Account data, saves and multiplayer admission stay on the race screen.
 
-Set `EXACT_RACING` to the racing checkout if it is not beside this one. Use `bun run build` in that checkout first. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
+Clone [Exact Racing](https://github.com/rami-maalouf/exact-racing) and [build it](https://github.com/rami-maalouf/exact-racing#run-the-game-locally) with `bun run build` first. Set `EXACT_RACING` to that checkout if it is not beside this one. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
 
 | Where | Command | Check |
 | --- | --- | --- |

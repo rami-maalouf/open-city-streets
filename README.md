@@ -7,6 +7,7 @@
 <p align="center">
   <strong><a href="https://opencitystreets.com/">Play&nbsp;now</a></strong> ·
   <a href="https://playthe6ix.com/media/trailer.mp4">Watch&nbsp;the&nbsp;28-second&nbsp;trailer</a> ·
+  <a href="#race-a-grand-prix-circuit">Race&nbsp;a&nbsp;circuit</a> ·
   <a href="#improve-the-websites">Improve&nbsp;the&nbsp;websites</a> ·
   <a href="CONTRIBUTING.md#build-your-own-city">Build&nbsp;your&nbsp;own&nbsp;city</a> ·
   <a href="#run-a-local-game">Run&nbsp;the&nbsp;game&nbsp;locally</a>
@@ -30,6 +31,14 @@ One driver account takes you to all six cities. Play solo in any of them, or mee
     <td valign="top"><a href="https://opencitystreets.com/dubai"><img src="docs/screenshots/dubai.jpg" alt="Street view of the Burj Khalifa between downtown towers"><br><strong>Dubai</strong></a> · Drive toward the Burj Khalifa</td>
   </tr>
 </table>
+
+## Race a Grand Prix circuit
+
+[![The Formula car at the foot of Eau Rouge in Exact Racing, with three rivals ahead](docs/screenshots/racing.webp)](https://race.opencitystreets.com/?track=spa)
+
+[Exact Racing](https://race.opencitystreets.com/) is the racing game next to these cities. Drive the same Porsche 911 GT3, BMW M3 and Mercedes-AMG G 63, or an open-wheel Formula car, against three rivals. There are ten circuits: [Spa](https://race.opencitystreets.com/?track=spa), [Monaco](https://race.opencitystreets.com/?track=monaco), [Las Vegas](https://race.opencitystreets.com/?track=vegas) at night, [Silverstone](https://race.opencitystreets.com/?track=silverstone), [Suzuka](https://race.opencitystreets.com/?track=suzuka), [Interlagos](https://race.opencitystreets.com/?track=interlagos), [Austin](https://race.opencitystreets.com/?track=austin), [Montreal](https://race.opencitystreets.com/?track=montreal), the [Red Bull Ring](https://race.opencitystreets.com/?track=spielberg) and [Costa Aurelia](https://race.opencitystreets.com/?track=aurelia).
+
+You can race as a guest, or with your driver account from the cities. A private room takes up to four drivers. The game is open source too: see [its repository](https://github.com/rami-maalouf/exact-racing) for the controls, the circuits and the code.
 
 ## Improve the websites
 
@@ -438,7 +447,7 @@ bun exact.mjs web-build
 
 Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
-The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
+The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with [Exact Racing](https://github.com/rami-maalouf/exact-racing) beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
 The [flight deck](deck/airliner-cockpit.js) is one model with its own light. To rebuild `deck/cockpit.glb` and `deck/cockpit-light.webp`, run `uv run scene/cockpit/build.py` with Blender 5.3. It takes about six minutes, or half a minute with `--draft`.
 

@@ -13,7 +13,7 @@ Manufacturer specifications and photographs guide the proportions and detailing.
 
 ## Rebuild
 
-The six GLBs are checked in. Playing and packaging need no Blender installation. To change the models, use Blender 5.3 with the glTF exporter and the Exact Racing checkout containing `tools/motors` beside this repository. Set `BLENDER` to the executable or `EXACT_RACING` to the other checkout when they live elsewhere.
+The six GLBs are checked in. Playing and packaging need no Blender installation. To change the models, use Blender 5.3 with the glTF exporter and a checkout of [Exact Racing](https://github.com/rami-maalouf/exact-racing), which contains `tools/motors`, beside this repository. Set `BLENDER` to the executable or `EXACT_RACING` to the other checkout when they live elsewhere.
 
 From the game root, preview one model in a separate folder or export the entire fleet with vertex shading.
 
