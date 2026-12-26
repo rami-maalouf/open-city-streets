@@ -1541,9 +1541,8 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 [data-testid="world"][data-aircraft="prop"] [data-testid="bishop"],
 [data-testid="world"][data-aircraft="jet"] [data-testid="pearson"] {
-  background: var(--mint) !important;
-  color: #0b2b32 !important;
-  box-shadow: 0 2px 8px #071d2c33;
+  background: color-mix(in srgb, var(--mint) 20%, #0b1726e6) !important;
+  color: var(--mint) !important;
 }
 [data-testid="world"]:has(.atlas[aria-expanded="true"]) :is([data-testid="bishop"], [data-testid="pearson"]) {
   visibility: hidden;

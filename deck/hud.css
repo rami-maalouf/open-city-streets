@@ -679,6 +679,50 @@
   visibility: hidden;
 }
 
+/* the tools of a flight are one bar, as on the street. */
+@media (min-width: 1111px) and (min-height: 541px) and (pointer: fine) {
+  [data-testid="world"][data-flight="true"] {
+    & :is(.flight-bearing, .tools, [data-testid="plane"], [data-testid="approach"], [data-testid="relaunch"], [data-testid="bishop"], [data-testid="pearson"]) {
+      top: var(--hud-top) !important;
+      height: 44px;
+      border-radius: 14px !important;
+    }
+    & [data-testid="bishop"] {
+      border-radius: 14px 4px 4px 14px !important;
+    }
+    & [data-testid="pearson"] {
+      border-radius: 4px 14px 14px 4px !important;
+    }
+    & .tools {
+      gap: 0;
+      padding: 0 3px;
+      background: var(--glass);
+      box-shadow: var(--rim);
+    }
+    & .tools button {
+      height: 44px;
+      min-width: 44px;
+      padding: 0 11px !important;
+      border-radius: 12px;
+      background: transparent !important;
+      box-shadow: none;
+    }
+    & .tools button:hover {
+      background: #ffffff1c !important;
+    }
+    & .tools [aria-expanded="true"] {
+      color: var(--mint);
+      background: color-mix(in srgb, var(--mint) 10%, transparent) !important;
+    }
+    & .road-view .atlas:not([aria-expanded="true"]) {
+      border-radius: 16px;
+    }
+    & :is(.flight-help, .flight-message) {
+      border-radius: 16px;
+    }
+  }
+}
+
 /* the buttons step back while somebody drives, see quiet-buttons.js. */
 [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]) {
   transition: opacity 0.6s ease, background-color 120ms;
