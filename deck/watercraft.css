@@ -108,7 +108,6 @@
     width: 186px;
     bottom: 28px;
     left: var(--hud-left);
-    border: 1px solid #c2dafa88;
   }
   & .harbour-chart canvas {
     height: auto;
@@ -119,8 +118,11 @@
     padding: 12px 18px;
   }
   & .helm-guide b {
-    color: var(--mint);
-    margin: 0 3px 0 14px;
+    font: 600 11px/1.5 system-ui;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #ffffff23;
+    margin: 0 5px 0 14px;
   }
   & .helm-guide b:first-child {
     margin-left: 0;
