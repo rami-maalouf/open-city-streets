@@ -84,7 +84,11 @@ try {
   );
   await page.locator(".place-go:disabled").waitFor({ timeout: 10000 });
   await world.focus();
-  await press("e");
+  // the world drops keys until the ground around the new place is here, so ask again.
+  for (let i = 0; i < 20 && await page.locator(".place-go:disabled").count(); i++) {
+    await press("e");
+    await page.waitForTimeout(400);
+  }
   await page.locator(".place-go:enabled").waitFor();
   const quay = (await pose()).slice(0, 7);
   // failure on the water must leave the player at the same dock, able to board again.
