@@ -6,6 +6,20 @@ class Host {
   constructor(ctx, env) { Object.assign(this, { ctx, env }); }
 }
 mock.module("cloudflare:workers", () => ({ DurableObject: Host, WorkerEntrypoint: class {} }));
+// the rooms take the race, its roads and the list of circuits from the build of the game, which is not here when the tests run.
+const restored = [];
+mock.module("./.build/assets/deck/grid.wasm", () => ({ default: {} }));
+mock.module("./.build/assets/deck/roads.js", () => ({ unpack: async road => road }));
+mock.module("./.build/assets/deck/models.js", () => ({
+  vehicles: ["vector", "formula", "gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"].map(id => ({ id })),
+}));
+mock.module("./.build/assets/deck/grid.js", () => ({
+  courses: ["aurelia", "spa", "spielberg", "suzuka"], hz: 60, ranking: () => [], acknowledged: () => 0,
+  grid: () => ({ restore(frame) {
+    if (frame.length !== 8) throw Error("Wrong grid size");
+    restored.push(frame);
+  } }),
+}));
 const { DriverSaves } = await import("./saves.js");
 const { connect, RaceQueue } = await import("./join.js");
 const { controller, validInput, RaceWheel } = await import("./wheel.js");
@@ -123,7 +137,7 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
 });
 
 test("road models get separate queues and carry their identity into a private grid", async () => {
-  for (const model of ["gt3", "touring", "m3", "g63"]) {
+  for (const model of ["gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"]) {
     for (const quick of [false, true]) {
       const url = new URL("/api/room/" + (quick ? "quick" : "host") + "/spielberg/" + model, base);
       let visited = false;
@@ -148,35 +162,69 @@ test("road models get separate queues and carry their identity into a private gr
   }
 });
 
+test("a room opens on every circuit of the game and on no other", async () => {
+  const ask = async circuit => {
+    const url = new URL("/api/room/host/" + circuit + "/gt3", base);
+    const env = {
+      CONNECTIONS: { limit: async () => ({ success: true }) },
+      ACCOUNTS: { profile: async () => ({ name: "Cedar", number: 7 }) },
+      ROOMS: { getByName: () => ({ fetch: (_, { headers }) => new Response(JSON.parse(headers.get("X-Grid")).match.circuit) }) },
+    };
+    const answer = await connect(new Request(url, { headers: { origin: base, cookie: session, Upgrade: "websocket" } }), env, url);
+    return answer.ok ? answer.text() : answer.status;
+  };
+  expect(await ask("suzuka")).toBe("suzuka");
+  expect(await ask("monza")).toBe(404);
+});
+
 test("a race saved by an earlier car model closes its room instead of failing on every wake", async () => {
-  const restored = [];
-  mock.module("./.build/assets/deck/grid.wasm", () => ({ default: {} }));
-  mock.module("./.build/assets/deck/grid.js", () => ({
-    hz: 60, ranking: () => [], acknowledged: () => 0,
-    grid: () => ({ restore(frame) {
-      if (frame.length !== 8) throw Error("Wrong grid size");
-      restored.push(frame);
-    } }),
-  }));
   const { RaceRoom } = await import("./room.js");
-  const wake = length => {
+  const roads = [];
+  const wake = async length => {
     const room = { id: "ABCD567", circuit: "spa", formula: false, model: "gt3", quick: true, phase: "results", players: [] };
     const kv = new Map([["race", { room, frame: new Float32Array(length) }]]);
     const closed = [], released = [];
     const ws = { readyState: WebSocket.OPEN, close: code => closed.push(code), deserializeAttachment: () => ({ id: "guest" }) };
-    const ctx = { storage: { kv, deleteAlarm: async () => {} }, getWebSockets: () => [ws], waitUntil() {} };
-    const env = { QUEUES: { getByName: id => ({ release: async () => released.push(id) }) } };
-    return { room: new RaceRoom(ctx, env), kv, closed, released };
+    let awake;
+    const ctx = { storage: { kv, deleteAlarm: async () => {} }, getWebSockets: () => [ws], waitUntil() {},
+      blockConcurrencyWhile: task => (awake = task()) };
+    const env = { QUEUES: { getByName: id => ({ release: async () => released.push(id) }) },
+      ASSETS: { fetch: async file => roads.push(new URL(file).pathname) } };
+    const result = { room: new RaceRoom(ctx, env), kv, closed, released };
+    await awake;
+    return result;
   };
-  const same = wake(8);
+  const same = await wake(8);
   expect(restored).toHaveLength(1);
   expect(same.room.room.id).toBe("ABCD567");
   expect(same.closed).toEqual([]);
-  const older = wake(4);
+  const older = await wake(4);
   expect(older.closed).toEqual([4000]);
   expect(older.released).toEqual(["spa/gt3"]);
   expect(older.kv.size).toBe(0);
-  expect(older.room.fetch(new Request(base, { headers: { "X-Grid": JSON.stringify({ driver: { id: "guest" } }) } })).status).toBe(404);
+  const late = await older.room.fetch(new Request(base, { headers: { "X-Grid": JSON.stringify({ driver: { id: "guest" } }) } }));
+  expect(late.status).toBe(404);
+  expect(roads).toEqual(["/deck/roads/spa.road", "/deck/roads/spa.road"]);
+});
+
+test("late controls that arrive together keep a driver in the race, and a flood does not", async () => {
+  const { RaceRoom } = await import("./room.js");
+  const drive = messages => {
+    const driver = { id: "guest", name: "Guest", number: null, ready: false, away: 0 };
+    const room = { id: "ABCD567", circuit: "spa", formula: false, quick: false, phase: "race", players: [driver], since: Date.now() };
+    const closed = [];
+    const ws = { readyState: WebSocket.OPEN, send() {}, close: code => closed.push(code), deserializeAttachment: () => ({ id: "guest" }) };
+    const ctx = { storage: { kv: new Map([["race", { room }]]), deleteAlarm: async () => {} }, getWebSockets: () => [ws],
+      waitUntil() {}, blockConcurrencyWhile() {} };
+    const race = new RaceRoom(ctx, {});
+    race.ctx = ctx;
+    race.frame = new Float32Array(8);
+    race.sim = { control() {}, retire() {}, snapshot: () => race.frame };
+    for (let i = 1; i <= messages; i++) race.webSocketMessage(ws, JSON.stringify(["drive", i, 0, 1, false]));
+    return closed;
+  };
+  expect(drive(120)).toEqual([]);
+  expect(drive(400)).toEqual([1008]);
 });
 
 test("a controller has its own origin, connection budget and temporary room without driver credentials", async () => {

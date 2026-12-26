@@ -113,7 +113,7 @@ export const place = {
   district: "Downtown Toronto",
   key: "toronto-drive",
   // the colour of a sign with the name of a street.
-  plate: 0x13558b,
+  signColor: 0x13558b,
   latitude: 43.6407061,
   longitude: -79.3915229,
   timeZone: "America/Toronto",

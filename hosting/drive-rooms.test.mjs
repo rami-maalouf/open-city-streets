@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { characters } from "../deck/vehicle-options.js";
 import { driveKey } from "./drive-routing.js";
 import { playersDatabase, playersModule } from "./players-fixture.mjs";
 
@@ -69,8 +70,6 @@ beforeAll(async () => {
   // only this loopback fixture accepts identity headers directly and can advance deadlines.
   await Bun.write(join(dir, "fixture.mjs"), `
     import { createPlayers, enroll } from "./players.mjs";
-    import { characters } from "./deck/vehicle-options.js";
-    characters.push({ id: "sample", vehicle: "sedan", paint: "#ffca28" });
     import { DriveRooms as Relay } from "./hosting/drive-rooms.js";
     import { DriveDistrict as District } from "./hosting/district.js";
     export class DriveDistrict extends District {
@@ -428,9 +427,11 @@ test("garage and pose survive late joins, socket restoration and refresh without
     fresh.send("pose", { pose: next });
     expect((await c.next("pose", from(fresh))).pose).toEqual(next);
   }
-  const sample = { ...car, vehicle: "sedan", character: "sample", paint: "#ffca28" };
-  fresh.send("pose", { pose: sample });
-  expect((await c.next("pose", from(fresh))).pose).toEqual(sample);
+  for (const { id, vehicle, paint } of characters) {
+    const selected = { ...car, vehicle, character: id, paint };
+    fresh.send("pose", { pose: selected });
+    expect((await c.next("pose", from(fresh))).pose).toEqual(selected);
+  }
   expect(await fresh.post("/leave")).toBe(204);
   await c.next("state", missing(fresh));
   expect((await fresh.next("closed")).code).toBe(4001);
@@ -492,6 +493,7 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
   const open = shard();
   const a = await open("Observer");
   const car = { vehicle: "gt", track: false, paint: "#dc283a" };
+  const [crew] = characters;
   for (const data of [
     JSON.stringify({ type: "rename", name: "Pilot" }),
     JSON.stringify({ type: "voice", offer: offer.replace("audio", "video"), turn: 1 }),
@@ -501,8 +503,9 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     ...[
       { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
       { vehicle: "gt" }, { paint: car.paint }, { ...car, track: 1 }, { ...car, paint: "#123456" },
-      { ...car, character: "unlisted" }, { ...car, character: "sample" },
-      { ...car, character: "sample", vehicle: "sedan", track: true, paint: "#ffca28" },
+      { ...car, character: "unlisted" }, { ...car, character: crew.id },
+      { ...car, paint: crew.paint }, { ...car, character: crew.id, paint: crew.paint, track: true },
+      { ...car, character: crew.id, paint: crew.paint, vehicle: "sedan" },
       { ...car, vehicle: "track" }, { ...car, vehicle: "sedan", track: true }, { ...car, vehicle: "unknown" },
     ]
       .map(fields => JSON.stringify({ type: "pose", pose: { ...pose, ...fields } })),

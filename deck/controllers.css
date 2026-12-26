@@ -13,7 +13,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #7dffe2;
+  background: var(--mint);
   box-shadow: 0 0 0 2px #0e2135;
 }
 @media (max-width: 1540px), (pointer: coarse) {
@@ -49,7 +49,7 @@
   }
 }
 [data-testid="world"] button[data-pad-focus] {
-  outline: 2px solid #80ffdf;
+  outline: 2px solid var(--mint);
   outline-offset: -3px;
   background: #153b48 !important;
 }
@@ -114,7 +114,7 @@
 .hosted .pair-address {
   margin: 4px 0;
   font-weight: 600;
-  color: #80ffdf;
+  color: var(--mint);
 }
 .controller-panel [hidden] {
   display: none !important;
@@ -150,7 +150,7 @@
   background: #ffffff24;
 }
 .controller-panel button:focus-visible {
-  outline: 2px solid #80ffdf;
+  outline: 2px solid var(--mint);
 }
 .controller-panel .close-panel {
   font: 24px/1 system-ui;
@@ -176,7 +176,7 @@
 .controller-panel nav button[aria-pressed="true"],
 .controller-panel .pair-retry {
   color: #092331;
-  background: #80ffdf;
+  background: var(--mint);
 }
 .controller-panel .pair-retry {
   padding: 10px 16px;
@@ -227,7 +227,7 @@
   font-size: 13px;
 }
 .pad-guide th {
-  color: #80ffdf;
+  color: var(--mint);
 }
 .pad-guide td,
 .pad-guide th {

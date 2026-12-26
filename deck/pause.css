@@ -71,7 +71,7 @@
   content: "";
   width: 20px;
   height: 3px;
-  background: #84f5d5;
+  background: var(--mint);
   transform: skew(-23deg);
 }
 .game-pause h2 {
@@ -127,7 +127,7 @@
 }
 .game-pause .pause-guide h3 {
   margin-bottom: 12px;
-  color: #a1f5df;
+  color: var(--mint);
 }
 .game-pause dl {
   display: grid;
@@ -186,7 +186,7 @@
   stroke-linejoin: round;
 }
 .game-pause .pause-resume {
-  background: #84f5d5;
+  background: var(--mint);
   color: #052631;
   font-weight: 700;
 }
@@ -206,7 +206,7 @@
   font-size: 13px;
   text-transform: uppercase;
   letter-spacing: .08em;
-  color: #a1f5df;
+  color: var(--mint);
 }
 .game-pause .handling-row {
   display: flex;
@@ -235,7 +235,7 @@
   background: #1c314b;
 }
 .game-pause .pause-handling button[aria-pressed="true"] {
-  background: #84f5d5;
+  background: var(--mint);
   color: #052631;
   border-color: transparent;
 }

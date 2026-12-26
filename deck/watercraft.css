@@ -71,7 +71,7 @@
   & .pilotage svg {
     width: 34px;
     height: 34px;
-    fill: #89fcdc;
+    fill: var(--mint);
   }
   & .pilotage strong {
     display: block;
@@ -102,7 +102,7 @@
   }
   & .helm :is(.disembark, .cruise[aria-pressed="true"]) {
     color: #082635;
-    background: #86f5d8 !important;
+    background: var(--mint) !important;
   }
   & .harbour-chart {
     width: 186px;
@@ -119,7 +119,7 @@
     padding: 12px 18px;
   }
   & .helm-guide b {
-    color: #88f8dd;
+    color: var(--mint);
     margin: 0 3px 0 14px;
   }
   & .helm-guide b:first-child {
@@ -213,11 +213,11 @@
     & .boat-stick span {
       display: grid;
       place-items: center;
-      background: #76e3d94d;
+      background: color-mix(in srgb, var(--mint) 30%, transparent);
       width: 50px;
       height: 50px;
       border-radius: 50%;
-      border: 1px solid #8ef9e791;
+      border: 1px solid color-mix(in srgb, var(--mint) 57%, transparent);
     }
     & .boat-stick::before, & .boat-stick::after {
       position: absolute;

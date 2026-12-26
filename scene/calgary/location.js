@@ -11,7 +11,7 @@ export const place = {
   district: "Downtown Calgary",
   key: "calgary-drive",
   // the colour of a sign with the name of a street.
-  plate: 0x006344,
+  signColor: 0x006344,
   latitude: 51.047,
   longitude: -114.064,
   timeZone: "America/Edmonton",

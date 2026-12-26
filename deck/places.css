@@ -9,7 +9,7 @@
   white-space: nowrap;
 }
 .road-view .places kbd {
-  color: #7dffdc;
+  color: var(--mint);
   background: #4b736e5c;
   padding: 3px 6px;
   font: 650 12px system-ui;

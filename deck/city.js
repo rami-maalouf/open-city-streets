@@ -13,6 +13,8 @@ import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
+import { quietButtons } from "./quiet-buttons.js";
+import { speedometer } from "./speedometer.js";
 import { journey, startGrid, setFlightHandling, setHeld, setPast, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
@@ -86,7 +88,7 @@ function mount(world) {
       <span class="drift"><b>Space</b> Handbrake</span><span class="drift"><b>Q</b> Look back</span>
       <span class="foot"><b>Shift</b> Run</span><span class="foot"><b>Q</b> Say hello</span><span>Drag to look</span>
     </div>
-    <div class="tach" aria-hidden="true"><b>1</b><i></i></div>
+    <div class="tach" aria-hidden="true"></div>
     <div class="notice" role="status"></div>
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
     <div class="loading" role="status">Loading ${place.title}</div>`;
@@ -199,9 +201,7 @@ function mount(world) {
     liveAir,
     airfield;
   let groundView = "chase";
-  const tach = el(".tach");
-  const rpm = tach.querySelector("i");
-  const gear = tach.querySelector("b");
+  const gauge = speedometer(el(".tach"));
   let pose,
     lastPose,
     lastTime,
@@ -297,6 +297,7 @@ function mount(world) {
       sound.radio.close();
     },
   });
+  const quiet = quietButtons(world, { signal });
   const conditions = cityConditions(view, { schedule, signal });
   for (const file of ["conditions", "events", "controllers", "garage", "flight-speed", "map-explorer", "past", "pause", "radio", "hud"]) {
     const css = document.createElement("link");
@@ -396,6 +397,7 @@ function mount(world) {
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
+    quiet(moving && !replay, driver.speed);
     const ratio = resolution(dt, moving);
     picture.scale(ratio / renderer.getPixelRatio());
     const sky = replay?.weather ?? conditions.kind;
@@ -793,9 +795,7 @@ function mount(world) {
       throttle,
       brake,
     };
-    label(gear, transmission < 0 ? "R" : String(transmission));
-    rpm.style.transform = "scaleX(" + Math.min(1, engineRpm / redline) + ")";
-    tach.classList.toggle("redline", engineRpm >= 0.92 * redline);
+    gauge(pose);
     if (!boat && !flight && !transit?.active) sound.update(pose);
     schedule();
   }

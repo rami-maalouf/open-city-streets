@@ -82,6 +82,10 @@ try {
     c.send("drive", i, 0, 1, false);
     await Bun.sleep(100);
   }
+  // two seconds of driving arrive at once, as after a break in the network. the driver stays in the race.
+  for (let i = 101; i <= 220; i++) c.send("drive", i, 0, 1, false);
+  await waitFor(() => acknowledged(c.frame, 2) === 220, "a burst of late controls was lost");
+  assert(!c.closed);
   const tick = Math.min(...peers.map(p => p.frame[0]));
   const frame = a.frames.get(tick);
   assert(tick > 100);
