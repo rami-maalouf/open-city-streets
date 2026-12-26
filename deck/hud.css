@@ -703,7 +703,7 @@
 }
 
 /* the tools of a flight are one bar, as on the street. */
-@media (min-width: 1111px) and (min-height: 541px) and (pointer: fine) {
+@media (min-width: 1240px) and (min-height: 541px) and (pointer: fine) {
   [data-testid="world"][data-flight="true"] {
     & :is(.flight-bearing, .tools, [data-testid="plane"], [data-testid="approach"], [data-testid="relaunch"], [data-testid="bishop"], [data-testid="pearson"]) {
       top: var(--hud-top) !important;
