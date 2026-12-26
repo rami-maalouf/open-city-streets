@@ -3,7 +3,7 @@ import { ShaderLib } from "three";
 import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
-import { kinds, streets, underShoe } from "../deck/street-finish.js";
+import { kinds, regionStreets, streets, underShoe } from "../deck/street-finish.js";
 import { byCell, roadRows } from "../deck/street-map.js";
 import { createWeather } from "../deck/weather.js";
 
@@ -86,6 +86,8 @@ test("shop displays move behind fixed frames while the original sign atlas stays
 test("a shoe finds stone on the road, metal on a grate and grass beside the paving", () => {
   const cells = byCell(roadRows([{ points: [[20, 60], [480, 60]], width: 14 }], kinds()));
   const life = createLife(), laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] }, life);
+  // another test may have left its streets in the table.
+  regionStreets(null);
   while (laying(250, 60));
   // the paving ends sixteen metres from the middle of the road.
   const shoe = underShoe((x, z) => (Math.abs(z - 60) < 16 ? 0.14 : 0));

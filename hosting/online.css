@@ -26,16 +26,166 @@
   top: 72px;
   right: 20px;
   z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
   cursor: default;
   color: #fff;
 }
 .road-view .online-drive button {
-  margin-left: auto;
   height: 36px;
   padding: 0 14px !important;
   font-size: 13px !important;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.road-view .online-drive .voice {
+  --level: 0;
+  position: relative;
+  width: 36px;
+  padding: 0 !important;
+}
+/* somebody near can talk, and the own voice is still off. */
+.online-drive .voice[data-near]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: #78f6d5;
+  box-shadow: 0 0 0 2px #0b1726;
+}
+.online-drive .voice[hidden], .online-drive .voice-card[hidden], .online-drive li button[hidden] {
+  display: none !important;
+}
+.online-drive .voice svg, .online-drive li svg {
+  height: 18px;
+  width: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.online-drive .voice[data-voice="open"] {
+  color: #78f6d5;
+  box-shadow: 0 0 0 calc(1px + 5px * var(--level)) #78f6d5b0;
+}
+.online-drive .voice[data-voice="closed"], .online-drive .voice[data-voice="listening"] {
+  color: #ffc472;
+}
+.online-drive .voice[data-voice="asking"] svg, .online-drive .voice[data-voice="joining"] svg {
+  animation: voice-wait 1s ease-in-out infinite alternate;
+}
+.online-drive .voice[data-voice="open"] .closed,
+.online-drive .voice[data-voice="asking"] .closed,
+.online-drive .voice[data-voice="joining"] .closed,
+.online-drive li:not(.muted) .closed,
+.online-drive li.muted .waves {
+  display: none;
+}
+@keyframes voice-wait {
+  to { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-drive .voice svg { animation: none !important; }
+}
+/* the switch and its sentence take a row each, above the two links. */
+.online-drive .voice-card {
+  display: contents;
+}
+.online-drive section:has(.voice-card:not([hidden])) {
+  --voice-room: 86px;
+}
+.road-view .online-drive .voice-card button {
+  flex: 1 0 100%;
+  max-width: none;
+  border-radius: 13px;
+  background: #46d7bd20 !important;
+  color: #87f9dc;
+  font-weight: 600;
+  line-height: 18px;
+}
+.online-drive .voice-card p {
+  flex: 1 0 100%;
+  min-height: 36px;
+  margin: 0 1px 4px;
+  color: #baccdd;
+  font-size: 12px;
+  line-height: 18px;
+}
+.online-drive .voice-card p span {
+  display: block;
+}
+.online-drive .voice-card kbd {
+  padding: 1px 7px 2px;
+  border-radius: 5px;
+  background: #4b736e5c;
+  color: #7dffdc;
+  font: 650 12px system-ui;
+}
+/* a short sentence under the buttons, for somebody who does not have the list open. */
+.online-drive .voice-news {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 205px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #0b1726;
+  box-shadow: var(--rim);
+  font-size: 13px;
+  line-height: 18px;
+}
+.online-drive .voice-news[hidden], .online-drive section:not([hidden]) ~ .voice-news {
+  display: none;
+}
+.online-drive li span {
+  flex: 1;
+}
+.road-view .online-drive li button {
+  flex: none;
+  height: 28px;
+  width: 28px;
+  padding: 0 !important;
+  margin: -4px 0;
+  background: none !important;
+  box-shadow: none;
+}
+.online-drive li.talks button {
+  color: #78f6d5;
+}
+.online-drive li.muted button {
+  color: #ffc472;
+}
+/* what a mute does, and the second step for somebody who deserves one. */
+.online-drive li p {
+  flex: 0 0 calc(100% - 18px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -8px 0 0 18px;
+  color: #baccdd;
+  font-size: 12px;
+}
+.online-drive li p[hidden], .online-drive li p button[hidden] {
+  display: none !important;
+}
+.road-view .online-drive li p button {
+  width: auto;
+  margin: 0;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+}
+.road-view .online-drive li p button:disabled {
+  color: #baccdd;
+  opacity: 1 !important;
 }
 .online-drive i, .online-drive li::before {
   content: "";
@@ -95,6 +245,7 @@
 }
 .online-drive li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 5px 1px;
@@ -104,6 +255,7 @@
 .online-drive nav {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .road-view .online-drive a {
@@ -127,6 +279,46 @@
     right: 11px;
   }
 }
+@media (pointer: coarse) {
+  .online-drive .voice-card p {
+    min-height: 0;
+  }
+  .online-drive .voice-card p span {
+    display: none;
+  }
+}
+/* a low screen has space for one row of buttons, above the speed. the sentence stays for screen readers. */
+@media (max-height: 520px) {
+  .online-drive section:not([hidden]) ~ .voice-news:not([hidden]) {
+    display: block;
+    width: 284px;
+    max-width: none;
+  }
+  .online-drive section {
+    max-height: calc(100dvh - 182px);
+  }
+  .online-drive section:has(.voice-card:not([hidden])) {
+    width: 284px;
+  }
+  .road-view .online-drive .voice-card button {
+    flex: 1 1 auto;
+    height: 40px;
+  }
+  .road-view .online-drive .voice-card:not([hidden]) ~ a {
+    flex: 1 1 auto;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .online-drive .voice-card p {
+    position: absolute;
+    height: 1px;
+    min-height: 0;
+    width: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 @media (max-width: 560px) {
   .road-view .online-drive {
     right: 58px;
@@ -141,11 +333,11 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .online-drive section {
+  .online-drive section, .online-drive .voice-news {
     right: -47px;
   }
   .online-drive ul {
-    max-height: clamp(60px, round(down, 100dvh - 409px, 30px), 270px);
+    max-height: clamp(60px, round(down, 100dvh - 409px - var(--voice-room, 0px), 30px), 270px);
   }
 }
 @media (max-width: 357px) {
@@ -157,14 +349,19 @@
     max-width: 140px;
   }
   .online-drive section {
-    right: 0;
     max-height: calc(100dvh - 242px);
   }
+  .online-drive section, .online-drive .voice-news {
+    right: 0;
+  }
   .online-drive ul {
-    max-height: clamp(60px, round(down, 100dvh - 500px, 30px), 270px);
+    max-height: clamp(60px, round(down, 100dvh - 500px - var(--voice-room, 0px), 30px), 270px);
   }
 }
 @media (pointer: coarse) and (max-height: 520px) {
+  .online-drive .voice-news {
+    padding: 10px 12px;
+  }
   .online-drive section {
     padding: 10px 12px;
     max-height: max(112px, calc(100dvh - 247px));

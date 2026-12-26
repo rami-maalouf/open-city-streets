@@ -132,6 +132,22 @@ function mount(world) {
   });
   // the scheduled aircraft that a player on the street can watch.
   let inbound, watched = "";
+  // the live aircraft over the street. their code comes beside the running game, once somebody asks for them.
+  let farPlanes;
+  function lookUp(here, seconds, dt) {
+    if (!farPlanes && conditions.planes && here && !place.regional && !status.isConnected) {
+      farPlanes = () => false;
+      import("./far-planes.js")
+        .then(({ createFarPlanes }) => createFarPlanes({ scene, camera, signal, notify: conditions.notify, prepare: warmup.add }))
+        .then((fly) => (farPlanes = fly))
+        .catch((error) => {
+          if (signal.aborted) return;
+          console.error("Live aircraft unavailable", error);
+          conditions.notify("Unavailable");
+        });
+    }
+    return farPlanes?.(here, seconds, dt, conditions.planes);
+  }
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -317,6 +333,7 @@ function mount(world) {
     if (boat) {
       online?.(null, timestamp);
       inbound?.hide();
+      lookUp(false);
       boat.draw(dt, clock.update(now), pose, broken);
       schedule();
       return;
@@ -422,6 +439,7 @@ function mount(world) {
     }
     if (!flight) inbound?.update(now / 1000, eye, dt);
     else if (!spotting) inbound?.hide();
+    const planes = lookUp(!flight, now / 1000, dt);
     const darkness = lighting.update(eye, hour, flight, damage);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
@@ -469,6 +487,7 @@ function mount(world) {
       racing ||
       flying ||
       inbound?.moving ||
+      planes ||
       subject.speed ||
       subject.impact ||
       (flight && flight.state !== 5),
@@ -804,7 +823,7 @@ function mount(world) {
   world.addEventListener(
     "dblclick",
     (e) => {
-      if (!boat && !transit?.active && !e.target.closest("button,a,.time-panel,.car-radio")) setMode(driveMode);
+      if (!boat && !transit?.active && !e.target.closest("button,a,.time-panel,.car-radio,.radio-screen")) setMode(driveMode);
     },
     { signal },
   );
@@ -932,11 +951,11 @@ function mount(world) {
     "pointerdown",
     (e) => {
       if (!ready || e.button !== 0) return;
-      if (!transit.active && !e.target.closest(".sound,.car-radio,.game-pause")) sound.activate(boat?.pose || flight || pose);
+      if (!transit.active && !e.target.closest(".sound,.car-radio,.radio-screen,.game-pause")) sound.activate(boat?.pose || flight || pose);
       if (
         drag ||
         e.target.closest(
-          "button,a,.car-radio,.map-tools,.garage,[role=slider],.event-picker,.series-panel,.event-result,.replay,.time-panel,.rail-ticket,.rail-switch",
+          "button,a,.car-radio,.radio-screen,.map-tools,.garage,[role=slider],.event-picker,.series-panel,.event-result,.replay,.time-panel,.rail-ticket,.rail-switch",
         )
       )
         return;
@@ -1417,7 +1436,7 @@ function mount(world) {
       const { sixOnline } = await import("/online.js");
       if (signal.aborted) return;
       online = sixOnline({
-        scene, camera, renderer, cars, gt: gt.scene, view, signal, schedule,
+        scene, camera, renderer, cars, gt: gt.scene, view, signal, schedule, sound, focus,
         suggestPaint: garage.suggestPaint, setDriverNumber: roadRig.setDriverNumber,
       });
     }

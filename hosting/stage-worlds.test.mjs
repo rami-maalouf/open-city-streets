@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { characterAssets, checkRuntime, code, fleet } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, code, fleet, flightDeck } from "../scene/editions/runtime.mjs";
+import { radioFiles, radioFolder } from "../scene/music/library.mjs";
 import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
 import { regions } from "./worlds.js";
 
 const runtime = await code(), worldRuntime = await code("scene/editions/world");
-runtime.push(...characterAssets, ...fleet, ...fleet.map(name => "mobile/" + name));
+runtime.push(...characterAssets, ...flightDeck, ...fleet, ...fleet.map(name => "mobile/" + name));
 // each city brings these modules itself, and more in a folder, see scene/editions/game.mjs.
 const own = ["location.js", "courses.js", "signs.js"];
 // each test writes five whole games. a busy disk needs more than the usual five seconds for that.
@@ -43,6 +44,10 @@ beforeEach(async () => {
       const bytes = await fixture(build, "deck/" + name, value);
       assets.push({ name: "deck/" + name, bytes });
     }
+    for (const name of radioFiles(id)) {
+      const bytes = await fixture(build, "deck/radio/" + name, Bun.file(join(radioFolder(id), name)));
+      assets.push({ name: "deck/radio/" + name, bytes });
+    }
     await fixture(build, "assets.json", JSON.stringify({ assets }));
   }
 });
@@ -63,7 +68,7 @@ test("each installed app and runtime is scoped to its signed-in world", async ()
     for (const name of ["app.plan.map.json", ".private", "deck/undeclared.txt"]) {
       expect(await file(name).exists()).toBe(false);
     }
-    for (const name of characterAssets) expect(await file("deck/" + name).exists()).toBe(true);
+    for (const name of [...characterAssets, ...flightDeck]) expect(await file("deck/" + name).exists()).toBe(true);
     expect(await Bun.file(join(source(build), "index.html")).text()).toContain('<base href="/">');
   }
 });
@@ -90,6 +95,9 @@ for (const name of ["routes.js", "snow-tracks.js", "spatial.js"]) {
 test("toronto also checks the shared scripts against the current source", async () => {
   const build = "midtown-drive";
   await fixture(build, "deck/location.js", Bun.file(join(import.meta.dir, "../deck/location.js")));
+  await rm(join(source(build), "deck/radio"), { recursive: true });
+  for (const name of radioFiles("toronto"))
+    await fixture(build, "deck/radio/" + name, Bun.file(join(radioFolder("toronto"), name)));
   await checkRuntime(source(build));
   await fixture(build, "deck/routes.js", "old");
   await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/routes.js");
@@ -106,4 +114,15 @@ test("a retired character cannot stay in an incremental city build", async () =>
   const { build, id } = Object.values(regions)[0];
   await fixture(build, "deck/characters/retired.glb", "old");
   await expect(checkRuntime(source(build), id)).rejects.toThrow("retired character asset");
+});
+
+test("a build ships its own city's songs and no others", async () => {
+  const [{ build, id }, other] = Object.values(regions);
+  const [song] = radioFiles(id);
+  await fixture(build, "deck/radio/" + song, "another recording");
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale deck/radio/" + song);
+  await rm(join(source(build), "deck/radio", song));
+  await expect(checkRuntime(source(build), id)).rejects.toThrow("stale radio songs");
+  await fixture(other.build, "deck/radio/" + song, "from the next city");
+  await expect(checkRuntime(source(other.build), other.id)).rejects.toThrow("stale radio songs");
 });

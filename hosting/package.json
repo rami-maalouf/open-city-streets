@@ -6,6 +6,7 @@
     "keys": "bun keys.mjs",
     "city-report": "bun city-report.mjs",
     "world-report": "wrangler d1 execute PLAYERS --remote --command \"$(cat world-report.sql)\"",
+    "voice-reports": "wrangler d1 execute PLAYERS --remote --command \"$(cat voice-reports.sql)\"",
     "stage": "bun stage.mjs",
     "race:dev": "bun race/dev.mjs",
     "race:stage": "bun race/stage.mjs",
