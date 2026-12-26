@@ -126,6 +126,7 @@
   align-items: center;
 }
 .controller-panel h2 {
+  font-weight: 680;
   margin: 0;
   font-size: 24px;
   letter-spacing: -0.8px;
@@ -151,13 +152,6 @@
 }
 .controller-panel button:focus-visible {
   outline: 2px solid var(--mint);
-}
-.controller-panel .close-panel {
-  font: 24px/1 system-ui;
-  border-radius: 50%;
-  width: 34px;
-  height: 34px;
-  padding: 0 0 4px;
 }
 .controller-panel nav {
   margin: 20px 0 16px;

@@ -648,6 +648,37 @@
   }
 }
 
+/* one round button closes every panel. */
+.cross {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.road-view button:has(> .cross),
+.controller-panel button:has(> .cross) {
+  box-sizing: border-box;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0 !important;
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  .road-view button:has(> .cross),
+  .controller-panel button:has(> .cross) {
+    width: 44px;
+    height: 44px;
+  }
+}
+/* the small map does not look out from behind the list of races. */
+.road-view:has(.event-picker:not([hidden])) .atlas {
+  visibility: hidden;
+}
+
 /* the buttons step back while somebody drives, see quiet-buttons.js. */
 [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]) {
   transition: opacity 0.6s ease, background-color 120ms;

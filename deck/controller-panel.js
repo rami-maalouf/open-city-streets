@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { place } from "./location.js";
 import { canPairPhone } from "./phone-origins.js";
 import { hosted } from "./hosted.js";
@@ -35,7 +36,7 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   dialog.setAttribute("aria-labelledby", "controller-title");
   dialog.innerHTML = `
     <header><h2 id="controller-title">Controllers</h2>
-      <button type="button" class="close-panel" aria-label="Close controllers" autofocus>×</button></header>
+      <button type="button" class="close-panel" aria-label="Close controllers" autofocus>${cross}</button></header>
     <nav aria-label="Controller type">
       <button type="button" class="phone-tab">Connect phone</button>
       <button type="button" class="pad-tab">Gamepad</button>

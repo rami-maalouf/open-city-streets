@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { selectVehicle } from "./drive-controls.js";
 import { place } from "./location.js";
 import { characterPicker } from "./character-picker.js";
@@ -51,7 +52,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   panel.className = "garage";
   panel.hidden = true;
   const attribution = new URL("vehicle-credits.txt", import.meta.url).href;
-  panel.innerHTML = `<header><h2>Garage</h2><button type="button" aria-label="Close garage" class="leave">×</button></header>
+  panel.innerHTML = `<header><h2>Garage</h2><button type="button" aria-label="Close garage" class="leave">${cross}</button></header>
     <div class="garage-pages" role="group" aria-label="Vehicle collection">
       <button type="button" data-page="cars" aria-pressed="true">Cars</button>
       <button type="button" data-page="characters" aria-pressed="false">Cars crew</button>

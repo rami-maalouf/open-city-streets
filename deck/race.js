@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { hanging, keep } from "./mall-poster.js";
 import { posterOf, posterPanel } from "./poster-panel.js";
 import { trialResults } from "./sector-results.js";
@@ -168,7 +169,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     <div class="timing"><span class="course-title"></span><strong></strong><small></small></div>
     <div class="event-picker" hidden>
       <div class="event-list" role="dialog" aria-label="Choose a race">
-        <div class="event-header"><div><small>${place.title.toUpperCase()}</small><h2>Driving events</h2></div><button type="button" aria-label="Close races">×</button></div>
+        <div class="event-header"><div><small>${place.title.toUpperCase()}</small><h2>Races</h2></div><button type="button" aria-label="Close races">${cross}</button></div>
         <button class="open-series" type="button">City events <small>${raceCount} street races · ${events.length - raceCount} jobs</small> <b>›</b></button>
         <div class="courses">
           <button class="stunt" type="button">
@@ -294,7 +295,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
       }
       text(el(".directions"), target && !race ? "Hide route" : "Route to " + place.routeLabel);
       el(".unhang").hidden = !hanging();
-      el(".event-header button").focus({ preventScroll: true });
+      el(".open-series").focus({ preventScroll: true });
     } else controls.focus();
     controls.schedule();
   }

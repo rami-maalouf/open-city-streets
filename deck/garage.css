@@ -61,14 +61,6 @@
   letter-spacing: -1.1px;
   margin: 0;
 }
-.road-view .garage .leave {
-  width: 34px;
-  height: 34px;
-  padding: 0 !important;
-  justify-content: center;
-  font-size: 23px !important;
-  background: #ffffff10 !important;
-}
 .garage .lineup-cars {
   display: grid;
   gap: 6px;
@@ -140,8 +132,10 @@
   color: #09232b;
 }
 .garage kbd {
-  opacity: 0.8;
-  font: 600 13px system-ui;
+  font: 600 11px/1.5 system-ui;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #ffffff23;
 }
 .road-view .garage .repair {
   color: #ffc69b;
@@ -274,7 +268,8 @@
 }
 .road-view .garage .lineup-cars button:disabled {
   cursor: default;
-  color: #9caec2;
+  color: #b9c8d8;
+  opacity: 1 !important;
 }
 .garage .cr-label {
   font-size: 12px;

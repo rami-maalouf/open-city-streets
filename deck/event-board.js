@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { place } from "./location.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
@@ -92,7 +93,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   ui.className = "city-series";
   ui.innerHTML = `
  <aside class="series-panel" aria-label="City events" hidden>
-   <header><div><small>${place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">×</button></header>
+   <header><div><small>${place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">${cross}</button></header>
    <div class="career-line"><b></b><span></span></div><div class="career-track"><i></i></div>
    <div class="series-list"><nav><button type="button">All</button><button type="button">Races</button><button type="button">Jobs</button>${place.sights ? '<button type="button">Places</button>' : ""}</nav><div class="event-rows"></div></div>
    <div class="series-detail" hidden></div>
