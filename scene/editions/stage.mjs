@@ -67,6 +67,9 @@ def parts(`,
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
   for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "shops.py", "street_set.py", "styles.py", "styles.toml"])
     await put("scene/" + file, await read("scene/" + file));
+  // the staged street_set.py finds the checkout and the courses of this city through these.
+  await put("scene/geography/checkout", repo);
+  await put("scene/geography/city", city);
   for (const file of ["styles.toml", "facts.json", "street.json"]) await copy(source(file), "scene/geography/" + file);
   await copy(source("deck/facades.json"), "scene/geography/facades.json");
   await copy(source(city + ".json"), "scene/survey.json");
