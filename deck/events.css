@@ -378,6 +378,86 @@
 .event-result > div {
   justify-content: center;
 }
+.event-result > div button {
+  flex: 1;
+  white-space: nowrap;
+}
+.finish-order {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.finish-order li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+.finish-order b {
+  width: 10px;
+}
+.finish-order i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.finish-order span {
+  margin-left: auto;
+  color: #b8cada;
+}
+.finish-order .player-row {
+  background: #ffffff1f;
+  font-weight: 650;
+}
+.finish-order .player-row span {
+  color: inherit;
+}
+.road-view:has(:is(.event-result, .solo-finish):not([hidden])) .events {
+  visibility: hidden;
+}
+/* a low screen has room beside the names and not below them. */
+@media (max-height: 520px) {
+  .finish-order {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    gap: 2px 6px;
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .finish-order li {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .city-series .event-result {
+    padding: 14px 14px;
+  }
+  .city-series .event-result p {
+    margin: 8px 0 10px;
+  }
+  .city-series .event-result h2 {
+    font-size: 26px;
+    margin: 2px 0;
+  }
+  .event-result .medal {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 360px) {
+  .city-series .event-result {
+    padding: 8px 14px;
+  }
+  .city-series .event-result button {
+    height: 36px;
+  }
+  .road-view .event-result .watch-run {
+    margin-top: 6px;
+  }
+}
 .road-view .open-series {
   width: 100%;
   margin-top: 18px;

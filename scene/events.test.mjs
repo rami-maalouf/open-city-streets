@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { career, cityEvents, eventRun } from "../deck/events.js";
-import { objective } from "../deck/event-board.js";
+import { finishOrder, objective } from "../deck/event-board.js";
+import { clock } from "../deck/sprint.js";
 import { conditionsAt } from "../deck/conditions.js";
 import { place } from "../deck/location.js";
 import { roadArrival } from "../deck/road-arrival.js";
@@ -392,4 +393,15 @@ test("live weather maps current observations and rejects stale, future and incom
   ])
     expect(parse(patch)).toBeNull();
   expect(conditionsAt(null)).toBeNull();
+});
+
+test("the result tells the time of the winner, the gaps, and how far the others still have to go", () => {
+  const rivals = [
+    { name: "A", color: "#f00", place: 1, finishTicks: 1200, along: 900 },
+    { name: "B", color: "#0f0", place: 3, finishTicks: null, along: 850.4 },
+  ];
+  const order = finishOrder({ rivals, place: 2 }, 1245, 900);
+  expect(order.map(({ name }) => name)).toEqual(["A", "You", "B"]);
+  expect(order.map(({ gap }) => gap)).toEqual([clock(1200), "+0.75", "50 m to go"]);
+  expect(order.map(({ you }) => you)).toEqual([false, true, false]);
 });

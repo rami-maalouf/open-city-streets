@@ -86,6 +86,20 @@ function marker(scene) {
     ring.material.color.copy(sign.material.color);
   };
 }
+// who came in, and how far apart: the time of the winner, then the gap to it. who is still on the road has metres.
+export function finishOrder({ rivals, place }, elapsed, length) {
+  const cars = [...rivals, { name: "You", color: "#fff", place, finishTicks: elapsed, you: true }].sort((a, b) => a.place - b.place);
+  const first = cars[0].finishTicks;
+  return cars.map(({ name, color, place, finishTicks, along, you }) => ({
+    name,
+    color,
+    place,
+    you: !!you,
+    gap: finishTicks == null
+      ? Math.max(1, Math.round(length - along)) + " m to go"
+      : place === 1 ? clock(finishTicks) : "+" + ((finishTicks - first) / 60).toFixed(2),
+  }));
+}
 export function eventBoard(root, scene, state, profile, controls) {
   const { events } = state;
   const beacon = marker(scene);
@@ -363,6 +377,7 @@ export function eventBoard(root, scene, state, profile, controls) {
       result.innerHTML = `<small>${c.name} · ${run.tier ? tiers[run.tier].name + " · " : ""}${clock(elapsed)}</small>
       <h2>${run.reason || (field ? ord[field.place] + " place" : c.success || "Job complete")}</h2>
       ${medal(run.stars)}
+      ${field && !run.reason ? '<ol class="finish-order">' + finishOrder(field, elapsed, c.route.length).map((d) => "<li" + (d.you ? ' class="player-row"' : "") + "><b>" + d.place + '</b><i style="background:' + d.color + '"></i>' + d.name + "<span>" + d.gap + "</span></li>").join("") + "</ol>" : ""}
       <p>${opened ? "The City Final unlocked" : run.reason ? c.brief : (earned ? "+" + earned + (earned === 1 ? " star · " : " stars · ") : "") + profile.stars() + " / " + events.length * 3 + " career stars"}</p>
       <div><button type="button" class="again">Retry</button><button type="button" class="next-event">City events</button><button type="button" class="leave-event">Drive</button></div>
       <button type="button" class="watch-run"><svg aria-hidden="true" viewBox="0 0 12 12"><path d="M2 1v10l9-5z"/></svg>Watch replay</button>`;
