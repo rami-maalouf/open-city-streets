@@ -256,7 +256,7 @@
     transform: none;
   }
   .road-view:not([data-cabin]):has(.places:not([hidden])) .vehicle-choice {
-    bottom: calc(var(--dial-bottom) + var(--dial) + 64px);
+    bottom: calc(var(--dial-bottom) + var(--dial) + 62px);
   }
   [data-walking="true"] .road-view .places:not([hidden]) {
     bottom: 118px;

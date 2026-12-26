@@ -204,7 +204,7 @@
 }
 @media (max-height: 549px), (max-width: 800px) {
   [data-testid="world"]:not([data-flight="true"], [data-room]) .road-view .metro-service .metro-near {
-    top: 152px;
+    top: 164px;
     bottom: auto;
   }
 }
@@ -471,7 +471,6 @@
     --nav-height: clamp(76px, 14vh, 104px);
     --nav-width: clamp(111px, 32vw, 140px);
     & .atlas[aria-expanded="false"] {
-      top: var(--nav-top);
       bottom: auto;
       height: var(--nav-height);
       width: var(--nav-width);
@@ -480,7 +479,6 @@
       width: var(--nav-width);
       box-sizing: border-box;
       min-width: 0;
-      top: calc(var(--nav-top) + var(--nav-height) + 6px);
       bottom: auto;
     }
     & .metro-service .metro-near {
@@ -503,7 +501,7 @@
     --dial-bottom: 136px;
     & .road-view:not([data-cabin]) .vehicle-choice {
       right: 106px;
-      bottom: 161px;
+      bottom: 156px;
     }
   }
 }
@@ -591,20 +589,33 @@
   }
 }
 
+/* every button on the street has the same corner and the same height. */
+[data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) {
+  & :is([data-testid="plane"], [data-testid="interact"], [data-testid="restart"]),
+  & .road-view :is(.tools, .fm-toggle, .at-grid, .places button, .vehicle-choice, .road-help) {
+    border-radius: 14px !important;
+  }
+  & .road-view :is(.fm-toggle, .places button, .vehicle-choice) {
+    height: 44px;
+  }
+}
+
 /* the next turn and the map belong together, so they are one card. */
 @media (pointer: fine) and (min-width: 801px) and (min-height: 521px) {
   [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) {
     & .atlas:not([aria-expanded="true"]) {
       outline: 0;
+      width: var(--map);
+      height: calc(var(--map) * 0.8);
       border-radius: 16px;
     }
-    &:has(.guide:not([hidden])) .atlas:not([aria-expanded="true"]) {
+    &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
       border-radius: 0 0 16px 16px;
     }
     & .guide {
       box-sizing: border-box;
-      bottom: 189px;
-      width: 206px;
+      bottom: calc(var(--map) * 0.8 + 24px);
+      width: var(--map);
       gap: 6px;
       padding: 10px 12px 10px 8px;
       border-radius: 16px 16px 0 0;
@@ -622,5 +633,141 @@
 @media not (prefers-contrast: more) {
   [data-testid="world"][data-quiet]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]):not(:focus-visible, :has(:focus-visible, [aria-expanded="true"])) {
     opacity: 0.66;
+  }
+}
+
+/* phones and small windows get the same card, and every button is large enough for a thumb. */
+@media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view {
+    & .car-radio .fm-toggle, & .city-series .at-grid, & .places button, & .vehicle-choice {
+      height: 44px;
+      min-width: 44px;
+    }
+    & .places {
+      top: 112px;
+    }
+    &:not([data-cabin]) {
+      --nav-width: 150px;
+      --turn: 44px;
+      & .atlas:not([aria-expanded="true"]) {
+        outline: 0;
+        left: var(--hud-left);
+        width: var(--nav-width);
+      }
+      &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
+        border-radius: 0 0 14px 14px;
+      }
+      & .guide {
+        box-sizing: border-box;
+        left: var(--hud-left);
+        bottom: 136px;
+        width: var(--nav-width);
+        min-width: 0;
+        max-width: none;
+        height: var(--turn);
+        gap: 2px;
+        padding: 0 8px 0 3px;
+        border-radius: 14px 14px 0 0;
+      }
+      & .guide .arrow {
+        display: grid;
+        flex: none;
+        width: 28px;
+        height: 28px;
+        background: none;
+      }
+      & .guide > div {
+        min-width: 0;
+      }
+    }
+  }
+}
+@media (pointer: coarse) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) .guide {
+    bottom: 255px;
+  }
+}
+/* where the card hangs from the top, the turn comes first and the map follows. */
+@media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-height: 920px) and (max-width: 600px) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) {
+    --nav-top: calc(var(--hud-top) + 54px);
+    & .atlas:not([aria-expanded="true"]) {
+      top: var(--nav-top);
+    }
+    &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
+      top: calc(var(--nav-top) + var(--turn));
+    }
+    & .guide {
+      top: var(--nav-top);
+      bottom: auto;
+    }
+  }
+}
+@media (pointer: coarse) and (min-height: 521px) and (max-height: 920px) and (max-width: 600px) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) {
+    --nav-top: calc(var(--hud-top) + 104px);
+    --nav-width: clamp(132px, 38vw, 160px);
+  }
+  /* on foot the door of a place needs the top, so the card stays above the pedals. */
+  [data-testid="world"][data-walking="true"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]):not([data-replay]) {
+    & .atlas:not([aria-expanded="true"]),
+    &:has(.guide:not([hidden])) .atlas:not([aria-expanded="true"]) {
+      top: auto;
+      bottom: 145px;
+    }
+    & .guide {
+      top: auto;
+      bottom: 255px;
+    }
+  }
+}
+@media (max-width: 560px) and (min-height: 521px) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:has(.at-grid:not([hidden])) .places {
+    top: calc(var(--hud-top) + 56px);
+  }
+}
+/* in a race the clock takes one row, and the places stand beside the map and not on it. */
+@media (pointer: coarse) and (min-height: 521px) and (max-height: 920px) and (max-width: 600px) {
+  [data-testid="world"] .road-view .timing:not([hidden], [data-phase="complete"]) {
+    top: calc(var(--hud-top) + 52px);
+    left: var(--hud-left);
+    right: var(--hud-right);
+    transform: none;
+    box-sizing: border-box;
+    height: 46px;
+    grid-template-columns: 1fr auto;
+    border-radius: 14px;
+  }
+  [data-testid="world"] .road-view .standings {
+    top: calc(var(--hud-top) + 104px);
+    left: auto;
+    right: var(--hud-right);
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  [data-testid="world"] .road-view .timing:not([hidden], [data-phase="complete"]) {
+    top: calc(var(--hud-top) + 54px);
+    border-radius: 14px;
+  }
+  [data-testid="world"] .road-view .standings {
+    top: calc(var(--hud-top) + 54px);
+    left: calc(var(--hud-left) + 158px);
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) and (max-width: 740px) {
+  [data-testid="world"] .road-view .timing:not([hidden], [data-phase="complete"]) {
+    left: calc(var(--hud-left) + 256px);
+    transform: none;
+    box-sizing: border-box;
+    max-width: calc(100% - 370px);
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    & :is(.course-title, small) {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & .course-title {
+      line-height: 1.2;
+    }
   }
 }

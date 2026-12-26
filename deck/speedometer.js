@@ -26,9 +26,11 @@ export function face(redline) {
     const revs = i / 2;
     const hot = revs * 1000 >= redline ? " hot" : "";
     const whole = i % 2 === 0;
+    // every second number is enough, and there is room to read it.
+    const named = i % 4 === 0;
     const line = `<path d="M${point(77, at(revs))}L${point(whole ? 69 : 73, at(revs))}"/>`;
     const [x, y] = point(58, at(revs)).split(" ");
-    marks += `<g class="mark${hot}">${line}${whole ? `<text x="${x}" y="${y}">${revs}</text>` : ""}</g>`;
+    marks += `<g class="mark${hot}">${line}${named ? `<text x="${x}" y="${y}">${revs}</text>` : ""}</g>`;
   }
   return `<path class="zone" d="${arc(86, at(redline / 1000), from + sweep)}"/>${marks}`;
 }

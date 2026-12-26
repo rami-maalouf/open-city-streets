@@ -543,9 +543,11 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 .atlas:not([aria-expanded="true"]) .pin-help {
   display: none !important;
 }
-/* the speed stands in the middle of the round gauge. both take their place from the same numbers. */
+/* the speed stands in the middle of the round gauge. both take their place from the same numbers.
+   both cards in the lower corners grow a little with the window, between two limits. */
 [data-testid="world"] {
-  --dial: 196px;
+  --dial: clamp(116px, 36px + 11.5vh, 172px);
+  --map: clamp(176px, 100px + 11.5vh, 236px);
   --dial-right: 24px;
   --dial-bottom: 24px;
 }
@@ -593,7 +595,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .tach path {
   fill: none;
-  stroke-width: 5;
+  stroke-width: 6;
   stroke-linecap: round;
 }
 .tach .track {
@@ -618,17 +620,17 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .tach .needle {
   stroke: #fff;
-  stroke-width: 3;
+  stroke-width: 4;
   transform: rotate(135deg);
   transform-origin: 100px 100px;
 }
 .tach .mark path {
   stroke: #dfe9ef;
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
 .tach text {
   fill: #dfe9ef;
-  font: 550 10.5px system-ui;
+  font: 550 14.5px system-ui;
   font-variant-numeric: tabular-nums;
   text-anchor: middle;
   dominant-baseline: central;
@@ -647,7 +649,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .tach .gear {
   fill: #fff;
-  font-size: 25px;
+  font-size: 27px;
   font-weight: 650;
   transform-box: fill-box;
   transform-origin: center;
@@ -878,7 +880,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 @media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
   [data-testid="world"] {
-    --dial: 112px;
+    --dial: 96px;
     --dial-right: 14px;
     --dial-bottom: 28px;
   }
@@ -996,7 +998,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   }
   [data-testid="world"] {
     --dial-right: 137px;
-    --dial-bottom: 26px;
+    --dial-bottom: 28px;
   }
   .timing {
     top: 62px;

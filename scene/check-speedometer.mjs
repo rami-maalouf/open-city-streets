@@ -60,6 +60,19 @@ async function drive() {
   await page.close();
 }
 
+// the gauge follows the window a little, and stays between its limits.
+async function sizes() {
+  const page = await open(1280, 720, false);
+  const wide = [];
+  for (const [width, height] of [[1280, 600], [1280, 720], [1920, 1080], [3840, 2160]]) {
+    await page.setViewportSize({ width, height });
+    await clear(page, width + "x" + height);
+    wide.push((await page.locator(".tach").boundingBox()).width);
+  }
+  assert(wide[0] >= 116 && wide[1] < wide[2] && wide[2] < wide[3] && wide[3] <= 172, "gauge sizes " + wide);
+  await page.close();
+}
+
 async function phone(width, height) {
   const page = await open(width, height, true);
   await clear(page, width + "x" + height);
@@ -67,8 +80,8 @@ async function phone(width, height) {
 }
 
 try {
-  await Promise.all([drive(), phone(844, 390), phone(390, 844), phone(667, 375), phone(568, 320)]);
-  console.log("speedometer: revs, redline, pedals, gears and five screens passed");
+  await Promise.all([drive(), sizes(), phone(844, 390), phone(390, 844), phone(667, 375), phone(568, 320)]);
+  console.log("speedometer: revs, redline, pedals, gears and all screen sizes passed");
 } finally {
   await browser.close();
 }

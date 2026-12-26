@@ -6,7 +6,7 @@ test("each car gets a scale that ends just above its own redline", () => {
     expect(scale(redline)).toBe(top * 1000);
     const plate = face(redline);
     const numbers = [...plate.matchAll(/<text[^>]*>([^<]+)</g)].map((m) => Number(m[1]));
-    expect(numbers).toEqual(Array.from({ length: top + 1 }, (_, i) => i));
+    expect(numbers).toEqual(Array.from({ length: Math.floor(top / 2) + 1 }, (_, i) => 2 * i));
     const hot = [...plate.matchAll(/class="mark hot"/g)].length;
     expect(hot).toBe(top * 2 - Math.ceil(redline / 500) + 1);
     expect(plate).not.toContain("NaN");
