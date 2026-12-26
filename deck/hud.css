@@ -498,16 +498,12 @@
       top: clamp(134px, calc(100vh - 186px), 156px);
       padding-block: 6px;
     }
-    & .tach {
-      right: 12px;
-      bottom: 136px;
-    }
-    & [data-testid="dashboard"] {
-      right: 12px !important;
-      bottom: 141px !important;
-    }
+    --dial: 84px;
+    --dial-right: 12px;
+    --dial-bottom: 136px;
     & .road-view:not([data-cabin]) .vehicle-choice {
-      bottom: 200px;
+      right: 106px;
+      bottom: 161px;
     }
   }
 }

@@ -1,7 +1,7 @@
 .road-view .vehicle-choice {
   position: absolute;
   right: 24px;
-  bottom: 114px;
+  bottom: calc(var(--dial-bottom) + var(--dial) + 12px);
   gap: 9px;
 }
 .road-view .vehicle-choice svg {
@@ -217,7 +217,6 @@
 @media (pointer: coarse), (max-width: 800px) {
   .road-view .vehicle-choice {
     right: 12px;
-    bottom: 91px;
     height: 34px;
   }
   .road-view .vehicle-choice span {
@@ -231,9 +230,6 @@
   }
 }
 @media (pointer: coarse) {
-  .road-view .vehicle-choice {
-    bottom: 202px;
-  }
   .road-view[data-cabin] .vehicle-choice {
     bottom: 158px;
   }
@@ -254,13 +250,16 @@
 }
 @media (min-width: 801px) and (min-height: 550px) and (pointer: fine) {
   .road-view:not([data-cabin]) .places:not([hidden]) {
-    bottom: 118px;
+    bottom: calc(var(--dial-bottom) + var(--dial) + 12px);
     left: auto;
     right: 24px;
     transform: none;
   }
   .road-view:not([data-cabin]):has(.places:not([hidden])) .vehicle-choice {
-    bottom: 170px;
+    bottom: calc(var(--dial-bottom) + var(--dial) + 64px);
+  }
+  [data-walking="true"] .road-view .places:not([hidden]) {
+    bottom: 118px;
   }
   .road-view[data-cabin] .places:not([hidden]) {
     bottom: 28px;

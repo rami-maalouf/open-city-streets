@@ -463,15 +463,6 @@
   .street {
     font-size: 11.5px;
   }
-  [data-testid="dashboard"] {
-    right: 14px !important;
-    padding: 7px 13px !important;
-    gap: 6px !important;
-    border-radius: 14px;
-  }
-  [data-testid="speed"] {
-    font-size: 24px !important;
-  }
   .notice {
     bottom: auto;
     top: 64px;
@@ -487,9 +478,6 @@
 @media (pointer: coarse) {
   .road-view .atlas {
     bottom: 145px;
-  }
-  [data-testid="dashboard"] {
-    bottom: 145px !important;
   }
   [data-testid="drive"] {
     box-shadow:
@@ -515,10 +503,6 @@
     top: 54%;
     height: 72vh;
     width: 90vh;
-  }
-  [data-testid="dashboard"] {
-    bottom: 32px !important;
-    right: 145px !important;
   }
   [data-testid="drive"] {
     bottom: 24px !important;
@@ -559,56 +543,117 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 .atlas:not([aria-expanded="true"]) .pin-help {
   display: none !important;
 }
-[data-testid="dashboard"] {
-  background: transparent !important;
-  box-shadow: none;
-  justify-content: flex-end;
-  right: 24px !important;
-  bottom: 39px !important;
-  padding-right: 17px !important;
+/* the speed stands in the middle of the round gauge. both take their place from the same numbers. */
+[data-testid="world"] {
+  --dial: 196px;
+  --dial-right: 24px;
+  --dial-bottom: 24px;
 }
-.tach {
+.tach,
+[data-testid="world"] [data-testid="dashboard"] {
   position: absolute;
-  right: 24px;
-  bottom: 36px;
-  background: var(--glass);
-  box-shadow: var(--rim);
-  border-radius: 18px;
-  height: 67px;
-  width: 175px;
+  box-sizing: border-box;
+  right: var(--dial-right) !important;
+  bottom: var(--dial-bottom) !important;
+  width: var(--dial);
+  height: var(--dial);
+  border-radius: 50%;
   pointer-events: none;
 }
-.tach b {
-  position: absolute;
-  top: 16px;
-  left: 14px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: #ffffff17;
-  color: var(--icon);
-  font: 600 18px/1 system-ui;
+[data-testid="world"] [data-testid="dashboard"] {
+  flex-direction: column !important;
+  justify-content: center;
+  gap: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none;
 }
-.tach i,
-.tach::after {
-  content: "";
-  position: absolute;
-  bottom: 9px;
-  left: 16px;
-  right: 16px;
-  height: 4px;
-  border-radius: 3px;
-  background: #e6f8ff28;
+[data-testid="world"] [data-testid="speed"] {
+  font-size: calc(var(--dial) * 0.25) !important;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-align: center;
 }
-.tach i {
-  background: var(--mint);
-  transform-origin: left;
+[data-testid="speed"] + * {
+  font-size: max(10px, calc(var(--dial) * 0.062)) !important;
 }
-.tach.redline i {
-  background: #ff6454;
-  box-shadow: 0 0 10px #fa434f88;
+.tach {
+  background: var(--glass);
+  box-shadow: var(--rim);
+  color: var(--mint);
+}
+.tach.redline {
+  color: #ff6454;
+}
+.tach svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tach path {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.tach .track {
+  stroke: #e6f8ff1f;
+}
+.tach .zone {
+  stroke: #ff645480;
+  stroke-linecap: butt;
+}
+.tach .revs {
+  stroke: url(#revs);
+}
+.tach :is(.revs, .brake, .throttle) {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+}
+.tach .brake {
+  stroke: #ff6454;
+}
+.tach .throttle {
+  stroke: #fff;
+}
+.tach .needle {
+  stroke: #fff;
+  stroke-width: 3;
+  transform: rotate(135deg);
+  transform-origin: 100px 100px;
+}
+.tach .mark path {
+  stroke: #dfe9ef;
+  stroke-width: 1.5;
+}
+.tach text {
+  fill: #dfe9ef;
+  font: 550 10.5px system-ui;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.tach .mark {
+  opacity: 0.45;
+}
+.tach .mark.lit {
+  opacity: 1;
+}
+.tach .hot path {
+  stroke: #ff8b7e;
+}
+.tach .hot text {
+  fill: #ff8b7e;
+}
+.tach .gear {
+  fill: #fff;
+  font-size: 25px;
+  font-weight: 650;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.tach .gear.reverse {
+  fill: #ffcf79;
 }
 .road-view .atlas[aria-expanded="true"] {
   width: min(90vw, 98vh, 1140px);
@@ -832,31 +877,25 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   }
 }
 @media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
-  .tach {
-    right: 14px;
-    bottom: 30px;
-    width: 137px;
-    height: 51px;
-    border-radius: 14px;
+  [data-testid="world"] {
+    --dial: 112px;
+    --dial-right: 14px;
+    --dial-bottom: 28px;
   }
-  .tach b {
-    width: 22px;
-    height: 22px;
-    left: 11px;
-    top: 9px;
-    font-size: 15px;
+  .tach path {
+    stroke-width: 8;
   }
-  .tach i,
-  .tach::after {
-    bottom: 7px;
-    left: 12px;
-    right: 12px;
-    height: 3px;
+  .tach .needle {
+    stroke-width: 5;
   }
-  [data-testid="dashboard"] {
-    right: 14px !important;
-    bottom: 35px !important;
-    padding-right: 12px !important;
+  .tach .mark path {
+    stroke-width: 2.5;
+  }
+  .tach .mark text {
+    display: none;
+  }
+  .tach .gear {
+    font-size: 30px;
   }
   .road-view .events {
     left: 84px;
@@ -919,11 +958,8 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   }
 }
 @media (pointer: coarse) {
-  .tach {
-    bottom: 142px;
-  }
-  [data-testid="dashboard"] {
-    bottom: 147px !important;
+  [data-testid="world"] {
+    --dial-bottom: 142px;
   }
   .guide {
     bottom: 262px;
@@ -958,13 +994,9 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
     bottom: auto;
     top: 156px;
   }
-  .tach {
-    bottom: 27px;
-    right: 145px;
-  }
-  [data-testid="dashboard"] {
-    right: 145px !important;
-    bottom: 32px !important;
+  [data-testid="world"] {
+    --dial-right: 137px;
+    --dial-bottom: 26px;
   }
   .timing {
     top: 62px;

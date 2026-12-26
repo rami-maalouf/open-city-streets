@@ -471,6 +471,7 @@ bun scene/check-loading.mjs
 bun scene/check-radio.mjs
 bun scene/check-dashboard.mjs
 bun scene/check-quiet-buttons.mjs
+bun scene/check-speedometer.mjs
 bun scene/check-walking.mjs
 bun scene/check-pause.mjs
 bun scene/check-world.mjs

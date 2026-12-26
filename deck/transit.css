@@ -290,13 +290,3 @@
     top: 197px;
   }
 }
-@media (pointer: coarse) and (max-height: 520px) and (max-width: 406px) {
-  .road-view .tach {
-    right: 10px;
-    bottom: 142px;
-  }
-  [data-testid="world"] [data-testid="dashboard"] {
-    right: 10px !important;
-    bottom: 147px !important;
-  }
-}
