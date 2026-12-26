@@ -120,14 +120,14 @@ function badge(driver) {
 }
 
 // a label turns with the camera and not with its car, so it has a box of its own.
-const stands = new T.Matrix4(), up = new T.Vector3();
+const stands = new T.Matrix4();
 function moves(label, camera) {
   const { elements: e } = camera.matrixWorldInverse, { elements: m } = label.matrixWorld;
   const away = -(e[2] * m[12] + e[6] * m[13] + e[10] * m[14] + e[14]), zoom = camera.projectionMatrix.elements[5];
   if (away <= 0) return;
   const size = Math.max(0.62, Math.min(5, (away / zoom) * 0.175));
-  up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar((label.userData.lift.value * away) / zoom);
-  stands.extractRotation(camera.matrixWorld).setPosition(m[12] + up.x, m[13] + up.y, m[14] + up.z);
+  const { elements: c } = camera.matrixWorld, lift = (label.userData.lift.value * away) / zoom;
+  stands.copy(camera.matrixWorld).setPosition(m[12] + c[4] * lift, m[13] + c[5] * lift, m[14] + c[6] * lift);
   follow(label, stands, [0, 0, 0], [size * 0.5, size * 0.1875, 0.2]);
 }
 
