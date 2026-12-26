@@ -285,12 +285,13 @@
 }
 .city-menu h2 {
   font-size: 27px;
+  font-weight: 650;
   letter-spacing: -0.6px;
 }
 .city-menu p {
   margin-top: 3px;
-  color: var(--mint);
-  font-weight: 550;
+  color: #b9cad8;
+  font-weight: 450;
 }
 .city-menu button {
   box-sizing: border-box;
@@ -343,17 +344,10 @@
 .menu-grid svg {
   width: 26px;
   height: 26px;
-  color: var(--mint);
-}
-.menu-grid :is([data-item="races"], [data-item="garage"], [data-item="fly"]) svg {
-  color: #ffc788;
-}
-.menu-grid :is([data-item="camera"], [data-item="view"], [data-item="radio"], [data-item="weather"]) svg {
-  color: #a7caff;
+  color: var(--icon);
 }
 .city-menu kbd {
-  font-weight: 600;
-  font-size: 11px;
+  font: 600 11px/1.5 system-ui;
   padding: 2px 5px;
   border-radius: 5px;
   background: #ffffff12;
