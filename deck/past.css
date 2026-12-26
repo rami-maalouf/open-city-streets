@@ -1,11 +1,14 @@
 .past[hidden] {
   display: none;
 }
-.past-year {
+.past-now {
   position: absolute;
   /* above the speed, because that is where the year comes from. */
   right: 24px;
   bottom: 108px;
+}
+.past-year {
+  display: block;
   color: #fff;
   font-size: clamp(54px, 7vw, 88px);
   font-weight: 700;
@@ -14,6 +17,59 @@
   line-height: 1;
   text-shadow: 0 2px 18px #0009;
   pointer-events: none;
+}
+.past:not(.free) :is(.past-hint, .past-keys) {
+  display: none;
+}
+/* a free drive has no timer, so the year takes its place. */
+.past.free .past-now {
+  top: 72px;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.past.free .past-year {
+  font-size: clamp(44px, 5vw, 64px);
+}
+.past-hint {
+  margin: 4px 0 9px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px #000c;
+}
+.past-keys {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.road-view .past-keys button {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #0e1c2cd9;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-testid="world"] .past-keys button[aria-pressed="true"] {
+  background: #77f2cf !important;
+  color: #06251f !important;
+}
+.past-keys kbd {
+  font: inherit;
+  opacity: 0.65;
 }
 .past-print {
   position: absolute;
@@ -50,10 +106,16 @@
   visibility: hidden;
 }
 @media (max-height: 480px) {
-  .past-year {
+  .past-now {
     top: 62px;
     bottom: auto;
-    font-size: 46px;
+  }
+  .past-year,
+  .past.free .past-year {
+    font-size: 40px;
+  }
+  .past.free .past-now {
+    top: 56px;
   }
   .past-print {
     bottom: 84px;
@@ -68,14 +130,23 @@
   }
 }
 @media (max-width: 510px) {
-  .past-year {
+  .past-now,
+  .past.free .past-now {
     top: 124px;
     bottom: auto;
-    font-size: 50px;
   }
   .past-print {
     bottom: 200px;
     max-width: 74vw;
+  }
+}
+@media (pointer: coarse) {
+  .past-keys kbd {
+    display: none;
+  }
+  .road-view .past-keys button {
+    height: 44px;
+    border-radius: 22px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

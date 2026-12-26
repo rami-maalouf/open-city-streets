@@ -47,6 +47,10 @@ export function selectVehicle(model) {
 export function setPast(on) {
   input("past-input", on);
 }
+// and a year that stays, whatever the car does, or nothing.
+export function setHeld(year) {
+  input("held-input", year ? String(year) : "");
+}
 
 let impacts = 0;
 export function reportImpact(hit) {

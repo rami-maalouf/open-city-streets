@@ -35,6 +35,9 @@ const IDLE: f32 = 900.;
 const PRESENT: f32 = 2027.;
 // toronto became a city in this year. nobody drives further back.
 const FIRST: f32 = 1834.;
+// the brick streets of scene/past.mjs reach this far.
+const KING_AND_BAY: Vec2 = Vec2::new(-745., -949.);
+const OLD_CITY: f32 = 2300.;
 
 #[derive(Clone, Copy, Default, Data)]
 struct Parked {
@@ -264,16 +267,29 @@ impl Driver {
 
     // one kilometre per hour is one year: a car that stands is in the present, and one at 123 km/h
     // is in 1904. the city needs a moment to follow the speed.
-    pub fn travel(&mut self, through_time: bool, dt: f32) {
-        let year = &mut self.ground.year;
+    // held is a year that stays, so that somebody can stop and look around, or nought. the old city ends some
+    // way from its middle, and everybody comes back to the present there.
+    pub fn travel(&mut self, through_time: bool, held: f32, dt: f32) {
         if !through_time {
-            *year = 0.;
+            self.ground.year = 0.;
             return;
         }
-        let want = (PRESENT - self.velocity.length() * 3.6).clamp(FIRST, PRESENT);
-        if *year == 0. {
-            *year = PRESENT;
+        let speed = if self.walking {
+            0.
+        } else {
+            self.velocity.length() * 3.6
+        };
+        if self.ground.year == 0. {
+            self.ground.year = PRESENT;
         }
+        let there = if held > 0. {
+            held.clamp(FIRST, PRESENT)
+        } else {
+            (PRESENT - speed).max(FIRST)
+        };
+        let inside = ((OLD_CITY - self.position.distance(KING_AND_BAY)) / 250.).clamp(0., 1.);
+        let want = PRESENT - (PRESENT - there) * inside;
+        let year = &mut self.ground.year;
         *year += (want - *year) * (dt / (0.22 + dt));
         if (want - *year).abs() < 0.02 {
             *year = want;
@@ -924,6 +940,34 @@ mod tests {
     }
     fn cars() -> impl Iterator<Item = Still> {
         Ground::all().flat_map(|block| block.own_parked()).copied()
+    }
+
+    #[test]
+    fn the_year_follows_the_speed_stays_when_held_and_ends_with_the_old_city() {
+        let mut d = Driver {
+            position: KING_AND_BAY,
+            velocity: Vec2::X * (100. / 3.6),
+            ..Driver::default()
+        };
+        let after = |d: &mut Driver, on, held| {
+            (0..240).for_each(|_| d.travel(on, held, 1. / 60.));
+            d.year()
+        };
+        assert_eq!(after(&mut d, false, 0.), 0.);
+        assert!((after(&mut d, true, 0.) - 1927.).abs() < 0.1);
+        d.velocity = Vec2::ZERO;
+        assert!((after(&mut d, true, 1927.) - 1927.).abs() < 0.1);
+        // beyond the brick streets it is today, and back inside the held year returns.
+        d.position = KING_AND_BAY + Vec2::Y * 2400.;
+        assert_eq!(after(&mut d, true, 1927.), 2027.);
+        d.position = KING_AND_BAY;
+        assert!((after(&mut d, true, 1927.) - 1927.).abs() < 0.1);
+        assert_eq!(after(&mut d, true, 0.), 2027.);
+        // nobody walks into another year.
+        d.walking = true;
+        d.velocity = Vec2::X * 5.;
+        assert_eq!(after(&mut d, true, 0.), 2027.);
+        assert_eq!(after(&mut d, false, 1927.), 0.);
     }
 
     #[test]

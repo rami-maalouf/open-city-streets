@@ -39,6 +39,8 @@ pub struct Options {
     // a drive through time, see travel in physics.rs.
     #[live]
     pub past: bool,
+    #[live]
+    pub held: String,
 }
 
 fn publish_position(w: &mut World, ticks: u64) {
@@ -234,7 +236,7 @@ impl Game for TorontoDrive {
         let (dt, before) = (w.dt(), w.resource::<Driver>().year());
         let grounded = {
             let mut driver = w.resource_mut::<Driver>();
-            driver.travel(options.past, dt);
+            driver.travel(options.past, options.held.parse().unwrap_or(0.), dt);
             let start = driver.position;
             let grounded = driver.grounded(input.messages());
             // the ground can show that nobody can start there.

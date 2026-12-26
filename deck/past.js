@@ -51,11 +51,11 @@ async function develop({ file, edge: [x, y, w, h], ...print }, signal) {
 // what stands in the streets of today and leaves them: from which year on it is gone, and when it is
 // whole again.
 const leaving = [
-  [/^street-|^lamp-/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars|pedestrians)$/, 1981, 1992],
+  [/^street-|^lamp-/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars|pedestrians)$/, 1986, 1993],
 ];
 const depth = 14;
 
-export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal }) {
+export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal, hold, leave }) {
   const plates = Promise.all(Object.entries(prints).map(async ([taken, print]) => [+taken, await develop(print, signal)]));
   const [town, rows, albums] = await Promise.all([oldTown(signal), city.age(), plates]);
   signal.throwIfAborted();
@@ -84,12 +84,18 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   const ui = document.createElement("div");
   ui.className = "past";
   ui.hidden = true;
-  ui.innerHTML = `<output class="past-year" aria-label="Year"></output>
+  ui.innerHTML = `<div class="past-now"><output class="past-year" aria-label="Year"></output>
+      <p class="past-hint"></p>
+      <div class="past-keys"><button type="button" class="past-hold" aria-pressed="false"><span>Hold the year</span> <kbd>X</kbd></button>
+      <button type="button" class="past-leave">Back to today</button></div></div>
     <div class="past-print" role="status"><b></b><span></span></div>`;
   view.append(ui);
+  const hint = ui.querySelector(".past-hint"), pin = ui.querySelector(".past-hold");
+  pin.onclick = () => hold();
+  ui.querySelector(".past-leave").onclick = () => leave();
   const label = ui.querySelector(".past-year"), caption = ui.querySelector(".past-print"), [title, credit] = caption.children;
 
-  let course = null, shaded = 0, measured = 0, stale = false, shown = null, told = null, until = 0;
+  let course = null, free = false, held = false, shaded = 0, measured = 0, stale = false, shown = null, told = null, until = 0;
   const point = new T.Vector3();
   const onScreen = (x, y, z) => {
     point.set(x, y, z).project(camera);
@@ -144,14 +150,35 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   }
 
   return {
-    // start a run, or go back to the present with nothing.
-    open(run) {
+    // start a run, or a free drive that also finds the photographs of a run. nothing goes back to the present at once.
+    open(run, roaming = false) {
       course = run;
+      free = !!run && roaming;
       ui.hidden = !run;
-      if (!run) town.show(present, false);
+      ui.classList.toggle("free", free);
+      if (!run) {
+        year.value = present;
+        clear(present);
+        town.show(present, false);
+        renderer.shadowMap.needsUpdate = true;
+        lighting.renew();
+        stale = false;
+      }
       told = shown = null;
       Object.assign(film.flash, { value: 0 });
       Object.assign(film.share, { value: 0 });
+    },
+    get free() {
+      return free;
+    },
+    // whether cars and people of today have left the street.
+    get empty() {
+      return !!course && year.value < 1986;
+    },
+    hold(on) {
+      held = on;
+      pin.setAttribute("aria-pressed", String(on));
+      say(pin.firstElementChild, on ? "Let the year go" : "Hold the year");
     },
     // true while the picture still changes. driver is where the car stands, in the street or in a replay.
     update(driver, hour, dt, broken) {
@@ -169,7 +196,9 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
         const north = facing[0] * ahead[0] + facing[1] * ahead[1] > 0.75 * Math.hypot(...ahead);
         hang(north ? photoAt(course, driver) : null, dt);
         // the present counts to its end, see physics.rs.
-        say(label, String(shown?.year ?? Math.round(min(present - 1, now - 0.5))));
+        const text = String(shown?.year ?? Math.round(min(present - 1, now - 0.5)));
+        say(label, text);
+        if (free) say(hint, held ? "The year stays while you look around" : now > 2020 ? "Drive faster to go further back" : "One km/h is one year");
       }
       return stale || film.flash.value > 0 || film.share.value > 0 || !!told;
     },

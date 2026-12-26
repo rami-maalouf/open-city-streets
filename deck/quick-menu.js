@@ -18,6 +18,7 @@ const icons = {
   view: "M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   radio: "M3 9h18v11H3zM3 9l15-6M6 13h3m-3 3h2M19 14.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
   controls: "M9 16l-3 3q-5 3-4-4l2-7q1-4 8-2 7-2 8 2l2 7q1 7-4 4l-3-3zM6 11h4m-2-2v4m7-1h.5m2-2H18",
+  past: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2",
   pause: "M8 5h2v14H8zM15 5h2v14h-2z",
 };
 
@@ -25,7 +26,7 @@ function icon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
 }
 
-export function quickMenu(world, view, { signal, focus, change, ready, online, dismissPanels, launch }) {
+export function quickMenu(world, view, { signal, focus, change, ready, online, dismissPanels, launch, past }) {
   const trigger = document.createElement("button");
   trigger.className = "quick-menu";
   trigger.type = "button";
@@ -110,6 +111,7 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
       item("transit", "Station", ".metro-near", "B");
     } else if (place.rail && !racing) item("transit", "Transit", ".transit", "B");
     if (!walking) item("radio", "Radio", ".fm-toggle", place.regional ? "Shift O" : "O");
+    if (past && !racing) item("past", past.on ? "Back to today" : "Drive through time", past.toggle);
     item("weather", "Time & weather", ".daylight");
     item("camera", "Camera", ".camera", "C");
     item("view", view.querySelector(".look").textContent, ".look", "T");

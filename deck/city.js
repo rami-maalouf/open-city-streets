@@ -13,7 +13,7 @@ import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
-import { journey, startGrid, setFlightHandling, setPast, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
+import { journey, startGrid, setFlightHandling, setHeld, setPast, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
@@ -150,6 +150,34 @@ function mount(world) {
   }
   // the old city of a drive through time, once somebody has started one, and the run that is on.
   let past, openPast, travelling = null, relaunch;
+  // a free drive through time. it steps aside while the player does something else, and comes back after that.
+  let roaming = false, yearHeld = false, journeyNow = null;
+  function followTime() {
+    const free = roaming && past && pose && !flight && !boat && !transit.active && !pose.room && !pose.carriageway &&
+      !races.closedRoad && !races.replay.active && el(".timing").hidden && el(".event-result").hidden;
+    const next = travelling ?? (free ? races.state.events.find(({ photos }) => photos) : null);
+    if (next === journeyNow && !!past?.free === !!(next && !travelling)) return;
+    if (!journeyNow !== !next) setPast(!!next);
+    journeyNow = next;
+    if (yearHeld && (!next || travelling)) hold(false);
+    past?.open(next, !travelling);
+  }
+  function hold(on = !yearHeld) {
+    if (on && !past?.free) return;
+    setHeld((yearHeld = on) && pose.year);
+    past?.hold(on);
+    schedule();
+  }
+  function roam(on = !roaming) {
+    if (on && !openPast("past")) {
+      relaunch = () => roam(true);
+      return;
+    }
+    roaming = on;
+    followTime();
+    focus();
+    schedule();
+  }
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -253,6 +281,7 @@ function mount(world) {
     ...dialogs,
     online: () => !!online,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
+    past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
       clock.close();
       sound.radio.close();
@@ -338,6 +367,7 @@ function mount(world) {
       foot.dispose();
       foot = null;
     }
+    followTime();
     if (boat) {
       online?.(null, timestamp);
       inbound?.hide();
@@ -431,6 +461,8 @@ function mount(world) {
       renderer.shadowMap.needsUpdate = true;
       lastBroken = damage;
     }
+    // the streets of the past have no traffic and nobody on foot.
+    const cleared = races.closedRoad || !!past?.empty;
     const { eye, fleet, active: peopleMoving } = transit.update(
       driver,
       dt,
@@ -438,9 +470,9 @@ function mount(world) {
       hour,
       camera,
       walkers,
-      races.closedRoad,
+      cleared,
     );
-    callout?.update(driver, dt, !flight && !replay && !boat && !online && !driver.room && !races.closedRoad);
+    callout?.update(driver, dt, !flight && !replay && !boat && !online && !driver.room && !cleared);
     if (foot) {
       const available = !races.open && !races.closedRoad && map.ariaExpanded !== "true" && el(".time-panel").hidden;
       foot.update(driver, dt, hour, roadRig.showPlayer, available);
@@ -450,7 +482,7 @@ function mount(world) {
     const planes = lookUp(!flight, now / 1000, dt);
     const darkness = lighting.update(eye, hour, flight, damage);
     const animals = wildlife?.update(
-      eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
+      eye, dt, darkness, fleet, walkers.people, flight || replay || cleared || driver.room,
     );
     if (animals) {
       raccoons.draw(animals);
@@ -903,6 +935,7 @@ function mount(world) {
       }
       if (e.code === "KeyN" && map.ariaExpanded !== "true") clock.next();
       if (e.code === "KeyB" && flight && !place.regional) practise();
+      if (e.code === "KeyX" && past?.free) hold();
       if (e.code === "KeyJ" && flight) film.watch();
       if (e.code === "KeyB" && !flight && place.rail) transit.toggle();
       if (e.code === "KeyT") look.click();
@@ -1098,7 +1131,7 @@ function mount(world) {
         dispose: () => past?.dispose(),
         async load() {
           const { createPast } = await import("./past.js");
-          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal });
+          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, signal, hold: () => hold(), leave: () => roam(false) });
         },
       },
       pause: curtain,
@@ -1117,9 +1150,8 @@ function mount(world) {
       // the run of a drive through time, or nothing for every other drive.
       travel(course) {
         if (travelling === course) return;
-        if (!travelling !== !course) setPast(!!course);
         travelling = course;
-        past?.open(course);
+        followTime();
         schedule();
       },
       eye: camera.position,

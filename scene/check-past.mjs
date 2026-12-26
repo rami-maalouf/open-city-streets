@@ -111,7 +111,7 @@ try {
   await page.locator(".leave-event").click();
   await page.waitForTimeout(1500);
   assert.equal((await read()).year, 0);
-  assert.equal(await page.locator(".past").isVisible(), false);
+  assert.equal(await page.locator(".past-year").isVisible(), false);
   await shot("present");
   assert.deepEqual(errors, []);
   console.log("ok");
