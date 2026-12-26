@@ -171,6 +171,10 @@
     }
     & .metro-service .metro-near {
       top: calc(var(--hud-top) + 104px);
+      left: auto;
+      right: var(--hud-right);
+      max-width: calc(100% - 190px);
+      transform: none;
     }
   }
 }
