@@ -10,6 +10,9 @@ mock.module("cloudflare:workers", () => ({ DurableObject: Host, WorkerEntrypoint
 const restored = [];
 mock.module("./.build/assets/deck/grid.wasm", () => ({ default: {} }));
 mock.module("./.build/assets/deck/roads.js", () => ({ unpack: async road => road }));
+mock.module("./.build/assets/deck/models.js", () => ({
+  vehicles: ["vector", "formula", "gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"].map(id => ({ id })),
+}));
 mock.module("./.build/assets/deck/grid.js", () => ({
   courses: ["aurelia", "spa", "spielberg", "suzuka"], hz: 60, ranking: () => [], acknowledged: () => 0,
   grid: () => ({ restore(frame) {
@@ -134,7 +137,7 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
 });
 
 test("road models get separate queues and carry their identity into a private grid", async () => {
-  for (const model of ["gt3", "touring", "m3", "g63"]) {
+  for (const model of ["gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"]) {
     for (const quick of [false, true]) {
       const url = new URL("/api/room/" + (quick ? "quick" : "host") + "/spielberg/" + model, base);
       let visited = false;
