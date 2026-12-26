@@ -6,6 +6,8 @@ import { unpack } from "./.build/assets/deck/roads.js";
 const disconnectGrace = 15000;
 const lobbyLimit = 10 * 60_000;
 const raceLimit = 20 * 60_000;
+// a gamepad sends up to 60 messages in a second, and after a short break in the network they arrive all at once.
+const burst = 256;
 const send = (ws, data) => {
   if (ws.readyState === WebSocket.OPEN) ws.send(data);
 };
@@ -55,7 +57,7 @@ export class RaceRoom extends DurableObject {
 
   attach(ws, id, session) {
     this.links.set(id, ws);
-    this.peers.set(ws, { id, session, budget: 32, last: Date.now(), input: 0 });
+    this.peers.set(ws, { id, session, budget: burst, last: Date.now(), input: 0 });
   }
 
   makeGrid() {
@@ -194,7 +196,7 @@ export class RaceRoom extends DurableObject {
     const peer = this.peers.get(ws);
     if (!peer) return;
     const now = Date.now();
-    peer.budget = Math.min(32, peer.budget + (now - peer.last) * 0.09) - 1;
+    peer.budget = Math.min(burst, peer.budget + (now - peer.last) * 0.09) - 1;
     peer.last = now;
     if (peer.budget < 0 || typeof data !== "string" || data.length > 128) {
       this.drop(ws, true, 1008);

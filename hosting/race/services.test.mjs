@@ -204,6 +204,26 @@ test("a race saved by an earlier car model closes its room instead of failing on
   expect(roads).toEqual(["/deck/roads/spa.road", "/deck/roads/spa.road"]);
 });
 
+test("late controls that arrive together keep a driver in the race, and a flood does not", async () => {
+  const { RaceRoom } = await import("./room.js");
+  const drive = messages => {
+    const driver = { id: "guest", name: "Guest", number: null, ready: false, away: 0 };
+    const room = { id: "ABCD567", circuit: "spa", formula: false, quick: false, phase: "race", players: [driver], since: Date.now() };
+    const closed = [];
+    const ws = { readyState: WebSocket.OPEN, send() {}, close: code => closed.push(code), deserializeAttachment: () => ({ id: "guest" }) };
+    const ctx = { storage: { kv: new Map([["race", { room }]]), deleteAlarm: async () => {} }, getWebSockets: () => [ws],
+      waitUntil() {}, blockConcurrencyWhile() {} };
+    const race = new RaceRoom(ctx, {});
+    race.ctx = ctx;
+    race.frame = new Float32Array(8);
+    race.sim = { control() {}, retire() {}, snapshot: () => race.frame };
+    for (let i = 1; i <= messages; i++) race.webSocketMessage(ws, JSON.stringify(["drive", i, 0, 1, false]));
+    return closed;
+  };
+  expect(drive(120)).toEqual([]);
+  expect(drive(400)).toEqual([1008]);
+});
+
 test("a controller has its own origin, connection budget and temporary room without driver credentials", async () => {
   let id, budget = true;
   const env = {
