@@ -600,3 +600,27 @@
     visibility: hidden;
   }
 }
+
+/* the next turn and the map belong together, so they are one card. */
+@media (pointer: fine) and (min-width: 801px) and (min-height: 521px) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) .road-view:not([data-cabin]) {
+    & .atlas:not([aria-expanded="true"]) {
+      outline: 0;
+      border-radius: 16px;
+    }
+    &:has(.guide:not([hidden])) .atlas:not([aria-expanded="true"]) {
+      border-radius: 0 0 16px 16px;
+    }
+    & .guide {
+      box-sizing: border-box;
+      bottom: 189px;
+      width: 206px;
+      gap: 6px;
+      padding: 10px 12px 10px 8px;
+      border-radius: 16px 16px 0 0;
+    }
+    & .guide .arrow {
+      background: none;
+    }
+  }
+}
