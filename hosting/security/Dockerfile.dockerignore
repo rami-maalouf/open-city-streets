@@ -29,6 +29,7 @@
 !deck/characters/*.glb
 !deck/characters/*.webp
 !deck/still*.webp
+!deck/cockpit-light.webp
 !deck/people/cast.js
 !deck/radio/*.mp3
 !deck/district.json

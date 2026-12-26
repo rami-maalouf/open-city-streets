@@ -28,6 +28,8 @@ SCANS = {
     "grass": "leafy_grass",
     "rock": "rock_face_03",
     "sand": "sandy_gravel",
+    "ripples": "aerial_beach_01",
+    "paving": "concrete_pavement_02",
 }
 # a spot of the mean tone is stored as this share of full light, so it can be brighter too.
 MEAN = 0.4

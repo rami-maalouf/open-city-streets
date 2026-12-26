@@ -13,6 +13,27 @@ test("the extract retains the historic sites and ground-floor businesses", () =>
   ).toBe(true);
 });
 
+// x points south and y points east here.
+const within = (ring, [x, y]) =>
+  ring.reduce((odd, [a, b], i) => {
+    const [c, d] = ring.at(i - 1);
+    return b > y !== d > y && x < a + ((c - a) * (y - b)) / (d - b) ? !odd : odd;
+  }, false);
+
+test("the extract keeps the rivers beside midtown, and every tunnel below them has an end ashore", () => {
+  const wet = (point) => midtown.water.some((ring) => within(ring, point));
+  // the east river beyond 38th street, and the hudson beside the cruise terminal.
+  expect([[1250, 1500], [-1200, -1000]].map(wet)).toEqual([true, true]);
+  expect(midtown.roads.flatMap(({ points }) => points).filter(wet)).toEqual([]);
+  expect(midtown.tunnels.length).toBeGreaterThan(0);
+  const [north, west, south, east] = midtown.bounds;
+  for (const tunnel of midtown.tunnels) {
+    const ashore = [tunnel[0], tunnel.at(-1)].filter(([x, y]) => x > north && x < south && y > west && y < east && !wet([x, y]));
+    expect(ashore.length).toBe(1);
+    expect(tunnel.some(wet)).toBe(true);
+  }
+});
+
 const output = process.env.MIDTOWN_OUTPUT;
 test.if(!!output)("the built scene batches ordinary walls and landmark displays", async () => {
   const { batch } = await readCity(output + "/deck/city");

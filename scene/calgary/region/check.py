@@ -26,7 +26,7 @@ assert tuple(world["bounds"]) == BOUNDS
 places = {name: (x, z) for name, x, z in world["places"]}
 outbound, inbound = defaultdict(list), defaultdict(list)
 paths, setbacks = [], []
-for name, width, layer, one, path in world["roads"]:
+for name, width, layer, one, path, *_ in world["roads"]:
     points = list(zip(path[::2], path[1::2]))
     assert name and 4.5 <= width <= 31 and layer in (-1, 0, 1) and one in (0, 1)
     paths.append(LineString(points))
@@ -46,7 +46,7 @@ assert shapely.covered_by(paths, box(*BOUNDS)).all()
 
 # every visible footprint must leave room for the mapped road and both shoulders.
 campus = world["campus"]
-x, z, w, d, h, angle = np.array(world["buildings"] + campus["lots"]).T
+x, z, w, d, h, angle = np.array([lot[:6] for lot in world["buildings"] + campus["lots"]]).T
 assert len(x) >= 90000 and (h > 55).sum() >= 20
 assert np.isfinite([x, z, w, d, h, angle]).all() and min(w.min(), d.min(), h.min()) > 0
 u = w[:, None] * np.array([-0.5, 0.5, 0.5, -0.5])
@@ -54,9 +54,12 @@ v = d[:, None] * np.array([-0.5, -0.5, 0.5, 0.5])
 c, s = np.cos(angle[:, None]), np.sin(angle[:, None])
 corners = np.stack((x[:, None] + u * c - v * s, z[:, None] + v * c + u * s), axis=-1)
 lots = shapely.polygons(corners)
+# the flower tubs of banff avenue stand in the middle of it.
+tubs = np.array([len(lot) > 6 and lot[4] < 1.2 for lot in world["buildings"] + campus["lots"]])
+assert tubs.sum() == 16
 assert shapely.within(lots, box(*BOUNDS)).all()
 assert not shapely.intersects(lots, box(*CORE)).any()
-blocked = shapely.STRtree(lots).query(paths, predicate="dwithin", distance=setbacks)
+blocked = shapely.STRtree(lots[~tubs]).query(paths, predicate="dwithin", distance=setbacks)
 assert blocked.size == 0
 
 # keep the drop-offs on connected pavement and the quad walk clear of walls.
@@ -80,7 +83,7 @@ for pin in ("Rockies · Trans-Canada Highway", "Foothills · Highway 1A"):
     a, b, heading = world["driveStarts"][pin]
     assert -cos(heading) > 0.95 and world["flyoverHeadings"][pin] == pi
     road = pin.split(" · ")[1]
-    for name, width, layer, one, path in world["roads"]:
+    for name, width, layer, one, path, *_ in world["roads"]:
         if name != road or layer != 0 or not one:
             continue
         vertices = zip(path[::2], path[1::2])

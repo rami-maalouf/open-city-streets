@@ -32,10 +32,18 @@ export function createPace(signal, short = 4, long = 40) {
     hurry: false,
     // ask often. it costs nothing until a step is over.
     async rest() {
-      if (performance.now() < end) return;
+      if (performance.now() >= end) await pace.wait();
+    },
+    // the next step begins after the next picture, also when this one still has time.
+    async wait() {
       await (pace.hurry ? soon() : drawn());
       signal?.throwIfAborted();
       end = performance.now() + (pace.hurry ? long : short);
+    },
+    // look again until three looks in a row find nothing new and nothing is on its way. what is on its way
+    // then comes from a file, the card or a worker, and none of them can answer before the next picture.
+    async settle(look, busy) {
+      for (let still = 0; still < 3 || busy(); still = look() ? 0 : still + 1) await (still < 3 ? pace.rest() : pace.wait());
     },
     // and this does them between the pictures.
     async walk(steps) {

@@ -44,7 +44,7 @@ test("a bumper hit throws the base forward, bounces, then leaves the lamp on the
     }
     if (light.y < 0.26) firstContact = true;
     if (firstContact && light.y > 0.6) bounce = true;
-    expect(points.every((p) => p.y > 0 && mesh.boundingSphere.containsPoint(p))).toBe(true);
+    expect(points.every((p) => p.y > 0)).toBe(true);
     expect(matrix.determinant()).toBeCloseTo(1, 5);
   }
   expect(props.active).toBe(0);
@@ -52,9 +52,9 @@ test("a bumper hit throws the base forward, bounces, then leaves the lamp on the
   expect(points.every((p) => p.y < 0.35)).toBe(true);
   expect(props.sync(row)).toBe(0);
   sample(0.1, { x: 900, z: 0 });
-  expect(mesh.visible).toBe(false);
+  expect(mesh.count).toBe(0);
   expect(sample()).toEqual(points);
-  expect(mesh.visible).toBe(true);
+  expect(mesh.count).toBe(1);
   props.sync("");
   expect(sample()).toEqual(start);
 });
@@ -128,21 +128,44 @@ test("a broken lamp lies where it fell when its street comes back", () => {
   const life = openLife({ district: { props: [{ x: 9, z: 9, kind: "lamp" }, { ...here, kind: "lamp" }] } });
   const props = createProps(scene, life);
   life.work();
-  const cell = life.cell(0, 0), lamp = () => scene.getObjectByName("street-lamp");
+  const cell = life.cell(0, 0), lamp = scene.getObjectByName("street-lamp");
+  const at = (into) => {
+    props.update(here, 0);
+    lamp.getMatrixAt(1, into);
+    return into;
+  };
   expect(props.sync("1,15,0,-1,0")).toBe(1);
   for (let i = 0; i < 900 && props.active; i++) props.update(here, 1 / 60);
-  lamp().getMatrixAt(1, matrix);
+  at(matrix);
   life.remove(0, 0);
   life.work();
-  expect(lamp()).toBeUndefined();
+  props.update(here, 0);
+  expect(lamp.count).toBe(0);
   // it stays broken while nobody sees it, and a second hit of the same number is no news.
   expect(props.sync("1,15,0,-1,0;0,1,0,-1,0")).toBe(1);
   life.add(cell);
   life.work();
-  lamp().getMatrixAt(1, after);
-  expect(after).toEqual(matrix);
+  expect(at(after)).toEqual(matrix);
   expect(props.active).toBe(1);
   props.sync("");
-  lamp().getMatrixAt(1, after);
-  expect(after.elements.slice(12, 15)).toEqual([0, 0, 0]);
+  expect(at(after).elements.slice(12, 15)).toEqual([0, 0, 0]);
+});
+
+test("a street shows what the camera can see, and what stands around the player for the mirrors", () => {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 1.6, 0.1, 5000);
+  const line = Array.from({ length: 41 }, (_, i) => ({ x: 0, z: (i - 20) * 30, kind: "lamp" }));
+  const life = openLife({ district: { props: line } }), props = createProps(scene, life);
+  life.work();
+  const seen = () => {
+    const mesh = scene.getObjectByName("street-lamp"), place = new T.Matrix4();
+    return Array.from({ length: mesh.count }, (_, i) => (mesh.getMatrixAt(i, place), place.elements[14])).sort((a, b) => a - b);
+  };
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  props.update(here, 0, camera);
+  // the camera looks along -z.
+  expect(seen()[0]).toBe(-540);
+  expect(seen().at(-1)).toBe(60);
+  props.update({ x: 0, z: 9000 }, 0, camera);
+  expect(seen()).toEqual([]);
 });

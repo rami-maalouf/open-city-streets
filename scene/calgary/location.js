@@ -10,6 +10,8 @@ export const place = {
   slogan: "Wild Rose Country",
   district: "Downtown Calgary",
   key: "calgary-drive",
+  // the colour of a sign with the name of a street.
+  plate: 0x006344,
   latitude: 51.047,
   longitude: -114.064,
   timeZone: "America/Edmonton",
@@ -30,7 +32,13 @@ export const place = {
   rail: false,
   ghosts: false,
   citySigns,
-  neighborhoods: async (context) => (await import("./campus.js")).campus(context),
+  // a seventh number marks a house with a model of its own, see region/build.py.
+  customBuilding: (house) => house.length > 6,
+  // the campus, and the pavements in the middle of banff.
+  neighborhoods: async (context) => {
+    const [{ campus }, { paves }] = await Promise.all([import("./campus.js"), import("./avenue.js")]);
+    return Object.assign(campus(context), { paves: paves(context.data) });
+  },
   // west of the last streets lies open country, and the highway there has no lamps and no kerbs.
   openLand: (z) => z > 11500,
   openRoad: (name, z) => z > 11500 && /^(Trans-Canada Highway|Highway 1A)/.test(name),

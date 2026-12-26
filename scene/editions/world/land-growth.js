@@ -65,9 +65,11 @@ const seek = `
       // the same two facets that the land draws.
       float y = f.x + f.y < 1. ? a + f.x * (b - a) + f.y * (c - a) : d + (1. - f.x) * (c - d) + (1. - f.y) * (b - d);
       foot = vec3(spot.x, y - .22, spot.y);
-      soil = textureLod(paint, coord, 0.).rgb / 1.5;
+      vec4 below = textureLod(paint, coord, 0.);
+      soil = below.rgb / 1.5;
       vec4 face = textureLod(shape, coord, 0.);
-      grass = face.a * 25.5;
+      // none grows on the pavement of a town.
+      grass = face.a * 25.5 * step(below.a, .74);
       // the root of the slope, as the worker keeps it.
       slope = length(face.xy * 2. - 1.);
       slope *= slope;
@@ -204,8 +206,9 @@ const crownShader = `${common}
     bool cone = fract(look.z * 7.7) < spire * smoothstep(-200., 250., spot.y) * mix(.12, 1., look.w), wood = leaf.w < 0.;
     // a large card moves inwards, so that the crown keeps its size.
     vec3 middle = leaf.xyz, at = wood ? position : middle * (1.1 - .1 * size) + (position - middle) * size;
-    // it holds several twigs side by side, so a leaf stays about 15 cm long.
-    float rows = max(1., floor(.09 * size * spot.w / max(.26, away * .005)));
+    // it holds several twigs side by side, so a leaf stays about 9 cm long on every tree, and further off a few pixels.
+    float rows = max(1., floor(.09 * size * spot.w / max(.13, away * .0036)));
+    if (cone && leaf.w < -1.5) return;
     if (cone && wood) at *= vec3(1. - 1.2 * at.y, 1.7, 1. - 1.2 * at.y);
     else if (cone) {
       // the boughs of a spruce go round the stem, long ones near the ground, and hang a little.
@@ -246,13 +249,16 @@ const crownSurface = `
       if (across > min(1., 1.7 * (1. - card.x)) * (.7 + .3 * luck) || twig - which > 1. - .55 * across) discard;
       tone = mix(.5, 1.1, max(card.x, across)) * (.8 + .4 * luck);
     } else if (card.z > 0.) {
-      float across = fract(card.y * card.z) * 2. - 1., right = step(0., across), along = card.x * card.z * 4. + .5 * right;
-      vec2 at = vec2(.5 * fract(along) - .25, .62 * abs(across) - .31);
-      vec2 leaf = vec2(dot(at, vec2(.64, .77)), dot(at, vec2(-.77, .64)));
-      // some leaves are missing, and more of them at the corners, or a card would show its edge.
-      vec2 which = vec2(floor(along), 2. * floor(card.y * card.z) + right), centre = (which + .5) / card.z * vec2(.5, 1.) - 1.;
-      float luck = fract(52.98 * fract(dot(which, vec2(.0671, .0058)) + card.w));
-      if (abs(leaf.y) > .16 - 1.4 * leaf.x * leaf.x || luck > 1.15 - .6 * dot(centre, centre)) discard;
+      // the twigs bend and start where they like, and each leaf has its own place, size and turn, or all of them would stand in rows.
+      float bend = .34 * sin(card.x * 5.3 + card.w * 7.), twig = floor(card.y * card.z + bend), start = fract(twig * .618 + card.w);
+      float across = fract(card.y * card.z + bend) * 2. - 1., right = step(0., across), along = card.x * card.z * 4. + .5 * right + start;
+      vec2 which = vec2(floor(along), 2. * twig + right);
+      float luck = fract(52.98 * fract(dot(which, vec2(.0671, .0058)) + card.w)), own = fract(luck * 37.), turn = .3 + 1.2 * own;
+      vec2 at = vec2(.5 * fract(along) - .25, .62 * abs(across) - .31) + .16 * vec2(fract(luck * 91.) - .5, own - .5);
+      vec2 leaf = vec2(dot(at, vec2(cos(turn), sin(turn))), dot(at, vec2(-sin(turn), cos(turn)))) * (1.25 - .45 * fract(luck * 13.));
+      // some leaves are missing, and more of them far from the middle, or a card would show its edge.
+      vec2 centre = (which + .5 - vec2(start, 2. * bend)) / card.z * vec2(.5, 1.) - 1.;
+      if (abs(leaf.y) > .16 - 1.4 * leaf.x * leaf.x || luck > 1.3 - dot(centre, centre)) discard;
       tone = .65 + .75 * luck;
     }
     gl_FragColor = vec4(tint * tone, 1.);
@@ -311,10 +317,25 @@ function crownShape() {
       centres.push(Math.cos(turn), 0, Math.sin(turn), -1);
       if (k < sides) index.push(2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 2, 2 * k + 1, 2 * k + 3);
     }
+  const trunk = index.length;
   const limbs = Array.from({ length: 9 }, (_, k) => {
     const turn = 2.4 * k;
     return new T.Vector3(Math.cos(turn) * 0.55, -0.45 + 0.13 * k, Math.sin(turn) * 0.55).multiplyScalar(k > 6 ? 0.45 : 1);
   });
+  // the wood of a limb leaves the stem below its leaves and ends among them. it is a thin cone, and a spruce has none.
+  // it has four corners, so the corners of the leaves still start at a multiple of four.
+  limbs.forEach(({ x, y, z }, k) => {
+    const first = points.length / 3, foot = 0.2 + 0.035 * k, far = Math.hypot(x, z), long = 0.8;
+    for (let side = 0; side < 3; side++) {
+      const turn = (2 * Math.PI * side) / 3, across = Math.cos(turn) / far, up = Math.sin(turn);
+      points.push(-0.026 * across * z, foot + 0.013 * up, 0.026 * across * x);
+      centres.push(-across * z, up, across * x, -2);
+      index.push(first + side, first + ((side + 1) % 3), first + 3);
+    }
+    points.push(long * x, foot + long * (0.55 + 0.45 * y - foot), long * z);
+    centres.push(0, 1, 0, -2);
+  });
+  const wood = index.length;
 
   for (let k = 0; k < twigs; k++) {
     const middle = limbs[k % limbs.length].clone().addScaledVector(round(), 0.46 * (0.55 + 0.45 * luck()));
@@ -324,7 +345,7 @@ function crownShape() {
     const out = middle.clone().normalize().addScaledVector(round(), 0.7).normalize(),
       a = round().cross(out).normalize(),
       b = out.clone().cross(a),
-      size = 0.075 + 0.04 * luck(),
+      size = 0.083 + 0.044 * luck(),
       first = points.length / 3;
     for (const [u, v] of [[1, 0.62], [-1, 0.62], [-1, -0.62], [1, -0.62]]) {
       points.push(...middle.clone().addScaledVector(a, u * size).addScaledVector(b, v * size));
@@ -332,7 +353,9 @@ function crownShape() {
     }
     index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
-  return { points: new T.Float32BufferAttribute(points, 3), centres: new T.Float32BufferAttribute(centres, 4), index, trunk: sides * 6 };
+  // from far away nobody sees the limbs.
+  const part = (count, near) => [...index.slice(0, near ? wood : trunk), ...index.slice(wood, wood + 6 * count)];
+  return { points: new T.Float32BufferAttribute(points, 3), centres: new T.Float32BufferAttribute(centres, 4), part };
 }
 
 // `dry` is the share of grass that is straw, `spire` the share of trees that are spruces, and
@@ -366,11 +389,11 @@ export function createGrowth({ scene, uniforms, grid, finest, grass, dry, stony,
     add(stoneShape(wide), stoneShader(wide, pitch, mown), stoneSurface, T.FrontSide);
   }
   const crown = crownShape();
-  const crowns = bands.map(({ most, twigs }) => {
+  const crowns = bands.map(({ most, twigs, reach }) => {
     const geometry = new T.InstancedBufferGeometry();
     geometry.setAttribute("position", crown.points);
     geometry.setAttribute("leaf", crown.centres);
-    geometry.setIndex(crown.index.slice(0, crown.trunk + 6 * twigs));
+    geometry.setIndex(crown.part(twigs, reach < last.reach));
     const [spot, look] = ["spot", "look"].map((name) => {
       const column = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage);
       geometry.setAttribute(name, column);

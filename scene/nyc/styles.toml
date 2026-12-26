@@ -55,6 +55,19 @@ open = ["OPEN", "Open Late", "OPEN 24 HOURS", "WE DELIVER"]
 numbers = ["412", "688", "1530", "257"]
 hours = ["MON - FRI  8 - 10", "SATURDAY  9 - 10", "SUNDAY  10 - 8", "WALK INS WELCOME"]
 
+# how many of ten shops put this on the pavement in front of them. tables stand only at cafes and
+# bakeries, crates at those who sell fruit, and pots at florists. see scene/street_set.py.
+[pavement]
+tables = 3.5
+crates = 9
+pots = 10
+board = 1
+planter = 0.7
+newsbox = 0.4
+moped = 0.4
+cart = 0.12
+bike = 0.3
+
 [streets]
 shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], names = "shops" }
 plaza = { wide = ["store", "store", "cafe", "store"], narrow = ["kiosk", "foot", "kiosk", "kiosk"], door = "lobby", names = "shops" }

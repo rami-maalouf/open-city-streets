@@ -10,7 +10,7 @@
 // shader. a surface with code of its own shares a shader with those that have the same code.
 import * as T from "./three.js";
 import { edit } from "./air.js";
-import { onlyLayers, runOne } from "./layers.js";
+import { addLayer, onlyLayers, runOne } from "./layers.js";
 import { sameRepeat, shareNormalUv } from "./lean.js";
 import { addLamps, noLamps } from "./time.js";
 import { coat, noWeather } from "./weather.js";
@@ -67,6 +67,11 @@ const colours = edit(T.ShaderChunk.color_vertex, [
   ["vColor.rgb *= color;", "if (traits.w > 0.) vColor.rgb *= color;"],
 ]);
 
+// three writes the settings of a surface into the text of its shader. where a number or a define of ours
+// says the same, it must not: the card knows a shader by its text, and the same code in other words is a
+// new one.
+const own = (shader, ...settings) => settings.forEach((name) => (shader[name] = false));
+
 function makePlain(material) {
   const lit = material.isMeshStandardMaterial, traits = [0, 0, 0, +material.vertexColors];
   const slots = lit ? ["map", "emissiveMap", "normalMap"] : ["map"];
@@ -81,6 +86,7 @@ function makePlain(material) {
   for (const name of ways) delete material.defines[name];
   if (material.isMeshPhysicalMaterial && usual(material)) delete material.defines.PHYSICAL;
   runOne(material, "plain", (shader) => {
+    own(shader, "opaque", "vertexColors", "doubleSided");
     shader.uniforms.traits = {
       get value() {
         slots.forEach((name, i) => (traits[i] = real(material[name])));
@@ -98,12 +104,12 @@ function makePlain(material) {
     ]);
     if (!lit) return;
     for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
-    shader.fragmentShader = edit(shader.fragmentShader, [
-      guard("emissivemap_fragment", "traits.y"), guard("normal_fragment_maps", "traits.z"),
-    ]);
+    shader.fragmentShader = edit(shader.fragmentShader, [guard("emissivemap_fragment", "traits.y")]);
     shareNormalUv(shader, "vMapUv");
     addLamps(shader);
     coat(shader, "cap");
+    // the weather comes to every surface, so only the relief itself stands behind the switch.
+    shader.fragmentShader = edit(shader.fragmentShader, [guard("normal_fragment_maps", "traits.z")]);
   });
 }
 
@@ -136,6 +142,8 @@ export function share(materials) {
   list.forEach((material, i) => {
     for (const slot of families[i]) material[slot] ??= white;
     // the front of a surface looks the same with the code for both sides.
-    if (material.isMeshStandardMaterial && material.side === T.FrontSide) material.defines = { ...material.defines, DOUBLE_SIDED: "" };
+    if (!material.isMeshStandardMaterial || material.side === T.BackSide) return;
+    material.defines = { ...material.defines, DOUBLE_SIDED: "" };
+    if (material.side === T.DoubleSide) addLayer(material, "sides", {}, (shader) => own(shader, "doubleSided"));
   });
 }

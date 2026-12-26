@@ -46,9 +46,9 @@ def parts(`,
   await put(
     "scene/district.py",
     replace(
-      replace(district, "parts(area.intersection(lake))", "layout.water_faces(area.intersection(lake))"),
-      "lake = reserved = Polygon()",
-      "lake = layout.coast(data, roadway)\n    reserved = Polygon()",
+      district,
+      "parts(area.intersection(lake).difference(tunnels))",
+      "layout.water_faces(area.intersection(lake).difference(tunnels))",
     ),
   );
   const build = (await read("scene/build.py")).replaceAll("from nyc", "from geography");
@@ -56,8 +56,8 @@ def parts(`,
     "scene/build.py",
     replace(
       build,
-      'signs.update({name: "nyroad_" + name for name, *_ in city.roads})',
-      "signs.update(city.layout.labels(city.roads))",
+      "signs.update(dict.fromkeys(name for name, *_ in city.roads))",
+      "signs.update(dict.fromkeys(city.layout.main_streets(city.roads)))",
     ),
   );
   await put(
@@ -65,9 +65,9 @@ def parts(`,
     replace(await read("scene/nyc/layout.py"), 'not name.endswith("Street")', "not name or width < 6"),
   );
   await put("scene/geography/setbacks.py", await read("scene/nyc/setbacks.py"));
-  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "shops.py", "styles.py", "styles.toml"])
+  for (const file of ["architecture.py", "area.py", "compact.py", "footways.py", "modules/kit.py", "shops.py", "street_set.py", "styles.py", "styles.toml"])
     await put("scene/" + file, await read("scene/" + file));
-  for (const file of ["styles.toml", "facts.json"]) await copy(source(file), "scene/geography/" + file);
+  for (const file of ["styles.toml", "facts.json", "street.json"]) await copy(source(file), "scene/geography/" + file);
   await copy(source("deck/facades.json"), "scene/geography/facades.json");
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");

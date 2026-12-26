@@ -405,6 +405,9 @@ export function walkLook(city) {
     vec2 px = pixelOn(street.way, gx, gy), grid = square ? at : vec2(street.along, out_ - ${num(kerb.wide + strip)});
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy))), fine = max(px.x, px.y);
     vec3 wear = scan(WEAR, at / 5.3), years = scan(WEAR, at.yx / 37.);
+    // from the air one would see this picture repeat. there a wider and turned one takes its place.
+    float high = smoothstep(.1, .4, fine);
+    if (high > 0.) years = mix(years, scan(WEAR, mat2(.94, -.34, .34, .94) * at / 331., gx / 331., gy / 331.), high);
     vec3 grain = near > 0. ? scan(CONCRETE, at / 1.9, gx / 1.9, gy / 1.9) : vec3(.5);
 
     vec2 gap = ${large ? `laid(grid, ${vec(size)}, ${num(flags.shift ?? 0)})` : `herringbone(grid, ${num(flags.herringbone)})`};

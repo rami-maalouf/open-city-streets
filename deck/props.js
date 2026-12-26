@@ -3,6 +3,8 @@ import { unnamed } from "./street-name.js";
 import * as T from "./three.js";
 import { glows } from "./air.js";
 import { sendCrowd } from "./crowds.js";
+import { known, smallThings } from "./furniture.js";
+import { place } from "./location.js";
 import { mobile } from "./mobile.js";
 import { canvasMap, randomStream, streetName } from "./surfaces.js";
 
@@ -12,63 +14,44 @@ const steel = 0x9ba3a7,
 const gravity = 9.81;
 const tick = 1 / 120;
 
-function signTexture(banner) {
-  const map = canvasMap(banner ? 160 : 256, 384, (ctx, w, h) => {
-    ctx.fillStyle = banner ? "#093273" : "#f3f7f0";
+function bannerTexture() {
+  const map = canvasMap(160, 384, (ctx, w, h) => {
+    ctx.fillStyle = "#093273";
     ctx.fillRect(0, 0, w, h);
     ctx.textAlign = "center";
-    if (banner) {
-      ctx.fillStyle = "#006fb2";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, h);
-      ctx.lineTo(w, h * 0.65);
-      ctx.fill();
-      ctx.fillStyle = "white";
-      ctx.beginPath();
-      ctx.arc(80, 75, 43, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#da2837";
-      ctx.font = "bold 65px Georgia";
-      ctx.fillText("T", 80, 98);
-      ctx.translate(97, 240);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillStyle = "white";
-      ctx.font = "bold 44px Arial";
-      ctx.fillText("TORONTO", 0, 0);
-    } else {
-      ctx.strokeStyle = ctx.fillStyle = "#036038";
-      ctx.lineWidth = 10;
-      ctx.strokeRect(9, 9, w - 18, h - 18);
-      ctx.beginPath();
-      ctx.arc(128, 136, 97, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.font = "bold 175px Arial";
-      ctx.fillText("P", 128, 195);
-      ctx.font = "bold 36px Arial";
-      ctx.fillText("PAY HERE", 128, 290);
-      ctx.fillRect(42, 331, 172, 9);
-      ctx.beginPath();
-      ctx.moveTo(187, 313);
-      ctx.lineTo(222, 335);
-      ctx.lineTo(187, 357);
-      ctx.fill();
-    }
+    ctx.fillStyle = "#006fb2";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, h);
+    ctx.lineTo(w, h * 0.65);
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(80, 75, 43, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#da2837";
+    ctx.font = "bold 65px Georgia";
+    ctx.fillText("T", 80, 98);
+    ctx.translate(97, 240);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "white";
+    ctx.font = "bold 44px Arial";
+    ctx.fillText("TORONTO", 0, 0);
   });
   map.flipY = true;
   return map;
 }
 
-// the names of the streets around the player share one picture, white letters on blue. a sign
-// knows its place in it, and only a new name goes to the graphics card. a sign that nobody can
-// read yet is plain blue, so the picture has room for the names of any part of any city.
+// the names of the streets around the player share one picture, white letters on the colour of
+// the city. a sign knows its place in it, and only a new name goes to the graphics card. a sign
+// that nobody can read yet is plain, so the picture has room for the names of any part of any city.
 const columns = 2, rows = 16;
 // metres from which a name can be read, and how many signs get theirs in one frame.
 const legible = 260, written = 2;
 function streetSigns(renderer) {
   const face = new T.PlaneGeometry(2.76, 0.6).translate(0, 5.92, 0.25), places = [];
   const height = mobile ? 128 : 192, width = Math.round(height * 4.6);
-  let material, map, page;
+  let material, map, page, left = 0;
   function open() {
     map = new T.DataTexture(null, columns * width, rows * height, T.RedFormat);
     // there is nothing to copy yet. three.js only sets the memory aside.
@@ -82,7 +65,7 @@ function streetSigns(renderer) {
     page = document.createElement("canvas");
     page.width = width;
     page.height = height;
-    material = new T.MeshStandardMaterial({ map, color: 0x13558b });
+    material = new T.MeshStandardMaterial({ map, color: place.plate });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float slot;")
         .replace("#include <uv_vertex>", `#include <uv_vertex>
@@ -112,22 +95,28 @@ function streetSigns(renderer) {
     places[i].uses++;
     return i;
   }
+  function forget(item) {
+    if (item.slot >= 0) places[item.slot].uses--;
+    item.slot = -1;
+  }
   return {
-    // a face and a material for some signs. they start without their names.
+    // the face of a sign and its material. slot says which name an instance shows.
     parts(count) {
       if (!material) open();
-      const geometry = face.clone();
-      geometry.setAttribute("slot", new T.InstancedBufferAttribute(new Float32Array(count).fill(-1), 1));
+      const geometry = face.clone(), slot = new T.InstancedBufferAttribute(new Float32Array(count).fill(-1), 1);
+      geometry.setAttribute("slot", slot.setUsage(T.DynamicDrawUsage));
       return [geometry, material];
     },
-    // give the signs of a mesh their names, a few in each frame, or take the places back.
-    write({ geometry: { attributes: { slot } }, userData: { names } }, near, most = written) {
-      for (let i = 0; i < names.length; i++) if (near ? slot.array[i] < 0 && most-- > 0 : slot.array[i] >= 0) {
-        if (!near) places[slot.array[i]].uses--;
-        slot.array[i] = near ? take(names[i]) : -1;
-        slot.needsUpdate = true;
-      }
+    // a sign takes its name when the player comes near, a few signs in each frame. it keeps the
+    // name a little longer, so a turn at the edge does not paint it again.
+    read(item, away) {
+      if (item.slot < 0 && away < legible && left > 0) {
+        left--;
+        item.slot = take(item.sign);
+      } else if (away > legible + 60) forget(item);
     },
+    forget,
+    next: () => (left = written),
   };
 }
 
@@ -220,23 +209,6 @@ function prototype(kind, detailed) {
     }
     head(-6.6, 6.25);
     if (detailed) head(0, 4.6);
-  } else if (kind === "parking") {
-    centre = 1.98;
-    tube(0, 0, 0, 3.5, 0.047);
-    add(new T.BoxGeometry(0.48, 0.72, 0.03).translate(0, 3.13, 0), steel);
-    plate(0.46, 0.7, 0, 3.13, 0.052);
-    support(0, 0.05, 0.05);
-    for (const x of [-0.21, 0.21]) {
-      support(x, 2.81, 0.052);
-      support(x, 3.45, 0.052);
-    }
-  } else {
-    centre = 0.465;
-    tube(0, 0, 0, 0.9, 0.12);
-    tube(0, 0.84, 0, 0.93, 0.126, 0.126, 0xd5d8d8);
-    tube(0, 0.74, 0, 0.79, 0.121, 0.121, 0xffb521);
-    support(0, 0.12, 0.12);
-    support(0, 0.81, 0.126);
   }
   return {
     metal: T.mergeGeometries(metal),
@@ -250,10 +222,16 @@ function prototype(kind, detailed) {
   };
 }
 
-// the number of each kind in the files of the city.
-export const furniture = ["lamp", "signal", "parking", "bollard"];
+// the number of each kind in the files of the city. the first two are tall, and a driver sees them
+// from afar. the others are small things of the pavement, see furniture.js.
+export const furniture = [
+  "lamp", "signal", "parking", "bollard", "bin", "hydrant", "bench", "rack", "bike", "moped",
+  "newsbox", "postbox", "planter", "table", "chair", "board", "cart", "meter", "crates", "shelter", "generator",
+];
+// the height of a pavement, or of the ground in a park.
+export const floor = (park) => (park ? 0.03 : 0.145);
 const special = { lamp: "banner", signal: "twin-signal" };
-export const designOf = (kind, detailed) => (detailed && special[kind]) || kind;
+export const designOf = (kind, detailed) => (detailed && special[kind]) || (kind === "lamp" || kind === "signal" ? kind : "things");
 
 // the heads of a traffic light, from its place in the street.
 export function signalHeads({ x, z, angle = 0, side, detailed }) {
@@ -265,99 +243,168 @@ export function signalHeads({ x, z, angle = 0, side, detailed }) {
   });
 }
 
-// draw the furniture of the streets around the player, a block at a time.
-const block = 256;
+// draw the furniture of the streets around the player. one mesh holds all things of a design, so
+// a full corner costs no more draws than an empty one. in each frame it takes those that the
+// camera can see, and what stands close by from every side, because the mirrors look back.
+const afar = 550, close = 60, shaded = 300;
+const room = 768;
 function street(scene, renderer) {
   const metal = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.58, roughness: 0.38 });
-  const designs = new Map(), signs = streetSigns(renderer);
-  function design(kind, detailed) {
-    const key = designOf(kind, detailed);
-    if (!designs.has(key)) {
-      const made = prototype(kind, detailed), parts = [[made.metal, metal]];
-      if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: signTexture(key === "banner") })]);
-      designs.set(key, { ...made, key, parts });
-    }
-    return designs.get(key);
-  }
-  function batch(name, geometry, material, items) {
-    const mesh = new T.InstancedMesh(geometry, material, items.length);
-    mesh.name = name;
+  const designs = new Map(), signs = streetSigns(renderer), things = smallThings(scene);
+  function crowd(name, geometry, material, count = room) {
+    const mesh = new T.InstancedMesh(geometry, material, count);
+    mesh.name = "street-" + name;
     mesh.receiveShadow = true;
-    items.forEach((item, i) => {
-      mesh.setMatrixAt(i, item.start);
-      item.copies.push({ mesh, i });
-    });
-    mesh.computeBoundingSphere();
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count = 0;
     return mesh;
   }
+  function partsOf(made) {
+    const parts = [[made.metal, metal]];
+    if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: bannerTexture() })]);
+    return parts;
+  }
+  const made = new Map();
+  function design(kind, detailed) {
+    const key = designOf(kind, detailed);
+    if (!made.has(key)) {
+      const model = prototype(kind, detailed);
+      made.set(key, { ...model, key, parts: partsOf(model) });
+    }
+    return made.get(key);
+  }
+  // the meshes of a design come with the first thing that needs them. a second set throws the
+  // shadows, because these also fall into the picture from things beside it.
+  function stock(model) {
+    if (!designs.has(model)) {
+      const meshes = model.parts.map((part) => crowd(model.key, ...part)), shades = model.parts.map((part) => crowd(model.key, ...part));
+      for (const shade of shades) {
+        shade.castShadow = true;
+        shade.name += "-shadow";
+        shade.onBeforeShadow = () => (shade.count = shade.userData.count);
+        shade.onAfterShadow = () => (shade.count = 0);
+      }
+      designs.set(model, { meshes, shades, groups: new Set() });
+      scene.add(...meshes, ...shades);
+    }
+    return designs.get(model);
+  }
+  let named;
+  const put = (mesh, { at }) => mesh.count < mesh.instanceMatrix.count && at.toArray(mesh.instanceMatrix.array, mesh.count++ * 16);
+  const view = new T.Frustum(), ball = new T.Sphere(), lens = new T.Matrix4(), eye = new T.Vector2(), shone = new T.Vector2(Infinity, 0);
+  let dirty = true;
   return {
     // one thing of each design, see index.furniture in scene/pack/scenery.mjs.
     samples(stock) {
-      const group = new T.Object3D(), start = new T.Matrix4();
-      const one = (name, ...parts) => group.add(batch("street-" + name, ...parts, [{ start, copies: [] }]));
-      for (const kind of furniture) for (const detailed of [false, true]) {
+      const group = new T.Object3D();
+      const one = (name, ...part) => {
+        const mesh = crowd(name, ...part, 1);
+        mesh.castShadow = name !== "names";
+        mesh.setMatrixAt(mesh.count++, lens.identity());
+        group.add(mesh);
+      };
+      for (const kind in special) for (const detailed of [false, true]) {
         const key = designOf(kind, detailed);
-        if (detailed === (key !== kind) && stock.includes(key)) for (const part of design(kind, detailed).parts) one(key, ...part);
+        if (stock.includes(key)) for (const part of design(kind, detailed).parts) one(key, ...part);
       }
+      if (stock.includes("things")) group.add(things.sample());
       if (stock.includes("names")) one("names", ...signs.parts(1));
       return group;
     },
-    // write the names on the signs of a mesh when the player comes near.
-    read: signs.write,
-    // the things of one cell, as { items, meshes }.
+    // the things of one cell, in a group for each design.
     build({ names, props }) {
-      const blocks = new Map(), items = [];
+      dirty = true;
+      const groups = new Map(), small = [];
       for (let i = 0; i < props.count; i++) {
-        const kind = furniture[props.kind[i]], x = props.x[i], z = props.z[i];
-        const made = design(kind, props.detailed[i]);
-        // blender's xy ground becomes x,-z. the mast points toward the road.
-        const yaw = props.angle[i] + (props.side[i] === -1 ? Math.PI : 0);
-        const base = kind === "parking" ? 0.15 : kind === "bollard" ? 0.16 : 0;
-        const start = new T.Matrix4().makeRotationY(yaw).setPosition(x, base, z);
-        const item = { id: props.id[i], kind, x, z, design: made, start, copies: [], sign: names[props.sign[i]] };
-        const key = made.key + Math.floor(x / block) + "," + Math.floor(z / block);
-        if (!blocks.has(key)) blocks.set(key, []);
-        blocks.get(key).push(item);
-        items.push(item);
-      }
-      const meshes = [];
-      for (const list of blocks.values()) {
-        const { key, parts } = list[0].design;
-        for (const [geometry, material] of parts) {
-          const mesh = batch("street-" + key, geometry, material, list);
-          mesh.castShadow = true;
-          meshes.push(mesh);
+        const kind = furniture[props.kind[i]], x = props.x[i], z = props.z[i], tall = kind in special;
+        if (!tall && !known(kind)) continue;
+        // blender's xy ground becomes x,-z. the mast points toward the road. a small thing stands on
+        // the pavement, or with detailed on the ground of a park.
+        const yaw = props.angle[i] + (props.side[i] === -1 ? Math.PI : 0), base = tall ? 0 : floor(props.detailed[i]);
+        const start = new T.Matrix4().makeRotationY(yaw).setPosition(x, base, z), item = { id: props.id[i], kind, x, z, start, at: start.clone() };
+        if (!tall) {
+          small.push(item);
+          continue;
         }
-        // a signal can have the name of its street.
-        const named = list.filter(({ sign }) => sign && !unnamed.test(sign));
-        if (!named.length) continue;
-        const mesh = batch("street-names", ...signs.parts(named.length), named);
-        mesh.userData.names = named.map(({ sign }) => sign);
-        mesh.addEventListener("dispose", () => {
-          signs.write(mesh, false);
-          mesh.geometry.dispose();
-        });
-        meshes.push(mesh);
+        const model = design(kind, props.detailed[i]), sign = names[props.sign[i]];
+        if (!groups.has(model)) groups.set(model, { model, items: [], box: new T.Box3() });
+        const { items, box } = groups.get(model);
+        items.push(Object.assign(item, { design: model, sign: sign && !unnamed.test(sign) ? sign : undefined, slot: -1 }));
+        box.expandByPoint(ball.center.set(x, base, z));
       }
-      if (meshes.length) scene.add(...meshes);
-      return { items, meshes };
+      for (const group of groups.values()) {
+        stock(group.model).groups.add(group);
+        group.ball = group.box.getBoundingSphere(new T.Sphere());
+        // a thing that a car has hit flies a little.
+        group.ball.radius += group.model.radius + 40;
+      }
+      things.add(small);
+      return [...groups.values(), { items: small }];
+    },
+    remove(groups) {
+      dirty = true;
+      for (const group of groups) {
+        if (!group.model) things.remove(group.items);
+        else {
+          designs.get(group.model).groups.delete(group);
+          group.items.forEach(signs.forget);
+        }
+      }
+    },
+    // what a hit needs to know about a thing, and what follows when it has moved.
+    solid: (item) => (item.design ??= things.body(item.kind)),
+    moved: (item) => item.level && things.move(item),
+    // without a camera everything around the place shows.
+    show(pose, camera, flying) {
+      eye.set(pose.x, pose.z);
+      things.show(pose);
+      if (camera) view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      signs.next();
+      if (named) named.count = 0;
+      const shade = dirty || flying || shone.distanceTo(eye) > 6;
+      if (shade) shone.copy(eye);
+      dirty = false;
+      for (const [{ radius }, { meshes, shades, groups }] of designs) {
+        for (const mesh of meshes) mesh.count = 0;
+        if (shade) for (const mesh of shades) mesh.count = 0;
+        for (const group of groups) {
+          const gone = Math.hypot(group.ball.center.x - eye.x, group.ball.center.z - eye.y) - group.ball.radius;
+          if (gone > afar) {
+            group.items.forEach(signs.forget);
+            continue;
+          }
+          const seen = !camera || gone < close || view.intersectsSphere(group.ball);
+          for (const item of group.items) {
+            const [x, y, z] = [item.at.elements[12], item.at.elements[13], item.at.elements[14]], away = Math.hypot(x - eye.x, z - eye.y);
+            if (shade && away < shaded) for (const mesh of shades) put(mesh, item);
+            if (!seen || away > afar) continue;
+            if (camera && away > close) {
+              // the camera may still turn a little before this frame is drawn.
+              ball.set(ball.center.set(x, y, z), 2 * radius + 0.06 * away);
+              if (!view.intersectsSphere(ball)) continue;
+            }
+            for (const mesh of meshes) put(mesh, item);
+            if (!item.sign) continue;
+            if (!named) scene.add((named = crowd("names", ...signs.parts(room))));
+            signs.read(item, away);
+            named.geometry.attributes.slot.array[named.count] = item.slot;
+            put(named, item);
+          }
+        }
+        meshes.forEach(sendCrowd);
+        if (!shade) continue;
+        for (const mesh of shades) {
+          sendCrowd(mesh);
+          mesh.userData.count = mesh.count;
+          mesh.count = 0;
+        }
+      }
+      if (!named) return;
+      sendCrowd(named);
+      named.geometry.attributes.slot.needsUpdate = named.count > 0;
     },
   };
-}
-
-function moveInstance(mesh, index, matrix, body) {
-  mesh.setMatrixAt(index, matrix);
-  mesh.instanceMatrix.needsUpdate = true;
-  // a fast hit can throw the whole assembly outside its original batch bounds.
-  if (body) {
-    const bounds = mesh.boundingSphere;
-    const reach = bounds.center.distanceTo(body.position) + body.item.design.radius;
-    bounds.radius = Math.max(bounds.radius, reach);
-  }
-}
-
-function place({ copies }, matrix, body) {
-  for (const { mesh, i } of copies) moveInstance(mesh, i, matrix, body);
 }
 
 function dislodge(item, vx, vz, nx, nz) {
@@ -420,8 +467,7 @@ function motion(scene, burst, clearance) {
     previous = new T.Vector3(),
     mast = new T.Vector3();
   const priorRotation = new T.Quaternion(),
-    rotationStep = new T.Quaternion(),
-    matrix = new T.Matrix4();
+    rotationStep = new T.Quaternion();
 
   function collide(body, localX, n) {
     const { velocity, angular, inverseInertia } = body;
@@ -565,7 +611,7 @@ function motion(scene, burst, clearance) {
     }
     const origin = r.copy(body.item.design.balance).applyQuaternion(body.rotation).negate();
     origin.add(body.position);
-    place(body.item, matrix.makeRotationFromQuaternion(body.rotation).setPosition(origin), body);
+    body.item.at.makeRotationFromQuaternion(body.rotation).setPosition(origin);
     return body.resting > 0.5;
   };
 }
@@ -655,7 +701,7 @@ function particles(scene, random) {
 }
 
 export function createProps(scene, life, renderer) {
-  const { build, samples, read } = street(scene, renderer);
+  const { build, remove, show, samples, solid, moved } = street(scene, renderer);
   const random = randomStream(548);
   const effects = particles(scene, random);
   const clearance = streetClearance(life, { staticOnly: true, radius: 0.16 });
@@ -666,28 +712,33 @@ export function createProps(scene, life, renderer) {
   const supported = new Map(), moving = new Map();
   let last = "";
 
+  function knock(item, push) {
+    solid(item);
+    moving.set(item.id, dislodge(item, ...push));
+  }
+
   life.use({
     add(cell) {
       if (!cell.props) return;
-      const { items, meshes } = build(cell);
-      cells.set(cell, { items, meshes });
-      for (const item of items) {
+      const groups = build(cell);
+      cells.set(cell, groups);
+      for (const item of groups.flatMap(({ items }) => items)) {
         here.set(item.id, item);
         const hit = broken.get(item.id);
-        if (hit?.rest) place(item, hit.rest);
-        else if (hit) moving.set(item.id, dislodge(item, ...hit.push));
+        if (hit?.rest) item.at.copy(hit.rest);
+        else if (hit) knock(item, hit.push);
       }
     },
     remove(cell) {
-      const { items, meshes } = cells.get(cell) ?? { items: [], meshes: [] };
+      const groups = cells.get(cell) ?? [];
       cells.delete(cell);
-      for (const { id, copies: [{ mesh, i }] } of items) {
+      for (const { id, at } of groups.flatMap(({ items }) => items)) {
         here.delete(id);
         moving.delete(id);
         supported.delete(id);
-        if (broken.has(id)) mesh.getMatrixAt(i, (broken.get(id).rest = new T.Matrix4()));
+        if (broken.has(id)) broken.get(id).rest = at;
       }
-      for (const mesh of meshes) mesh.removeFromParent().dispose();
+      remove(groups);
     },
   });
 
@@ -695,7 +746,12 @@ export function createProps(scene, life, renderer) {
     if (value === last) return 0;
     last = value;
     if (!value) {
-      for (const id of broken.keys()) if (here.has(id)) place(here.get(id), here.get(id).start);
+      for (const id of broken.keys()) {
+        const item = here.get(id);
+        if (!item) continue;
+        item.at.copy(item.start);
+        moved(item);
+      }
       broken.clear();
       supported.clear();
       moving.clear();
@@ -710,21 +766,13 @@ export function createProps(scene, life, renderer) {
       hits++;
       const item = here.get(id);
       if (!item) continue;
-      moving.set(id, dislodge(item, ...push));
+      knock(item, push);
       effects.burst(item.x, 0.45, item.z, push[0], push[1], true);
     }
     return hits;
   }
 
-  function update(pose, dt) {
-    for (const { meshes } of cells.values()) for (const mesh of meshes) {
-      const lamp = mesh.name === "street-lamp";
-      if (!lamp && mesh.name !== "street-names") continue;
-      const { center, radius } = mesh.boundingSphere, away = Math.hypot(pose.x - center.x, pose.z - center.z) - radius;
-      if (lamp) mesh.visible = away <= 550;
-      // a sign keeps its name a little longer, so a turn at the edge does not paint it again.
-      else if (away < legible || away > legible + 60) read(mesh, away < legible);
-    }
+  function update(pose, dt, camera) {
     const elapsed = Math.min(0.1, Math.max(0, dt));
     // a lamp resting on the roof falls again when the driver pulls away.
     for (const [id, body] of supported) {
@@ -739,7 +787,9 @@ export function createProps(scene, life, renderer) {
         moving.delete(id);
         if (body.support) supported.set(id, body);
       }
+      moved(body.item);
     }
+    show(pose, camera, moving.size > 0);
     return effects.update(elapsed) || moving.size > 0;
   }
   return {

@@ -15,13 +15,11 @@ import { distance, metres } from "./route.js";
 import { eaton, start, tracks } from "./routes.js";
 import { readRecord, sprint, clock } from "./sprint.js";
 import { stunt, stuntBest } from "./stunt.js";
+import { say as text } from "./words.js";
 
 const flag =
   '<svg viewBox="0 0 24 24"><path d="M4 21V4m0 1c5-5 10 4 16 0v10c-6 4-11-5-16 0"/><path d="M9 4v10m6-8v10M4 10c5-5 10 4 16 0"/></svg>';
 const arrow = '<svg viewBox="0 0 24 24"><path d="M12 21V3m-7 8 7-8 7 8"/></svg>';
-const text = (el, s) => {
-  if (el.textContent !== s) el.textContent = s;
-};
 
 function courseArt(canvas, route) {
   const ctx = canvas.getContext("2d");

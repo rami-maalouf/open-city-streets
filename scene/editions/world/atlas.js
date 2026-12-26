@@ -1,6 +1,7 @@
 import { airlineFor } from "./airlines.js";
 import { mapCamera, mapGestures, drawRoadPin } from "./map-camera.js";
 import { startTrial } from "./trial.js";
+import { say } from "./words.js";
 
 // road vertices are decimetre coordinates. matching the full pair keeps crossings
 // separate unless a shared point actually exists on both carriageways.
@@ -513,8 +514,8 @@ export function createAtlas({
   }
   function showGuide(primary, secondary) {
     const [a, b] = guide.children;
-    if (a.textContent !== primary) a.textContent = primary;
-    if (b.textContent !== secondary) b.textContent = secondary;
+    say(a, primary);
+    say(b, secondary);
     if (guide.hidden) guide.hidden = stop.hidden = action("cancel").hidden = false;
   }
   async function navigate(target, destination, timed = false) {

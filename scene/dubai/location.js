@@ -10,6 +10,8 @@ export const place = {
   slogan: "Dubai",
   district: "Downtown Dubai",
   key: "dubai-drive",
+  // the colour of a sign with the name of a street.
+  plate: 0x006344,
   latitude: 25.1972,
   longitude: 55.2744,
   timeZone: "Asia/Dubai",
@@ -26,6 +28,16 @@ export const place = {
   taxis: false,
   flight: true,
   regional: true,
+  // sand from the pale coast to the red dunes, and houses in the colour of the sand.
+  land: {
+    earth: ["ripples", "grass", "sand", "paving"],
+    roofs: [[214, 204, 186], [232, 226, 214], [196, 182, 160], [178, 170, 158]],
+    grass: 0,
+    stony: 0,
+    pale: [0.5, 0.45, 0.38],
+    paved: [0.42, 0.38, 0.32],
+    water: { chop: 0.55, surf: 0.25 },
+  },
   utcOffset: 4,
   rail: false,
   ghosts: false,

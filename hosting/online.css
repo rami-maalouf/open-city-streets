@@ -57,7 +57,7 @@
   background: #78f6d5;
   box-shadow: 0 0 0 2px #0b1726;
 }
-.online-drive .voice[hidden], .online-drive .voice-card[hidden], .online-drive li button[hidden] {
+.online-drive button[hidden], .online-drive .voice-card[hidden] {
   display: none !important;
 }
 .online-drive .voice svg, .online-drive li svg {
@@ -99,6 +99,7 @@
 .online-drive section:has(.voice-card:not([hidden])) {
   --voice-room: 86px;
 }
+.road-view .online-drive .reconnect,
 .road-view .online-drive .voice-card button {
   flex: 1 0 100%;
   max-width: none;
@@ -338,6 +339,11 @@
   }
   .online-drive ul {
     max-height: clamp(60px, round(down, 100dvh - 409px - var(--voice-room, 0px), 30px), 270px);
+  }
+}
+@media (min-width: 358px) and (max-width: 560px) and (min-height: 521px) {
+  .road-view:has(.places:not([hidden])) .online-drive {
+    top: calc(var(--hud-top, 10px) + 101px);
   }
 }
 @media (max-width: 357px) {

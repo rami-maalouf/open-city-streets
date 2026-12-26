@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { characterAssets, fleet, flightDeck } from "./runtime.mjs";
 
 // the files of a city lie over those of world/, and these over deck/, see game.mjs. a file that
 // hides another one has to offer all that the page asks it for.
@@ -16,8 +17,9 @@ function find(city, name) {
   return places.filter(Boolean).map((place) => join(place, name)).find(existsSync);
 }
 const workers = readdirSync(deck).filter((name) => name.endsWith("-worker.js"));
+const cities = ["nyc", "beirut", "dubai", "sf", "calgary"];
 
-for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"])
+for (const city of cities)
   test(`the page of ${city} finds everything that it imports`, async () => {
     const layers = {
       name: "layers",
@@ -30,6 +32,20 @@ for (const city of ["nyc", "beirut", "dubai", "sf", "calgary"])
     });
     expect(logs.filter(({ level }) => level === "error").map(String)).toEqual([]);
   }, 30_000); // a busy machine needs more than the usual five seconds.
+
+// a city takes the models and pictures of the deck by name, see game.mjs. one that nobody named is missing only in the
+// packed game, because the local servers lay the whole deck over a build.
+test("every city gets the models and pictures that a script of the deck asks for", async () => {
+  // only the page of toronto asks for the last four.
+  const known = new Set([...fleet, ...characterAssets, ...flightDeck, "airports.json", "region.json", "toronto-lamps.bin", "pace.json"]);
+  const names = readdirSync(deck), files = new Set(names.filter((name) => !/\.(js|css|txt)$/.test(name))), missing = [];
+  for (const script of names.filter((name) => name.endsWith(".js"))) {
+    const text = await Bun.file(join(deck, script)).text();
+    for (const [, name] of text.matchAll(/["'`/]([\w-]+\.\w+)["'`?]/g))
+      if (files.has(name) && !known.has(name) && !cities.every((city) => existsSync(join(scene, city, "deck", name)))) missing.push(script + ": " + name);
+  }
+  expect(missing).toEqual([]);
+});
 
 // three.js comes as one file with only the parts that scene/vendor.js names. a part that is not
 // there is undefined, and the page of a single city would stop at it.
