@@ -184,6 +184,7 @@ export function eventBoard(root, scene, state, profile, controls) {
     preview(c);
     detail.hidden = !c;
     list.hidden = !!c;
+    controls.frame(c);
     if (!c) {
       rows.scrollTop = 0;
       [...el("nav").children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === filter)));

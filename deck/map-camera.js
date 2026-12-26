@@ -21,6 +21,17 @@ export function mapCamera(bounds, repaint) {
     const [n, e, s, w] = area;
     center((n + s) / 2, (w + e) / 2, fitScale(area));
   }
+  // an area with room around it for the pins, the names and the buttons on the right side. land that is larger than the
+  // picture fills it to the edge.
+  function frame([n, e, s, wz], land = bounds, { side = 34, right = 78, top = 40, below = 40, most = 1.1 } = {}) {
+    const next = clamp(Math.min((w - side - right) / (wz - e || 1), (h - top - below) / (s - n || 1)), fitScale(bounds), most);
+    const held = (n, lo, hi, half) => (hi - lo > 2 * half ? clamp(n, lo + half, hi - half) : n);
+    center(
+      held((n + s) / 2 + (below - top) / 2 / next, land[0], land[2], (h / 2 - 3) / next),
+      held((e + wz) / 2 - (right - side) / 2 / next, land[1], land[3], (w / 2 - 3) / next),
+      next,
+    );
+  }
   function point(u, v) {
     return { x: x + (v - h / 2) / scale, z: z - (u - w / 2) / scale };
   }
@@ -33,6 +44,7 @@ export function mapCamera(bounds, repaint) {
   return {
     center,
     fit,
+    frame,
     move,
     point,
     fitScale,

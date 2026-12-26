@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport, courses },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -70,7 +70,16 @@ export function mapExplorer(
     clear();
     camera.fit(airborne ? flightBounds : bounds);
   }
-  function toggle(open, flying) {
+  // the part of the city that has something to do: the player and the starts of the events, or one whole course.
+  // "fit map" still shows all of the city.
+  function frame(course) {
+    if (tools.hidden || airborne) return;
+    const player = position(), points = (course ? course.route.points : courses().map(({ grid }) => [grid.x, grid.z])).concat([[player.x, player.z]]);
+    const down = points.map(([x]) => x), along = points.map(([, z]) => z);
+    clear();
+    camera.frame([Math.min(...down), Math.min(...along), Math.max(...down), Math.max(...along)], bounds);
+  }
+  function toggle(open, flying, course) {
     tools.hidden = !open;
     clear();
     if (!open) return;
@@ -84,6 +93,7 @@ export function mapExplorer(
         : "All " + place.city;
     resize();
     fit();
+    frame(course);
   }
   async function choose(point, title, site) {
     const [n, e, s, w] = region?.bounds ?? bounds;
@@ -229,6 +239,7 @@ export function mapExplorer(
   }
   return {
     toggle,
+    frame,
     extend,
     key,
     base,

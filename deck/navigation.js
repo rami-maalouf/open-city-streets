@@ -245,10 +245,67 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     }
     const sight = full && nav.sight;
     const markers = sight || scale >= 0.5 ? landmarks : overview;
-    const avoid = [];
+    // what the open map shows shares its place with nothing: the player, the buttons, the pins and every name.
+    const taken = [];
+    const take = (u, v, half, up, down) => taken.push([u - half, v - up, u + half, v + down]);
+    const clear = (u, v, half, up, down) =>
+      !taken.some(([l, t, r, b]) => u + half > l && u - half < r && v + down > t && v - up < b);
+    if (full) {
+      take(X(pose.z), Y(pose.x), 15, 15, 15);
+      if (explorer) take(w - 30, 92, 34, 92, 92);
+      if (nav.goal && detail && nav.route) take(X(nav.goal[1]), Y(nav.goal[0]), 8, 8, 8);
+    }
+    // names and pins stay on the drawn land.
+    const from = Math.max(6, left), to = Math.min(w - 6, left + width * scale);
+    const high = Math.max(4, top), low = Math.min(h - 6, top + height * scale);
+    placePins();
+    const spots = markers.filter(([x, z, , site]) => {
+      if (!detail || X(z) < 0 || X(z) > w || Y(x) < 0 || Y(x) > h) return false;
+      return !sight || (site ? site === sight : x === sight.road.x && z === sight.road.z);
+    });
+    if (full) for (const [x, z] of spots) take(X(z), Y(x), 4, 4, 4);
+    targets.length = 0;
+    for (const [x, z, title, site] of spots) {
+      const u = X(z), v = Y(x);
+      if (sight) {
+        ctx.beginPath();
+        ctx.arc(u, v, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffcf7955";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffcf79";
+        ctx.stroke();
+      }
+      const dot = () => {
+        if (pins.some((p) => Math.hypot(p.px - u, p.py - v) < p.radius + 3)) return;
+        ctx.beginPath();
+        ctx.arc(u, v, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffcf79";
+        ctx.fill();
+      };
+      if (!full) {
+        dot();
+        continue;
+      }
+      ctx.font = w < 480 ? "600 11px system-ui" : "600 12px system-ui";
+      const half = ctx.measureText(title).width / 2;
+      const inside = (n) => Math.max(from + half, Math.min(to - half, n));
+      // above, below, right, left, and then one line farther away.
+      const around = sight
+        ? [[u, v - 19], [u, v + 26]]
+        : [[u, v - 10], [u, v + 17], [u + half + 9, v + 4], [u - half - 9, v + 4], [u, v - 26], [u, v + 33]];
+      const spot = around.find(([a, b]) => b - 9 >= high && b + 3 <= low && clear(inside(a), b, half + 3, 11, 4)) ?? (sight && around[0]);
+      // on a small map a place without room for its name waits for a closer look.
+      if (!spot) continue;
+      dot();
+      const px = inside(spot[0]), py = spot[1];
+      take(px, py, half + 3, 11, 4);
+      targets.push({ px, py, half, x, z, title, site });
+      labelAt(title, px, py, "#ffdc97");
+    }
     if (full && detail && (scale > 0.5 || (w > 490 && h > 390))) {
       ctx.font = "500 12px system-ui";
-      const visible = (s) => X(s.z) > 72 && X(s.z) < w - 72 && Y(s.x) > 35 && Y(s.x) < h - 32;
+      const visible = (s) => X(s.z) > 30 && X(s.z) < w - 30 && Y(s.x) > 18 && Y(s.x) < h - 18;
       const names = new Map((place.streets ?? []).map((name) => [name, []]));
       // close to the ground every street has its name.
       if (camera && scale > 0.5) {
@@ -265,124 +322,81 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
           }
         }
       }
+      // the names of two streets keep their distance.
+      const written = [];
       for (const [name, near] of names) {
         const road = near.length ? near : (town.labels.get(name) ?? []).filter(visible);
+        if (!road.length) continue;
+        const half = ctx.measureText(name).width / 2;
         road.sort((a, b) => b.square - a.square);
         for (const { x, z, dz, dx } of road) {
           const px = X(z + dz * 0.5),
             py = Y(x + dx * 0.5);
           if (
-            px < 76 ||
-            px > w - 76 ||
-            py < 18 ||
-            py > h - 22 ||
-            markers.some(([u, v]) => Math.abs(X(v) - px) < 95 && Math.abs(Y(u) - py) < 24) ||
-            avoid.some(([u, v]) => Math.abs(px - u) < 105 && Math.abs(py - v) < 32)
+            px - half < from ||
+            px + half > to ||
+            py - 11 < high ||
+            py + 4 > low ||
+            written.some(([u, v]) => Math.abs(px - u) < 105 && Math.abs(py - v) < 32) ||
+            !clear(px, py, half + 4, 12, 5)
           )
             continue;
-          avoid.push([px, py]);
+          written.push([px, py]);
+          take(px, py, half + 4, 12, 5);
           labelAt(name, px, py, "#e1ebf4");
           break;
         }
       }
     }
-    targets.length = 0;
-    for (const [x, z, title, site] of markers) {
-      if (!detail || X(z) < 0 || X(z) > w || Y(x) < 0 || Y(x) > h) continue;
-      if (sight) {
-        if (site ? site !== sight : x !== sight.road.x || z !== sight.road.z) continue;
-        ctx.beginPath();
-        ctx.arc(X(z), Y(x), 10, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffcf7955";
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#ffcf79";
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(X(z), Y(x), 3, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffcf79";
-      ctx.fill();
-      if (full) {
-        ctx.font = w < 480 ? "600 11px system-ui" : "600 12px system-ui";
-        const half = ctx.measureText(title).width / 2;
-        const px = Math.max(half + 6, Math.min(w - half - 6, X(z)));
-        const below = title === "Rogers Centre" || (w < 520 && ["U of T", "St. Lawrence"].includes(title));
-        // keep neighbouring names independently tappable on narrow maps.
-        const offsets = sight ? [-19, 26] : below ? [17, -10, 35, -28] : [-10, -28, 17, 35];
-        const offset = offsets.find((dy) => {
-          const y = Y(x) + dy;
-          return y >= 13 && y < h - 3 &&
-            !targets.some((t) => Math.abs(t.px - px) < half + t.half + 5 && Math.abs(t.py - y) < 17);
-        });
-        if (offset === undefined) continue;
-        const py = Y(x) + offset;
-        targets.push({ px, py, half, x, z, title, site });
-        labelAt(title, px, py, "#ffdc97");
-      }
-    }
 
-    pins.length = 0;
-    for (const course of (full ? nav.pins : nav.events) || []) {
-      const i = nav.events.indexOf(course);
-      const { x, z } = course.grid;
-      const u = X(z),
-        v = Y(x),
-        selected = nav.selected === course;
-      const color = eventColor(course);
-      if (!full) {
-        if (nav.rivals || u < 0 || u > w || v < 0 || v > h || Math.hypot(u - w / 2, v - h / 2) < 14) continue;
-        circle(u, v, 4, color);
-        continue;
-      }
-      if (!detail || u < 0 || u > w || v < 0 || v > h) continue;
-      const radius = w < 500 ? 10 : 13;
-      // find a clear label position without losing the geographic start point.
-      let px = u,
-        py = v;
-      search: for (let d = 0; d <= 84; d += 7) {
-        for (let a = 0; a < 16; a++) {
-          const angle = (a * Math.PI) / 8;
-          px = u + Math.cos(angle) * d;
-          py = v + Math.sin(angle) * d;
-          if (px < radius + 3 || py < radius + 3 || px > w - radius - 3 || py > h - radius - 3) continue;
-          if (explorer && px > w - 60 - radius && py < 185 + radius) continue;
-          if (Math.hypot(px - X(pose.z), py - Y(pose.x)) < radius + 13) continue;
-          if (pins.some((p) => Math.hypot(p.px - px, p.py - py) < radius * 2 + 6)) continue;
-          if (
-            targets.some(
-              (t) =>
-                (Math.abs(px - t.px) < t.half + radius + 1 && Math.abs(py - t.py + 4) < radius + 7) ||
-                Math.hypot(px - X(t.z), py - Y(t.x)) < radius + 5,
-            )
-          )
-            continue;
-          if (
-            d < 53 &&
-            avoid.some(([xx, yy]) => Math.abs(xx - px) < 50 && Math.abs(yy - py + 4) < radius + 6)
-          )
-            continue;
-          break search;
+    function placePins() {
+      pins.length = 0;
+      for (const course of (full ? nav.pins : nav.events) || []) {
+        const i = nav.events.indexOf(course);
+        const { x, z } = course.grid;
+        const u = X(z),
+          v = Y(x),
+          selected = nav.selected === course;
+        const color = eventColor(course);
+        if (!full) {
+          if (nav.rivals || u < 0 || u > w || v < 0 || v > h || Math.hypot(u - w / 2, v - h / 2) < 14) continue;
+          circle(u, v, 4, color);
+          continue;
         }
+        if (!detail || u < 0 || u > w || v < 0 || v > h) continue;
+        const radius = w < 500 ? 10 : 13;
+        // the nearest free place, so that a pin leaves its start only when another one stands there.
+        let px = u,
+          py = v;
+        search: for (let d = 0; d <= 84; d += 7) {
+          for (let a = 0; a < 16; a++) {
+            const angle = (a * Math.PI) / 8;
+            px = u + Math.cos(angle) * d;
+            py = v + Math.sin(angle) * d;
+            if (px < Math.max(from, radius + 3) || py < Math.max(high, radius + 3) || px > Math.min(to, w - radius - 3) || py > Math.min(low, h - radius - 3)) continue;
+            if (clear(px, py, radius + 2, radius + 2, radius + 2)) break search;
+          }
+        }
+        take(px, py, radius + 3, radius + 3, radius + 3);
+        pins.push({ px, py, radius, event: course });
+        ctx.save();
+        if (nav.selected && !selected) ctx.globalAlpha = 0.47;
+        if (Math.hypot(px - u, py - v) > radius) {
+          ctx.beginPath();
+          ctx.moveTo(u, v);
+          ctx.lineTo(px, py);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          circle(u, v, 3, color);
+        }
+        if (selected) circle(px, py, radius + 3, "#fff");
+        circle(px, py, radius, color);
+        ctx.fillStyle = "#092035";
+        ctx.font = "bold " + (w < 500 ? 10 : 12) + "px system-ui";
+        ctx.fillText(String(i + 1).padStart(2, "0"), px, py + 4);
+        ctx.restore();
       }
-      pins.push({ px, py, radius, event: course });
-      ctx.save();
-      if (nav.selected && !selected) ctx.globalAlpha = 0.47;
-      if (Math.hypot(px - u, py - v) > radius) {
-        ctx.beginPath();
-        ctx.moveTo(u, v);
-        ctx.lineTo(px, py);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        circle(u, v, 3, color);
-      }
-      if (selected) circle(px, py, radius + 3, "#fff");
-      circle(px, py, radius, color);
-      ctx.fillStyle = "#092035";
-      ctx.font = "bold " + (w < 500 ? 10 : 12) + "px system-ui";
-      ctx.fillText(String(i + 1).padStart(2, "0"), px, py + 4);
-      ctx.restore();
     }
     function circle(x, y, r, color) {
       ctx.fillStyle = color;
