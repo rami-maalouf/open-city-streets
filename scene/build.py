@@ -7,12 +7,24 @@
 import itertools
 import json
 import math
+import os
 import random
 import re
+import shutil
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 import bpy
+
+# the kit lays the whole deck over a build. a file that a build forgets must be missing, never old.
+for gone in ("district.json", "footways.json", "city"):
+    stale = Path(os.environ.get("MIDTOWN_OUTPUT") or Path(__file__).resolve().parent.parent) / "deck" / gone
+    if stale.is_dir():
+        shutil.rmtree(stale)
+    else:
+        stale.unlink(missing_ok=True)
+
 import district as city
 import mapbox_earcut
 import numpy as np
