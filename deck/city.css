@@ -546,7 +546,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 /* the speed stands in the middle of the round gauge. both take their place from the same numbers.
    both cards in the lower corners grow a little with the window, between two limits. */
 [data-testid="world"] {
-  --dial: clamp(116px, 36px + 11.5vh, 172px);
+  --dial: clamp(128px, 40px + 13vh, 192px);
   --map: clamp(176px, 100px + 11.5vh, 236px);
   --dial-right: 24px;
   --dial-bottom: 24px;

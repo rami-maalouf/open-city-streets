@@ -69,7 +69,7 @@ async function sizes() {
     await clear(page, width + "x" + height);
     wide.push((await page.locator(".tach").boundingBox()).width);
   }
-  assert(wide[0] >= 116 && wide[1] < wide[2] && wide[2] < wide[3] && wide[3] <= 172, "gauge sizes " + wide);
+  assert(wide[0] >= 128 && wide[1] < wide[2] && wide[2] < wide[3] && wide[3] <= 192, "gauge sizes " + wide);
   await page.close();
 }
 
