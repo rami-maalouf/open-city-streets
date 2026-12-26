@@ -84,7 +84,7 @@ const develop = `
     old = mix(old, vec3(dot(old, vec3(.2126, .7152, .0722))), grey);
     old = mix(old, vec3(dot(old, vec3(.393, .769, .189)), dot(old, vec3(.349, .686, .168)), dot(old, vec3(.272, .534, .131))), brown);
     old = (old - .5) * (1. + .14 * since(1950., 1910.)) + .5;
-    old = mix(old, vec3(.93, .9, .85) * day, pale * (far > 5e5 ? .84 : .66 * (1. - exp(-far / 480.))));
+    old = mix(old, vec3(.93, .9, .85) * day, pale * (far > 5e5 ? (aloft ? .5 : .84) : (aloft ? .34 : .66) * (1. - exp(-far / 480.))));
     if (share > 0.) {
       vec2 u = (at - place.xy) * place.zw;
       if (all(greaterThan(u, vec2(0.))) && all(lessThan(u, vec2(1.)))) {
