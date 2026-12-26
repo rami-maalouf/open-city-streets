@@ -679,6 +679,29 @@
   visibility: hidden;
 }
 
+/* a finger needs 44 points. */
+@media (pointer: coarse) {
+  .road-view .vehicle-choice,
+  .road-view .city-series .at-grid,
+  .road-view .car-radio .fm-toggle,
+  .road-view .cabin-map,
+  .road-view[data-cabin]:not([data-garage]):has(.atlas[aria-expanded="false"]) .cabin-map {
+    height: 44px;
+    min-width: 44px;
+  }
+  [data-testid="world"] .road-view.road-view .places button {
+    height: 44px;
+    font-size: 13px !important;
+    padding: 0 14px !important;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 520px) {
+  [data-testid="world"]:not([data-room]) .road-view .places {
+    top: 112px;
+  }
+}
+
 /* the tools of a flight are one bar, as on the street. */
 @media (min-width: 1111px) and (min-height: 541px) and (pointer: fine) {
   [data-testid="world"][data-flight="true"] {
