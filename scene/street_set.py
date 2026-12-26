@@ -1,26 +1,20 @@
 """dress the pavements: what the city has measured, and what gathers in front of the shops.
 
 a pavement has three strips. bins, hydrants, racks and boxes stand beside the kerb. tables, chairs
-and boards stand at the houses. nothing stands between them, because people walk there.
+and boards stand at the houses. nothing stands between them, because people walk there. and
+nothing stands where a car runs wide in a race, see run-offs.mjs.
 """
 
 import json
 import math
 import random
-import shutil
 import subprocess
 import tomllib
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
 from footways import stripes
-from shapely import LineString, Point, STRtree, contains_xy, linestrings, points, prepare
-
-SOURCE = Path(__file__).resolve().parent
-# a racing car may leave its line this far past the edge of the road: nothing may stand nearer
-# to a course, or the driver of scene/check-line.mjs knocks it down.
-CLEAR = 4
+from shapely import LineString, STRtree, contains_xy, linestrings, points, prepare
 
 # how far a thing reaches from its middle across the pavement, in metres.
 ROOM = {
@@ -43,41 +37,14 @@ WALK = (1.31, 3.1)
 KERB = {"hydrant": 0.75, "rack": 0.85, "bike": 0.85, "bin": 0.85, "newsbox": 0.8, "postbox": 0.85, "planter": 0.78, "bench": 0.9, "meter": 0.5, "moped": 0.75, "cart": 0.78, "shelter": 0.7, "generator": 0.72}  # fmt: skip
 
 
-def town(city):
-    """what the build dresses: toronto, midtown new york, or a staged city that names itself."""
-    marker = SOURCE / "geography/city"
-    if marker.exists():
-        return marker.read_text().strip()
-    return "nyc" if getattr(city, "midtown", None) else "toronto"
-
-
-def corridors(city):
-    """the ways of the trials and events, as discs of half the street's width plus CLEAR.
-
-    the same router that the pack gives the game finds them, so a course that moves moves the
-    room with it. this file may run in a staged copy of the scene, see scene/editions/stage.mjs:
-    then geography/checkout says where the real checkout is."""
-    marker = SOURCE / "geography/checkout"
-    helper = Path(marker.read_text().strip()) / "scene/course-lines.mjs" if marker.exists() else SOURCE / "course-lines.mjs"
-    if not helper.exists() or not shutil.which("bun"):
-        return []
-    roads = [
-        {"name": name, "width": width, "one": bool(one), "points": [[x, -y] for x, y in line.coords]}
-        for name, width, one, line in city.roads
-    ]
-    run = subprocess.run(
-        ["bun", str(helper), town(city)], input=json.dumps(roads), capture_output=True, text=True, check=True
-    )
-    discs = []
-    for way in json.loads(run.stdout):
-        if not way:
-            continue
-        for (x0, z0, h0), (x1, z1, h1) in zip(way, way[1:]):
-            along = math.hypot(x1 - x0, z1 - z0) or 1
-            for t in np.arange(0, 1, min(4 / along, 1)):
-                discs.append(Point(x0 + t * (x1 - x0), -(z0 + t * (z1 - z0))).buffer(max(h0, h1) + CLEAR, quad_segs=2))
-        discs.append(Point(way[-1][0], -way[-1][1]).buffer(way[-1][2] + CLEAR, quad_segs=2))
-    return discs
+def run_offs(city):
+    """the ground that a racing car may need outside of a bend. the router of the game finds the courses."""
+    found = subprocess.run(
+        ["bun", city.checkout / "scene/run-offs.mjs", city.town],
+        input=json.dumps(city.streets()), stdout=subprocess.PIPE, text=True, check=True,
+    )  # fmt: skip
+    # the game counts to the west, and this map to the east.
+    return [LineString([(x, -z) for x, z in way]).buffer(reach, single_sided=True) for way, reach in json.loads(found.stdout)]
 
 
 class Pavement:
@@ -92,7 +59,7 @@ class Pavement:
         self.a, self.b = self.a[keep], self.b[keep]
         self.kerbs = STRtree(linestrings(np.stack([self.a, self.b], 1)))
         self.crossings = STRtree([zebra(*stripe) for stripe in stripes()])
-        self.courses = STRtree(corridors(city))
+        self.run_offs = STRtree(run_offs(city))
         self.taken = defaultdict(list)
         for shape in (city.walk, city.asphalt, city.structures):
             prepare(shape)
@@ -119,10 +86,6 @@ class Pavement:
         out[contains_xy(self.city.asphalt, *probe.T)] *= -1
         return foot, out, np.sum((spots - foot) * out, 1)
 
-    def clear(self, x, y, room):
-        """not this close to a race course. what belongs to a thing already placed asks only this."""
-        return not self.courses.query(points(x, y), predicate="dwithin", distance=room).size
-
     def free(self, x, y, room, apart=0.25):
         if not contains_xy(self.city.walk, x, y):
             return False
@@ -131,25 +94,25 @@ class Pavement:
                 for u, v, r in self.taken.get((int(x // 4) + i, int(y // 4) + j), ()):
                     if math.hypot(x - u, y - v) < room + r + apart:
                         return False
-        return not (
-            self.city.structures.dwithin(points(x, y), room)
-            or self.crossings.query(points(x, y), predicate="dwithin", distance=room + 1.1).size
-            or not self.clear(x, y, room)
-        )
+        spot = points(x, y)
+        return not (self.city.structures.dwithin(spot, room) or self.crossings.query(spot, predicate="dwithin", distance=room + 1.1).size)
 
     def put(self, kind, x, y, angle, apart=0.25):
+        """whether it stands there now, or None without room. in a run-off its place stays empty, so all others keep theirs."""
         room, long = ROOM[kind], LONG.get(kind, 0)
         out, way = (math.cos(angle), math.sin(angle)), (math.sin(angle), -math.cos(angle))
         reach = max(0, long - room)
         body = [(x + way[0] * s, y + way[1] * s) for s in ((-reach, 0, reach) if reach else (0,))]
         if not all(self.free(*spot, room, apart) for spot in body):
-            return False
+            return None
         # around a corner the other kerb may be too close, or the walk of the people.
         _, _, away = self.kerb([(x, y)])
         if away[0] - room < 0.08 or away[0] + room > WALK[0] and away[0] - room < WALK[1]:
-            return False
+            return None
         for spot in body:
             self.take(*spot, room)
+        if self.run_offs.query(points(x, y), predicate="dwithin", distance=max(long, room)).size:
+            return False
         self.city.prop(kind, (x, y), angle)
         for a, o, r in SOLID.get(kind, ()):
             self.city.add_obstacle((x + way[0] * a + out[0] * o, y + way[1] * a + out[1] * o), r)
@@ -174,10 +137,14 @@ def surveyed(pavement, folder, rng):
         way = np.array([-n[1], n[0]])
         for step in (0, 1.2, -1.2, 2.4, -2.4, 3.8, -3.8):
             spot = along + way * step
-            if pavement.put(kind, *spot, angle + (math.pi if kind == "bench" and rng.random() < 0.6 else 0)):
-                if kind == "rack" and rng.random() < 0.4 and pavement.clear(*(spot - n * 0.2), ROOM["bike"]):
-                    pavement.city.prop("bike", tuple(spot - n * 0.2), angle + rng.uniform(-0.1, 0.1))
-                break
+            stands = pavement.put(kind, *spot, angle + (math.pi if kind == "bench" and rng.random() < 0.6 else 0))
+            if stands is None:
+                continue
+            if kind == "rack" and rng.random() < 0.4:
+                turn = rng.uniform(-0.1, 0.1)
+                if stands:
+                    pavement.city.prop("bike", tuple(spot - n * 0.2), angle + turn)
+            break
 
 
 class Front:
@@ -229,13 +196,14 @@ def bring_out(pavement, what, front, tables, rng):
         # two people look at each other across a table, with the wall beside them.
         side = math.atan2(front.way[1], front.way[0])
         for s in front.room(1.75, tables):
-            if not pavement.put("table", *front.spot(s, 0.62), front.angle):
+            stands = pavement.put("table", *front.spot(s, 0.62), front.angle)
+            if stands is None:
                 continue
             for turn in (1, -1):
-                spot = front.spot(s + 0.64 * turn, 0.62)
-                if pavement.clear(*spot, ROOM["chair"]):
-                    pavement.city.prop("chair", tuple(spot), side + (0 if turn > 0 else math.pi) + rng.uniform(-0.25, 0.25))
-                    pavement.take(*spot, 0.25)
+                spot, angle = front.spot(s + 0.64 * turn, 0.62), side + (0 if turn > 0 else math.pi) + rng.uniform(-0.25, 0.25)
+                if stands:
+                    pavement.city.prop("chair", tuple(spot), angle)
+                pavement.take(*spot, 0.25)
         return
     kind, wide, out, many = {
         "crates": ("crates", 1.3, 0.45, 2),

@@ -436,7 +436,7 @@ bun scene/airports.mjs
 bun exact.mjs web-build
 ```
 
-Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. A new way of a trial or an event needs `scene/build.py` before that, because no furniture may stand where a race runs wide, see `scene/run-offs.mjs`. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 

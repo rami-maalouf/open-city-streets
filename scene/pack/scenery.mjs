@@ -185,7 +185,7 @@ export async function townOf(city) {
   return { ...coursesOf(trials.map(([id, , stops]) => ({ id, stops })), entries, eventStops), majors: streets };
 }
 
-export function coursesOf(trials, events, eventStops) {
+function coursesOf(trials, events, eventStops) {
   // the ideal line also fits the longest car.
   const length = Math.max(...Object.values(chassis).map(({ halfLength }) => halfLength));
   return { courses: [
