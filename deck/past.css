@@ -15,7 +15,8 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.05em;
   line-height: 1;
-  text-shadow: 0 2px 18px #0009;
+  /* the sky of an old photograph is as white as the number. */
+  text-shadow: 0 1px 3px #000a, 0 2px 14px #000b, 0 0 44px #0008;
   pointer-events: none;
 }
 .past:not(.free) :is(.past-hint, .past-keys) {
