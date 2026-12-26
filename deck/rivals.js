@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { reportImpact } from "./drive-controls.js";
+import { follow } from "./motion.js";
 import { createVehicle } from "./vehicle.js";
 import { drivers, rivalField, tierFor } from "./rival-drivers.js";
 
@@ -89,7 +90,9 @@ function badge(driver) {
   const mat = new T.MeshBasicMaterial({
     map,
     transparent: true,
-    depthWrite: false,
+    // the picture adds up a few frames and asks the depth what a place shows. without one, the
+    // letters would stay behind with the street.
+    alphaTest: 0.4,
     toneMapped: false,
     fog: false,
   });
@@ -116,8 +119,20 @@ function badge(driver) {
   return label;
 }
 
+// a label turns with the camera and not with its car, so it has a box of its own.
+const stands = new T.Matrix4(), up = new T.Vector3();
+function moves(label, camera) {
+  const { elements: e } = camera.matrixWorldInverse, { elements: m } = label.matrixWorld;
+  const away = -(e[2] * m[12] + e[6] * m[13] + e[10] * m[14] + e[14]), zoom = camera.projectionMatrix.elements[5];
+  if (away <= 0) return;
+  const size = Math.max(0.62, Math.min(5, (away / zoom) * 0.175));
+  up.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar((label.userData.lift.value * away) / zoom);
+  stands.extractRotation(camera.matrixWorld).setPosition(m[12] + up.x, m[13] + up.y, m[14] + up.z);
+  follow(label, stands, [0, 0, 0], [size * 0.5, size * 0.1875, 0.2]);
+}
+
 // stack the farther labels when drivers overlap in the chase or cockpit camera.
-function labels(models) {
+function labels(models, eye) {
   const points = models.map(({ label }) => ({ p: new T.Vector3(), label }));
   let frame = -1;
   function layout(renderer, scene, camera) {
@@ -143,7 +158,12 @@ function labels(models) {
       }
     }
   }
-  for (const { label } of models) label.onBeforeRender = layout;
+  for (const { label } of models)
+    label.onBeforeRender = (renderer, scene, camera) => {
+      layout(renderer, scene, camera);
+      // a mirror sees the label too, but only the picture of the player adds up.
+      if (camera.position === eye) moves(label, camera);
+    };
   return models;
 }
 
@@ -183,6 +203,7 @@ function model(scene, sedan, driver, index) {
       }
       label.visible = distance < 110;
       label.material.opacity = Math.max(0, Math.min(1, (110 - distance) / 34));
+      label.material.alphaTest = Math.max(0.01, 0.4 * label.material.opacity);
       vehicle.update(
         {
           carX: car.x,
@@ -201,7 +222,7 @@ function model(scene, sedan, driver, index) {
   };
 }
 
-export function createRivals(scene, car) {
+export function createRivals(scene, car, eye) {
   let models,
     field,
     previous = 0;
@@ -216,7 +237,7 @@ export function createRivals(scene, car) {
     },
     start(course, tier = tierFor(course), selection = {}) {
       clear();
-      models ??= labels(drivers.map((driver, i) => model(scene, car, driver, i)));
+      models ??= labels(drivers.map((driver, i) => model(scene, car, driver, i)), eye);
       field = rivalField(course, tier, selection, reportImpact);
       return field.state;
     },

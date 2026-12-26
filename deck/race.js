@@ -243,7 +243,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   });
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
-  const rivals = createRivals(scene, car);
+  const rivals = createRivals(scene, car, controls.eye);
   const replay = createReplay(view, controls, rivals);
   const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
   let gridTime = 0;
