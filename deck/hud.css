@@ -755,3 +755,7 @@
     opacity: 0.66;
   }
 }
+/* who has driven for a while knows the keys. they come back at the next stop, and the pause menu has all of them. */
+[data-testid="world"][data-quiet][data-knows]:not([data-flight="true"], [data-transit], [data-room]) .road-help {
+  opacity: 0;
+}
