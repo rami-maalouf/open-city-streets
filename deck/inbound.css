@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #72f6d2 !important;
+  background: var(--mint) !important;
   color: #0b2435;
   font-size: 14px;
   font-weight: 650;

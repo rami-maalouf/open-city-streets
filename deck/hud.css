@@ -23,7 +23,7 @@
   & .quick-menu {
     left: var(--hud-left);
     width: var(--menu-width);
-    background: #86f5d8 !important;
+    background: var(--mint) !important;
     color: #092534;
     font-weight: 700;
   }
@@ -74,12 +74,12 @@
     display: none !important;
   }
   & .tools :is([aria-expanded="true"], .sound[aria-pressed="true"]) {
-    color: #87ffe0;
-    background: #73ffdc1a !important;
+    color: var(--mint);
+    background: color-mix(in srgb, var(--mint) 10%, transparent) !important;
   }
   @media (hover: hover) {
     & .quick-menu:hover {
-      background: #aeffe9 !important;
+      background: var(--mint-hover) !important;
     }
     & .tools button:hover {
       background: #ffffff1c !important;
@@ -295,7 +295,7 @@
 }
 .city-menu p {
   margin-top: 3px;
-  color: #9ff4df;
+  color: var(--mint);
   font-weight: 550;
 }
 .city-menu button {
@@ -312,7 +312,7 @@
   touch-action: manipulation;
 }
 .city-menu button:focus-visible {
-  outline: 2px solid #8af5db;
+  outline: 2px solid var(--mint);
   outline-offset: 2px;
 }
 .city-menu .menu-close {
@@ -349,7 +349,7 @@
 .menu-grid svg {
   width: 26px;
   height: 26px;
-  color: #8df1db;
+  color: var(--mint);
 }
 .menu-grid :is([data-item="races"], [data-item="garage"], [data-item="fly"]) svg {
   color: #ffc788;
@@ -381,7 +381,7 @@
 @media (hover: hover) {
   .city-menu button:enabled:hover {
     background: #25445b;
-    border-color: #92f4df8c;
+    border-color: color-mix(in srgb, var(--mint) 55%, transparent);
   }
 }
 .city-menu button:enabled:active {
@@ -545,7 +545,7 @@
   gap: 9px;
   height: 44px;
   pointer-events: auto;
-  background: #86f5d8 !important;
+  background: var(--mint) !important;
   border-radius: 15px;
   white-space: nowrap;
   position: relative;
@@ -555,7 +555,7 @@
   background: #092534;
   padding: 3px 6px;
   border-radius: 6px;
-  color: #86f5d8;
+  color: var(--mint);
 }
 .say-hello::after,
 .greeting .reply::after {

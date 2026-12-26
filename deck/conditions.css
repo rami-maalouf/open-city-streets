@@ -4,7 +4,7 @@
   --panel-gap: 16px;
   --panel-edge: var(--hud-right, max(12px, env(safe-area-inset-right)));
   --panel-line: #d3ecff20;
-  --panel-mint: #77f2cf;
+  --panel-mint: var(--mint);
   position: absolute;
   z-index: 9;
   top: var(--panel-top);

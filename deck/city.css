@@ -1,3 +1,8 @@
+/* the one accent. it marks a route, a selection and the next step, so nothing else may wear it. */
+:root {
+  --mint: #86f5d8;
+  --mint-hover: #aeffe9;
+}
 [data-testid="world"] {
   --glass: #0b1726de;
   --rim: inset 0 0 0 1px #ffffff21, 0 3px 12px #0a15202b;
@@ -24,7 +29,7 @@
   touch-action: none;
 }
 [data-testid="world"] button:focus-visible {
-  outline: 2px solid #93ffdc;
+  outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
 [data-testid="dashboard"],
@@ -339,7 +344,7 @@
   height: 5px;
   border: 0;
   border-radius: 4px;
-  background: linear-gradient(90deg, transparent, #88f4dc, transparent) -130px 0 / 120px 100% no-repeat #26384c;
+  background: linear-gradient(90deg, transparent, var(--mint), transparent) -130px 0 / 120px 100% no-repeat #26384c;
   animation: 1.4s linear infinite aerial-progress;
   appearance: none;
 }
@@ -381,10 +386,10 @@
 }
 .aerial-loading .aerial-retry {
   color: #0b2926;
-  background: #88f4dc;
+  background: var(--mint);
 }
 .aerial-loading button:focus-visible {
-  outline: 2px solid #88f4dc;
+  outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
 @keyframes dissolve {
@@ -581,8 +586,8 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  border: 1px solid #73ffcc9c;
-  color: #73ffcc;
+  border: 1px solid color-mix(in srgb, var(--mint) 61%, transparent);
+  color: var(--mint);
   font: 650 18px/1 system-ui;
 }
 .tach i,
@@ -597,7 +602,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   background: #e6f8ff28;
 }
 .tach i {
-  background: #72f6d2;
+  background: var(--mint);
   transform-origin: left;
 }
 .tach.redline i {
@@ -628,7 +633,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   width: 19px;
   height: 19px;
   fill: none;
-  stroke: #7af8d7;
+  stroke: var(--mint);
   stroke-width: 1.7;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -668,7 +673,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   width: 34px;
   height: 34px;
   border-radius: 11px;
-  background: #72f6d228;
+  background: color-mix(in srgb, var(--mint) 16%, transparent);
   display: grid;
   place-items: center;
 }
@@ -692,7 +697,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.05px;
-  color: #8df8d8;
+  color: var(--mint);
   line-height: 1;
 }
 .timing strong {
@@ -705,11 +710,11 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 .timing[data-phase="complete"] {
   top: 18%;
   background: #0a2132f0;
-  border: 1px solid #83ffd377;
+  border: 1px solid color-mix(in srgb, var(--mint) 47%, transparent);
 }
 .timing[data-phase="complete"] strong {
   font-size: 30px;
-  color: #86ffdc;
+  color: var(--mint);
 }
 .event-picker {
   position: absolute;
@@ -739,7 +744,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   gap: 10px;
 }
 .event-header small {
-  color: #80f4d0;
+  color: var(--mint);
   font-weight: 650;
   font-size: 11px;
   letter-spacing: 0.17em;
@@ -781,7 +786,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .road-view .courses button:hover {
   background: #233e50 !important;
-  box-shadow: inset 0 0 0 1px #72f6d2;
+  box-shadow: inset 0 0 0 1px var(--mint);
 }
 .courses :is(canvas, svg) {
   width: 72px;
@@ -790,7 +795,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .courses .best {
   font: 600 13px system-ui;
-  color: #87f4d6;
+  color: var(--mint);
   font-variant-numeric: tabular-nums;
 }
 .event-actions button {
@@ -798,11 +803,11 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   padding: 0 8px !important;
 }
 .event-actions .directions {
-  background: #72f6d2 !important;
+  background: var(--mint) !important;
   color: #082c2b !important;
 }
 .event-actions .directions:hover {
-  background: #97fce2 !important;
+  background: var(--mint-hover) !important;
 }
 [data-testid="world"]:has(.event-picker:not([hidden]))
   :is(
@@ -1085,7 +1090,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   content: "";
   width: 19px;
   height: 19px;
-  background: #7af8d7;
+  background: var(--mint);
   clip-path: polygon(
     44% 4%,
     50% 0%,
@@ -1155,7 +1160,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   letter-spacing: 0.5px;
 }
 .compass {
-  color: #7af8d7;
+  color: var(--mint);
 }
 .flight-data {
   bottom: 36px;
@@ -1189,7 +1194,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 .power-bar i {
   display: block;
-  background: #77f8d6;
+  background: var(--mint);
   height: 100%;
   transform-origin: left;
 }
@@ -1219,7 +1224,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   display: none;
 }
 .flight-message strong {
-  color: #83fadb;
+  color: var(--mint);
   font-weight: 600;
 }
 .flight-deck:is([data-state="3"], [data-state="5"]) .flight-message strong {
@@ -1543,7 +1548,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 [data-testid="world"][data-aircraft="prop"] [data-testid="bishop"],
 [data-testid="world"][data-aircraft="jet"] [data-testid="pearson"] {
-  background: #84f4dc !important;
+  background: var(--mint) !important;
   color: #0b2b32 !important;
   box-shadow: 0 2px 8px #071d2c33;
 }
@@ -1567,7 +1572,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   gap: 14px;
 }
 .service strong {
-  color: #8afae0;
+  color: var(--mint);
   font-size: 15px;
 }
 .service span {
@@ -1705,7 +1710,7 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   top: 20%;
   left: 50%;
   transform: translateX(-50%);
-  border: 1px solid #88e8d58a;
+  border: 1px solid color-mix(in srgb, var(--mint) 54%, transparent);
   border-radius: 24px;
   padding: 12px 18px;
   white-space: nowrap;
@@ -1754,20 +1759,20 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
   pointer-events: auto;
 }
 .racing:has(.solo-finish:not([hidden])) .timing { display: none; }
-.trial-caption { color: #83ffdc; font-weight: 600; }
+.trial-caption { color: var(--mint); font-weight: 600; }
 .solo-finish h2 { font-size: 36px; letter-spacing: -1px; margin: 4px 0 12px; line-height: 1.1; }
 .trial-breakdown { min-height: 0; overflow: auto; touch-action: pan-y; }
 .solo-finish table { border-collapse: collapse; width: 100%; font-size: inherit; }
 .solo-finish :is(th,td) { text-align: right; padding: 8px 3px; border-bottom: 1px solid #ffffff18; }
 .solo-finish th:first-child { text-align: left; font-weight: 500; }
 .solo-finish thead { color: #acbfd2; font-size: 12px; position: sticky; top: 0; background: #0b1928; }
-.solo-finish .faster { color: #83ffdc; }
+.solo-finish .faster { color: var(--mint); }
 .focus-sector { color: #ffd292; }
 .trial-total { display: flex; justify-content: space-between; padding: 12px 3px 0; }
 .solo-finish p { color: #c2d4e3; margin: 6px 3px 16px; line-height: 1.4; }
 .trial-actions { display: flex; gap: 10px; }
 .trial-actions button { flex: 1; padding: 12px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 650; }
-[data-testid="world"] .trial-actions .trial-retry { background: #83ffdc !important; color: #082224; }
+[data-testid="world"] .trial-actions .trial-retry { background: var(--mint) !important; color: #082224; }
 @media (max-height: 490px) {
   .solo-finish { max-height: 96%; padding: 12px 16px; }
   .solo-finish h2 { font-size: 24px; margin: 2px 0; }

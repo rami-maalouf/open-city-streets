@@ -58,8 +58,8 @@
   border-radius: 12px;
 }
 [data-transit] .road-view .tools :is([aria-expanded="true"], .sound[aria-pressed="true"]) {
-  background: #73ffdc1a !important;
-  color: #87ffe0;
+  background: color-mix(in srgb, var(--mint) 10%, transparent) !important;
+  color: var(--mint);
 }
 [data-transit] .road-view .time-panel {
   right: var(--panel-edge);
@@ -92,7 +92,7 @@
   color: #c3d0dc;
 }
 [data-testid="world"] .rail-switch button[aria-pressed="true"] {
-  background: #86f5d8 !important;
+  background: var(--mint) !important;
   color: #092534;
   font-weight: 600;
 }
@@ -133,7 +133,7 @@
   cursor: pointer;
 }
 .rail-info label:has(:focus-visible) {
-  outline: 2px solid #93ffdc;
+  outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
 .rail-info strong,

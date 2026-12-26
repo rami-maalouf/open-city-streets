@@ -59,7 +59,7 @@
   border-top: 1px solid #afcade26;
 }
 .road-view .map-tools [data-map="here"] {
-  color: #84f8d9;
+  color: var(--mint);
 }
 .road-view .map-tools [data-map="region"] {
   top: 14px;
@@ -71,7 +71,7 @@
   font-size: 13px !important;
 }
 .map-tools [data-map="region"] svg {
-  color: #84f8d9;
+  color: var(--mint);
   width: 17px;
 }
 .map-selection {
@@ -117,7 +117,7 @@
 }
 .road-view .map-tools [data-map="teleport"] {
   color: #072337;
-  background: #81f6d6 !important;
+  background: var(--mint) !important;
 }
 .road-view .map-tools button:disabled {
   opacity: 0.45;
@@ -129,7 +129,7 @@
 }
 .road-view .map-tools [data-map="teleport"]:enabled:is(:hover, :focus-visible) {
   color: #072337;
-  background: #aeffea !important;
+  background: var(--mint-hover) !important;
 }
 @container (width < 492px) {
   .map-tools .map-selection {
