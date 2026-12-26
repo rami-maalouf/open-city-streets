@@ -88,6 +88,23 @@ try {
     const now = await year();
     assert.ok(now > 1940 && now < 1970, "the key: " + now);
   }
+  // the plane keeps its turn while the mouse pulls the year.
+  if (!phone) {
+    const box = await page.locator(".past-track input").boundingBox(), y = box.y + box.height / 2;
+    const bank = () => page.evaluate(() => +document.querySelector("[data-testid=flight]").textContent.split(",")[5]);
+    await page.keyboard.down("d");
+    await page.waitForTimeout(900);
+    const before = await bank();
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 4, y, { steps: 10 });
+    await settled(1890, 1897);
+    await page.waitForTimeout(500);
+    assert.ok(before > 0.15 && (await bank()) > before - 0.02, "the plane let go of its turn: " + before + " " + (await bank()));
+    await page.mouse.up();
+    await page.keyboard.up("d");
+    await page.keyboard.press("v");
+  }
   // the years play from the start of the city to today.
   await slide(1850);
   await page.locator(".past-play").click();

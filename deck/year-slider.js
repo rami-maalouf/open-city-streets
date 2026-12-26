@@ -8,6 +8,8 @@ import { say } from "./words.js";
 export const first = 1850, last = present - 1;
 // seconds from the first year to the last one, and years for each step of the wheel and each second of a key.
 const whole = 14, notch = 0.04, hurry = 34;
+// pixels of the round handle, see past.css.
+const thumb = 20;
 const icons = { play: "M8 5v14l11-7z", pause: "M8 5h3v14H8zM14 5h3v14h-3z" };
 const marks = [1850, 1900, 1950, 2000];
 
@@ -49,6 +51,22 @@ export function yearSlider(root, { choose, world, signal }) {
     go(range.valueAsNumber);
   };
   range.onchange = () => world.focus({ preventScroll: true });
+  // one hand pulls the year while the other one steers. the browser would give the keys to the slider then, and
+  // the plane would let go of its turn, so a mouse moves the slider here.
+  function pull(event) {
+    const { left, width } = range.getBoundingClientRect(), edge = (thumb / 2) * (width / range.offsetWidth);
+    run(false);
+    go(first + ((event.clientX - left - edge) / (width - 2 * edge)) * (last - first));
+  }
+  range.onmousedown = (event) => event.preventDefault();
+  range.onpointerdown = (event) => {
+    if (event.pointerType !== "mouse" || event.button) return;
+    range.setPointerCapture(event.pointerId);
+    pull(event);
+  };
+  range.onpointermove = (event) => {
+    if (event.pointerType === "mouse" && range.hasPointerCapture(event.pointerId)) pull(event);
+  };
   // the arrows on the slider do not fly the plane.
   range.onkeydown = (event) => event.stopPropagation();
   root.addEventListener("pointerdown", (event) => event.stopPropagation());

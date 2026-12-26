@@ -61,6 +61,16 @@
 .road-view:has(.past.flying:not([hidden])) .flight-message {
   bottom: 164px;
 }
+/* a narrow window has less room between the map and the airspeed. */
+@media (min-width: 801px) and (max-width: 1110px) {
+  .past.flying .past-now {
+    gap: 10px;
+    padding-left: 16px;
+  }
+  .past.free.flying.flying .past-scale {
+    width: 22vw;
+  }
+}
 /* once the plane is in the air the keys make room, so the year does not cover the tail. */
 @media (min-width: 801px) and (min-height: 521px) and (pointer: fine) {
   .road-view:has(.past.flying:not([hidden])):has(.flight-deck[data-state="2"]) {
