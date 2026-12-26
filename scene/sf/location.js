@@ -10,6 +10,8 @@ export const place = {
   slogan: "The Golden State",
   district: "Embarcadero",
   key: "sf-drive",
+  // the colour of a sign with the name of a street.
+  plate: 0x006344,
   latitude: 37.794,
   longitude: -122.397,
   timeZone: "America/Los_Angeles",
@@ -26,6 +28,16 @@ export const place = {
   taxis: false,
   flight: true,
   regional: true,
+  // golden hills of dry grass, with green gardens and dark rock at the coast.
+  land: {
+    earth: ["straw", "grass", "rock", "paving"],
+    roofs: [[150, 146, 140], [200, 196, 188], [110, 104, 98], [128, 92, 78], [172, 164, 150]],
+    grass: 1,
+    stony: 0.1,
+    pale: [0.36, 0.34, 0.31],
+    paved: [0.3, 0.29, 0.27],
+    water: { chop: 0.6, surf: 0.4 },
+  },
   utcOffset: -8,
   rail: false,
   ghosts: false,

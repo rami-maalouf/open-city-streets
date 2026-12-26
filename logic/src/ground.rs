@@ -28,7 +28,29 @@ const KEEP: usize = 64;
 pub(crate) type Cell = (i32, i32);
 
 // radius and mass of each kind of street furniture, in the order of deck/props.js.
-const KINDS: [[f32; 2]; 4] = [[0.19, 1.], [0.2, 1.3], [0.08, 0.42], [0.14, 0.6]];
+const KINDS: [[f32; 2]; 19] = [
+    [0.19, 1.],
+    [0.2, 1.3],
+    [0.08, 0.42],
+    [0.14, 0.6],
+    // a bin, a hydrant, a bench, a rack, a bicycle, a moped, a box for papers and one for letters.
+    [0.36, 0.5],
+    [0.15, 1.1],
+    [0.5, 0.65],
+    [0.08, 0.25],
+    [0.3, 0.15],
+    [0.35, 0.55],
+    [0.25, 0.22],
+    [0.33, 0.8],
+    // a planter, a table, a chair, a board, a cart with food, a meter and crates of fruit.
+    [0.45, 1.2],
+    [0.35, 0.16],
+    [0.24, 0.05],
+    [0.28, 0.07],
+    [0.7, 1.6],
+    [0.07, 0.3],
+    [0.42, 0.4],
+];
 
 #[derive(Clone, Copy)]
 pub(crate) struct Prop {

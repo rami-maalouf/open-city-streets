@@ -19,6 +19,8 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/), including traffic counts, TTC schedule data, 3D building massing, [Street Tree Data](https://open.toronto.ca/dataset/street-tree-data/) and [Topographic Mapping - Physical Location of Trees](https://open.toronto.ca/dataset/topographic-mapping-physical-location-of-trees/). Contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada), including Natural Resources Canada lidar heights. See the [Toronto sources and modifications](README.md#data-and-assets).
 
+The lists of benches, bins, hydrants, racks, boxes, meters and shelters in `scene/street.json` and `scene/*/street.json` join OpenStreetMap with the open data of the cities, so they are available under the Open Database License 1.0. [Their script](scene/furniture.py) keeps the place and the kind of each thing. They contain information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/) and the [Open Government Licence - City of Calgary](https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa), data of the City of New York from [NYC Open Data](https://opendata.cityofnewyork.us/), and data of the City and County of San Francisco from [DataSF](https://datasf.org/opendata/) under the [Public Domain Dedication and License](https://opendatacommons.org/licenses/pddl/1-0/).
+
 The following regional notes give the sources, licenses, modifications and required attribution for each map pack. Keep the notices with the data.
 
 | Region | Sources |

@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import * as T from "../deck/three.js";
 import { demand, trafficFlow, trafficLights } from "../deck/traffic-flow.js";
 import { cellOf } from "../deck/cells.js";
-import { createProps } from "../deck/props.js";
+import { createProps, signalHeads } from "../deck/props.js";
 import survey from "../deck/traffic.json";
 import district from "../deck/district.json";
 import { line } from "../deck/life-file.js";
@@ -57,7 +57,12 @@ test("cross traffic shares signal phases, including amber and all-red clearance"
     street("Queen Street West", [0, 500], [0, 0], [0, -500]),
     street("Yonge Street", [500, 0], [0, 0], [-500, 0]),
   ];
-  const life = openLife({ district: { roads }, planted: { signals } }), lights = trafficLights(life);
+  // each lamp hangs on a mast beside the road.
+  const props = signals.map(({ x, z, dx, dz }) => {
+    const mast = { kind: "signal", x, z, angle: Math.atan2(-dx, -dz) }, [lamp] = signalHeads(mast);
+    return { ...mast, x: 2 * x - lamp.x, z: 2 * z - lamp.z };
+  });
+  const life = openLife({ district: { roads, props } }), lights = trafficLights(life);
   // each head by its place, whichever of the four cells around the crossing is asked.
   const colors = () => signals.map(({ x, z }) => {
     const seen = new Set();
@@ -93,6 +98,8 @@ function signalScene(poles) {
   try {
     const props = createProps(scene, life, { copyTextureToTexture, domElement: { clientWidth: 390 } });
     life.work();
+    // the first look opens the picture with the names.
+    props.update(poles[0], 0);
     return { scene, life, props, written };
   } finally {
     if (previous === undefined) delete globalThis.document;
@@ -135,14 +142,9 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
     return m;
   };
   const mast = () => matrix("street-twin-signal");
-  // the detailed pole and the plain one are two designs, each with its own names.
-  const names = scene.children.filter(({ name }) => name === "street-names");
-  const sign = (k = 0) => {
-    const m = new T.Matrix4();
-    names[k].getMatrixAt(0, m);
-    return m;
-  };
-  expect(names).toHaveLength(2);
+  // the detailed pole and the plain one are two designs. one mesh holds the names of all.
+  expect(scene.getObjectByName("street-names").count).toBe(2);
+  const sign = (k = 0) => matrix("street-names", k);
   const other = sign(1);
   const before = mast();
   expect(stop()).toBeLessThan(20);
@@ -163,6 +165,7 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
   expect(tip.y).toBeGreaterThan(0);
   expect(tip.y).toBeLessThan(1);
   props.sync("");
+  props.update(pole, 0);
   expect(mast()).toEqual(before);
   expect(sign()).toEqual(before);
   expect(props.broken.size).toBe(0);
@@ -172,12 +175,15 @@ test("a signal takes both heads and its sign down, releases traffic and resets i
 test("a sign has its name as long as a driver can read it, however many streets a city has", () => {
   const poles = Array.from({ length: 120 }, (_, i) => ({ kind: "signal", sign: "s" + i, x: 0, z: i * 30, angle: 0 }));
   const { props, scene, written } = signalScene(poles);
-  const meshes = scene.children.filter(({ name }) => name === "street-names"), place = new T.Matrix4();
-  const slots = () => meshes.flatMap((mesh) => [...mesh.geometry.attributes.slot.array].map((slot, i) => {
-    mesh.getMatrixAt(i, place);
-    return { slot, name: mesh.userData.names[i], z: place.elements[14] };
-  }));
-  expect(slots().every(({ slot }) => slot === -1)).toBe(true);
+  const place = new T.Matrix4();
+  const slots = () => {
+    const mesh = scene.getObjectByName("street-names");
+    return Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, place);
+      const z = place.elements[14];
+      return { slot: mesh.geometry.attributes.slot.array[i], name: "s" + z / 30, z };
+    });
+  };
   let most = 0;
   // to the end of the road and back at 100 metres in a second.
   for (let i = 0; i < 4320; i++) {

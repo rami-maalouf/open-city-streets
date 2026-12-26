@@ -41,6 +41,7 @@ import { createTownMap } from "./town-map.js";
 import { eye as sight } from "./motion.js";
 import { cityTransit } from "./transit.js";
 import { createAudio } from "./audio.js";
+import { say as label, steady } from "./words.js";
 
 const loadingStreets = "Loading streets";
 
@@ -131,6 +132,22 @@ function mount(world) {
   });
   // the scheduled aircraft that a player on the street can watch.
   let inbound, watched = "";
+  // the live aircraft over the street. their code comes beside the running game, once somebody asks for them.
+  let farPlanes;
+  function lookUp(here, seconds, dt) {
+    if (!farPlanes && conditions.planes && here && !place.regional && !status.isConnected) {
+      farPlanes = () => false;
+      import("./far-planes.js")
+        .then(({ createFarPlanes }) => createFarPlanes({ scene, camera, signal, notify: conditions.notify, prepare: warmup.add }))
+        .then((fly) => (farPlanes = fly))
+        .catch((error) => {
+          if (signal.aborted) return;
+          console.error("Live aircraft unavailable", error);
+          conditions.notify("Unavailable");
+        });
+    }
+    return farPlanes?.(here, seconds, dt, conditions.planes);
+  }
   let flight = null,
     lastFlight = "",
     roadRig,
@@ -252,9 +269,6 @@ function mount(world) {
     clearTimeout(timer);
     if (ready && pausedAt === null && !frame) frame = requestAnimationFrame(draw);
   }
-  function label(element, text) {
-    if (element.textContent !== text) element.textContent = text;
-  }
   // after a jump the last picture stays until the new streets are here.
   function held() {
     const waited = city.waiting(camera), notice = el(".notice");
@@ -319,6 +333,7 @@ function mount(world) {
     if (boat) {
       online?.(null, timestamp);
       inbound?.hide();
+      lookUp(false);
       boat.draw(dt, clock.update(now), pose, broken);
       schedule();
       return;
@@ -424,6 +439,7 @@ function mount(world) {
     }
     if (!flight) inbound?.update(now / 1000, eye, dt);
     else if (!spotting) inbound?.hide();
+    const planes = lookUp(!flight, now / 1000, dt);
     const darkness = lighting.update(eye, hour, flight, damage);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
@@ -449,7 +465,7 @@ function mount(world) {
     if (laying(eye.x, eye.z)) schedule();
     if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
     parking.follow(camera);
-    const flying = props.update(driver, dt);
+    const flying = props.update(driver, dt, camera);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
     if (view.dataset.flying !== String(props.active)) view.dataset.flying = String(props.active);
@@ -471,6 +487,7 @@ function mount(world) {
       racing ||
       flying ||
       inbound?.moving ||
+      planes ||
       subject.speed ||
       subject.impact ||
       (flight && flight.state !== 5),
@@ -591,7 +608,10 @@ function mount(world) {
   const told = new Map();
   function tell(name) {
     let node = told.get(name);
-    if (!node?.isConnected) told.set(name, (node = world.querySelector(`[data-testid=${name}]`)));
+    if (!node?.isConnected) {
+      node = world.querySelector(`[data-testid=${name}]`);
+      told.set(name, node && steady(node));
+    }
     return node?.textContent;
   }
   // this list follows the page by itself.
@@ -616,6 +636,8 @@ function mount(world) {
     const nextBroken = tell("broken") || "";
     const damage = Number(tell("damage")) || 0;
     const ticks = Number(tell("ticks")) || 0;
+    // nobody reads the speedometer here, but its number changes as often as the others.
+    tell("speed");
     if (
       !raw ||
       (raw === lastPose &&

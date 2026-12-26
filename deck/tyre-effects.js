@@ -252,7 +252,7 @@ export function tyreEffects(scene, camera, texture = canvasMap) {
       for (let i = 0; i < 2; i++) {
         const side = i ? 1 : -1;
         const offset = side * Math.abs(axle.x);
-        point.set(carX + s * axle.z + c * offset, surface + 0.033 + axle.z * (pose.roadPitch || 0),
+        point.set(carX + s * axle.z + c * offset, surface + 0.033 + axle.z * (pose.roadPitch || 0) + offset * (pose.roadRoll || 0),
           carZ - c * axle.z + s * offset);
         if (ink) mark(previous[i], pressure);
         if (wait > 0) continue;
