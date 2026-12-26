@@ -624,3 +624,13 @@
     }
   }
 }
+
+/* the buttons step back while somebody drives, see quiet-buttons.js. */
+[data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]) {
+  transition: opacity 0.6s ease, background-color 120ms;
+}
+@media not (prefers-contrast: more) {
+  [data-testid="world"][data-quiet]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]):not(:focus-visible, :has(:focus-visible, [aria-expanded="true"])) {
+    opacity: 0.66;
+  }
+}

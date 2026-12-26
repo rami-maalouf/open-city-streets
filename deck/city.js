@@ -13,6 +13,7 @@ import { mapExplorer } from "./map-explorer.js";
 import { arrivalBox, roadArrival } from "./road-arrival.js";
 import { carriageways } from "./carriageways.js";
 import { quickMenu } from "./quick-menu.js";
+import { quietButtons } from "./quiet-buttons.js";
 import { journey, startGrid, setFlightHandling, setPaused, setGridHold, tapKey, visitRoom } from "./drive-controls.js";
 import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
@@ -250,6 +251,7 @@ function mount(world) {
       sound.radio.close();
     },
   });
+  const quiet = quietButtons(world, { signal });
   const conditions = cityConditions(view, { schedule, signal });
   for (const file of ["conditions", "events", "controllers", "garage", "flight-speed", "map-explorer", "pause", "radio", "hud"]) {
     const css = document.createElement("link");
@@ -348,6 +350,7 @@ function mount(world) {
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
+    quiet(moving && !replay, driver.speed);
     const ratio = resolution(dt, moving);
     picture.scale(ratio / renderer.getPixelRatio());
     const sky = replay?.weather ?? conditions.kind;
