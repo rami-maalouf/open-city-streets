@@ -55,7 +55,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   panel.innerHTML = `<header><h2>Garage</h2><button type="button" aria-label="Close garage" class="leave">×</button></header>
     <div class="garage-pages" role="group" aria-label="Vehicle collection">
       <button type="button" data-page="cars" aria-pressed="true">Cars</button>
-      <button type="button" data-page="characters" aria-pressed="false">Cars crew</button>
+      <button type="button" data-page="characters" aria-pressed="false">Cars movie characters</button>
     </div>
     <div class="garage-cars">
       <div class="lineup-cars">${vehicles.map(([id, name, type]) => `<button type="button" data-car="${id}"><i></i><strong>${name}</strong><span>${type}</span></button>`).join("")}</div>
