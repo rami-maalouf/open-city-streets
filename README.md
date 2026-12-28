@@ -15,7 +15,7 @@
 
 ## Pick a city
 
-One driver account takes you to all six cities. Play solo in any of them, or meet friends online in [The 6ix](https://playthe6ix.com/), the Toronto edition. Select a screenshot to open that city.
+Play solo in any of the six cities without an account. Sign in to save progress in this browser or meet friends online in [The 6ix](https://playthe6ix.com/), the Toronto edition. Select a screenshot to open that city.
 
 <table>
   <tr>
@@ -207,7 +207,7 @@ Touch works over local HTTP. Use a trusted network because HTTP traffic is unenc
 
 ## Exploring Toronto
 
-After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
+Select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
 
 Press **M** or tap the minimap, then choose **Places**. Use **Set GPS** to drive the route or **Drive here** to start nearby. **On foot** puts you at a viewpoint and leaves the car on the nearest selected street. Choose **Drive here** at the same place to get back in the car.
 
@@ -353,13 +353,13 @@ Drive **Campus Shuttle** from U of T via two TMU pickups to Allan Gardens. **Bea
 
 The other six jobs include a last-ferry run, two fragile deliveries, a speed run, a drift challenge and a pickup route. Go through each gate in order. Stop at both pickups on The Night Shift. In Garden of Slides, only moving slides close to the course and clear of impacts count. For the top Dundas Speed Run medal, switch to clear weather for a shot at 175 km/h.
 
-Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 48 possible stars. Earn eight to unlock The City Final. Progress stays in this browser on this origin. Select **Races** then **Free drive** to abandon an attempt.
+Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 48 possible stars. Earn eight to unlock The City Final. On the hosted game, guests can pause and choose **Sign in to save progress** before leaving or reloading. This saves results and garage choices in this browser for that driver and restarts the drive. The current position and unfinished attempts aren’t saved. Select **Races** then **Free drive** to abandon an attempt.
 
 Choose **Watch replay** after a city event. Drag the timeline or press left or right to jump five seconds. **Space** pauses or resumes playback. Use **C** to change camera, the speed button to cycle from ½× through 8× and **Escape** to return to results. The last ten minutes are sampled in memory at up to 12 Hz and interpolated in 3D. The recording follows the player, rivals, daylight, weather and displaced cars. Debris, tire marks and particles are visual approximations. The simulation stays at the finish. Leaving the event or reloading discards the recording.
 
 ### Solo events
 
-The four solo events restart the car on Bremner and wait for motion before starting the clock. Restart, free drive, setting a new destination and getting out all end an unfinished attempt. Records are local to this browser and origin.
+The four solo events restart the car on Bremner and wait for motion before starting the clock. Restart, free drive, setting a new destination and getting out all end an unfinished attempt. Signed-in records are local to this browser and origin. Guest records last for the current game.
 
 | Event | Route or scoring |
 | --- | --- |

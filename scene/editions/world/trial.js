@@ -32,10 +32,10 @@ export function startTrial(city, route, pose, storage) {
     if (travelled + 45 < length * 0.85 || elapsed <= 0) return end("Missed part of the route");
     const title = "Finish · " + clock(elapsed);
     try {
-      const records = storage ?? globalThis.localStorage;
-      const best = Number(records.getItem(key));
+      const best = Number(storage.getItem(key));
       if (best > 0 && best <= elapsed) return (result = { title, detail: "Best · " + clock(best) });
-      records.setItem(key, String(elapsed));
+      storage.setItem(key, String(elapsed), (prior, time) =>
+        Number.isSafeInteger(prior) && prior > 0 ? Math.min(prior, time) : time);
       return (result = { title, detail: "New personal best" });
     } catch {
       return (result = { title, detail: "Storage unavailable" });

@@ -1,7 +1,7 @@
 // run serially against the two local workers and simulated mailbox in ocs/readme.md.
 import assert from "node:assert/strict";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
-import { expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
+import { expectGuestChoices, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
 import { worldPages } from "./worlds.js";
 import { sharedPath } from "./shared-store.js";
 
@@ -28,6 +28,8 @@ export async function checkRevocation(browser, hub = "http://localhost:9192", ga
     assert.equal(link.headers().location, game + "/account/?next=%2Fplay%2F");
     await account.goto(link.headers().location);
     step = "sign in and verify the linked profile";
+    await expectGuestChoices(account);
+    await account.locator("#guest-signin").click();
     await signInLocally(account);
     const driver = await profile();
     assert(driver?.number > 0);
@@ -50,6 +52,8 @@ export async function checkRevocation(browser, hub = "http://localhost:9192", ga
     step = "establish an independent signed-in browser";
     const second = await other.newPage();
     await second.goto(link.headers().location);
+    await expectGuestChoices(second);
+    await second.locator("#guest-signin").click();
     await signInLocally(second);
     const independent = await profile(other);
     assert(independent?.number > 0 && independent.number !== driver.number);

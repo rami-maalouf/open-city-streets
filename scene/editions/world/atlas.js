@@ -1,6 +1,7 @@
 import { airlineFor } from "./airlines.js";
 import { mapCamera, mapGestures, drawRoadPin } from "./map-camera.js";
 import { startTrial } from "./trial.js";
+import { progress as records } from "./progress.js";
 import { say } from "./words.js";
 
 // road vertices are decimetre coordinates. matching the full pair keeps crossings
@@ -549,7 +550,7 @@ export function createAtlas({
         return;
       }
       route = { ...next, name: target.name, target, destination };
-      if (timed) route.trial = startTrial(cityKey, route, pose);
+      if (timed) route.trial = startTrial(cityKey, route, pose, records);
       onRoute(route.points);
       showGuide(target.name, metres(route.remaining[0]) + " to go");
       status.textContent = "Route to " + target.name;

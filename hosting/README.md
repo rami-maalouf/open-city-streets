@@ -23,13 +23,15 @@ The separate `the-6ix-www` Worker redirects HTTP and HTTPS requests from `www.pl
 
 ## Access
 
-The landing page, trailer, multiplayer preview and privacy notice are public. [Play now](https://playthe6ix.com/play/) offers Google and a one-time email code on the same screen. Either method signs in or creates a verified driver account. Returning players with an active session go straight to the choice of **Play solo** or **Play online**. The [account page](https://playthe6ix.com/account/) offers the same choice and a sign-out link.
+The landing page, trailer, multiplayer preview and privacy notice are public. [Play now](https://playthe6ix.com/play/) lets anyone choose **Play solo**. **Play online** and **Sign in to save progress** prompt guests to verify a driver account with Google or a one-time email code. The [account page](https://playthe6ix.com/account/) offers the same choice and a sign-out link.
 
-Solo play runs without a public drive connection. The hosted game still needs internet access to sign in and fetch assets. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
+Solo play runs without a public drive connection. The hosted game still needs internet access to load the city. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
 
-When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
+When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices for each signed-in driver on this browser.
 
-Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the verified session before serving either game page. A ten-minute signed cookie tied to that session speeds up asset requests. The Worker rechecks the session when the cookie expires.
+Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the session on every launch. Guests can open `online=0` and get a twelve-hour cookie for solo assets. A verified driver gets a ten-minute asset cookie. Neither cookie authorizes a multiplayer socket or a driver profile.
+
+Guest results, unlocks, garage choices and personal bests live in memory. **Sign in to save progress** in the pause menu keeps the game open during sign-in. The game checks `/api/driver`, merges progress into the verified driver’s local records, then reloads the selected start. A failed save leaves the guest session open. The first signed-in driver to read older shared records in a browser retains them. Browser saves do not sync between devices.
 
 ## Shared accounts and city activity
 
@@ -130,7 +132,7 @@ Toronto’s static preview cannot save submissions. To test Toronto’s form end
 
 ## Historical signup records
 
-The previous solo form is retired. The Worker no longer accepts `/signup` requests or guest cookies. New sign-ins go to Better Auth. They do not enroll players in marketing.
+The previous solo form is retired. The Worker no longer accepts `/signup` requests or the old signup cookies. New sign-ins go to Better Auth. They do not enroll players in marketing.
 
 The Worker retains earlier registrations in a separate SQLite-backed Durable Object. Open [Cloudflare Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/) for the **Signups** class on the **the-6ix-beta** Worker. Select the object named `early-access`. The dashboard requires Editor access to the Worker. The app has no public signup list or address lookup.
 
@@ -198,7 +200,7 @@ Production uses `LOGIN_MAIL=cloudflare` to send five-minute codes from `codes@lo
 
 ## Phone pairing
 
-Press **K** and scan the QR code. The phone can use cellular data and skips sign-in. The QR grant is valid for two minutes and can be paired only once. Manual pairing uses `/controller/` on the same site. Sign in there if prompted, then enter the six digits from the game. Keep the game in the foreground. The local launchers still use the LAN relay.
+In a signed-in game, press **K** and scan the QR code. The phone can use cellular data and skips sign-in. The QR grant is valid for two minutes and can be paired only once. Manual pairing uses `/controller/` on the same site. Sign in there if prompted, then enter the six digits from the game. Keep the game in the foreground. The local launchers still use the LAN relay.
 
 ## Gameplay trailer
 
@@ -226,7 +228,7 @@ The local Worker binds to loopback on port 9180. Local development uses independ
 
 ### Map streaming and shared assets
 
-The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets a signed-in browser keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
+The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets browsers keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
 
 [Packing](shared-pack.mjs) groups identical files from different cities by SHA-256 and extension. The game Worker checks access both at the original path and at the shared URL. A browser can reuse validated bytes between games. Each city still owns its map, runtime entry point and saves. Keep the R2 bucket private, with no public development URL or custom domain. Retain prior versions of objects for rollback.
 
@@ -264,7 +266,7 @@ With `bun run dev` running locally, run `bun hosting/check-accounts.mjs http://1
 
 From the repository root, run `bun test hosting/ scene/live-air.test.mjs scene/phone-relay.test.mjs`. With Chromium and WebKit installed for the Exact checkout, run `bun hosting/check.mjs http://127.0.0.1:9180` or supply the deployed HTTPS origin. Set `WEBKIT_ROOT` to the directory containing `pw_run.sh` only for a custom WebKit installation.
 
-The browser test checks the public preview, trailer playback, media ranges and sign-in from the map. On HTTPS it stops there without sending mail. On local Wrangler it signs in with a simulated code, starts a solo drive at Yonge and Dundas, checks the existing session and tests QR pairing, acceleration and invitation replay. An optional second argument saves screenshots with pairing details obscured. Run these browser checks one at a time so each reads its own simulated message.
+The browser test checks the public preview, trailer playback, media ranges and sign-in from the map. On HTTPS it stops there without sending mail. On local Wrangler it opens a guest drive at Yonge and Dundas, checks that a reload clears guest progress, and saves through the pause menu with simulated email and a failed connection. It also checks a signed-in launch, QR pairing, acceleration and invitation replay. An optional second argument saves screenshots with pairing details obscured. Run these browser checks one at a time so each reads its own simulated message.
 
 Run `bun hosting/check-flight.mjs http://127.0.0.1:9180` to exercise the game itself in a landscape WebKit touch viewport. It drives, switches between street and flight three times, visits both airports and checks the cockpit, approach and mobile asset requests. The optional second argument saves screenshots. The timings include input and two animation frames. Check separately on a physical iPhone for Safari reloads under memory pressure.
 

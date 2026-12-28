@@ -104,6 +104,11 @@
 .game-pause .pause-online {
   margin: 0 6px 8px;
 }
+.game-pause #pause-save-note {
+  margin: -2px 6px 4px;
+  font-size: 13px;
+  line-height: 1.35;
+}
 .game-pause h3 {
   margin: 0;
   font-size: 17px;
@@ -292,6 +297,11 @@
   }
   .game-pause .pause-guide h3 { font-size: 16px; margin-bottom: 6px; }
   .game-pause :is(dt, dd) { min-height: 29px; }
+}
+@media (max-width: 670px) and (max-height: 760px) {
+  .game-pause:has(.pause-save) header { padding: 14px 18px 9px; }
+  .game-pause:has(.pause-save) .pause-actions { padding: 4px 14px 14px; gap: 6px; }
+  .game-pause:has(.pause-save) :is(dt, dd) { min-height: 25px; }
 }
 @media (max-height: 520px), (max-width: 670px) and (max-height: 665px) {
   .game-pause header { padding: 14px 18px 9px; }

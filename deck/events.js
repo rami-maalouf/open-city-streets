@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 import { tierNames } from "./rival-drivers.js";
 
 function sightseeing(...ids) {
@@ -288,38 +289,44 @@ export const eventColor = ({ type, unlock }) =>
         : "#ffb975";
 const key = place.key + "/v1/city-events";
 const tierRank = (tier) => tierNames.indexOf(tier) + 1;
+const validResult = value => value && [1, 2, 3].includes(value.stars) && Number.isSafeInteger(value.ticks) && value.ticks > 0;
 
-export function career(events, storage) {
+// more stars win, then a harder rival tier, then a faster time within that tier.
+function improves(old, result) {
+  if (!validResult(old)) return true;
+  if (result.stars !== old.stars) return result.stars > old.stars;
+  const rank = tierRank(result.tier), prior = tierRank(old.tier);
+  return rank === prior ? result.ticks < old.ticks : rank > prior;
+}
+
+function mergeCareer(previous, guest) {
+  const records = { ...previous };
+  for (const [id, result] of Object.entries(guest)) {
+    if (improves(records[id], result)) records[id] = result;
+  }
+  return records;
+}
+
+export function career(events, storage = progress) {
   const results = new Map();
   try {
-    storage ??= globalThis.localStorage;
     const records = JSON.parse(storage.getItem(key));
     for (const { id } of events) {
       const value = records?.[id];
-      if (value && [1, 2, 3].includes(value.stars) && Number.isSafeInteger(value.ticks) && value.ticks > 0)
-        results.set(id, value);
+      if (validResult(value)) results.set(id, value);
     }
   } catch {
     /* no persistent storage */
   }
   const stars = () => Array.from(results.values()).reduce((sum, r) => sum + r.stars, 0);
   const locked = (c) => stars() < (c.unlock || 0);
-  // more stars win, then a harder rival tier, then a faster time within that tier.
   function save({ course, stars, elapsed, tier }) {
     const old = results.get(course.id);
-    const rank = tierRank(tier),
-      oldRank = tierRank(old?.tier);
-    if (
-      !stars ||
-      !elapsed ||
-      (old &&
-        (old.stars > stars ||
-          (old.stars === stars && (oldRank > rank || (oldRank === rank && old.ticks <= elapsed)))))
-    )
-      return 0;
-    results.set(course.id, { stars, ticks: elapsed, ...(tier ? { tier } : {}) });
+    const result = { stars, ticks: elapsed, ...(tier ? { tier } : {}) };
+    if (!validResult(result) || !improves(old, result)) return 0;
+    results.set(course.id, result);
     try {
-      storage.setItem(key, JSON.stringify(Object.fromEntries(results)));
+      storage.setItem(key, JSON.stringify(Object.fromEntries(results)), mergeCareer);
     } catch {
       /* session progress still works */
     }

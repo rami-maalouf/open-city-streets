@@ -52,7 +52,7 @@ Share [the city picker](https://opencitystreets.com/#next) to play any of the si
 
 Share [Claim your username](https://playthe6ix.com/#claim) to open the name checker directly. Availability is public. Claiming or changing a name requires a verified account and confirmation. The standalone preview can validate the name format and links to the hosted site for availability. The [account checks](../hosting/README.md#verification) use simulated accounts.
 
-On the hosted site, **Play now** opens `/play/` with Google and email code sign-in on one screen. Signed-in players choose solo or online. Solo play skips the public session and still requires a connection to load the game. See [the hosting guide](../hosting/README.md) for account and phone pairing details.
+On the hosted site, **Play now** opens `/play/` with solo and online options. Anyone can play solo. Guests can sign in with Google or an email code before playing or from the pause menu to save progress in this browser. Online play requires sign-in. Both modes need a connection to load the game. See [the hosting guide](../hosting/README.md) for account and phone pairing details.
 
 The static page and the Exact game can be hosted separately. The example below prepares static files locally with absolute social preview and game links. Supply the real HTTPS addresses before publishing. This command does not upload anything.
 

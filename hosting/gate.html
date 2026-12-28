@@ -28,10 +28,10 @@
     <section class="entry" aria-label="The 6ix">
       <h1><img src="/wordmark.svg" alt="The 6ix" width="766" height="345"><span id="city-brand" hidden>Open City <strong>Streets</strong></span></h1>
       <p id="claim" role="status"></p>
-      <noscript>Turn on JavaScript to sign in and play.</noscript>
+      <noscript>Turn on JavaScript to play.</noscript>
       <div id="login" hidden>
         <div id="providers">
-          <h2 id="heading">Sign in to play</h2>
+          <h2 id="heading">Sign in</h2>
           <p id="world-detail" class="detail" hidden>One account works in all six cities. Already play Toronto? Use the same sign-in here.</p>
           <p id="draft" class="detail" hidden>Sign in to claim <strong id="candidate"></strong>.</p>
           <p id="manual" class="detail" hidden>Sign in to enter a pairing code, or scan the QR code in the game to connect directly.</p>
@@ -64,6 +64,7 @@
             <button class="link" type="button" id="resend">Resend code</button>
           </div>
         </form>
+        <a id="play-instead" hidden>Play solo without signing in</a>
         <p class="privacy">New here? Signing in creates your account. <a href="/privacy">Privacy</a></p>
       </div>
       <div id="member" hidden>
@@ -116,6 +117,10 @@
             <span>Play online<small>Meet other drivers downtown</small></span>
           </a>
         </nav>
+        <p id="guest-save" hidden>
+          <a id="guest-signin">Sign in to save progress</a>
+          <span>Guest progress lasts until you reload or close the game.</span>
+        </p>
         <div id="multiplayer-alert" hidden>
           <button type="button" id="notify" aria-describedby="notify-detail">
             <svg viewBox="0 0 24 24" aria-hidden="true">
