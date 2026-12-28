@@ -14,7 +14,8 @@ const dubai = place.key === "dubai-drive",
   ny = place.key === "midtown-drive",
   sf = place.key === "sf-drive",
   calgary = place.key === "calgary-drive",
-  northAmerica = ny || sf || calgary;
+  toronto = place.key === "toronto-drive",
+  northAmerica = ny || sf || calgary || toronto;
 const arabic = {
   "Burj Khalifa": "برج خليفة",
   "Dubai Mall": "دبي مول",
@@ -65,7 +66,7 @@ function roadSigns(places) {
         c.fillText(arabic[name] ?? (dubai ? "دبي" : "لبنان"), 224, 38, 271);
       } else {
         c.font = "bold 16px Arial";
-        if (!calgary) c.fillText(sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
+        if (!calgary) c.fillText(toronto ? "ONTARIO" : sf ? "BAY  AREA" : "NEW  YORK", 224, 95);
       }
       c.beginPath();
       c.moveTo(47, 94);
@@ -348,7 +349,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         uv.push(u + (0.004 + 0.992 * a) / 4, v + (0.99 - 0.98 * b) / atlas.rows);
       }
     }
-    const sites = [];
+    const sites = [], signed = new Set();
     let signs = 0;
     for (const s of near) {
       if (s.distance > 270 ** 2 || sites.length >= 165) break;
@@ -366,6 +367,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         const x = s.x + d * dx - dz * offset,
           z = s.z + d * dz + dx * offset;
         if ((x - poseX) ** 2 + (z - poseZ) ** 2 > 270 ** 2 || !available(x, z)) continue;
+        if (roads.neighborhoods?.reserved?.(x, z)) continue;
         if (sites.some((p) => (x - p[0]) ** 2 + (z - p[1]) ** 2 < 9 ** 2)) continue;
         if (
           near.some(
@@ -397,7 +399,9 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
               target = i;
             }
           });
+          if (toronto && signed.has(target)) continue;
           if (target >= 0) {
+            signed.add(target);
             const base = 2.55;
             for (const q of [-1.64, 1.64])
               put(posts, x + dz * q, y + 1.8, z - dx * q, 0.135, 3.6, 0.135, 0, 0x75818a);
@@ -419,7 +423,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             continue;
           }
         }
-        if (seed % 3 !== 0 && bulbs.count < 110 && inTown(roads, x, z)) {
+        if (!toronto && seed % 3 !== 0 && bulbs.count < 110 && inTown(roads, x, z)) {
           const h = width > 11 ? 9.4 : 7.2;
           const paint = ny ? 0x505963 : 0x93a1a5;
           put(posts, x, y + h * 0.5, z, 0.157, h, 0.157, 0, paint);
@@ -433,7 +437,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
             pz = b - dx * side * 1.6;
           const slope = height(px + dx, pz + dz) - height(px - dx, pz - dz);
           put(pools, px, height(px, pz) + 0.154, pz, h, 1, h * 1.55, yaw, null, Math.atan2(slope, 2));
-        } else if (dubai || (width < 14 && !place.land)) {
+        } else if (dubai || (width < 14 && !place.land && !toronto)) {
           // the land grows its own trees where the satellite sees them.
           const h = (dubai ? 6.2 : 3.9) + (seed % 17) * 0.109;
           put(posts, x, y + h * 0.5, z, 0.31, h, 0.31, 0, 0x79624a);
@@ -493,7 +497,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       for (let d = (s.id % 47) + 1; d < s.length; d += 62) {
         const id = serial + 1, p = point(s.forward, d, id), away = Math.hypot(p.x - pose.x, p.z - pose.z), side = +(s.dz > 0);
         if (count[side] >= target / 2 || away > distant - 20 || away < (initial ? 26 : distant - 260) || !local.available(p.x, p.z)) continue;
-        if (initial && (Math.imul(id * 31 + s.id, 0x7feb352d) >>> 0) / 2 ** 32 > share) continue;
+        if (initial && (Math.imul(id * 31 + s.id + Math.floor(d), 0x7feb352d) >>> 0) / 2 ** 32 > share) continue;
         if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 36 ** 2)) continue;
         serial = id;
         count[side]++;

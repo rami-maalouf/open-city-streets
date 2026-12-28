@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { characterAssets, checkRuntime, code, fleet, flightDeck } from "../scene/editions/runtime.mjs";
+import { characterAssets, checkRuntime, code, fleet, flightDeck, torontoSurvey } from "../scene/editions/runtime.mjs";
 import { radioFiles, radioFolder } from "../scene/music/library.mjs";
 import { engine } from "./preload.mjs";
 import { stageWorlds } from "./stage-worlds.mjs";
@@ -98,7 +98,12 @@ test("toronto also checks the shared scripts against the current source", async 
   await rm(join(source(build), "deck/radio"), { recursive: true });
   for (const name of radioFiles("toronto"))
     await fixture(build, "deck/radio/" + name, Bun.file(join(radioFolder("toronto"), name)));
+  for (const name of torontoSurvey)
+    await fixture(build, "deck/" + name, Bun.file(join(import.meta.dir, "../deck", name)));
   await checkRuntime(source(build));
+  await fixture(build, "deck/gta/region.bin", "old");
+  await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/gta/region.bin");
+  await fixture(build, "deck/gta/region.bin", Bun.file(join(import.meta.dir, "../deck/gta/region.bin")));
   await fixture(build, "deck/routes.js", "old");
   await expect(checkRuntime(source(build))).rejects.toThrow("stale deck/routes.js");
 });

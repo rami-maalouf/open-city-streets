@@ -6,6 +6,8 @@
 // player moves. so a larger city costs the simulation nothing. a plane asks for the roofs of
 // the cells below it in the same way.
 use super::district::{BOUNDS, TALLEST};
+use super::location::{DRIVING_BOUNDS, REGIONAL};
+use super::physics::in_district;
 use super::road_data::G63;
 use exact_game::*;
 use std::fmt::Write;
@@ -88,6 +90,7 @@ pub(crate) struct Block {
     parked: Vec<Still>,
     roads: Vec<[f32; 5]>,
     tiles: Vec<Tile>,
+    relief: Option<[i16; 25]>,
 }
 
 // the part of a block around one place.
@@ -234,8 +237,25 @@ impl Block {
             parked,
             roads,
             tiles: Vec::new(),
+            relief: None,
         };
         block.sort()?;
+        Some(block)
+    }
+
+    // the regional page appends five rows of five decimetre heights to the
+    // same block format as the district. adjacent cells share their edges.
+    fn region(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < 56 {
+            return None;
+        }
+        let (block, grid) = bytes.split_at(bytes.len() - 50);
+        let mut block = Self::new(cell, block)?;
+        let mut relief = [0; 25];
+        for (sample, pair) in relief.iter_mut().zip(grid.chunks_exact(2)) {
+            *sample = i16::from_le_bytes([pair[0], pair[1]]);
+        }
+        block.relief = Some(relief);
         Some(block)
     }
 
@@ -343,6 +363,7 @@ impl Roofs {
 // one piece of the map: what stands on the ground of a cell, or how high it reaches.
 enum Piece {
     Block(Block),
+    Region(Block),
     Roofs(Roofs),
 }
 
@@ -355,6 +376,7 @@ impl Piece {
         let bytes = unpack(fields.next().unwrap_or(""))?;
         match kind {
             "ground" => Block::new(cell, &bytes).map(Self::Block),
+            "region" if !REGIONAL => Block::region(cell, &bytes).map(Self::Region),
             "roofs" => Roofs::new(cell, &bytes).map(Self::Roofs),
             _ => None,
         }
@@ -458,8 +480,15 @@ impl Ground {
     pub fn receive(&mut self, messages: &[String]) {
         for text in messages {
             let known = match Piece::read(text) {
-                Some(Piece::Block(block)) if self.block(block.cell).is_none() => Piece::Block(block),
-                Some(Piece::Roofs(roofs)) if self.roofs(roofs.cell).is_none() => Piece::Roofs(roofs),
+                Some(Piece::Block(block)) if self.block(block.cell).is_none() => {
+                    Piece::Block(block)
+                }
+                Some(Piece::Region(block)) if self.region(block.cell).is_none() => {
+                    Piece::Region(block)
+                }
+                Some(Piece::Roofs(roofs)) if self.roofs(roofs.cell).is_none() => {
+                    Piece::Roofs(roofs)
+                }
                 _ => continue,
             };
             if self.given.len() == KEEP {
@@ -479,6 +508,37 @@ impl Ground {
                 Piece::Block(block) if block.cell == cell => Some(block),
                 _ => None,
             }),
+        }
+    }
+
+    fn region(&self, cell: Cell) -> Option<&Block> {
+        self.read.iter().find_map(|piece| match piece {
+            Piece::Region(block) if block.cell == cell => Some(block),
+            _ => None,
+        })
+    }
+
+    // triangles in the same direction as the terrain mesh, from east to west.
+    pub fn height(&self, p: Vec2) -> f32 {
+        if REGIONAL {
+            return super::location::terrain(p.x, p.y);
+        }
+        if in_district(p) {
+            return 0.;
+        }
+        let cell = cell_of(p);
+        let Some(h) = self.region(cell).and_then(|block| block.relief.as_ref()) else {
+            return 0.;
+        };
+        let a = (p.x - cell.0 as f32 * CELL) / (CELL / 4.);
+        let b = (p.y - cell.1 as f32 * CELL) / (CELL / 4.);
+        let (i, j) = ((a as usize).min(3), (b as usize).min(3));
+        let (x, z) = (a - i as f32, b - j as f32);
+        let at = |offset: usize| f32::from(h[i * 5 + j + offset]) * 0.1;
+        if x >= z {
+            at(0) * (1. - x) + at(5) * (x - z) + at(6) * z
+        } else {
+            at(0) * (1. - z) + at(1) * (z - x) + at(6) * x
         }
     }
 
@@ -505,7 +565,11 @@ impl Ground {
 
     pub fn around(&self, p: Vec2) -> Option<Around<'_>> {
         let cell = cell_of(p);
-        let block = self.block(cell)?;
+        let block = if !REGIONAL && !in_district(p) {
+            self.region(cell)?
+        } else {
+            self.block(cell)?
+        };
         let square = |v: f32, edge: i32| ((v - edge as f32 * CELL) / TILE) as usize;
         let (col, row) = (square(p.x, cell.0), square(p.y, cell.1));
         let tile = block
@@ -519,15 +583,13 @@ impl Ground {
         if home().whole {
             return Vec::new();
         }
-        let [north, east, south, west] = BOUNDS;
-        let low = cell_of(Vec2::new(
-            (p.x - reach).max(north),
-            (p.y - reach).max(east),
-        ));
-        let high = cell_of(Vec2::new(
-            (p.x + reach).min(south),
-            (p.y + reach).min(west),
-        ));
+        Self::absent(p, reach, BOUNDS, here)
+    }
+
+    fn absent(p: Vec2, reach: f32, bounds: [f32; 4], here: impl Fn(Cell) -> bool) -> Vec<Cell> {
+        let [north, east, south, west] = bounds;
+        let low = cell_of(Vec2::new((p.x - reach).max(north), (p.y - reach).max(east)));
+        let high = cell_of(Vec2::new((p.x + reach).min(south), (p.y + reach).min(west)));
         let mut cells: Vec<_> = (low.0..=high.0)
             .flat_map(|i| (low.1..=high.1).map(move |j| (i, j)))
             .filter(|&cell| !here(cell))
@@ -540,10 +602,31 @@ impl Ground {
         cells
     }
 
+    // some cells straddle the edge of the detailed survey. keep both layers
+    // there so coming back into town restores the same walls and parked cars.
+    fn region_missing(&self, p: Vec2, reach: f32) -> Vec<Cell> {
+        if REGIONAL {
+            return Vec::new();
+        }
+        let [n, e, s, w] = BOUNDS;
+        if p.x >= n + reach && p.x <= s - reach && p.y >= e + reach && p.y <= w - reach {
+            return Vec::new();
+        }
+        Self::absent(p, reach, DRIVING_BOUNDS, |(i, j)| {
+            let (x, z) = (i as f32 * CELL, j as f32 * CELL);
+            (x >= n && x + CELL <= s && z >= e && z + CELL <= w) || self.region((i, j)).is_some()
+        })
+    }
+
+    pub fn region_ahead(&self, p: Vec2) -> Vec<Cell> {
+        self.region_missing(p, if in_district(p) { 160. } else { AHEAD })
+    }
+
     // whether everything is here that a step at this place can touch.
     pub fn covers(&self, p: Vec2) -> bool {
         self.missing(p, NEED, |cell| self.block(cell).is_some())
             .is_empty()
+            && self.region_missing(p, NEED).is_empty()
     }
 
     // the same for a wing that comes this far before the next look. nothing stands above the
@@ -733,6 +816,45 @@ mod tests {
     }
 
     #[test]
+    fn an_out_of_town_drive_waits_for_the_street_and_uses_the_same_hills_after_a_save() {
+        if REGIONAL {
+            return;
+        }
+        let mut game = play(true, "1,drive,19072,92416,3.141593");
+        let start = read(&game, "pose");
+        step(&mut game);
+        assert_eq!(read(&game, "pose"), start);
+        assert!(read(&game, "region").starts_with("37_180"));
+        // a 9.3 m street through the middle of the cell, from z=92288 to z=92544.
+        let mut block = vec![
+            0, 0, 0, 0, 0, 2, 128, 200, 1, 128, 200, 1, 0, 128, 144, 3, 212, 72,
+        ];
+        for i in 0..25_i16 {
+            block.extend_from_slice(&(2500 + 10 * i).to_le_bytes());
+        }
+        game.post(format!("region 37 180 {}", base64(&block)));
+        step(&mut game);
+        let point = Vec2::new(19072., 92416.);
+        let driver = game.world().resource::<crate::Driver>();
+        assert_eq!(driver.position, point);
+        assert_eq!(driver.ground.height(point), 257.);
+        assert_eq!(driver.ground.height(point + Vec2::new(32., 96.)), 259.);
+        assert_eq!(driver.ground.height(point + Vec2::new(96., 32.)), 261.);
+        assert!(!driver.can_arrive(point + Vec2::X * 10., 0., 0));
+        drop(driver);
+        let mut restored = play(true, "");
+        restored.restore(&game.save().unwrap()).unwrap();
+        for game in [&mut game, &mut restored] {
+            game.key_down("KeyW");
+            for _ in 0..60 {
+                step(game);
+            }
+            assert!(game.world().resource::<crate::Driver>().position.y > point.y);
+        }
+        assert_eq!(read(&restored, "pose"), read(&game, "pose"));
+    }
+
+    #[test]
     fn a_save_keeps_the_pieces_around_the_player() {
         let mut game = play(true, YONGE);
         for _ in 0..4 {
@@ -762,6 +884,7 @@ mod tests {
             "ground 0",
             "ground 0 x AAAA",
             "ground 9999 0 ",
+            "region 37 180 AAAA",
             "lakes 0 0 ",
             "ground -5 -2 A?AA",
             &good[..good.len() / 2],

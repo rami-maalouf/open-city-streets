@@ -8,6 +8,7 @@ export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 // the room around the pilot of an airliner, see deck/airliner-cockpit.js.
 export const flightDeck = ["cockpit.glb", "cockpit-light.webp"];
+export const torontoSurvey = ["gta/region.bin", "gta/terrain.bin", "gta/land.webp", "gta/chart.webp"];
 const root = resolve(import.meta.dir, "../..");
 // the code of the deck or of another folder, also the part that lies in a folder of its own.
 export const code = async (folder = "deck") => (await readdir(join(root, folder), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
@@ -34,8 +35,10 @@ export async function checkRuntime(site, city) {
   const shared = [...(await code()), ...characterAssets, ...flightDeck, ...fleet, ...fleet.map((name) => "mobile/" + name)];
   const regional = city ? await code("scene/editions/world") : [];
   const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
+  if (!city) shared.push(...torontoSurvey);
   const worldOwn = new Set(regional);
   for (const name of new Set([...shared, ...regional, ...cityOwn])) {
+    if (city && name.startsWith("gta/")) continue;
     const folder = cityOwn.has(name)
       ? join(root, "scene", city)
       : worldOwn.has(name)

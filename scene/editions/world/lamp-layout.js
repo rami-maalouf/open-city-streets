@@ -26,7 +26,7 @@ function streetPlan([name, width, , , p]) {
 
 // reject poles in intersections and inside buildings. these small bins are
 // built only for nearby cells, then dropped as soon as the driver leaves.
-function obstructions(roads, data, chunk) {
+export function obstructions(roads, data, chunk, margin = 0) {
   const bins = new Map();
   const bin = (n) => Math.floor(n / 32);
   function add(x0, z0, x1, z1, test) {
@@ -46,7 +46,7 @@ function obstructions(roads, data, chunk) {
       const near = roads.chunks.get(key(i, j));
       if (!near) continue;
       for (const [x, z, w, d, , a] of near.blocks) {
-        const rad = (w + d) * 0.5 + 1;
+        const rad = (w + d) * 0.5 + 1 + margin;
         if (distant(x - rad, z - rad, x + rad, z + rad)) continue;
         const c = Math.cos(a),
           s = Math.sin(a);
@@ -56,8 +56,8 @@ function obstructions(roads, data, chunk) {
           x + rad,
           z + rad,
           (u, v) =>
-            Math.abs((u - x) * c + (v - z) * s) < w * 0.5 + 0.35 &&
-            Math.abs((u - x) * s - (v - z) * c) < d * 0.5 + 0.35,
+            Math.abs((u - x) * c + (v - z) * s) < w * 0.5 + 0.35 + margin &&
+            Math.abs((u - x) * s - (v - z) * c) < d * 0.5 + 0.35 + margin,
         );
       }
       for (let n = 0; n < near.refs.length; n += 2) {
@@ -69,7 +69,7 @@ function obstructions(roads, data, chunk) {
           z = p[k + 1],
           u = p[k + 2],
           v = p[k + 3],
-          pad = width * 0.5 + 0.25;
+          pad = width * 0.5 + 0.25 + margin + (roads.shoulder?.(r, z, true) || 0);
         const x0 = Math.min(x, u) - pad,
           z0 = Math.min(z, v) - pad,
           x1 = Math.max(x, u) + pad,
@@ -79,7 +79,8 @@ function obstructions(roads, data, chunk) {
           dz = v - z,
           square = dx * dx + dz * dz;
         add(x0, z0, x1, z1, (a, b, road, level) => {
-          if (r === road || level !== layer) return false;
+          // a lamp reaches through the next deck above it, but clears traffic below.
+          if (r === road || (level != null && level > layer)) return false;
           const t = Math.min(1, Math.max(0, ((a - x) * dx + (b - z) * dz) / square));
           return (x + dx * t - a) ** 2 + (z + dz * t - b) ** 2 < pad * pad;
         });
@@ -161,11 +162,15 @@ export function lampLayout(data, roads, height) {
           const nx = sign * (-dz / length),
             nz = sign * (dx / length);
           // where cars are fast, a lamp stands well behind the shoulder.
-          const shoulder = roads.shoulder?.(r, v, sign > 0), offset = width * 0.5 + 0.39 + (shoulder ? 1.6 + shoulder : 0);
+          const shoulder = roads.shoulder?.(r, v, sign > 0) || 0;
+          // elevated roads have a narrow parapet and no verge beyond it.
+          const parapet = layer > 0 && road[5];
+          const verge = parapet ? 0.23 : shoulder && !road[5] ? 1.99 : 0.39;
+          const offset = width * 0.5 + shoulder + verge;
           const px = u + nx * offset,
             pz = v + nz * offset;
-          if (blocked(px, pz, r, layer)) continue;
-          const y = height(px, pz) + roads.rise(r, k, t, px, pz) + 0.12;
+          if (blocked(px, pz, r, layer) || roads.neighborhoods?.reserved?.(px, pz)) continue;
+          const y = height(px, pz) + roads.rise(r, k, t, px, pz) + (parapet ? 0.96 : 0.12);
           const size = width < 7 ? 0.85 : width < 12 ? 1 : 1.18;
           result.push({ x: px, y, z: pz, nx, nz, size, amber });
           break;

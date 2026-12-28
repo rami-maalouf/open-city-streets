@@ -120,7 +120,13 @@ Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on 
 
 The five [regional editions](scene/editions/README.md) share the atlas, transit and airport controls. The controls below describe Toronto.
 
-All six games use the same map controls. Use the crosshair to find your position and the four corners to fit the map. The pin marks the proposed arrival on a road, which can be a few metres from your click. You can dismiss it without moving. Zoom in before picking a lane, especially where the Gardiner crosses local streets. Toronto supports driving within the playable downtown district and on the elevated expressway. For a wider view in the other games, fit the region to the map and tap a place name to zoom in.
+All six games use the same map controls. Use the crosshair to find your position and the four corners to fit the map. The pin marks the proposed arrival on a road, which can be a few metres from your click. You can dismiss it without moving. Zoom in before picking a lane, especially where the Gardiner crosses local streets. For a wider view, fit the region to the map and tap a place name to zoom in.
+
+### Greater Toronto, Hamilton and Waterloo
+
+From Bremner, press **Shift+M** or open the minimap and choose **GTA map**. Choose **McMaster** for Sterling Street in Hamilton, **Waterloo** for Ring Road at the University of Waterloo or **Toronto** to return to the CN Tower. **Route** draws directions from your current street. **Drive here** starts you in a lane at the destination. Get out with **E** to walk through University Hall or visit Dana Porter Library. The destination list also includes the two city centres, Ron Joyce Stadium and the Student Life Centre.
+
+You can also keep driving beyond the downtown streets. The [regional map](scene/gta/README.md) loads as you approach the edge of the district. Outside downtown, **M** or a tap on the minimap opens it directly. Roads connect the GTA from Oshawa through Toronto to Burlington, Hamilton and Kitchener-Waterloo. The campuses have their own paths and building outlines. Surrounding towns use simplified buildings.
 
 ## Controls
 
@@ -156,6 +162,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | B or Transit | Watch streetcars or ride Line 1. C changes the camera or boards a train. Esc or Street returns to the street. |
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
+| Shift+M or GTA map | Open the regional driving map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
 | R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
@@ -281,7 +288,7 @@ The flight is simulated and labelled that way. You see the last minute and a hal
 
 ## Flying
 
-Toronto loads the regional map and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
+Toronto loads the separate flight scenery and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
 
 Choose **Overcast**, **Rain** or **Snow** in the clock menu and climb through the clouds into sunlight. Rain and snow thin out on the climb and return on descent. The game skips 3D clouds while driving and in clear weather. Phones use a smaller cloud image. Even when the game turns off 3D clouds to save memory or keep the frame rate steady, the weather still follows your altitude.
 
@@ -396,7 +403,7 @@ A plane sees further than that memory holds. From the air every house of the cit
 
 Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/town-map.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
 
-The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the whole map](logic/src/ground.rs) and gives the same drive, to the last digit.
+The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the downtown survey](logic/src/ground.rs). In the web game the [GTA extension](deck/gta/ground.js) builds additional cells from the regional survey, with the same walls and streets format plus a 5 by 5 elevation grid. Neighbouring grids share their edge samples.
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
@@ -418,7 +425,7 @@ bun scene/stills.mjs http://127.0.0.1:8765/ deck
 
 ## Rebuilding
 
-To grow Toronto, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms.
+For the wider driving region, follow the [GTA rebuild](scene/gta/README.md#rebuild). To expand the detailed downtown district, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms. After a district boundary change, rebuild the wider driving region against the new district so its roads meet the new edges.
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
@@ -466,6 +473,7 @@ bun exact.mjs contract build app.contract --json
 bun exact.mjs test web
 # run against the local game with the checkout's playwright chromium installed
 bun scene/check.mjs
+bun scene/gta/check.mjs 8765
 # the number of shaders that a start may build
 bun scene/check-loading.mjs
 bun scene/check-radio.mjs
@@ -518,6 +526,8 @@ Roof levels in `scene/massing.json` combine two public surveys. The City of Toro
 The trees in `scene/trees.json` come from two lists of the City of Toronto under the same licence. [Street Tree Data](https://open.toronto.ca/dataset/street-tree-data/) gives the species and the trunk of each tree that the city cares for. [Topographic Mapping - Physical Location of Trees](https://open.toronto.ca/dataset/topographic-mapping-physical-location-of-trees/) gives the place and the height of the trees on all ground, public or private. [The importer](scene/trees.py) joins the two. A tree without a species takes one from the streets around it.
 
 The [TTC schedule feed](https://open.toronto.ca/dataset/ttc-routes-and-schedules/) from December 20, 2026 to January 2, 2027 supplies the streetcar routes, service destinations, stop positions and subway distances. The streetcar importer follows the most frequent rail pattern in each direction and skips replacement buses. It matches these patterns to local tracks. The streetcars and trains are original models. References include the [TTC floor plan](https://cdn.ttc.ca/-/media/Project/TTC/DevProto/Images/Home/Safety-and-Security/StreetCarCameras_v4.jpg) and [Flexity fleet photos](https://www.barraclou.com/bus/toronto/flexity.html).
+
+The [GTA driving map](scene/gta/README.md#sources-and-licences) combines the Ontario OpenStreetMap extract with modified Copernicus WorldDEM-30 heights. Its regional database, sources and notices are documented separately from the flight chart.
 
 Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/city/`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin`, `scene/massing.json`, `scene/facts.json`, `scene/cover.webp`, `logic/src/skyline.bin`, `logic/src/ground.bin` and `logic/src/start.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
 

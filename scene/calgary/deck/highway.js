@@ -7,7 +7,7 @@ import { mobile } from "./mobile.js";
 import { sunlight } from "./time.js";
 import { board } from "./highway-signs.js";
 
-const cell = 1152, edge = 25152;
+const cell = 1152;
 // masts stand against the sky, so they reach further than what stands at the road.
 const layers = [
   { names: ["rails", "fences", "signs"], reach: mobile ? 700 : 1300, high: 400 },
@@ -106,7 +106,7 @@ function walk(line, step) {
 const beam = [[0, 0.43], [0.08, 0.49], [0.08, 0.53], [0, 0.585], [0.08, 0.64], [0.08, 0.68], [0, 0.74]];
 const wall = [[0.29, 0], [0.29, 0.08], [0.13, 0.33], [0.08, 0.81], [-0.08, 0.81], [-0.13, 0.33], [-0.29, 0.08], [-0.29, 0]];
 
-export function highways({ scene, data, height, roads, trees, signal }) {
+export function highways({ scene, data, height, roads, trees, signal, edge = 25152, sign = board }) {
   const known = new Map(), built = new Map(), group = new T.Group();
   group.name = "roadside";
   scene.add(group);
@@ -233,7 +233,7 @@ export function highways({ scene, data, height, roads, trees, signal }) {
     },
     *signs(to, [x, z, heading, ...what], squares) {
       yield;
-      const { canvas, wide, high, base } = board(...what), [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+      const { canvas, wide, high, base } = sign(...what), [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
       const y = height(x, z) + (roads.nearest(x, z).rise || 0) + base, half = wide / 2;
       const at = (right, up, back) => [x - dz * right + dx * back, y + up, z + dx * right + dz * back];
       const corners = [[-half, 0], [half, 0], [half, high], [-half, high]].map(([a, b]) => at(a, b, 0));

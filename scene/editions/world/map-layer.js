@@ -67,7 +67,7 @@ export function createMapLayer(data, roads, pictures) {
   const [north, east, south, west] = data.bounds;
   const extent = Math.max(west - east, south - north);
   const country = extent > 150000;
-  const arterial = country ? 8 : 11;
+  const arterial = data.arterialWidth ?? (country ? 8 : 11);
   let overview, detail;
 
   // cache the regional overview once. for closer views, batch by road width
@@ -86,11 +86,11 @@ export function createMapLayer(data, roads, pictures) {
     for (const road of shown) {
       const size = road[1];
       // a highway belongs on the overview, however narrow each of its two roads is.
-      if (size < minWidth && !(whole && road[3] && isFreeway(road[0]))) continue;
+      if (size < minWidth && !(whole && (road[3] || data.arterialWidth) && isFreeway(road[0]))) continue;
       const name = road[0],
         layer = road[2],
         line = road[4];
-      const key = whole ? 1 : layer < 0 ? 0 : Math.round(size);
+      const key = whole ? (data.arterialWidth && isFreeway(name) ? 2 : 1) : layer < 0 ? 0 : Math.round(size);
       if (!paths.has(key)) paths.set(key, new Path2D());
       const path = paths.get(key);
       let a = (z - line[1]) * scale,
@@ -139,6 +139,12 @@ export function createMapLayer(data, roads, pictures) {
       }
     }
     for (const size of widths) {
+      if (whole && data.arterialWidth) {
+        pen.lineWidth = size === 2 ? 3.3 : 1.35;
+        pen.strokeStyle = size === 2 ? "#ffcf83ef" : "#cedeec88";
+        pen.stroke(paths.get(size));
+        continue;
+      }
       pen.lineWidth = whole ? (country ? 3.8 : 2.5) : Math.max(1.1, (size || 5) * scale);
       pen.strokeStyle = whole ? "#ffe2a6a6" : !size ? "#98abba88" : size >= arterial ? "#d1b586" : "#879cae";
       pen.setLineDash(size ? [] : [6, 5]);
@@ -190,7 +196,7 @@ export function createMapLayer(data, roads, pictures) {
       (tile.canvas.width * scale) / tile.scale,
       (tile.canvas.height * scale) / tile.scale,
     );
-    if (scale >= 0.22) streetNames(ctx, tile.labels, view);
+    if (!view.mini && scale >= 0.22) streetNames(ctx, tile.labels, view);
     ctx.restore();
   }
   // more roads have arrived.
