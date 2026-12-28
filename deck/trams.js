@@ -39,7 +39,8 @@ function boarders(car, queue, dt) {
   }
 }
 export function createTrams(scene, renderer, data, sound, life) {
-  const clearance = streetClearance(life, { staticOnly: true });
+  // leave room for awnings and signs that project from the mapped walls.
+  const clearance = streetClearance(life, { wallsOnly: true, radius: 1.25 });
   const service = railService(data.services),
     vehicles = new Map(),
     obstacles = [],
