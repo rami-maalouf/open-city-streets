@@ -26,6 +26,10 @@
 !controller/index.html
 !deck/*.js
 !deck/*.css
+!deck/gta/*.js
+!deck/gta/*.css
+!deck/gta/*.bin
+!deck/gta/*.webp
 !deck/*.glb
 !deck/mobile/*.glb
 !deck/characters/*.glb
