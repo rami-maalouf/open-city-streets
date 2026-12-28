@@ -77,6 +77,8 @@ Pick any sticker to change the scene in place. **Expand preview** opens a larger
 
 The cover's **Play now** button still starts at Bremner. To exercise these entry points and the ordinary and unknown defaults, run `bun scene/check-starts.mjs` against the running game.
 
+The starting-point picker uses nine photographs of the playable city. To refresh them after a map update, run `bun launch/render-starts.mjs http://127.0.0.1:8765/` with the current Toronto game running locally. Pass a second argument to preview the shots in a separate directory. The script sets the camera and time of day only in its capture browser. Each car still starts on the street listed under the picture.
+
 The 27.65-second film uses the latest Distillery and Gardiner camera match and a blue-hour flight. The four postcard clips use the same edit. To reproduce the effects-only film and postcards on the Exact SSD, run `bash launch/render-media.sh` with FFmpeg and cwebp installed. Only the picture stream from the private master and the separate `know-fx.wav` effects stem go into those encodes.
 
 The cover, city postcards, multiplayer illustrations and map stickers were made with OpenAI ImageGen. The map was drawn from game data and OpenStreetMap shorelines. The dotted route is illustrative. See the page credits for map data, Toronto data and vehicle sources. The Archivo and Mr Dafoe font licenses are in `public/fonts/`.
