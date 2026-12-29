@@ -218,7 +218,7 @@ function entrance(group, solid, height, data) {
 
 export function campuses(scene, surveys, height, grove, grass) {
   const sites = surveys.map((data) =>
-    campus({ scene, data: { campus: data }, height, grove, grass, decorate: entrance }),
+    campus({ scene, data: { campus: { ...data, mapFade: 110 } }, height, grove, grass, decorate: entrance }),
   );
   return {
     replaces: () => false,

@@ -79,8 +79,8 @@ export function createMapLayer(data, roads, pictures, { underlay } = {}) {
     const paths = new Map(),
       labels = [];
     if (!whole) {
-      underlay?.(pen, x, z, scale);
       roads.neighborhoods?.drawMap?.(pen, x, z, width, height, scale, labels);
+      underlay?.(pen, x, z, scale);
     }
     const minor = scale < 0.11 ? (country ? 6.4 : 7) : 0;
     const minWidth = whole ? arterial : data.arterialWidth ? Math.max(minor, arterial - scale * 110) : minor;

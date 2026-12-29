@@ -77,6 +77,25 @@ function mark(c, ring, kind) {
   c.restore();
 }
 
+// blend clipped park and water polygons into the regional map. the paths,
+// buildings and streets are drawn afterwards and keep their full contrast.
+function fadeLand(c, [north, east, south, west], distance) {
+  const w = west - east, h = south - north;
+  c.save();
+  c.globalCompositeOperation = "destination-out";
+  for (const [dx, dy] of [[w, 0], [0, h]]) {
+    const fade = Math.min(0.5, distance / (dx + dy));
+    const edge = c.createLinearGradient(-west, north, -west + dx, north + dy);
+    edge.addColorStop(0, "#000");
+    edge.addColorStop(fade, "#0000");
+    edge.addColorStop(1 - fade, "#0000");
+    edge.addColorStop(1, "#000");
+    c.fillStyle = edge;
+    c.fillRect(-west, north, w, h);
+  }
+  c.restore();
+}
+
 function paint(c, data, chart) {
   for (const [kind, colors] of Object.entries(land)) {
     for (const [type, , rings] of data.land) {
@@ -90,6 +109,7 @@ function paint(c, data, chart) {
       if (!chart && ["soccer", "field_hockey", "tennis"].includes(type)) mark(c, rings[0], type);
     }
   }
+  if (chart && data.mapFade) fadeLand(c, data.grid, data.mapFade);
   c.lineCap = c.lineJoin = "round";
   c.strokeStyle = chart ? "#91a599" : "#c2b7a6";
   for (const [span, line] of data.paths) {

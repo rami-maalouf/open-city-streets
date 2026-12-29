@@ -9,6 +9,7 @@ export function shoreline(coast) {
   }
   return (ctx, x, z, scale) => {
     ctx.save();
+    ctx.globalCompositeOperation = "destination-over";
     ctx.setTransform(scale, 0, 0, scale, z * scale, -x * scale);
     ctx.fillStyle = "#174968";
     ctx.fill(lake, "evenodd");
