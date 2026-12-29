@@ -445,6 +445,8 @@ function mount(world) {
     }
     const seated = String(Boolean(flight) && rig.cabinView === "window");
     if (view.dataset.passenger !== seated) view.dataset.passenger = seated;
+    const pilot = String(Boolean(flight) && rig.seated);
+    if (view.dataset.pilot !== pilot) view.dataset.pilot = pilot;
     if (view.dataset.camera !== rig.mode) {
       view.dataset.camera = rig.mode;
       label(
@@ -509,7 +511,7 @@ function mount(world) {
     const wind = flight?.wind ?? conditions.wind;
     const precipitation = weather.update(camera, dt, sky, flight, eye, wind);
     if (!flight) {
-      const inside = rig.mode === "driver" && !driver.walking && !transit.active;
+      const inside = rig.seated && !driver.walking && !transit.active;
       sound.street(eye, fleet, walkers.people, camera, sky, hour, inside);
       if (!replay && !transit.active) sound.wheels(roadRig.ride, driver, inside);
     }

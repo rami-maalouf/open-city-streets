@@ -416,6 +416,10 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     get mode() {
       return mode;
     },
+    // a drag in the driver's seat makes the mode free, but the driver still sits there.
+    get seated() {
+      return perspective === "driver";
+    },
     set sight(look) {
       sight = look;
     },

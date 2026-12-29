@@ -213,12 +213,12 @@
   }
 }
 @media (min-height: 521px) and (pointer: fine) {
-  [data-flight="true"] .road-view:not([data-camera="driver"]) .journey-dock:has(.journey-guide[hidden]) {
+  [data-flight="true"] .road-view:not([data-pilot="true"]) .journey-dock:has(.journey-guide[hidden]) {
     bottom: 240px;
   }
 }
 @media (min-height: 521px) and (max-width: 800px) and (pointer: fine) {
-  [data-flight="true"] .road-view:not([data-camera="driver"]) .journey-dock:has(.journey-guide[hidden]) {
+  [data-flight="true"] .road-view:not([data-pilot="true"]) .journey-dock:has(.journey-guide[hidden]) {
     bottom: 186px;
   }
 }

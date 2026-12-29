@@ -162,7 +162,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
       return;
     if (view.classList.contains("event-map")) closeMap();
     clock.close();
-    previous = rig.mode === "driver" ? "driver" : "chase";
+    previous = rig.seated ? "driver" : "chase";
     trigger.ariaExpanded = "true";
     panel.hidden = false;
     view.dataset.garage = "true";
