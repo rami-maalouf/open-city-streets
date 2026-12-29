@@ -1,9 +1,12 @@
 // let a page load like a city and read what it tells the counter. this needs no worker and no built game.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { chromium, webkit } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 
-const browser = await chromium.launch({ channel: "chromium" });
+const kit = process.env.WEBKIT_ROOT;
+const browser = process.argv.includes("--webkit")
+  ? await webkit.launch(kit ? { executablePath: join(kit, "pw_run.sh") } : {})
+  : await chromium.launch({ channel: "chromium" });
 async function open(person) {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
@@ -18,7 +21,7 @@ async function open(person) {
   });
   await page.addInitScript(person => {
     Object.defineProperty(document, "hidden", { get: () => !!window.away });
-    if (person) Object.defineProperty(navigator, "webdriver", { get: () => false });
+    Object.defineProperty(navigator, "webdriver", { get: () => !person });
   }, person);
   await page.clock.install();
   await page.goto("https://game.test/worlds/dubai/?online=0");

@@ -141,7 +141,7 @@ bun run play-report 24
 
 The pages send fixed words to `POST /api/activity`, from [play-time.js](play-time.js) in the cities and from [activity.js](https://github.com/rami-maalouf/exact-racing/blob/main/deck/activity.js) in racing. The Worker reads its own cookies to tell guests from signed-in players and adds one to an [hourly total](migrations/0012_play_activity.sql). The rules for country, stored data, privacy signals and write failures are the same as for the counters above. Automated browsers send nothing, so checks do not change the numbers. `ACTIVITY` limits each site to 60 messages per minute per IP at each Cloudflare location.
 
-Run `bun hosting/check-activity.mjs` from the game root to check what a city page sends. The hosting tests cover the counts and the report.
+Run `bun hosting/check-activity.mjs` and `bun hosting/check-activity.mjs --webkit` from the game root to check what a city page sends. The hosting tests cover the counts and the report.
 
 ## City waitlist
 
