@@ -39,8 +39,10 @@ async function check(touch) {
   });
   const world = page.getByTestId("world");
   const pose = async () => (await page.getByTestId("city-pose").textContent()).split(",").map(Number);
-  const menu = page.locator(".journey[open]");
+  const menu = page.locator(".series-panel");
   const minimap = page.locator(".road-view .atlas");
+  const canvas = minimap.locator("canvas");
+  const control = (name) => page.locator('[data-map="' + name + '"]');
   const button = (name) => menu.locator('[data-do="' + name + '"]');
   const press = (element) => (touch ? element.tap() : element.click());
   const key = async (k) => {
@@ -72,11 +74,14 @@ async function check(touch) {
     if (touch) await press(minimap);
     else await key("m");
     await menu.waitFor();
+    assert.equal(await minimap.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.locator("dialog.journey").count(), 0);
+    assert.equal(await control("region").isVisible(), false);
   }
   async function choose(n) {
     await press(menu.locator(".journey-shortcuts button").nth(n));
-    assert.equal(await menu.locator(".journey-info strong").innerText(), places[n][0]);
-    assert.ok(await button("drive").isEnabled());
+    assert.equal(await menu.locator(".trip-destination strong").innerText(), places[n][0]);
+    await menu.locator("[data-do=drive]:enabled").waitFor({ timeout: 60000 });
   }
   async function drive(n) {
     const [name] = places[n];
@@ -133,17 +138,47 @@ async function check(touch) {
     }
   }
 
-  async function lake() {
-    await press(button("fit"));
+  async function tapPoint(x, z) {
     const [n, e, s, w] = bounds;
-    const box = await menu.locator("canvas").boundingBox();
+    const box = await canvas.boundingBox();
     const scale = Math.min((box.width - 20) / (w - e), (box.height - 20) / (s - n));
-    await page.mouse.click(
-      box.x + box.width / 2 + ((w + e) / 2 + 30300) * scale,
-      box.y + box.height / 2 + (19000 - (s + n) / 2) * scale,
-    );
-    await menu.locator(".journey-status").filter({ hasText: "No road nearby" }).waitFor();
-    for (const op of ["drive", "route", "trial"]) assert.ok(await button(op).isDisabled(), op);
+    const u = box.x + box.width / 2 + ((w + e) / 2 - z) * scale;
+    const v = box.y + box.height / 2 + (x - (s + n) / 2) * scale;
+    if (touch) await page.touchscreen.tap(u, v);
+    else await page.mouse.click(u, v);
+  }
+  async function zoomOut() {
+    const box = await canvas.boundingBox();
+    const x = box.x + box.width * 0.44, y = box.y + box.height * 0.46;
+    if (touch) {
+      const session = await page.context().newCDPSession(page);
+      const pinch = (type, gap) => session.send("Input.dispatchTouchEvent", {
+        type, touchPoints: gap ? [-1, 1].map((sign, id) => ({ x: x + sign * gap, y, id })) : [],
+      });
+      for (let step = 0; step < 3; step++) {
+        await pinch("touchStart", 100);
+        await pinch("touchMove", 13);
+        await pinch("touchEnd");
+      }
+      await session.detach();
+    } else {
+      await page.mouse.move(x, y);
+      for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 370);
+    }
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator(".map-selection").isVisible(), false);
+    await shot("zoomed-out");
+    // a real tap at the projected campus must hit its label without a map switch.
+    await tapPoint(mac[1], mac[2]);
+    await menu.locator(".trip-destination strong").filter({ hasText: mac[0] }).waitFor();
+    await press(control("fit"));
+    assert.equal(await menu.locator(".trip-destination strong").innerText(), mac[0]);
+  }
+  async function lake() {
+    await press(control("fit"));
+    await tapPoint(19000, -30300);
+    await page.locator(".map-selection").filter({ hasText: "No road nearby" }).waitFor();
+    for (const op of ["teleport", "route", "trial"]) assert.ok(await control(op).isDisabled(), op);
     await shot("lake-pin");
   }
   const guide = (text) => page.locator(".journey-guide").filter({ hasText: text }).waitFor();
@@ -155,11 +190,37 @@ async function check(touch) {
   try {
     await load();
     assert.equal(requests, 0, "downtown should start without the regional survey");
-    if (touch) await press(minimap);
-    else await key("m");
-    await press(page.locator("[data-map=region]"));
-    await menu.waitFor({ timeout: 60000 });
+    // on a slow connection the camera, town labels and event list work first.
+    const gate = Promise.withResolvers();
+    if (!touch) await page.route("**/deck/gta/region.bin", async (request) => {
+      await gate.promise;
+      await request.continue();
+    }, { times: 1 });
+    const original = await canvas.elementHandle();
+    await open();
+    assert.equal(await menu.locator("select option").count(), places.length + 1);
+    await shot("local-map");
+    try {
+      await zoomOut();
+      if (!touch) {
+        assert.equal(requests, 0);
+        assert.ok(await button("drive").isDisabled());
+      }
+    } finally {
+      gate.resolve();
+    }
+    await menu.locator("[data-do=drive]:enabled").waitFor({ timeout: 60000 });
     assert.equal(requests, 1);
+    assert.equal(await menu.locator(".trip-destination strong").innerText(), mac[0]);
+    assert.ok(await original.evaluate((node) => node === document.querySelector(".atlas canvas")));
+    await press(button("events"));
+    if (!touch) {
+      await menu.locator("[data-event]").first().hover();
+      await page.waitForTimeout(180);
+    }
+    await tapPoint(uw[1], uw[2]);
+    await menu.locator(".trip-destination strong").filter({ hasText: uw[0] }).waitFor();
+    await press(button("events"));
     if (!touch) await lake();
     await choose(0);
     await shot("campus-map");
@@ -168,7 +229,7 @@ async function check(touch) {
       await guide(/67 km/);
       await key("Shift+m");
       await menu.waitFor();
-      await press(button("fit"));
+      await press(control("fit"));
       await shot("gta-map");
       await choose(0);
     }
@@ -183,6 +244,20 @@ async function check(touch) {
     }
     await drive(1);
     if (!touch) {
+      // downtown events are reachable from the same board while away.
+      await open();
+      await press(menu.locator("[data-event]").first());
+      await press(menu.locator(".route-event"));
+      await guide(/km/);
+      await press(page.locator(".journey-guide"));
+      await menu.waitFor();
+      await shot("route-back");
+      await press(button("cancel"));
+      await choose(0);
+      await press(button("trial"));
+      await guide(/Ready/);
+      await press(page.locator(".journey-stop"));
+      console.log("routed to a downtown event and started a campus time trial from Waterloo");
       await key("e");
       await page.locator('[data-testid=world][data-walking="true"]').waitFor();
       await move("w", moved, await pose());
@@ -190,6 +265,7 @@ async function check(touch) {
     }
     await open();
     await choose(2);
+    if (!touch) assert.ok(await button("trial").isDisabled(), "a time trial needs a car");
     await drive(2);
     console.log(touch ? "touch" : "desktop", mac[0], uw[0], toronto[0]);
     if (!touch) {
@@ -248,10 +324,14 @@ async function check(touch) {
         times: 1,
       });
       await key("Shift+m");
-      await page.locator(".aerial-retry").waitFor();
+      await button("retry").waitFor();
+      assert.ok(await menu.locator(".event-rows").isVisible());
+      await press(menu.locator(".journey-shortcuts button").first());
+      assert.ok(await button("drive").isDisabled());
       await shot("retry");
-      await press(page.locator(".aerial-retry"));
-      await menu.waitFor({ timeout: 60000 });
+      await press(button("retry"));
+      await menu.locator("[data-do=drive]:enabled").waitFor({ timeout: 60000 });
+      assert.equal(await menu.locator(".trip-destination strong").innerText(), mac[0]);
       assert.equal(await page.locator('link[href*="/gta/atlas.css"]').count(), 1);
       assert.equal(interrupt, false);
       console.log("recovered after an interrupted survey download");

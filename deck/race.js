@@ -245,7 +245,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
   const rivals = createRivals(scene, car);
   const replay = createReplay(view, controls, rivals);
-  const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
+  const board = eventBoard(ui, scene, state, profile, { navigate, ...controls, launch, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
     controls.travel(null);

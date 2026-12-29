@@ -1,6 +1,6 @@
 # Greater Toronto, Hamilton and Waterloo
 
-In the Toronto web game, press **Shift+M** or open the minimap and choose **GTA map**. Select **McMaster** for Sterling Street, **Waterloo** for Ring Road or **Toronto** for the CN Tower. **Route** gives directions, **Time trial** times a drive and **Drive here** places the car at the selected destination. A dropped pin works on a road within 120 m. Outside the downtown district, **M** opens the regional map directly.
+Press **M** or tap the minimap to open the map at your current street. Zoom out with the wheel, a pinch or the minus button. **Shift+M** and the four-corners button fit the whole region on the same map. Select **McMaster** for Sterling Street, **Waterloo** for Ring Road or **Toronto** for the CN Tower. **Route** gives directions, **Time trial** times a drive and **Drive here** places the car at the selected destination. A dropped pin works on a road within 120 m.
 
 The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named destinations and about 54,400 km of streets, counting divided carriageways separately. The regional survey includes the original downtown street graph for directions. The detailed district still supplies downtown scenery, collisions, races and destinations. The existing airport chart is independent of this map.
 
@@ -8,7 +8,7 @@ The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named
 
 The game uses metres south and west of the Toronto origin (43.6407061, -79.3915229). [coordinates.py](coordinates.py) holds the limits, in north, east, south, west order. [roads.py](roads.py) clips Ontario roads to the outside of the detailed district. Intersections keep their shared points, including 149 connections at the district boundary. [bridges.py](bridges.py) grades the approaches to mapped road and rail crossings and gives connecting ways the same elevation at each junction. A route starting between vertices follows that road and its permitted direction, even when a ramp crosses overhead.
 
-[The page](../../deck/city.js) requests the survey on demand or within 255 m of a district edge. A worker reads [region.bin](../../deck/gta/region.bin) and indexes each road and building in 560 m squares. The renderer builds nearby scenery as the player moves. The full land texture stays off phones, which use the smaller chart. [The simulation](../../logic/src/ground.rs) asks for individual 512 m cells. [ground.js](../../deck/gta/ground.js) uses the same building outlines, shorelines and streets to supply those cells. Each ends with 25 signed little-endian decimetre heights sampled every 128 m. The downtown and regional surveys can share a cell along the boundary.
+The [map planner](../../deck/gta/planner.js) starts with the regional bounds and all destinations. The overview and driving survey load in the background on the first map open. If the survey is unavailable, you can still use the city map and retry without losing your destination. [The game](../../deck/city.js) also requests the survey within 255 m of a district edge. A worker reads [region.bin](../../deck/gta/region.bin) and indexes each road and building in 560 m squares. The renderer builds nearby scenery as the player moves. The full land texture stays off phones, which use the smaller chart. [The simulation](../../logic/src/ground.rs) asks for individual 512 m cells. [ground.js](../../deck/gta/ground.js) uses the same building outlines, shorelines and streets to supply those cells. Each ends with 25 signed little-endian decimetre heights sampled every 128 m. The downtown and regional surveys can share a cell along the boundary.
 
 The cores of both campuses use actual footprint outlines, mapped paths, open courtyards and modelled entrances. In the surrounding towns, the game samples the building stock, estimates missing heights and simplifies footprints to oriented blocks. Sign layout, trees, facades, bridge heights and road widths are approximations. The graph preserves one-way roads but omits live closures and some access and turn restrictions. This map is for play.
 
@@ -31,6 +31,7 @@ uv run scene/gta/campuses.py target/gta
 uv run scene/gta/bridges.py target/gta
 uv run scene/gta/roadside.py target/gta
 bun scene/gta/pack.mjs
+bun scene/gta/overview.mjs
 bun scene/gta/vendor.mjs
 bun test scene/gta/map.test.mjs
 bun exact.mjs test-rust
@@ -42,7 +43,9 @@ bun scene/editions/runtime.mjs target/web-dist
 
 After rebuilding the survey, run `GTA_FULL_SURVEY=1 bun test scene/gta/map.test.mjs` to compare every shared terrain edge and check road clearance for every pair of destinations in both directions. The default test run checks a smaller set of trips.
 
-Run `bun scene/gta/vendor.mjs` again after changing the shared regional renderer or the campus or highway code it imports. This generates `shared.js`, `region-worker.js` and `atlas.css` under `deck/gta`. The freshness test compares them to a new in-memory build. Changes to the regional limits also need [the driving bounds](../../logic/src/location.rs) and [the multiplayer bounds](../../hosting/neighborhood.js).
+Run `bun scene/gta/overview.mjs` after changing roads, land cover or map colours. It draws `overview.webp` and `base.webp` from the survey and terrain chart. The same shoreline used for collision cells supplies the detailed lake outline. Older survey caches can create `coast.json` with `uv run scene/gta/terrain.py target/gta --coast-only` before packing.
+
+Run `bun scene/gta/vendor.mjs` after changing the survey, shared renderer, campus or highway code. This generates `directory.js`, `shared.js`, `region-worker.js` and `atlas.css` under `deck/gta`. The freshness test compares them to a new in-memory build. Changes to the regional limits also need [the driving bounds](../../logic/src/location.rs) and [the multiplayer bounds](../../hosting/neighborhood.js).
 
 Serve the built game locally and run `SHOTS=target/gta/qa bun scene/gta/check.mjs 8765`. The check visits every destination, drives through a stacked interchange, walks at Waterloo and through University Hall, crosses the old Yonge Street boundary both ways and tests touch controls and download recovery. Run `bun scene/check-map.mjs 8765` for the original downtown pin controls.
 

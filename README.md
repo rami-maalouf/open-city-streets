@@ -124,9 +124,9 @@ All six games use the same map controls. Use the crosshair to find your position
 
 ### Greater Toronto, Hamilton and Waterloo
 
-From Bremner, press **Shift+M** or open the minimap and choose **GTA map**. Choose **McMaster** for Sterling Street in Hamilton, **Waterloo** for Ring Road at the University of Waterloo or **Toronto** to return to the CN Tower. **Route** draws directions from your current street. **Drive here** starts you in a lane at the destination. Get out with **E** to walk through University Hall or visit Dana Porter Library. The destination list also includes the two city centres, Ron Joyce Stadium and the Student Life Centre.
+Press **M** or tap the minimap anywhere you drive. Zoom out from your street to see the whole GTA, Hamilton and Waterloo. Press **Shift+M** or use the four corners to fit the entire region in one step. Choose **McMaster** for Sterling Street in Hamilton, **Waterloo** for Ring Road at the University of Waterloo or **Toronto** to return to the CN Tower. **Route** draws directions from your current street. **Drive here** starts you in a lane at the destination. Get out with **E** to walk through University Hall or visit Dana Porter Library. The destination list also includes the two city centres, Ron Joyce Stadium and the Student Life Centre.
 
-You can also keep driving beyond the downtown streets. The [regional map](scene/gta/README.md) loads as you approach the edge of the district. Outside downtown, **M** or a tap on the minimap opens it directly. Roads connect the GTA from Oshawa through Toronto to Burlington, Hamilton and Kitchener-Waterloo. The campuses have their own paths and building outlines. Surrounding towns use simplified buildings.
+You can keep driving beyond downtown. The [regional streets](scene/gta/README.md) load in the background when you first open the map or approach the edge of the district. Roads connect the GTA from Oshawa through Toronto to Burlington, Hamilton and Kitchener-Waterloo. The campuses have their own paths and building outlines. Surrounding towns use simplified buildings.
 
 ## Controls
 
@@ -162,7 +162,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | B or Transit | Watch streetcars or ride Line 1. C changes the camera or boards a train. Esc or Street returns to the street. |
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
-| Shift+M or GTA map | Open the regional driving map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
+| Shift+M or fit map | Zoom out to the entire region on the same map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
 | R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 

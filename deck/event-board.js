@@ -93,7 +93,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   ui.className = "city-series";
   ui.innerHTML = `
  <aside class="series-panel" aria-label="City events" hidden>
-   <header><div><small>${place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">×</button></header>
+   <header><div><small>${place.regionMap ? "GREATER TORONTO" : place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">×</button></header>
    <div class="career-line"><b></b><span></span></div><div class="career-track"><i></i></div>
    <div class="series-list"><nav><button type="button">All</button><button type="button">Races</button><button type="button">Jobs</button>${place.sights ? '<button type="button">Places</button>' : ""}</nav><div class="event-rows"></div></div>
    <div class="series-detail" hidden></div>
@@ -178,6 +178,8 @@ export function eventBoard(root, scene, state, profile, controls) {
   }
   function select(c) {
     state.sight = null;
+    // only a selection moves the camera. hovering a row just previews its course.
+    state.mapTarget = c?.grid;
     const places = !c && filter === 3;
     el("header h2").textContent = places ? "Places" : "City events";
     el(".career-line").hidden = el(".career-track").hidden = places;
@@ -264,6 +266,7 @@ export function eventBoard(root, scene, state, profile, controls) {
       select(course || null);
     } else {
       state.sight = null;
+      state.mapTarget = null;
       preview(null);
     }
   }
