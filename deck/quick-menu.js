@@ -113,7 +113,7 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
       item("transit", "Station", ".metro-near", "B");
     } else if (place.rail && !racing) item("transit", "Transit", ".transit", "B");
     if (!walking) item("radio", "Radio", ".fm-toggle", place.regional ? "Shift O" : "O");
-    if (past && !racing) item("past", past.on ? "Back to today" : "Drive through time", past.toggle);
+    if (past && !racing) item("past", past.on ? "Back to today" : "Travel through time", past.toggle);
     item("weather", "Time & weather", ".daylight");
     item("camera", "Camera", ".camera", "C");
     item("view", view.querySelector(".look").textContent, ".look", "T");

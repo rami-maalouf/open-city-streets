@@ -177,8 +177,11 @@ function mount(world) {
     past?.hold(year, aloft);
     schedule();
   }
+  // the slider of a street goes back to the speed at its end, so nobody drives off in a present that never moves.
+  const chooseYear = (year) => holdYear(aloft || year < everyYear ? year : 0);
   function hold() {
-    if (past?.free && !flight) holdYear(yearHeld ? 0 : pose.year);
+    // today needs no hold.
+    if (past?.free && !flight) holdYear(yearHeld || pose.year > everyYear - 1 ? 0 : pose.year);
   }
   function roam(on = !roaming) {
     if (on && !openPast("past")) {
@@ -475,10 +478,10 @@ function mount(world) {
     }
     // the streets of the past have no traffic and nobody on foot.
     const cleared = races.closedRoad || !!past?.empty;
+    walkers.sink(past?.crowdDepth ?? 0);
     const { eye, fleet, active: peopleMoving } = transit.update(
       driver,
       dt,
-    walkers.sink(past?.crowdDepth ?? 0);
       flight,
       hour,
       camera,
@@ -1149,7 +1152,8 @@ function mount(world) {
         dispose: () => past?.dispose(),
         async load() {
           const { createPast } = await import("./past.js");
-          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, airspace: () => airspace, signal, hold, leave: () => roam(false), choose: holdYear });
+          past = await createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, airspace: () => airspace, signal, hold, leave: () => roam(false), choose: chooseYear });
+          roadRig.sight = past.sight;
         },
       },
       pause: curtain,

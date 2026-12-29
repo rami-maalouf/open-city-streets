@@ -113,11 +113,11 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   const ui = document.createElement("div");
   ui.className = "past";
   ui.hidden = true;
-  ui.innerHTML = `<div class="past-now"><output class="past-year" aria-label="Year"></output>
-      <p class="past-hint"></p>
+  ui.innerHTML = `<div class="past-now"><p class="past-hint"></p>
+      <output class="past-year" aria-label="Year"></output>
       <div class="past-scale"></div>
-      <div class="past-keys"><button type="button" class="past-hold" aria-pressed="false"><span>Hold the year</span> <kbd>X</kbd></button>
-      <button type="button" class="past-leave">Back to today</button></div></div>
+      <button type="button" class="past-hold" aria-pressed="false">${icon("M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5")}</button>
+      <button type="button" class="past-leave" title="Back to today" aria-label="Back to today">${icon("M7 7l10 10M17 7L7 17")}</button></div>
     <div class="past-print" role="status"><b></b><span></span></div>`;
   view.append(ui);
   const hint = ui.querySelector(".past-hint"), pin = ui.querySelector(".past-hold");
@@ -126,6 +126,8 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   const slider = yearSlider(ui.querySelector(".past-scale"), { choose, signal, world: view.parentElement });
   const label = ui.querySelector(".past-year"), caption = ui.querySelector(".past-print"), [title, credit] = caption.children;
 
+  // what somebody has seen once needs no words again.
+  let standing = false, stood = 0, travelled = false;
   let course = null, free = false, held = false, shaded = 0, measured = 0, stale = false, shown = null, told = null, until = 0;
   const point = new T.Vector3();
   const onScreen = (x, y, z) => {
@@ -180,6 +182,24 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
     else place.value.set([u - wide * x, v - scale * (h - y), 1 / (wide * w), 1 / (scale * h)]);
   }
 
+  // who stands still gets the slider, and who drives only sees the year.
+  function guide(driver, now, dt, flight) {
+    const speed = driver.walking ? 0 : abs(driver.speed);
+    if (speed > rolling) standing = false;
+    // a car that turns around stops for a moment only.
+    stood = speed < still ? stood + dt : 0;
+    if (driver.walking || stood > 0.35) standing = true;
+    const open = standing || !!flight;
+    ui.classList.toggle("open", open);
+    slider.open = open;
+    // a car that stands is on its way to today, and the handle waits there for a hand.
+    if (!held && !flight && !slider.playing) slider.show(open ? present : now);
+    travelled ||= !held && now < 1960;
+    const words = open ? !slider.used && "Drag to go back in time" : !held && !travelled && "One km/h is one year";
+    hint.classList.toggle("shown", !!words);
+    if (words) say(hint, words);
+  }
+
   return {
     // start a run, or a free drive that also finds the photographs of a run. nothing goes back to the present at once.
     open(run, roaming = false) {
@@ -187,6 +207,7 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
       free = !!run && roaming;
       ui.hidden = !run;
       ui.classList.toggle("free", free);
+      standing = true;
       if (!run) {
         year.value = present;
         clear(present);
@@ -206,16 +227,23 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
     get empty() {
       return !!course && year.value < 1986;
     },
+    // how deep the people of today are below the street. the player is drawn with them, and stays.
+    get crowdDepth() {
+      return course ? below(1986, 1993, year.value) : 0;
+    },
     // a year that stays, or nothing. a plane has no other kind.
     hold(chosen, flying) {
       held = !!chosen;
       ui.classList.toggle("held", held);
       ui.classList.toggle("flying", !!flying);
       pin.setAttribute("aria-pressed", String(held));
-      say(pin.firstElementChild, held ? "Let the year go" : "Hold the year");
+      pin.title = held ? "Let the year go (X)" : "Hold the year (X)";
+      pin.ariaLabel = held ? "Let the year go" : "Hold the year";
       if (chosen) slider.show(chosen);
     },
     slider,
+    // how far a look goes in this year, for the camera.
+    sight: (x, z, dx, dz, reach) => (course ? town.sight(x, z, dx, dz, reach) : reach),
     // things of a flight, before the card gets them ready.
     widen,
     // true while the picture still changes. driver is where the car stands, in the street or in a replay.
@@ -227,10 +255,6 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
       slider.play(dt);
       if (!course && year.value === present && !stale) return false;
       const time = performance.now();
-    // how deep the people of today are below the street. the player is drawn with them, and stays.
-    get crowdDepth() {
-      return course ? below(1986, 1993, year.value) : 0;
-    },
       move(now, time);
       clear(now);
       town.show(now, !!course);
@@ -244,9 +268,9 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
         // the present counts to its end, see physics.rs.
         const text = String(shown?.year ?? Math.round(min(present - 1, now - 0.5)));
         say(label, text);
-        if (free) say(hint, flight ? "Drag through the years, or press play" : held ? "The year stays while you look around" : now > 2020 ? "Drive faster to go further back" : "One km/h is one year");
+        if (free) guide(driver, now, dt, flight);
       }
-      return stale || film.flash.value > 0 || film.share.value > 0 || !!told;
+      return stale || film.flash.value > 0 || film.share.value > 0 || !!told || (free && stood > 0 && !standing);
     },
     dispose() {
       slider.dispose();

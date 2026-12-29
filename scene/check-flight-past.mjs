@@ -58,7 +58,8 @@ try {
   // the old city first and then the flight, as most players do.
   await switchTime();
   await page.locator(".past.free .past-year").waitFor({ timeout: 90000 });
-  assert.equal(await page.locator(".past-scale").isVisible(), false);
+  // the car stands, so it has the slider too.
+  await page.locator(".past.open .past-scale").waitFor({ timeout: 3000 });
   await takeOff();
   await page.locator(".past-scale").waitFor({ timeout: 9000 });
   // look at the tower.
@@ -130,7 +131,8 @@ try {
   await page.waitForFunction(() => document.querySelector("[data-testid=world]").dataset.flight !== "true", null, { timeout: 30000 });
   await page.waitForTimeout(2500);
   assert.ok(Math.abs((await year()) - 1911.5) < 1, "after the flight: " + (await year()));
-  assert.equal(await page.locator(".past-hold").isVisible(), true);
+  assert.equal(await page.locator(".past-hold").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".past.open:not(.flying) .past-scale").isVisible(), true);
   await shot("fly-street");
   await page.locator(".past-leave").click();
   await page.waitForTimeout(900);

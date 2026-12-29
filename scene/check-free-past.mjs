@@ -58,6 +58,46 @@ try {
   await page.waitForTimeout(500);
   await shot("free-now");
   assert.equal((await read()).shown, 2026);
+  // a car that stands has the slider. the end of it is today and holds nothing.
+  await page.locator(".past.open .past-track input").waitFor({ timeout: 3000 });
+  assert.equal(await page.locator(".past-hold").isVisible(), false, "the slider holds each year, so it needs no pin");
+  await page.keyboard.press("x");
+  await page.waitForTimeout(400);
+  assert.equal((await read()).year, 2027);
+  // pull the handle to a year, as a hand does.
+  const chosen = async (year) => {
+    const { x, y, width, height } = await page.locator(".past-track input").boundingBox();
+    const at = [x + 8 + ((year - 1850) / 176) * (width - 16), y + height / 2];
+    if (phone) await page.touchscreen.tap(...at);
+    else await page.mouse.click(...at);
+    await page.waitForFunction((year) => Math.abs(+document.querySelector("[data-testid=year]").textContent - year - 0.5) < 3, year, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    return read();
+  };
+  for (const year of [1995, 1965, 1930, 1880]) {
+    const { shown, speed } = await chosen(year);
+    assert.ok(Math.abs(shown - year) < 3 && Math.abs(speed) < 0.5, `parked in ${year}: ${shown} at ${speed} m/s`);
+    await shot("parked-" + year);
+  }
+  // the chosen year stays while the car drives, and only the year, a pin and a cross are left.
+  await page.keyboard.down("w");
+  await page.locator(".past.free:not(.open)").waitFor({ state: "attached", timeout: 5000 });
+  await page.waitForTimeout(900);
+  const rolling = await read();
+  assert.ok(rolling.shown < 1884 && rolling.speed > 5, JSON.stringify(rolling));
+  assert.equal(await page.locator(".past-scale").isVisible(), false, "the track is in the way while somebody drives");
+  assert.equal(await page.locator('.past-hold[aria-pressed="true"]').isVisible(), true);
+  await shot("parked-drives");
+  await page.keyboard.up("w");
+  await page.keyboard.down("s");
+  await page.waitForFunction(() => +document.querySelector("[data-testid=speed]").textContent < 3);
+  await page.keyboard.up("s");
+  await page.locator(".past.open").waitFor({ state: "attached", timeout: 5000 });
+  // at its end the slider lets the year go.
+  await page.waitForTimeout(700);
+  await chosen(2026);
+  assert.equal((await read()).shown, 2026);
+  assert.equal(await page.locator(".past-hold").getAttribute("aria-pressed"), "false");
 
   // university avenue, north.
   await place(-884.12, -493.46, -1.956);
@@ -82,6 +122,20 @@ try {
   await page.keyboard.up("w");
   await shot("free-walk");
   assert.ok(Math.abs((await read()).year - state.year) < 1, "the held year moved");
+  // the crowd of today is gone, and the player is not: they wear orange, also in a year with colours.
+  await chosen(1975);
+  const orange = await page.evaluate(async (picture) => {
+    const map = await createImageBitmap(await (await fetch("data:image/png;base64," + picture)).blob());
+    const canvas = Object.assign(document.createElement("canvas"), { width: map.width, height: map.height }), ctx = canvas.getContext("2d");
+    ctx.drawImage(map, 0, 0);
+    const { data } = ctx.getImageData(map.width * 0.25, map.height * 0.2, map.width * 0.5, map.height * 0.6);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) count += data[i] > 130 && data[i] > 1.6 * data[i + 1] && data[i + 1] > 1.4 * data[i + 2];
+    return (count * 4) / data.length;
+  }, (await page.screenshot({ scale: "css" })).toString("base64"));
+  await shot("free-walk-1975");
+  assert.ok(orange > 0.002, "the player on foot is not in the picture: " + orange);
+  state = await read();
   await page.keyboard.press("e");
   await page.waitForTimeout(400);
   // the year is still held, so each street shows the same one.

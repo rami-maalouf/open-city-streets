@@ -13,8 +13,14 @@ const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 const neck = 0.6, tow = 0.3;
 
 export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
-  const clearance = streetClearance(life, { parking });
-  const walls = streetClearance(life, { staticOnly: true });
+  // the houses of another year stand in the way too, see deck/past.js.
+  let sight;
+  const among = (test) => (x, z, dx, dz, reach) => {
+    const free = test(x, z, dx, dz, reach);
+    return sight ? sight(x, z, dx, dz, free) : free;
+  };
+  const clearance = among(streetClearance(life, { parking }));
+  const walls = among(streetClearance(life, { staticOnly: true }));
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });
@@ -407,6 +413,9 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     update,
     get mode() {
       return mode;
+    },
+    set sight(look) {
+      sight = look;
     },
     get showPlayer() {
       return showPlayer;
