@@ -5,8 +5,8 @@ import { packSurvey } from "../editions/region-survey.mjs";
 
 const cache = process.argv[2] ?? "target/gta";
 const read = (name) => Bun.file(join(cache, name + ".json")).json();
-const [network, buildings, campuses, water, bridges, roadside] = await Promise.all(
-  ["network", "buildings", "campuses", "water", "bridges", "roadside"].map(read),
+const [network, buildings, campuses, water, bridges, roadside, coast] = await Promise.all(
+  ["network", "buildings", "campuses", "water", "bridges", "roadside", "coast"].map(read),
 );
 const rises = bridges.map(([r, points, heights]) => {
   network.roads[r][4] = points;
@@ -21,6 +21,7 @@ const bytes = packSurvey({
   buildings,
   campuses,
   water,
+  coast,
   roadside,
   rises,
   step: 128,
@@ -32,7 +33,7 @@ const bytes = packSurvey({
     [uw, "Waterloo"],
     [toronto, "Toronto"],
   ],
-  overviewLabels: { [mac]: "McMaster", [uw]: "UWaterloo" },
+  overviewLabels: { [mac]: "McMaster", [uw]: "Waterloo", [toronto]: "Toronto" },
   placeNotes: {
     [mac]: [
       "Hamilton · Sterling Street",
@@ -44,10 +45,10 @@ const bytes = packSurvey({
     ],
     [toronto]: [
       "Toronto · Bremner Boulevard",
-      "Return to the CN Tower. Open the city map for downtown races, jobs and places to visit on foot.",
+      "Return to the CN Tower on Bremner Boulevard. The waterfront is a short walk south, past the railway tracks.",
     ],
   },
-  placeViews: { [mac]: campuses[0].grid, [uw]: campuses[1].grid, [toronto]: network.core },
+  placeViews: { [mac]: campuses[0].grid, [uw]: campuses[1].grid, [toronto]: [-2460, -2270, 1080, 1670] },
   driveStarts: {
     [mac]: entrance([42027.5, 42226.5, 3.1126], campuses[0]),
     [uw]: entrance([19094.3, 92388.4, -2.7083], campuses[1]),

@@ -76,7 +76,7 @@ def terrain(cache, core):
     return ground
 
 
-def waterfront(cache, roads):
+def shoreline(cache):
     waters = {}
     for row in (cache / "shore.jsonl").open():
         _, members, points = json.loads(row)
@@ -91,6 +91,19 @@ def waterfront(cache, roads):
                 polygons.append(surface.difference(shapely.union_all(islands)))
     lake = shapely.union_all(polygons).intersection(box(*BOUNDS)).simplify(1.2)
     assert lake.contains(shapely.Point(16000, 0))
+    # retain the uncut shoreline for the map. collision cells below leave
+    # gaps under bridges and exclude the open water away from the shore.
+    coast = [
+        [round(v) for point in ring.coords for v in point]
+        for part in get_parts(lake)
+        for ring in [part.exterior, *part.interiors]
+    ]
+    (cache / "coast.json").write_text(json.dumps(coast, separators=(",", ":")))
+    return lake
+
+
+def waterfront(cache, roads):
+    lake = shoreline(cache)
     # a chip of shoreline for each partly wet physics cell. allow the mapped
     # bridges through and keep the space below their rails free for the car.
     outlines = [LineString(zip(p[::2], p[1::2])) for *_, p in roads]
@@ -196,6 +209,9 @@ def chart(cache, lake, ground):
 
 if __name__ == "__main__":
     cache = Path(sys.argv[1])
+    if "--coast-only" in sys.argv:
+        shoreline(cache)
+        sys.exit()
     network = json.loads((cache / "network.json").read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     grid = terrain(cache, network["core"])

@@ -10,10 +10,9 @@ import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street
 import { cell, chunkMap, joinSurvey, key, lotsOf, partsOf, sortChunks, tile } from "./region-survey.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad, shoulders } from "./open-road.js";
+import { isFreeway } from "./street-name.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
-export const isFreeway = (name) =>
-  /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail|Queen Elizabeth Way|Gardiner Expressway|Don Valley Parkway|Red Hill Valley Parkway|Lincoln M\. Alexander Parkway|Conestoga Parkway)/.test(name);
 // so far goes a bank of earth out for each metre that it comes down, beside a road that climbs to a bridge.
 const slope = 2.2;
 const fast = ([name, , layer, one]) => !!name && !!one && layer >= 0 && isFreeway(name);

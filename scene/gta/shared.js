@@ -6,7 +6,7 @@ export { createRoadLife } from "../editions/world/road-life.js";
 export { obstructions } from "../editions/world/lamp-layout.js";
 export { createStreetLights } from "../editions/world/street-lights.js";
 export { createMapLayer } from "../editions/world/map-layer.js";
-export { createAtlas, roadNetwork } from "../editions/world/atlas.js";
+export { createGuidance, roadNetwork } from "../editions/world/atlas.js";
 export { atlasDock } from "../editions/world/atlas-dock.js";
 export { pinArrival, driveArrival } from "../editions/world/arrival.js";
 export { campus } from "../calgary/deck/campus.js";

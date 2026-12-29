@@ -233,6 +233,115 @@ function progress(route, pose) {
   return { left, error: Math.sqrt(best) };
 }
 
+// the map and the driving hud share one route, even while the map is closed.
+export function createGuidance({
+  roads, signal, read, nearest, along, known, cityKey, onRoute, dock, openMap, report, paint,
+}) {
+  const guide = dock.querySelector(".journey-guide"), stop = dock.querySelector(".journey-stop");
+  let route, network, joined, serial = 0, loading = false;
+  guide.addEventListener("click", openMap, { signal });
+  stop.addEventListener("click", clear, { signal });
+
+  function clear() {
+    serial++;
+    loading = false;
+    if (route) onRoute([]);
+    route = null;
+    guide.hidden = stop.hidden = true;
+    report("", false);
+    paint();
+  }
+  function showGuide(primary, secondary) {
+    if (guide.hidden) {
+      report(primary, true);
+      guide.hidden = stop.hidden = false;
+    }
+    const [a, b] = guide.children;
+    say(a, primary);
+    say(b, secondary);
+  }
+  async function navigate(target, destination, timed = false) {
+    const ticket = ++serial;
+    const cancelled = () => signal.aborted || serial !== ticket;
+    loading = true;
+    showGuide("Finding route", target.name);
+    report("Finding a route to " + target.name, true);
+    try {
+      const from = read().pose;
+      if (from) await along?.(from, destination);
+      if (cancelled()) return;
+      if (joined !== known()) [network, joined] = [roadNetwork(roads, signal, nearest), known()];
+      const search = await network;
+      if (cancelled()) return;
+      const { pose, flight } = read();
+      if (flight || !pose) return clear();
+      const next = await search(pose, destination, cancelled);
+      if (cancelled()) return;
+      if (!next) {
+        clear();
+        const close = Math.hypot(pose.x - destination.x, pose.z - destination.z) < 45;
+        const message = close ? "Already nearby" : "No connected route";
+        report(message, true);
+        showGuide(message, target.name);
+        return;
+      }
+      if (timed && next.remaining[0] < 100) {
+        clear();
+        showGuide("Choose a longer run", "At least 100 m");
+        return;
+      }
+      route = { ...next, name: target.name, target, destination };
+      if (timed) route.trial = startTrial(cityKey, route, pose, records);
+      onRoute(route.points, route.rises);
+      showGuide(target.name, metres(route.remaining[0]) + " to go");
+      report("Route to " + target.name, true);
+      paint();
+    } catch (error) {
+      if (cancelled()) return;
+      clear();
+      joined = null;
+      showGuide("No route available", target.name);
+      console.error("Regional route", error);
+    } finally {
+      if (!cancelled()) loading = false;
+    }
+  }
+
+  function update(pose, dt, flight, enabled) {
+    if (dock.hidden === enabled) dock.hidden = !enabled;
+    if (!route || loading || !enabled) return;
+    if (flight) return clear();
+    const { left, error } = progress(route, pose);
+    const run = route.trial?.(pose, left, error, performance.now());
+    if (run?.title) {
+      clear();
+      return showGuide(run.title, run.detail);
+    }
+    if (error > 60) {
+      route.off += dt;
+      if (run) {
+        if (route.off <= 2) return showGuide("Off course", "Rejoin the route");
+        clear();
+        return showGuide("Run ended", "Off course");
+      }
+      if (route.off > 2) navigate(route.target, route.destination);
+      return;
+    }
+    route.off = 0;
+    if (!run && left < 24) return clear();
+    const prefix = run ? run.timer + " · " : "";
+    const turn = route.turns.find((t) => t.i > route.index);
+    const distance = turn ? left - route.remaining[turn.i] : Infinity;
+    if (distance < 800) {
+      showGuide(
+        prefix + (turn.right ? "Right" : "Left") + " in " + metres(distance),
+        turn.name + " · " + metres(left),
+      );
+    } else showGuide(prefix + route.name, metres(left) + " to go");
+  }
+  return { clear, navigate, route: () => route, update };
+}
+
 export function createAtlas({
   data,
   view,
@@ -310,7 +419,7 @@ export function createAtlas({
   const canvas = $("canvas"),
     ctx = canvas.getContext("2d");
   const [choice, runway, aircraft] = panel.querySelectorAll("select");
-  const [open, guide, stop] = dock.querySelectorAll("button");
+  const open = dock.querySelector(".journey-open");
   const action = (name) => $('[data-do="' + name + '"]');
   const air = $(".journey-air"),
     status = $(".journey-status");
@@ -368,14 +477,16 @@ export function createAtlas({
     choice.append(group);
   }
 
-  let selected = pins[0],
-    access,
-    route,
-    network,
-    joined,
-    asked = 0,
-    serial = 0,
-    loading = false;
+  let selected = pins[0], access, asked = 0;
+  const guidance = createGuidance({
+    roads, signal, read, nearest: drivingOnly ? nearest : null, along, known, cityKey, onRoute, dock, paint,
+    openMap: () => toggle(true),
+    report(text, active) {
+      status.textContent = text;
+      action("cancel").hidden = !active;
+    },
+  });
+  const { clear, navigate } = guidance;
   const camera = mapCamera(bounds, paint);
   const { X, Y } = camera;
   let hits = [],
@@ -442,6 +553,7 @@ export function createAtlas({
         ctx.stroke();
       }
     }
+    const route = guidance.route();
     if (route) {
       ctx.beginPath();
       for (const [x, z] of route.points) ctx.lineTo(X(z), Y(x));
@@ -560,6 +672,7 @@ export function createAtlas({
     action("route").title = read().flight ? "Land or drive first" : "Get driving directions";
     action("cruise").disabled = !inside;
     air.hidden = !pin.airport;
+    const route = guidance.route();
     status.textContent = route
       ? "Route to " + route.name + " · " + metres(route.remaining[route.index]) + " by road"
       : "";
@@ -603,67 +716,6 @@ export function createAtlas({
     }
   }
 
-  function clear() {
-    serial++;
-    loading = false;
-    if (route) onRoute([]);
-    route = null;
-    guide.hidden = stop.hidden = action("cancel").hidden = true;
-    status.textContent = "";
-    paint();
-  }
-  function showGuide(primary, secondary) {
-    const [a, b] = guide.children;
-    say(a, primary);
-    say(b, secondary);
-    if (guide.hidden) guide.hidden = stop.hidden = action("cancel").hidden = false;
-  }
-  async function navigate(target, destination, timed = false) {
-    const ticket = ++serial;
-    const cancelled = () => signal.aborted || serial !== ticket;
-    loading = true;
-    showGuide("Finding route", target.name);
-    status.textContent = "Finding a route to " + target.name;
-    try {
-      const from = read().pose;
-      if (from) await along(from, destination);
-      if (cancelled()) return;
-      if (joined !== known()) [network, joined] = [roadNetwork(roads, signal, drivingOnly ? nearest : null), known()];
-      const search = await network;
-      if (cancelled()) return;
-      const { pose, flight } = read();
-      if (flight || !pose) return clear();
-      const next = await search(pose, destination, cancelled);
-      if (cancelled()) return;
-      if (!next) {
-        clear();
-        const close = Math.hypot(pose.x - destination.x, pose.z - destination.z) < 45;
-        const message = close ? "Already nearby" : "No connected route";
-        status.textContent = message;
-        showGuide(message, target.name);
-        return;
-      }
-      if (timed && next.remaining[0] < 100) {
-        clear();
-        showGuide("Choose a longer run", "At least 100 m");
-        return;
-      }
-      route = { ...next, name: target.name, target, destination };
-      if (timed) route.trial = startTrial(cityKey, route, pose, records);
-      onRoute(route.points, route.rises);
-      showGuide(target.name, metres(route.remaining[0]) + " to go");
-      status.textContent = "Route to " + target.name;
-      paint();
-    } catch (error) {
-      if (cancelled()) return;
-      clear();
-      joined = null;
-      showGuide("No route available", target.name);
-      console.error("Regional route", error);
-    } finally {
-      if (!cancelled()) loading = false;
-    }
-  }
   function depart(mode, ...args) {
     toggle(false);
     if (!available()) return;
@@ -714,8 +766,6 @@ export function createAtlas({
   choice.addEventListener("change", () => select(pins[Number(choice.value)], true), { signal });
   runway.addEventListener("change", runwayDetails, { signal });
   open.addEventListener("click", () => toggle(true), { signal });
-  guide.addEventListener("click", () => toggle(true), { signal });
-  stop.addEventListener("click", clear, { signal });
   panel.addEventListener(
     "cancel",
     (event) => {
@@ -779,7 +829,6 @@ export function createAtlas({
   function update(pose, dt, hour, flight) {
     // the host gates controls whenever any modal is open, including this one.
     const enabled = panel.open || available();
-    if (dock.hidden === enabled) dock.hidden = !enabled;
     if (panel.open) {
       const p = flight || pose;
       if (Math.hypot(p.x - lastX, p.z - lastZ) * camera.scale > 2) {
@@ -788,40 +837,12 @@ export function createAtlas({
         paint();
       }
     }
-    if (!route || loading || !enabled) return;
-    if (flight) return clear();
-    const { left, error } = progress(route, pose);
-    const run = route.trial?.(pose, left, error, performance.now());
-    if (run?.title) {
-      clear();
-      return showGuide(run.title, run.detail);
-    }
-    if (error > 60) {
-      route.off += dt;
-      if (run) {
-        if (route.off <= 2) return showGuide("Off course", "Rejoin the route");
-        clear();
-        return showGuide("Run ended", "Off course");
-      }
-      if (route.off > 2) navigate(route.target, route.destination);
-      return;
-    }
-    route.off = 0;
-    if (!run && left < 24) return clear();
-    const prefix = run ? run.timer + " · " : "";
-    const turn = route.turns.find((t) => t.i > route.index);
-    const distance = turn ? left - route.remaining[turn.i] : Infinity;
-    if (distance < 800) {
-      showGuide(
-        prefix + (turn.right ? "Right" : "Left") + " in " + metres(distance),
-        turn.name + " · " + metres(left),
-      );
-    } else showGuide(prefix + route.name, metres(left) + " to go");
+    guidance.update(pose, dt, flight, enabled);
   }
   update.clear = clear;
   update.paint = paint;
   update.navigate = navigate;
-  update.route = () => route;
+  update.route = guidance.route;
   update.toggle = toggle;
   update.isOpen = () => panel.open;
   return update;

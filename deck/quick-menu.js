@@ -26,7 +26,7 @@ function icon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
 }
 
-export function quickMenu(world, view, { signal, focus, change, ready, online, dismissPanels, launch, past, openRegion }) {
+export function quickMenu(world, view, { signal, focus, change, ready, online, dismissPanels, launch, past }) {
   const trigger = document.createElement("button");
   trigger.className = "quick-menu";
   trigger.type = "button";
@@ -96,9 +96,7 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
       };
       grid.append(action);
     }
-    const away = openRegion && view.dataset.regional === "true";
-    item("map", away ? "GTA map" : "City map", ".atlas", "M");
-    if (!away && world.dataset.flight !== "true") item("atlas", "GTA map", openRegion, "Shift M");
+    item("map", place.regionMap && world.dataset.flight !== "true" ? "GTA map" : "City map", ".atlas", "M");
     item("races", "Races", ".events", "R");
     const racing = !view.querySelector(".timing").hidden;
     if (!walking) item("garage", "Garage", ".vehicle-choice", "V", racing ? "After race" : "Stop to open");

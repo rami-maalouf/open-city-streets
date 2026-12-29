@@ -78,9 +78,9 @@ function mount(world) {
       </button>
       <button class="look" type="button" title="Look at ${place.towerName} (T)">${place.towerName}</button>
     </div>
-    <button class="atlas" type="button" aria-label="District map" aria-expanded="false" title="Open map (M)">
+    <button class="atlas" type="button" aria-label="${place.regionMap ? "Greater Toronto map" : "District map"}" aria-expanded="false" title="Open map (M)">
       <canvas aria-hidden="true"></canvas>
-      <span class="map-footer"><span class="street"></span><span class="pin-help">Drag to pan · Tap a road or event</span><span class="map-control">M</span></span>
+      <span class="map-footer"><span class="street"></span><span class="pin-help">${place.regionMap ? "Drag to pan · Scroll or pinch to zoom" : "Drag to pan · Tap a road or event"}</span><span class="map-control">M</span></span>
     </button>
     <div class="road-help">
       <span><b>W S</b> <span class="forward">Drive</span></span>
@@ -105,7 +105,7 @@ function mount(world) {
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking, callout;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
-  let supply, openRegion, approachRegion;
+  let supply, approachRegion;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -293,7 +293,6 @@ function mount(world) {
   quickMenu(world, view, {
     ...dialogs,
     online: () => !!online,
-    openRegion: place.regionMap ? () => openRegion?.() : null,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
     past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
@@ -533,7 +532,7 @@ function mount(world) {
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
-      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt, callout?.pin, inbound?.craft);
+      !flight && !transit.active && !replay && (place.regionMap || !regional?.outside(pose)) && drawMap(pose, races.state, dt, callout?.pin, inbound?.craft);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     const busy = Boolean(
       online ||
@@ -814,9 +813,14 @@ function mount(world) {
     focus();
     schedule();
   }
+  function showRegion() {
+    if (!ready || flight) return;
+    if (map.ariaExpanded !== "true") toggleMap(true);
+    drawMap.explorer.fit();
+  }
   function toggleMap(open = map.getAttribute("aria-expanded") !== "true", course) {
     clock.close();
-    if (open && regional && (flight ? place.regional : regional.outside(pose))) return regional.toggle();
+    if (open && place.regional && regional && (flight || regional.outside(pose))) return regional.toggle();
     races?.board.map(open && !flight, course);
     view.classList.toggle("event-map", open && !flight);
     map.setAttribute("aria-expanded", String(open));
@@ -898,7 +902,7 @@ function mount(world) {
         if (e.code === "KeyQ" && !e.altKey && !e.ctrlKey && !e.metaKey) boat.rearView(true);
         return boat.key(e);
       }
-      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !ready) return;
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !ready || e.target.tagName === "SELECT") return;
       if (film.active) return film.key(e);
       if (inbound?.key(e)) return;
       if (launch && e.code === "KeyU") return launch(e.shiftKey ? "ferry" : "ski");
@@ -964,7 +968,7 @@ function mount(world) {
       if (e.code === "KeyC") el(".camera").click();
       if (e.code === "KeyQ" && foot) foot.greet();
       else if (e.code === "KeyQ" && rig.rearView(true)) schedule();
-      if (e.code === "KeyM") e.shiftKey && openRegion && !flight ? openRegion() : toggleMap();
+      if (e.code === "KeyM") e.shiftKey && place.regionMap && !flight ? showRegion() : toggleMap();
       if (
         [
           "KeyW",
@@ -1187,6 +1191,9 @@ function mount(world) {
       beep: sound.beep,
       countdown: sound.countdown,
       map: toggleMap,
+      navigate: (point, name) => place.regionMap
+        ? mapDirections(point && { x: point[0], z: point[1] }, name)
+        : races.navigate(point, name),
       visit,
       weather: () => conditions.kind,
       resetCamera() {
@@ -1194,6 +1201,7 @@ function mount(world) {
         renderer.shadowMap.needsUpdate = true;
       },
       grid(point) {
+        if (place.regionMap) regional?.clearRoute();
         clock.close();
         drag = null;
         sound.activate(pose);
@@ -1430,37 +1438,36 @@ function mount(world) {
       schedule();
     }
     // the driving survey is independent of the two-airport flight chart. start
-    // it as the player approaches the boundary or asks for directions.
+    // it at the first map open or when approaching the district boundary.
+    let loadRegion;
     if (place.regionMap) {
       let coming, failed = false;
-      const closeMap = () => {
-        if (map.ariaExpanded === "true") toggleMap(false);
+      loadRegion = () => {
+        if (regional) return Promise.resolve(regional.map);
+        return coming ??= place.regionMap.load({
+          scene, view, signal, maps, cars, trees, cityKey: place.key, localArrival,
+          read: () => ({ pose, flight }),
+          available: () => !flight && available(),
+          onOpen: showRegion,
+          onRoute: () => races.navigate(null, ""),
+          report: (...args) => drawMap.explorer.report(...args),
+          paint: schedule,
+          travel: (_, x, z, heading, highway, site) =>
+            teleport({ x, z, heading, highway, site: camera.aspect < 1 ? site : undefined }),
+        }).then((land) => {
+          failed = false;
+          regional = land;
+          drawMap.explorer.extend(land.map);
+          renderer.shadowMap.needsUpdate = true;
+          supply();
+          schedule();
+          return land.map;
+        }).catch((error) => {
+          coming = null;
+          failed = true;
+          throw error;
+        });
       };
-      function loadRegion() {
-        if (regional) return Promise.resolve();
-        return coming ??= import(new URL(place.regionMap, import.meta.url).href)
-          .then(({ load }) => load({
-            scene, view, signal, maps, cars, trees, cityKey: place.key, localArrival,
-            read: () => ({ pose, flight }),
-            available: () => !flight && available(),
-            onOpen: closeMap,
-            onRoute: () => races.navigate(null, ""),
-            travel: (_, x, z, heading, highway, site) =>
-              teleport({ x, z, heading, highway, site: camera.aspect < 1 ? site : undefined }),
-          }))
-          .then((land) => {
-            regional = land;
-            drawMap.explorer.extend(land.map);
-            renderer.shadowMap.needsUpdate = true;
-            supply();
-            schedule();
-          })
-          .catch((error) => {
-            coming = null;
-            failed = true;
-            throw error;
-          });
-      }
       const ensureRegion = aerialScenery({
         signal,
         scenery: {
@@ -1475,8 +1482,7 @@ function mount(world) {
           world.toggleAttribute("data-preparing", paused);
           changePause(paused, "region");
         },
-        resume(why) {
-          if (why === "atlas") regional.toggle(true);
+        resume() {
           readPose();
         },
         leave(why) {
@@ -1484,11 +1490,6 @@ function mount(world) {
           focus();
         },
       });
-      openRegion = () => {
-        if (!ready || flight || !available()) return;
-        closeMap();
-        if (ensureRegion("atlas")) regional.toggle(true);
-      };
       approachRegion = (raw, requested) => {
         const [x, z] = raw.split(",", 2).map(Number), [n, e, s, w] = bounds;
         const distance = Math.min(x - n, s - x, z - e, w - z);
@@ -1498,8 +1499,15 @@ function mount(world) {
         else if (!requested) ensureRegion("");
       };
     }
+    function mapDirections(point, name, timed = false) {
+      regional?.clearRoute();
+      if (point && regional && (regional.outside(point) || (place.regionMap && (timed || regional.outside(pose))))) {
+        races.navigate(null, "");
+        regional.navigate({ ...point, name }, point, timed);
+      } else races.navigate(point && [point.x, point.z], name);
+    }
     drawMap.explorer = mapExplorer(view, map, {
-      openRegion,
+      loadRegion,
       signal,
       schedule,
       available,
@@ -1512,14 +1520,10 @@ function mount(world) {
         toggleMap(false);
         inbound.select();
       },
-      route(point, name) {
+      route(point, name, timed) {
         if (!available() || flight) return;
         toggleMap(false);
-        regional?.clearRoute();
-        if (regional?.outside(point)) {
-          races.navigate(null, "");
-          regional.navigate({ ...point, name }, point);
-        } else races.navigate([point.x, point.z], name);
+        mapDirections(point, name, timed);
       },
       teleport,
     });

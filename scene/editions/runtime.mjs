@@ -9,7 +9,7 @@ export const fleet = [...trafficFiles, vehicleFiles.gt];
 export const characterAssets = characters.flatMap(({ id }) => [`characters/${id}.glb`, `characters/${id}.webp`]);
 // the room around the pilot of an airliner, see deck/airliner-cockpit.js.
 export const flightDeck = ["cockpit.glb", "cockpit-light.webp"];
-export const torontoSurvey = ["gta/region.bin", "gta/terrain.bin", "gta/land.webp", "gta/chart.webp"];
+export const torontoSurvey = ["gta/region.bin", "gta/terrain.bin", "gta/land.webp", "gta/chart.webp", "gta/base.webp", "gta/overview.webp"];
 const root = resolve(import.meta.dir, "../..");
 // the code of the deck or of another folder, also the part that lies in a folder of its own.
 export const code = async (folder = "deck") => (await readdir(join(root, folder), { recursive: true })).filter((name) => /\.(js|css)$/.test(name));
