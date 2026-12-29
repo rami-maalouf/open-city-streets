@@ -105,6 +105,10 @@ The three clips under `deck/ambience` use excerpts from these Toronto field reco
 | Nighttime traffic | [Distant traffic from a residential rooftop](https://freesound.org/people/TRP/sounds/572530/) by TRP |
 | Sidewalk voices and footsteps | [Luminato food festival on John Street](https://freesound.org/people/geogblog/sounds/157829/) and [A walk through Toronto's Koreatown](https://freesound.org/people/geogblog/sounds/157713/) by geogblog |
 
+## Toronto pedestrian dialogue
+
+The [sidewalk replies](deck/greetings.js) are original game dialogue. The [voices](deck/greetings/) were generated with OpenAI Sound, edited into individual lines, levelled and encoded as mono MP3s.
+
 ## Models, artwork and fonts
 
 - The [current cars](deck/vehicle-credits.txt) are original, unofficial models of the Porsche 911 GT3, BMW M3 and Mercedes-AMG G 63. The [model sources and references](scene/production/README.md) use geometry and rigging tools shared with Exact Racing. Earlier releases and recordings of the Vector GT and Vector R used an adaptation of Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). That car was based on Unity Fan’s CC0 Concept Car 004. Earlier versions removed the logos, plate, steering emblem and wiper, simplified materials, straightened the axles, rigged the wheels and added their own lamps and plates. See the [original model](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) and [upstream exclusions](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CarConcept/LICENSE.md).

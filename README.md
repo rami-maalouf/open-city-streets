@@ -172,7 +172,7 @@ On a touchscreen, drag the drive stick up or down for speed and sideways for ste
 
 Stop the car and press **E**, or tap **Menu** and **Get out**. The camera follows your character. Drag to look around or press **C** for a first-person view. On touchscreens, drag the **Walk** stick forward and hold **Run** with your other thumb.
 
-Walk up to someone on the sidewalk and face them. Tap **Say hello** above their head or press **Q**. They'll turn, wave and reply before continuing on their way. You can move away at any time. On a gamepad, hold **A** to run and use **X** when the greeting appears.
+Walk up to someone on the sidewalk and face them. Tap **Say hello** above their head or press **Q**. They'll turn, wave and reply before continuing on their way. In Toronto, keep **Effects** on to hear them speak. The captions stay on when you mute the game. You can move away at any time. On a gamepad, hold **A** to run and use **X** when the greeting appears.
 
 To get back in, follow the gold dot on the map to your car and press **E** or choose **Get in**. Taking a flight or watercraft trip while on foot also preserves your parked car.
 

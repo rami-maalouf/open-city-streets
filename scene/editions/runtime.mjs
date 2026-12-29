@@ -1,6 +1,7 @@
 // all editions copy the shared deck scripts and styles. each region supplies its own location.
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { greetingFiles } from "../../deck/greetings.js";
 import { characters, trafficFiles, vehicleFiles } from "../../deck/vehicle-options.js";
 import { radioFiles, radioFolder } from "../music/library.mjs";
 
@@ -35,7 +36,7 @@ export async function checkRuntime(site, city) {
   const shared = [...(await code()), ...characterAssets, ...flightDeck, ...fleet, ...fleet.map((name) => "mobile/" + name)];
   const regional = city ? await code("scene/editions/world") : [];
   const cityOwn = new Set(city ? ["location.js", "courses.js", "signs.js"] : []);
-  if (!city) shared.push(...torontoSurvey);
+  if (!city) shared.push(...torontoSurvey, ...greetingFiles);
   const worldOwn = new Set(regional);
   for (const name of new Set([...shared, ...regional, ...cityOwn])) {
     if (city && name.startsWith("gta/")) continue;
