@@ -13,13 +13,14 @@ function marineCamera(camera, view, p, model) {
   const ferry = p.kind === "ferry";
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const label = view.querySelector(".camera span");
+  const level = ferry ? -0.23 : -0.16;
   let mode, yaw, pitch, rear, follow;
   function set(next) {
     mode = next;
     rear = false;
     yaw = 0;
     follow = p.heading;
-    pitch = ferry ? -0.23 : -0.16;
+    pitch = level;
     view.dataset.camera = next;
     label.textContent = { chase: "Chase", helm: "Helm", side: "Side", free: "Free look" }[mode];
   }
@@ -31,6 +32,7 @@ function marineCamera(camera, view, p, model) {
     cycle: () => set(({ chase: "helm", helm: "side" })[mode] || "chase"),
     rearView(held) { rear = held; },
     drag(dx, dy) {
+      if (rear) return;
       if (mode !== "free") set("free");
       yaw += dx * 0.006;
       pitch = clamp(pitch - dy * 0.004, -1.18, -0.04);
@@ -57,7 +59,7 @@ function marineCamera(camera, view, p, model) {
         const offset = rear ? Math.PI : side ? 1.15 : yaw;
         const angle = follow + offset;
         const range = ferry ? 61 + (side ? 21 : 2) * portrait : 6.3 + p.pace * 0.84 + portrait * 0.55;
-        const tilt = side ? -0.095 : pitch;
+        const tilt = side ? -0.095 : rear ? level : pitch;
         const height = (ferry ? 3.8 : 0.8) + range * Math.tan(-tilt + (side ? 0.04 : 0.098));
         camera.position.set(p.x - Math.sin(angle) * range, waterline + height, p.z + Math.cos(angle) * range);
         camera.rotation.set(tilt, -angle, 0, "YXZ");

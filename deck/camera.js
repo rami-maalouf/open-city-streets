@@ -51,11 +51,12 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   // how the cabin moves against the head of the driver.
   const lean = { y: 0, nod: 0, sway: 0 };
 
+  // look back from every camera of the car, also after a drag. the garage and a walk have no view back.
   function rearView(held) {
     if (!held && glance) {
       camera.fov = glance.fov;
       glance = undefined;
-    } else if (held && !glance && !onFoot && ["chase", "driver", "cinematic"].includes(mode)) {
+    } else if (held && !glance && !onFoot && mode !== "showroom") {
       glance = { fov: camera.fov, arm: undefined };
     }
     return Boolean(glance);
@@ -106,6 +107,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   }
 
   function drag(dx, dy) {
+    if (glance) return;
     if (mode !== "free" && mode !== "showroom") setMode("free");
     yaw = wrap(yaw + dx * 0.004);
     pitch = perspective === "follow"
@@ -174,7 +176,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
       if (walking) mode = perspective = walkMode;
       else setMode(drivingMode);
     }
-    if (mode === "intro" && pace > 0.01) setMode("chase");
+    if (mode === "intro" && pace > 0.01 && !glance) setMode("chase");
     if (arrivalView && (pace > 0.01 || Math.hypot(x - arrivalView.x, z - arrivalView.z) > 5)) {
       arrivalView = null;
       pan = undefined;
