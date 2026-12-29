@@ -65,9 +65,15 @@ const houses = buildings.map((b) => ({ id: b.id, points: b.points.map(([x, z]) =
   .filter(({ points: [[x, z]] }) => spot(x, z) >= 0);
 // the clock tower is higher, but no house of today may take its year from it.
 houses.push({ id: "hall", points: hall.find(({ role }) => role === "outer").points, top: 36 });
+// sankofa square is not a building, but its roofs and its stage came with it. the houses there had to go four years
+// before. metres to the east of yonge street and to the north, as in scene/sankofa.py.
+const plaza = [[10.8, 386], [68, 386], [91, 388], [93, 416], [49, 446], [22, 447], [9, 435]];
+houses.push({ id: "square", points: plaza.map(([e, n]) => [-1301.68 - 0.29 * e - 0.957 * n, -987.07 - 0.957 * e + 0.29 * n]), top: 12.5 });
+const recorded = { hall: 1899, square: 2002, ...years }, cleared = new Map();
 houses.sort((a, b) => a.top - b.top);
 for (const house of houses) {
-  const known = house.id === "hall" ? 1899 : years[house.id], n = rows.push([known ?? guess(house), ceil(house.top) + 9, known ? 1 : 0]) - 1;
+  const known = recorded[house.id], n = rows.push([known ?? guess(house), ceil(house.top) + 9, known ? 1 : 0]) - 1;
+  if (house.id === "square") cleared.set(n, 1998);
   fill(house.points, (at) => (map[at] = n));
 }
 // each cell is packed alone, so the game only unpacks those around the player.
@@ -90,6 +96,8 @@ const head = Buffer.from(JSON.stringify({ rows: table.length, cells: places })),
 length.writeUInt32LE(head.length);
 files["years.bin"] = Buffer.concat([length, head, table, ...sheets]);
 const yearAt = (at) => (at < 0 ? 0 : rows[map[at]][0]);
+// when the ground was made free for what stands there now.
+const freeAt = (at) => (at < 0 ? 0 : cleared.get(map[at]) ?? yearAt(at));
 
 // what the ground is already used for. a street with its pavements is no place for a house.
 const STREET = 1, TAKEN = 2, PARK = 4, ground = new Uint8Array(wide * high), walk = 3.9, deep = 12;
@@ -133,7 +141,7 @@ for (const { points, width, name } of streets) for (const side of [-1, 1]) {
       const fx = x - nx * off, fz = z - nz * off, under = [];
       let used = false, taken = 0, park = 0, all = 0;
       for (let s = -lot / 2 + 0.4; s <= lot / 2 - 0.3; s++) for (let d = 0.6; d < deep; d++) {
-        const at = spot(fx + dx * s - nx * d, fz + dz * s - nz * d), year = yearAt(at);
+        const at = spot(fx + dx * s - nx * d, fz + dz * s - nz * d), year = freeAt(at);
         all++;
         used ||= at < 0 || (ground[at] & STREET) > 0;
         if (ground[at] & TAKEN) taken++;

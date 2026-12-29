@@ -5,7 +5,7 @@
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { addCode } from "./layers.js";
-import { ageCorners, deepest, year } from "./past-look.js";
+import { ageCorners, deepest, film, year } from "./past-look.js";
 
 const { sin, cos, PI, hypot, min } = Math;
 // metres from the front of a house to its back.
@@ -97,6 +97,55 @@ function brickSheet() {
   }));
 }
 
+// the same shops later: glass tiles and neon from the twenties on, and lit plastic from the sixties on. eight shops side
+// by side, and the later ones below. the upper third is the sign, and it shines at night.
+const later = [
+  [["LUNCH", "#f4ead2", "#a3261f"], ["SHOES", "#16181b", "#f2b13c"], ["CIGARS", "#6d1f1a", "#f6e3b0"], ["RADIO", "#12302f", "#7fe3d0"],
+    ["SODA BAR", "#e9e4d6", "#1d5b8c"], ["HATTER", "#1c2438", "#f0d9a2"], ["CAMERAS", "#101113", "#ff6b4a"], ["JEWELLER", "#24402f", "#f3e7c4"]],
+  [["RECORDS", "#f6c21c", "#c2201c"], ["JEANS", "#1f3f8f", "#ffffff"], ["ARCADE", "#1a1026", "#ff5fc0"], ["DONUTS", "#e8622a", "#fff3da"],
+    ["STEREO", "#e7e9ea", "#17191c"], ["PIZZA", "#1f6b39", "#fff4e0"], ["DISCOUNT", "#d3231e", "#ffe45c"], ["PHOTO", "#f3f1ea", "#1665ad"]],
+];
+const shop = 256;
+function laterShops() {
+  const dice = diceBox(23);
+  return paper(shop * 8, shop * 2, (ctx) => later.forEach((row, era) => row.forEach(([name, ground, letters], i) => {
+    const x = i * shop, y = era * shop, box = (colour, u, v, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x + u, y + v, w, h);
+    };
+    box(era ? "#8b8d8d" : "#23262a", 0, 0, shop, shop);
+    // the sign.
+    box(ground, 0, 6, shop, 74);
+    if (era) box("#00000030", 0, 74, shop, 6);
+    else for (const v of [10, 72]) box("#cfd3d6", 0, v, shop, 3);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = letters;
+    ctx.font = era ? "800 46px Helvetica, Arial, sans-serif" : "700 42px Futura, 'Trebuchet MS', sans-serif";
+    ctx.fillText(name, x + shop / 2, y + 44, shop - 28);
+    // the windows: two with a deep door between them, and later one sheet of glass beside a door.
+    const panes = era ? [[10, 158]] : [[10, 84], [162, 84]], [door, wide] = era ? [180, 62] : [104, 48];
+    for (const [u, w] of panes) {
+      box("#11161b", u, 90, w, 128);
+      for (let k = 0; k < w / 15 - 1; k++) {
+        const high = 16 + dice() * (era ? 46 : 26);
+        box(["#c9b27c", "#a8473a", "#dcd6c6", "#4e6f8a", "#d08a3a"][Math.floor(dice() * 5)], u + 4 + k * 15, 218 - high, 11, high);
+      }
+      if (era) for (let k = 0; k < 2; k++) box(k ? letters : ground, u + 10 + k * 78, 100, 44, 30);
+      ctx.fillStyle = "#a9c0cc3c";
+      ctx.beginPath();
+      [[0.1, 218], [0.42, 90], [0.66, 90], [0.34, 218]].forEach(([a, v]) => ctx.lineTo(x + u + w * a, y + v));
+      ctx.fill();
+    }
+    box(era ? "#5d6163" : "#3a2a1f", door, 86, wide, 170);
+    box("#33434e", door + 7, 94, wide - 14, 132);
+    box(era ? "#6e6a64" : "#15181b", 0, 222, door, 34);
+    if (!era) box("#15181b", door + wide, 222, shop - door - wide, 34);
+    // a striped awning keeps the sun from half of the older ones.
+    if (!era && i % 2) for (let u = 0; u < shop; u += 16) box(u % 32 ? "#e8dfc9" : letters, u, 82, 16, 26);
+  })));
+}
+
 // one shape for all, and a row of numbers for each of them.
 function crowd() {
   const corners = [], normals = [], sides = [], index = [];
@@ -131,7 +180,7 @@ function moved(material, name, code, normal, uniforms = {}, pixels) {
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\n" + code)
       .replace("#include <beginnormal_vertex>", normal).replace("#include <begin_vertex>", "vec3 transformed = stand(position);");
     if (pixels) shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + pixels)
-      .replace("#include <map_fragment>", "diffuseColor.rgb *= brickwork();");
+      .replace("#include <map_fragment>", "diffuseColor.rgb *= brickwork();").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += neon;");
   });
 }
 function standing(shape, name, material, rows, width, names, code, normal, uniforms, pixels) {
@@ -146,21 +195,31 @@ const lotCode = `
   uniform float yearNow, deepest;
   varying vec3 brick;
   varying vec4 trader;
+  varying vec3 shopfront;
   float chance(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 stand(vec3 p) {
-    float tall = 5.8 + trade.y * 3.75, up = smoothstep(0., 1., clamp((trade.w + 2.4 + chance(lot.xy) - yearNow) / 4., 0., 1.));
+    // the first street was low. most of its houses got their upper floors in the last decades of that century.
+    float rich = smoothstep(0., 1., clamp((yearNow - 1866. - 34. * chance(lot.yx * 1.7)) / 3., 0., 1.));
+    float tall = 5.8 + mix(min(trade.y, 2.), trade.y, rich) * 3.75, up = smoothstep(0., 1., clamp((trade.w + 2.4 + chance(lot.xy) - yearNow) / 4., 0., 1.));
     vec2 along = vec2(lot.w, -lot.z);
     bool open = normal.x > .5 ? mod(floor(trade.z / 8.), 2.) > .5 : normal.x < -.5 && trade.z > 15.5;
     brick = vec3(side == 1. && normal.x != 0. ? p.z * ${deep}. : p.x * trade.x, p.y * tall, open ? 3. : side);
     trader = vec4(trade.x, tall, mod(trade.z, 8.), .84 + .3 * chance(lot.yx));
+    // neighbours never sell the same, and every shop is rebuilt in a year of its own.
+    float own = chance(lot.xy * 1.3);
+    shopfront = vec3(mod(trade.z + float(gl_InstanceID % 8) * 3., 8.), step(1921. + 16. * own, yearNow), step(1961. + 15. * fract(own * 7.), yearNow));
     return vec3(lot.x + along.x * p.x * trade.x - lot.z * p.z * ${deep}., max(p.y * tall - (1. - up) * (tall + .5), deepest), lot.y + along.y * p.x * trade.x - lot.w * p.z * ${deep}.);
   }`;
 const lotNormal = "vec3 objectNormal = vec3(lot.w * normal.x + lot.z * normal.z, normal.y, -lot.z * normal.x + lot.w * normal.z);";
 // brick.z says which side it is: nought the front, one a bare wall, two the roof, three a wall with windows.
 const lotPixels = `
-  uniform sampler2D bricks;
+  uniform sampler2D bricks, shops;
+  uniform float day;
   varying vec3 brick;
   varying vec4 trader;
+  varying vec3 shopfront;
+  // the light of a sign at night.
+  vec3 neon = vec3(0.);
   vec3 brickwork() {
     float up = brick.y, tall = trader.y, across, row;
     float upper = up > tall - 1.4 ? 96. * (tall - up) / 1.4 : 346. - 250. * fract((up - 4.4) / 3.75);
@@ -175,7 +234,18 @@ const lotPixels = `
       row = brick.z < 1.5 ? 892. - 256. * fract(up / 4.) : 900. + 100. * across;
     }
     vec2 size = vec2(brick.z < .5 ? 1. / (8. * trader.x) : 1. / 84., 66.7 / 1024.), slow = vec2(brick.x, up);
-    vec2 at = vec2((floor(trader.z + .5) + .004 + clamp(across, 0., 1.) * .992) / 8., 1. - clamp(row, 1., 1023.) / 1024.);
+    // a shop is not always as old as its house.
+    float column = floor(trader.z + .5);
+    if (brick.z < .5 && up < 4.4) {
+      column = floor(shopfront.x + .5);
+      if (shopfront.y > .5) {
+        vec2 sized = vec2(size.x, 1. / 8.8), in_ = vec2(clamp(across, .004, .996), clamp(up / 4.4, .006, .994));
+        vec3 later = textureGrad(shops, vec2((column + in_.x) / 8., (in_.y + (shopfront.z > .5 ? 0. : 1.)) / 2.), dFdx(slow) * sized, dFdy(slow) * sized).rgb;
+        neon = later * smoothstep(3., 3.1, up) * (1. - day) * 1.5;
+        return later * trader.w;
+      }
+    }
+    vec2 at = vec2((column + .004 + clamp(across, 0., 1.) * .992) / 8., 1. - clamp(row, 1., 1023.) / 1024.);
     return textureGrad(bricks, at, dFdx(slow) * size, dFdy(slow) * size).rgb * trader.w * (brick.z < .5 ? 1. : .86);
   }`;
 function brickHouses(rows) {
@@ -186,7 +256,7 @@ function brickHouses(rows) {
   shape.quad([[-0.5, 0, 1], [-0.5, 0, 0], [-0.5, 1, 0], [-0.5, 1, 1]], [-1, 0, 0], 1);
   shape.quad([[-0.5, 1, 0], [0.5, 1, 0], [0.5, 1, 1], [-0.5, 1, 1]], [0, 1, 0], 2);
   const material = new T.MeshStandardMaterial({ name: "old-town", roughness: 0.93, side: T.DoubleSide });
-  return standing(shape, "old-town", material, rows, 8, ["lot", "trade"], lotCode, lotNormal, { bricks: { value: brickSheet() } }, lotPixels);
+  return standing(shape, "old-town", material, rows, 8, ["lot", "trade"], lotCode, lotNormal, { bricks: { value: brickSheet() }, shops: { value: laterShops() }, day: film.day }, lotPixels);
 }
 
 // a wire is never thinner than a pixel, so it does not break into dashes. far away it is left out.
@@ -441,6 +511,44 @@ function cityHall(outlines) {
   ];
 }
 
+// how far a look goes from a place before it meets an old house, for the camera. dx and dz have the length one.
+const tile = 32, margin = 0.45;
+function oldWalls(rows) {
+  const tiles = new Map(), key = (i, j) => i * 4096 + j;
+  for (let n = 0; n < rows.length; n += 8) {
+    const x = rows[n] - (rows[n + 2] * deep) / 2, z = rows[n + 1] - (rows[n + 3] * deep) / 2, r = hypot(deep, rows[n + 4]) / 2 + margin;
+    for (let i = Math.floor((x - r) / tile); i <= Math.floor((x + r) / tile); i++) for (let j = Math.floor((z - r) / tile); j <= Math.floor((z + r) / tile); j++) {
+      if (!tiles.has(key(i, j))) tiles.set(key(i, j), []);
+      tiles.get(key(i, j)).push(n);
+    }
+  }
+  return (x, z, dx, dz, reach) => {
+    const u = x + dx * reach, v = z + dz * reach;
+    for (let i = Math.floor(min(x, u) / tile); i <= Math.floor(Math.max(x, u) / tile); i++) for (let j = Math.floor(min(z, v) / tile); j <= Math.floor(Math.max(z, v) / tile); j++)
+      for (const n of tiles.get(key(i, j)) ?? []) {
+        if (rows[n + 7] + 1 < year.value) continue;
+        // along the front of the house and into it.
+        const nx = rows[n + 2], nz = rows[n + 3], a = x - rows[n], b = z - rows[n + 1];
+        let near = 0, far = reach;
+        for (const [from, step, low, high] of [
+          [a * nz - b * nx, dx * nz - dz * nx, -rows[n + 4] / 2 - margin, rows[n + 4] / 2 + margin],
+          [-a * nx - b * nz, -dx * nx - dz * nz, -margin, deep + margin],
+        ]) {
+          if (Math.abs(step) < 1e-6) {
+            if (from < low || from > high) far = -1;
+            continue;
+          }
+          const [p, q] = [(low - from) / step, (high - from) / step];
+          near = Math.max(near, min(p, q));
+          far = min(far, Math.max(p, q));
+        }
+        // who stands inside one looks out of it.
+        if (near > 0 && near < far) reach = near;
+      }
+    return reach;
+  };
+}
+
 // everything that stood here, as meshes for the scene. show hides what does not exist in a year.
 export async function oldTown(signal) {
   const get = async (name) => {
@@ -451,9 +559,9 @@ export async function oldTown(signal) {
   const [town, wood, outlines] = await Promise.all([
     get("town.bin").then((r) => r.arrayBuffer()), get("poles.bin").then((r) => r.arrayBuffer()), get("hall.json").then((r) => r.json()),
   ]);
-  const houses = brickHouses(new Float32Array(town)), { mesh: wires, fall } = poles(new Float32Array(wood)), hall = cityHall(outlines);
+  const rows = new Float32Array(town), houses = brickHouses(rows), { mesh: wires, fall } = poles(new Float32Array(wood)), hall = cityHall(outlines);
   return {
-    meshes: [houses, wires, ...hall], fall,
+    meshes: [houses, wires, ...hall], fall, sight: oldWalls(rows),
     show(now, open) {
       houses.visible = open && now < 2024;
       wires.visible = open && now < 1926;
