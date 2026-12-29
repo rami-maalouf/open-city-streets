@@ -15,7 +15,7 @@ import { linkRacing, raceOrigin, racePath } from "./racing-account.js";
 export { RacingAccounts } from "./racing-account.js";
 import { regions, worldPages } from "./worlds.js";
 import { recordPlay } from "./world-activity.js";
-import { launch, navigation } from "./analytics.js";
+import { launch, navigation, stay, steps } from "./analytics.js";
 import { place } from "../deck/location.js";
 import { driverReward } from "../deck/driver-rewards.js";
 import { flightFeed } from "../scene/air-feed.mjs";
@@ -112,6 +112,25 @@ async function claim(request, env, auth) {
   });
 }
 
+// a game names its own page in a few bytes of plain text.
+const note = request => request.headers.get("Content-Type") === "text/plain" &&
+  /^[1-9]\d?$/.test(request.headers.get("Content-Length") || "");
+const cityOf = page => page === "/play/" ? "toronto" : worldPages.get(page);
+
+// one more visit that began, or that stayed for so many minutes. only the totals are kept, see analytics.js.
+async function activity(request, env, ctx, auth, player) {
+  const [page, minutes, ...rest] = (await request.text()).split(" ");
+  const city = cityOf(page);
+  if (!city || !steps.includes(minutes) || rest.length) return deny(400);
+  const key = request.headers.get("CF-Connecting-IP") || "local";
+  if (!(await env.ACTIVITY.limit({ key })).success) return deny(429);
+  // a browser can hold the grant of an earlier guest drive beside a login. then the login counts.
+  const member = await auth.read("play") === "verified" || await player();
+  if (!member && await auth.read("solo") !== "assets") return deny(401);
+  stay(request, env, ctx, city, member ? "member" : "guest", minutes);
+  return new Response(null, { status: 204, headers: privateHeaders });
+}
+
 async function assets(request, env, url, isPublic = false) {
   if (!isPublic) {
     const result = await serveShared(request, env, url, shared, media);
@@ -145,7 +164,7 @@ async function grantAssets(request, env, url, auth, { number, guest = false } = 
       : '<meta name="six-driver-number" content="' + number + '"><script src="/world-ready.js" defer></script>';
     response.headers.delete("ETag");
     response = new HTMLRewriter().on("meta[charset]", {
-      element(meta) { meta.after(identity, { html: true }); },
+      element(meta) { meta.after(identity + '<script src="/play-time.js" defer></script>', { html: true }); },
     }).transform(response);
   }
   // a drive streams scenery for hours. the separate solo grant covers game files only.
@@ -213,11 +232,10 @@ export default {
     }
     const auth = await session(request, env);
     if (request.method === "POST") {
+      if (path === "/api/activity") return local && !url.search && note(request) ? activity(request, env, ctx, auth, player) : deny();
       if (path === "/api/world-ready") {
-        if (!local || url.search || request.headers.get("Content-Type") !== "text/plain" ||
-            !/^[1-9]\d?$/.test(request.headers.get("Content-Length") || "")) return deny();
-        const page = await request.text();
-        const slug = page === "/play/" ? "toronto" : worldPages.get(page);
+        if (!local || url.search || !note(request)) return deny();
+        const slug = cityOf(await request.text());
         if (!slug) return deny(400);
         if (await auth.read("play") !== "verified") return deny(401);
         const driver = await player();

@@ -78,6 +78,10 @@ Clone [Exact Racing](https://github.com/rami-maalouf/exact-racing) and [build it
 
 For a release, first pass [the security gate](security-ci.md), apply the account migration, and publish the account service including its named entrypoint. Leave its existing secrets in place. Build with `bun run release` in Exact Racing. Run `bun race/stage.mjs --release` and `bun run wrangler deploy --config race/wrangler.jsonc --dry-run` here to verify that the packaged client and server match. Test the staged pair with `bun race/dev.mjs --staged`. Publish with `bun run deploy:race`. The race deployment uses four SQLite Durable Object classes, one service binding and the custom domain. It uses no copy of the sign-in keys.
 
+### Racing activity
+
+The racing Worker has no database. Its [counter](race/activity.js) accepts only known steps, events, modes and circuits and passes them to the account Worker through the `RacingAccounts` service binding. Apply migration `0012_play_activity.sql` and publish the account Worker before the race Worker. With an older account Worker, the racing site works and counts nothing. [Play time and races](#play-time-and-races) describes the totals.
+
 ### Racing voice
 
 Everyone who opts in to the same public or private room can speak at any distance. The [room](race/voice.js) chooses all other connected microphones, up to 19 per driver, and excludes muted pairs in both directions. Neither browser coordinates nor grid positions affect the conversation. Voice signaling uses the race socket. The relay carries audio separately from driving inputs and replay data.
@@ -119,6 +123,25 @@ bun run world-report
 Selections require a same-site homepage referrer. A direct game link, hidden referrer or returning player can produce a launch without a recorded selection. Compare the counts as separate activities. Use `world-report` for distinct players per city and verified signups since city tracking began. Players can visit multiple cities.
 
 The [hourly counters](migrations/0007_city_analytics.sql) start when the Workers are deployed. They use the country Cloudflare reports for each request (`XX` if unknown). They store no driver ID, IP, raw URL or cookie. The [collection code](analytics.js) skips prefetches, known verified bots and requests carrying DNT or Global Privacy Control. Navigation counts depend on browser fetch metadata. These totals can differ from browser beacons or account records. A counter write failure never blocks play.
+
+### Play time and races
+
+The games also count how long people play and what becomes of their races, for guests and signed-in players. The [play report](play-report.mjs) covers every city and racing. It takes the same hours and `--local` option as the city report.
+
+```sh
+bun run play-report 24
+```
+
+| Count | What qualifies |
+| --- | --- |
+| Starts | The game finished loading. In racing, this is the first moment when a race could begin. A reload counts again. |
+| 1 to 60 minutes | The game was visible for 1, 2, 5, 10, 20, 30 or 60 minutes since it loaded. A hidden tab adds nothing. The report derives a lower limit for the hours played from these steps. |
+| Racing page loads | Successful top-level browser navigations to the racing site, by country and referral source. Our other sites send it no referrer, so their links appear as `direct`. |
+| Races | The green light with a person driving, then a finish, a retirement or a restart, by circuit and type of race. The report shows a race with none of these as left. The `first` event marks the first race after a page load. |
+
+The pages send fixed words to `POST /api/activity`, from [play-time.js](play-time.js) in the cities and from [activity.js](https://github.com/rami-maalouf/exact-racing/blob/main/deck/activity.js) in racing. The Worker reads its own cookies to tell guests from signed-in players and adds one to an [hourly total](migrations/0012_play_activity.sql). The rules for country, stored data, privacy signals and write failures are the same as for the counters above. Automated browsers send nothing, so checks do not change the numbers. `ACTIVITY` limits each site to 60 messages per minute per IP at each Cloudflare location.
+
+Run `bun hosting/check-activity.mjs` from the game root to check what a city page sends. The hosting tests cover the counts and the report.
 
 ## City waitlist
 

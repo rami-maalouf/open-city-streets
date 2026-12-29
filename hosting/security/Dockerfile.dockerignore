@@ -11,6 +11,7 @@
 !hosting/ocs/*.js
 !hosting/ocs/*.mjs
 !hosting/ocs/wrangler.jsonc
+!hosting/race/activity.js
 !hosting/race/drivers.js
 !hosting/race/join.js
 !hosting/race/room.js

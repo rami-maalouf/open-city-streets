@@ -27,6 +27,7 @@ mock.module("./.build/assets/deck/grid.js", () => ({
 const { DriverSaves } = await import("./saves.js");
 const { connect, RaceQueue } = await import("./join.js");
 const { controller, validInput, RaceWheel } = await import("./wheel.js");
+const { activity, visit } = await import("./activity.js");
 const base = "https://race.opencitystreets.com";
 const driver = new URL("/api/driver", base);
 const session = "__Host-race-session=" + "e".repeat(64);
@@ -67,6 +68,60 @@ test("only a verified handoff from the shared sign-in origin sets the host cooki
   expect(result.headers.get("Location")).toBe(base + "/#account");
   expect(result.headers.get("Set-Cookie")).toBe(session + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure");
   expect((await link(request("https://playthe6ix.com"), env, url)).headers.get("Set-Cookie")).toBeNull();
+});
+
+test("racing sends only fixed words to the counters and plays on when nobody counts them", async () => {
+  const url = new URL("/api/activity", base);
+  const guest = "__Host-race-guest=" + "a".repeat(64);
+  const rows = [], pending = [];
+  const ctx = { waitUntil: task => pending.push(task) };
+  const env = {
+    ACTIVITY: { limit: async ({ key }) => ({ success: key !== "192.0.2.1" }) },
+    ACCOUNTS: { countRace: async (...words) => rows.push(words) },
+  };
+  const request = (body, headers = {}) => {
+    const r = new Request(url, { method: "POST", body, headers: {
+      cookie: guest, "Content-Type": "text/plain", "Content-Length": String(body.length), ...headers,
+    } });
+    r.cf = { country: "CA" };
+    return r;
+  };
+  const post = async (body, headers, bindings = env) => (await activity(request(body, headers), bindings, ctx, url)).status;
+  for (const [body, cookie] of [["0", guest], ["10", guest + "; " + session], ["first solo spa", guest],
+    ["start trial spielberg", session], ["retire private aurelia", guest]]) expect(await post(body, { cookie })).toBe(204);
+  for (const body of ["3", "0 0", "start", "start solo", "start solo monza", "crash solo spa", "start demo spa",
+    "start solo spa Guest", " 0", "0\n"]) expect(await post(body)).toBe(400);
+  expect(await post("0", { cookie: "" })).toBe(401);
+  expect(await post("0", { "Content-Type": "application/json" })).toBe(400);
+  expect(await post("0", { "Content-Length": "100" })).toBe(400);
+  expect(await post("0", { "CF-Connecting-IP": "192.0.2.1" })).toBe(429);
+  expect((await activity(new Request(url), env, ctx, url)).status).toBe(405);
+  for (const header of ["Sec-GPC", "DNT"]) expect(await post("0", { [header]: "1" })).toBe(204);
+
+  const page = headers => {
+    const r = new Request(base + "/?track=spa", { headers });
+    r.cf = { country: "FR" };
+    return r;
+  };
+  const opened = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+  visit(page({ ...opened, Referer: "https://t.co/private" }), env, ctx);
+  visit(page(opened), env, ctx);
+  for (const headers of [{}, { ...opened, DNT: "1" }, { ...opened, "Sec-Purpose": "prefetch" }]) visit(page(headers), env, ctx);
+  await Promise.all(pending);
+  expect(rows).toEqual([
+    ["play", "racing", "guest", 0, "CA"], ["play", "racing", "member", 10, "CA"], ["race", "first", "solo", "spa", "guest"],
+    ["race", "start", "trial", "spielberg", "member"], ["race", "retire", "private", "aurelia", "guest"],
+    ["visit", "FR", "x"], ["visit", "FR", "direct"],
+  ]);
+  // the account worker can still be the version before the counters.
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    expect(await post("0", {}, { ...env, ACCOUNTS: {} })).toBe(204);
+    await Promise.all(pending);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 function storage() {

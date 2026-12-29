@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { claimUsername, publicPlayer } from "./accounts.js";
+import { increment } from "./analytics.js";
 import { digest, linkForm, value } from "./hub-profile.js";
 import { hasVoice, relayCall } from "./voice-relay.js";
 import { raceVoicePaused, reportRaceVoice } from "./voice-reports.js";
@@ -69,6 +70,11 @@ export class RacingAccounts extends WorkerEntrypoint {
 
   raceVoiceUsage(ms) {
     return presence(this.env).voice(ms);
+  }
+
+  // the racing worker sends fixed words only, and the tables refuse anything else.
+  countRace(counter, ...words) {
+    return increment(this.env.PLAYERS, counter, ...words);
   }
 
   async redeem(code) {

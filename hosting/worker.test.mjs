@@ -20,6 +20,7 @@ const { default: worker } = await import("./worker.js");
 const origin = "https://example.test";
 const env = {
   SESSION_KEY: "test".repeat(12),
+  ACTIVITY: { limit: async () => ({ success: true }) },
   ASSETS: { async fetch({ pathname }) {
     const game = /^\/(play|worlds\/[a-z-]+)\/index\.html$/.test(pathname);
     return new Response(game ? '<meta charset="utf-8">' + pathname : pathname);
@@ -148,6 +149,7 @@ test("a solo launch grants just the game files, even when streaming scenery late
     const response = await visit(path);
     const html = await response.text();
     expect(html).toContain('<meta name="six-guest" content="1">');
+    expect(html).toContain('<script src="/play-time.js" defer></script>');
     expect(html).not.toMatch(/six-driver-number|world-ready\.js/);
     expect(response.headers.get("cache-control")).toContain("no-store");
     const grant = response.headers.get("set-cookie");
@@ -185,6 +187,9 @@ test("a solo grant cannot authorize account actions, multiplayer, phone pairing 
   expect((await request("/drive", { Upgrade: "websocket" })).status).toBe(401);
   for (const path of ["/host", "/phone"]) expect((await request(path, { Upgrade: "websocket" })).status).toBe(403);
   expect((await request("/api/world-ready", { "Content-Type": "text/plain", "Content-Length": "6" }, "/play/")).status).toBe(401);
+  // the script that counts the minutes belongs to every game, and only a game has it.
+  expect((await visit("/play-time.js", cookie)).status).toBe(200);
+  expect((await visit("/play-time.js")).status).toBe(403);
   for (const [path, data] of [["/api/username/claim", { username: "Bay" }],
     ["/api/multiplayer-notifications", { city: "dubai", subscribed: true }]]) {
     const body = JSON.stringify(data);
@@ -216,6 +221,19 @@ test("the driver check and game launches reflect the verified login even after g
   const guest = await visit("/play/?online=0");
   const cookies = [guest, login].flatMap(r => r.headers.getSetCookie().map(c => c.split(";")[0]));
   const get = path => worker.fetch(new Request(origin + path, { headers: { Cookie: cookies.join("; ") } }), bindings);
+  db.exec(await Bun.file(import.meta.dir + "/migrations/0012_play_activity.sql").text());
+  async function played(text) {
+    const pending = [];
+    const response = await worker.fetch(new Request(origin + "/api/activity", { method: "POST", body: text, headers: {
+      Cookie: cookies.join("; "), Origin: origin, "Content-Type": "text/plain", "Content-Length": String(text.length),
+    } }), bindings, { waitUntil: task => pending.push(task) });
+    expect(response.status).toBe(204);
+    await Promise.all(pending);
+    return db.query("SELECT player, SUM(total) AS n FROM play_activity WHERE game || minutes = ? GROUP BY player")
+      .all(text.replace("/play/ ", "toronto").replace(/^\/worlds\/([a-z-]+)\/ /, "$1"));
+  }
+  // before the first game page there is no play grant, only the login and an older guest grant.
+  expect(await played("/worlds/dubai/ 0")).toEqual([{ player: "member", n: 1 }]);
   const driver = await get("/api/driver");
   expect(driver.headers.get("cache-control")).toContain("no-store");
   expect(await driver.json()).toEqual({ number: 1 });
@@ -227,10 +245,12 @@ test("the driver check and game launches reflect the verified login even after g
     const html = await response.text();
     expect(html).toContain('<meta name="six-driver-number" content="1">');
     expect(html).toContain("/world-ready.js");
+    expect(html).toContain("/play-time.js");
     expect(html).not.toContain("six-guest");
     expect(response.headers.get("set-cookie")).toStartWith("__Host-6ix-play=verified.");
     if (path === "/play/?online=0") cookies.push(response.headers.get("set-cookie").split(";")[0]);
   }
+  expect(await played("/play/ 10")).toEqual([{ player: "member", n: 1 }]);
   db.run("DELETE FROM session");
   expect((await get("/api/driver")).status).toBe(401);
   expect(await (await get("/play/?online=0")).text()).toContain("six-guest");
@@ -278,6 +298,43 @@ test("only a signed-in game launch can record a city start", async () => {
   expect((await post("/unknown/")).status).toBe(400);
   expect((await post("/worlds/dubai/")).status).toBe(401);
   expect((await post("/play/")).status).toBe(401);
+});
+
+test("a game reports its start and fixed steps on screen, and a counter never stands in the way", async () => {
+  const cookie = (await visit("/play/?online=0")).headers.get("set-cookie").split(";")[0];
+  const rows = [], pending = [];
+  const counted = { ...env, PLAYERS: { prepare: () => ({ bind: (...keys) => ({ run: async () => rows.push(keys) }) }) } };
+  const post = (body, { headers, path = "/api/activity", bindings = counted } = {}) =>
+    worker.fetch(new Request(origin + path, { method: "POST", body, headers: {
+      Origin: origin, Cookie: cookie, "Content-Type": "text/plain", "Content-Length": String(body.length), ...headers,
+    } }), bindings, { waitUntil: task => pending.push(task) });
+  for (const body of ["/play/ 0", "/worlds/new-york/ 5"]) {
+    const response = await post(body);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  }
+  for (const body of ["/play/", "/play/ ", "/play/ 3", "/play/ 0 7", "/play/ 1e0", "/unknown/ 0", "/controller/ 0"])
+    expect((await post(body)).status).toBe(400);
+  expect((await post("/play/ 0", { headers: { Origin: "https://other.example" } })).status).toBe(403);
+  expect((await post("/play/ 0", { headers: { "Content-Type": "application/json" } })).status).toBe(403);
+  expect((await post("/play/ 0", { path: "/api/activity?a=1" })).status).toBe(403);
+  expect((await post("/play/ " + "0".repeat(100))).status).toBe(403);
+  expect((await post("/play/ 0", { headers: { Cookie: "" } })).status).toBe(401);
+  for (const header of ["Sec-GPC", "DNT"]) expect((await post("/play/ 0", { headers: { [header]: "1" } })).status).toBe(204);
+  const busy = { ...counted, ACTIVITY: { limit: async ({ key }) => ({ success: key !== "192.0.2.1" }) } };
+  expect((await post("/play/ 0", { bindings: busy, headers: { "CF-Connecting-IP": "192.0.2.1" } })).status).toBe(429);
+  await Promise.all(pending);
+  expect(rows).toEqual([["toronto", "guest", 0, "XX"], ["new-york", "guest", 5, "XX"]]);
+  // a page that is open while the site changes still gets its answer when the new table is not there.
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    const broken = { ...env, PLAYERS: { prepare() { throw Error("no such table"); } } };
+    expect((await post("/play/ 0", { bindings: broken })).status).toBe(204);
+    await Promise.all(pending);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test("the old signup and guest cookie cannot grant asset access or join multiplayer", async () => {
