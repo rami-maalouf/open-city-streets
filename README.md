@@ -486,6 +486,8 @@ bun scene/gta/check.mjs 8765
 bun scene/check-loading.mjs
 bun scene/check-radio.mjs
 bun scene/check-dashboard.mjs
+# hold q in the car, the plane and the boat, from every camera and after a drag
+bun scene/check-rear-view.mjs
 bun scene/check-quiet-buttons.mjs
 bun scene/check-speedometer.mjs
 bun scene/check-walking.mjs
