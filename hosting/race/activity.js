@@ -17,7 +17,7 @@ async function count(env, ...words) {
 
 export function visit(request, env, ctx) {
   const load = arrival(request);
-  if (load) ctx.waitUntil(count(env, "visit", load.country, load.source));
+  if (load) ctx.waitUntil(count(env, "visit", "racing", load.country, load.source));
 }
 
 // the page sends the minutes that it was on screen, or what happened to a race.

@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { countries, playReport, races, stays } from "./play-report.mjs";
+import { arrivals, countries, playReport, races, stays } from "./play-report.mjs";
 
 async function fixture() {
   const db = new Database(":memory:");
   db.function("unixepoch", () => Date.parse("2026-12-30T14:20:31Z") / 1000);
-  db.exec(await Bun.file(new URL("./migrations/0012_play_activity.sql", import.meta.url)).text());
+  for (const name of ["0007_city_analytics", "0012_play_activity"])
+    db.exec(await Bun.file(new URL("./migrations/" + name + ".sql", import.meta.url)).text());
   return db;
 }
 const now = "unixepoch() / 3600 * 3600";
@@ -24,7 +25,7 @@ test("an empty period shows its boundaries and no rows", async () => {
   const [[times], ...rest] = report(db);
   expect(times).toEqual({ start_utc: "2026-12-29 15:00:00", cutoff_utc: "2026-12-30 14:20:31" });
   expect(rest).toEqual([[], [], []]);
-  expect(stays([])).toEqual([]);
+  expect([stays([]), arrivals([])]).toEqual([[], []]);
 });
 
 test("show for each game who began, who stayed and for how long at least", async () => {
@@ -35,10 +36,8 @@ test("show for each game who began, who stayed and for how long at least", async
     (${now}, 'toronto', 'guest', 1, 'CA', 8), (${now}, 'toronto', 'guest', 2, 'CA', 5), (${now}, 'toronto', 'guest', 5, 'CA', 2),
     (${now}, 'toronto', 'member', 0, 'CA', 1),
     (${now}, 'racing', 'guest', 0, 'US', 20), (${now}, 'racing', 'guest', 1, 'US', 20), (${now}, 'racing', 'guest', 60, 'US', 1),
-    (${now} + 3600, 'racing', 'guest', 0, 'US', 99);
-    INSERT INTO race_visits VALUES (${now}, 'US', 'x', 21), (${now}, 'CA', 'x', 2), (${now}, 'CA', 'direct', 4)`);
-  const [, visits, plays] = report(db, "2");
-  expect(visits).toEqual([{ source: "x", n: 23 }, { source: "direct", n: 4 }]);
+    (${now} + 3600, 'racing', 'guest', 0, 'US', 99)`);
+  const plays = report(db, "2")[2];
   const none = { "5 min": 0, "10 min": 0, "20 min": 0, "30 min": 0, "60 min": 0 };
   expect(stays(plays)).toEqual([
     { game: "racing", player: "guest", starts: 20, "1 min": 20, "2 min": 0, ...none, "60 min": 1, "half stay": "1 min", "hours, at least": 0.8 },
@@ -48,6 +47,24 @@ test("show for each game who began, who stayed and for how long at least", async
   ]);
   expect(countries(plays)).toEqual([
     { country: "US", starts: 24, cities: 4, racing: 20 }, { country: "CA", starts: 7, cities: 7, racing: 0 },
+  ]);
+});
+
+test("show for each homepage, city and racing what led people there", async () => {
+  using db = await fixture();
+  db.exec(`INSERT INTO site_activity VALUES (${now}, 'hub', 'CA', 'x', 9), (${now}, 'toronto', 'CA', 'google', 3), (${now}, 'toronto', 'US', 'google', 2);
+    INSERT INTO city_activity VALUES (${now}, 'hub_select', 'toronto', 'CA', 4), (${now}, 'toronto_select', 'toronto', 'CA', 5),
+      (${now}, 'hub_select', 'dubai', 'US', 1), (${now}, 'launch', 'dubai', 'US', 99);
+    INSERT INTO game_visits VALUES (${now} - 3600, 'racing', 'CA', 'x', 99), (${now}, 'racing', 'US', 'x', 21), (${now}, 'racing', 'CA', 'x', 2),
+      (${now}, 'racing', 'CA', 'internal', 4), (${now}, 'toronto', 'CA', 'direct', 2), (${now}, 'dubai', 'CA', 'linkedin', 1)`);
+  const none = { direct: 0, "our sites": 0, x: 0, linkedin: 0, google: 0, instagram: 0, github: 0, other: 0 };
+  expect(arrivals(report(db, "1")[1])).toEqual([
+    { page: "racing", visits: 27, ...none, "our sites": 4, x: 23 },
+    // four clicks on the hub, five on the homepage of toronto and two people with a link of their own.
+    { page: "toronto", visits: 11, ...none, direct: 2, "our sites": 9 },
+    { page: "opencitystreets.com", visits: 9, ...none, x: 9 },
+    { page: "playthe6ix.com", visits: 5, ...none, google: 5 },
+    { page: "dubai", visits: 2, ...none, "our sites": 1, linkedin: 1 },
   ]);
 });
 

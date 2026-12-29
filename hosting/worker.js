@@ -15,7 +15,7 @@ import { linkRacing, raceOrigin, racePath } from "./racing-account.js";
 export { RacingAccounts } from "./racing-account.js";
 import { regions, worldPages } from "./worlds.js";
 import { recordPlay } from "./world-activity.js";
-import { launch, navigation, stay, steps } from "./analytics.js";
+import { launch, navigation, stay, steps, visit } from "./analytics.js";
 import { place } from "../deck/location.js";
 import { driverReward } from "../deck/driver-rewards.js";
 import { flightFeed } from "../scene/air-feed.mjs";
@@ -272,12 +272,14 @@ export default {
         : destination(path === "/play/" && start ? "/play/?start=" + start : path);
       if (path === "/play/" && mode === null) navigation(request, env, ctx, "toronto", "toronto");
       const driver = await player();
+      const city = next.startsWith("/play/") ? "toronto" : worldPages.get(next);
+      const chosen = !account || requested === next;
+      if (city && chosen) visit(request, env, ctx, city, account || driver);
       if (mode === "0" && (path === "/play/" || worldPages.has(path))) {
         return grantAssets(request, env, url, auth, driver ?? { guest: true });
       }
       if (!driver) {
-        const city = next === "/play/" || starts.has(next) || worldPages.has(next);
-        const guest = city && mode === null && (!account || requested === next) && url.searchParams.get("signin") !== "1";
+        const guest = city && mode === null && chosen && url.searchParams.get("signin") !== "1";
         return entry(env, next, null, url, guest);
       }
       if (account && next === "/controller/") return Response.redirect(url.origin + next, 302);

@@ -106,12 +106,14 @@ test("racing sends only fixed words to the counters and plays on when nobody cou
   const opened = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
   visit(page({ ...opened, Referer: "https://t.co/private" }), env, ctx);
   visit(page(opened), env, ctx);
+  // the hub hides its address, but it is one of our sites.
+  visit(page({ ...opened, "Sec-Fetch-Site": "same-site" }), env, ctx);
   for (const headers of [{}, { ...opened, DNT: "1" }, { ...opened, "Sec-Purpose": "prefetch" }]) visit(page(headers), env, ctx);
   await Promise.all(pending);
   expect(rows).toEqual([
     ["play", "racing", "guest", 0, "CA"], ["play", "racing", "member", 10, "CA"], ["race", "first", "solo", "spa", "guest"],
     ["race", "start", "trial", "spielberg", "member"], ["race", "retire", "private", "aurelia", "guest"],
-    ["visit", "FR", "x"], ["visit", "FR", "direct"],
+    ["visit", "racing", "FR", "x"], ["visit", "racing", "FR", "direct"], ["visit", "racing", "FR", "internal"],
   ]);
   // the account worker can still be the version before the counters.
   const { warn } = console;

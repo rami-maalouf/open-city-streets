@@ -13,13 +13,14 @@ CREATE TABLE play_activity (
   PRIMARY KEY (hour, game, player, minutes, country)
 ) WITHOUT ROWID;
 
--- loads of the racing page, as site_activity has them for the two homepages.
-CREATE TABLE race_visits (
+-- how people came to each city and to racing, as site_activity has it for the two homepages.
+CREATE TABLE game_visits (
   hour INTEGER NOT NULL CHECK (hour % 3600 = 0),
+  game TEXT NOT NULL CHECK (length(game) <= 24 AND game GLOB '[a-z]*' AND game NOT GLOB '*[^a-z-]*'),
   country TEXT NOT NULL CHECK (country GLOB '[A-Z][A-Z]'),
   source TEXT NOT NULL CHECK (source IN ('direct', 'internal', 'x', 'linkedin', 'google', 'instagram', 'github', 'other')),
   total INTEGER NOT NULL DEFAULT 1 CHECK (total > 0),
-  PRIMARY KEY (hour, country, source)
+  PRIMARY KEY (hour, game, country, source)
 ) WITHOUT ROWID;
 
 -- a start without a finish, a retirement or a restart is a race that its driver left.

@@ -39,15 +39,41 @@ test("count play links on both homepages without counting account redirects or m
   const state = { ...env, PLAYERS: { prepare: () => ({ bind: (...args) => ({ run: () => keys.push(args) }) }) } };
   const pending = [];
   const ctx = { waitUntil(promise) { pending.push(promise); } };
-  const headers = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Referer: origin + "/" };
+  const headers = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "same-origin", Referer: origin + "/" };
   for (const [site, paths] of [[hub, ["/", "/beirut", "/toronto", "/account", "/unknown"]],
     [worker, ["/", "/play/?start=union", "/play/?online=1", "/account/?next=%2Fplay%2F", "/controller/"]]]) {
     for (const path of paths) await site.fetch(new Request(origin + path, { headers }), state, ctx);
   }
   await Promise.all(pending);
   expect(keys).toEqual([
-    ["hub", "XX", "other"], ["hub_select", "beirut", "XX"], ["hub_select", "toronto", "XX"],
-    ["toronto", "XX", "other"], ["toronto_select", "toronto", "XX"],
+    ["hub", "XX", "internal"], ["hub_select", "beirut", "XX"], ["hub_select", "toronto", "XX"],
+    ["toronto", "XX", "internal"], ["toronto_select", "toronto", "XX"],
+  ]);
+});
+
+test("every city counts the people who open it from outside, by its own address or a link of the hub", async () => {
+  const rows = [], pending = [];
+  const state = { ...env, PLAYERS: { prepare: () => ({ bind: (...keys) => ({ run: async () => rows.push(keys.join(" ")) }) }) } };
+  const ctx = { waitUntil: task => pending.push(task) };
+  const open = (path, site, Referer) => worker.fetch(new Request(origin + path, { headers: {
+    "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": site, ...Referer && { Referer },
+  } }), state, ctx);
+  const cities = [["/play/", "toronto"], ...["new-york", "san-francisco", "dubai", "beirut", "calgary"].map(slug => ["/worlds/" + slug + "/", slug])];
+  for (const [path] of cities) {
+    await open(path, "cross-site", "https://t.co/private");
+    await open("/account/?next=" + encodeURIComponent(path), "none");
+    await open(path + "?online=0", "cross-site");
+    // the hub counts a click on its own homepage. the rest are steps inside the site.
+    await open("/account/?next=" + encodeURIComponent(path), "cross-site");
+    await open(path + "?online=0", "same-origin", origin + path);
+    await open("/account/?next=" + encodeURIComponent(path) + "&signin=1", "same-origin", origin + path);
+  }
+  await open("/play/?start=union", "cross-site", "https://www.linkedin.com/");
+  for (const path of ["/account/", "/account/?next=%2Frace%2F", "/account/?next=%2Fcities%2F", "/account/?next=%2Funknown%2F", "/controller/"])
+    await open(path, "none");
+  await Promise.all(pending);
+  expect(rows).toEqual([
+    ...cities.flatMap(([, city]) => [city + " XX x", city + " XX direct", city + " XX direct"]), "toronto XX linkedin",
   ]);
 });
 

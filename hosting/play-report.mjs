@@ -8,7 +8,12 @@ export function playReport(args) {
   const during = `WHERE hour BETWEEN ${start} AND unixepoch()`;
   return { mode, statements: [
     `SELECT datetime(${start}, 'unixepoch') AS start_utc, datetime(unixepoch(), 'unixepoch') AS cutoff_utc`,
-    `SELECT source, SUM(total) AS n FROM race_visits ${during} GROUP BY source ORDER BY n DESC, source`,
+    // the homepages count their own links to a city. for the city these are visits from our sites.
+    `SELECT page, source, SUM(total) AS n FROM (
+      SELECT hour, CASE site WHEN 'hub' THEN 'opencitystreets.com' ELSE 'playthe6ix.com' END AS page, source, total FROM site_activity
+      UNION ALL SELECT hour, game, source, total FROM game_visits
+      UNION ALL SELECT hour, world, 'internal', total FROM city_activity WHERE event <> 'launch'
+    ) ${during} GROUP BY page, source`,
     `SELECT game, player, minutes, country, SUM(total) AS n FROM play_activity ${during} GROUP BY game, player, minutes, country`,
     `SELECT event, mode, circuit, SUM(total) AS n FROM race_activity ${during} GROUP BY event, mode, circuit`,
   ] };
@@ -27,6 +32,14 @@ function group(rows, name, add) {
   return [...groups];
 }
 const most = (a, b) => b.starts - a.starts;
+
+const sources = ["direct", "internal", "x", "linkedin", "google", "instagram", "github", "other"];
+export function arrivals(visits) {
+  return group(visits, row => row.page, row => row.source).map(([page, sums]) => ({
+    page, visits: Object.values(sums).reduce((total, n) => total + n, 0),
+    ...Object.fromEntries(sources.map(source => [source === "internal" ? "our sites" : source, sums[source] ?? 0])),
+  })).sort((a, b) => b.visits - a.visits);
+}
 
 // a visit that reached a step has played at least that long. so the hours are a lower bound, and at least half
 // of the visits stayed for as long as "half stay" says.
@@ -58,11 +71,13 @@ if (import.meta.main) {
   const [[{ start_utc, cutoff_utc }], visits, plays, events] = read(mode, ...statements);
   const sum = rows => rows.reduce((total, row) => total + row.n, 0);
   console.log(`Play (${mode.slice(2)}) from ${start_utc} to ${cutoff_utc} UTC`);
-  console.log("\nVisits that began, and how many stayed on screen for so long");
+  console.log("\nVisits to the homepages, the cities and racing, and what led there");
+  console.table(arrivals(visits));
+  console.log("\nGames that started, and how many stayed on screen for so long");
   console.table(stays(plays));
   if (plays.length) console.table(countries(plays));
+  const ready = sum(plays.filter(row => row.game === "racing" && !row.minutes));
   const began = sum(events.filter(row => row.event === "first"));
-  console.log(`\nRacing · ${sum(visits)} page loads · ${sum(plays.filter(row => row.game === "racing" && !row.minutes))} visits ready to race · ${began} began a race`);
-  if (visits.length) console.table(visits.map(({ source, n }) => ({ source, "page loads": n })));
+  console.log(`\nRacing · ${ready} ready to race · ${began} began a race`);
   for (const by of ["mode", "circuit"]) if (events.length) console.table(races(events, by));
 }
