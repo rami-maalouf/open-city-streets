@@ -478,6 +478,7 @@ function mount(world) {
     const { eye, fleet, active: peopleMoving } = transit.update(
       driver,
       dt,
+    walkers.sink(past?.crowdDepth ?? 0);
       flight,
       hour,
       camera,

@@ -52,9 +52,13 @@ async function develop({ file, edge: [x, y, w, h], ...print }, signal) {
 // what stands in the streets of today and leaves them: from which year on it is gone, and when it is
 // whole again.
 const leaving = [
-  [/^street-|^lamp-/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars|pedestrians)$/, 1986, 1993],
+  [/^street-|^lamp-/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars)$/, 1986, 1993],
 ];
 const depth = 14;
+const below = (gone, whole, now) => depth * (1 - smooth(gone, whole, now));
+const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+// a car stands below the first speed and drives above the second one, in metres a second. between them nothing changes.
+const still = 0.4, rolling = 1.6;
 
 export async function createPast({ scene, camera, renderer, city, lighting, picture, warmup, view, airspace, signal, hold, leave, choose }) {
   const plates = Promise.all(Object.entries(prints).map(async ([taken, print]) => [+taken, await develop(print, signal)]));
@@ -145,7 +149,7 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
   }
   function clear(now) {
     for (const child of scene.children) for (const [name, gone, whole] of leaving) if (name.test(child.name)) {
-      const y = -depth * (1 - smooth(gone, whole, now));
+      const y = -below(gone, whole, now);
       if (child.position.y === y) continue;
       child.position.y = y;
       if (!child.matrixAutoUpdate) child.updateMatrix();
@@ -223,6 +227,10 @@ export async function createPast({ scene, camera, renderer, city, lighting, pict
       slider.play(dt);
       if (!course && year.value === present && !stale) return false;
       const time = performance.now();
+    // how deep the people of today are below the street. the player is drawn with them, and stays.
+    get crowdDepth() {
+      return course ? below(1986, 1993, year.value) : 0;
+    },
       move(now, time);
       clear(now);
       town.show(now, !!course);
