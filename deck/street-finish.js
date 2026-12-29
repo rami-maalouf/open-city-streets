@@ -199,7 +199,7 @@ const airfieldLook = `
 `, onAirfield = "if (around > 1.) look = airfieldAt(diffuseColor.rgb, spot.xz, around > 2.);\n    else";
 const road = (numbers) => (shader) => {
   Object.assign(shader.uniforms, numbers);
-  if (!place.regional)
+  if (!place.regional && numbers !== aroundCore)
     return groundShader(shader, airfieldLook + roadLook(city()), onAirfield + " look = roadAt(spot, spot.y > 5. ? 1 : 0);");
   const { flags: { tone }, steep } = city();
   groundShader(shader, `${airfieldLook}uniform float lampDusk;\nuniform sampler2D lampField;\nuniform vec2 lampOrigin;\n${roadLook(city())}${steep ? walkLook(city()) : ""}`, `

@@ -27,6 +27,7 @@ The following regional notes give the sources, licenses, modifications and requi
 
 | Region | Sources |
 | --- | --- |
+| Greater Toronto, Hamilton and Waterloo | [Ontario roads, campuses, land cover and Copernicus WorldDEM-30 obligations](scene/gta/README.md#sources-and-licences) |
 | New York | [Midtown](scene/nyc/README.md), [regional map](scene/nyc/region/README.md), [street activity](scene/editions/activity/README.md) |
 | Beirut and Lebanon | [Beirut Urban Lab, CNRS and OpenStreetMap](scene/beirut/README-sources.md), [regional map](scene/beirut/region/README-sources.md), [terrain and satellite imagery](scene/lebanon/README-sources.md) |
 | Dubai | [Downtown](scene/dubai/README-sources.md), [regional map, imagery and Copernicus WorldDEM-30 obligations](scene/dubai/region/README-sources.md) |
@@ -105,6 +106,10 @@ The three clips under `deck/ambience` use excerpts from these Toronto field reco
 | Daytime traffic | [Chinatown street, Toronto](https://freesound.org/people/TRP/sounds/616851/) by TRP |
 | Nighttime traffic | [Distant traffic from a residential rooftop](https://freesound.org/people/TRP/sounds/572530/) by TRP |
 | Sidewalk voices and footsteps | [Luminato food festival on John Street](https://freesound.org/people/geogblog/sounds/157829/) and [A walk through Toronto's Koreatown](https://freesound.org/people/geogblog/sounds/157713/) by geogblog |
+
+## Toronto pedestrian dialogue
+
+The [sidewalk replies](deck/greetings.js) are original game dialogue. The [voices](deck/greetings/) were generated with OpenAI Sound, edited into individual lines, levelled and encoded as mono MP3s.
 
 ## Models, artwork and fonts
 

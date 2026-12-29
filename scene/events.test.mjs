@@ -67,6 +67,7 @@ test("every event has a distinct road grid facing forward and ordered checkpoint
 
 test("the starting grid offers nine distinct drivable locations with preview images", async () => {
   const positions = new Set();
+  const previews = new Set();
   expect(place.spawns[0].id).toBe("");
   for (const { id } of place.spawns) {
     const start = place.starts.find(s => s.id === id);
@@ -78,8 +79,11 @@ test("the starting grid offers nine distinct drivable locations with preview ima
     const road = id ? arrive(start.road) : { x, z };
     positions.add([road.x, road.z].join());
     const image = new URL("../launch/public/media/starts/" + (id || "bremner") + ".jpg", import.meta.url);
-    expect(await Bun.file(image).exists()).toBeTrue();
+    const bytes = await Bun.file(image).bytes();
+    expect(bytes.length).toBeGreaterThan(0);
+    previews.add(Bun.hash(bytes));
   }
+  expect(previews.size).toBe(place.spawns.length);
   expect(positions.size).toBe(9);
   expect(positions.size).toBe(place.spawns.length);
 });

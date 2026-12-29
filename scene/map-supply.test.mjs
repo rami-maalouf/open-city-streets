@@ -51,6 +51,20 @@ test("a cell that the simulation asks for reaches it as it is, once", async () =
   expect(given).toHaveLength(4);
 });
 
+test("both street surveys can supply the same cell at the edge of town", async () => {
+  asked.region = "0_0 -16_1";
+  asked.ground = "0_0";
+  const look = supplyMap({
+    pieces, directory: "http://city/", asked: (kind) => asked[kind], signal: control.signal,
+    region: (i, j) => "roads+" + (i + j), give: (text) => given.push(text),
+  });
+  look();
+  look();
+  await settle();
+  expect(given.sort()).toEqual(["ground 0 0 bytes of 0_0.ground.a.bin", "region -16 1 roads+-15", "region 0 0 roads+0"]);
+  expect(fetched).toEqual(["0_0.ground.a.bin"]);
+});
+
 test("a cell without a file is empty, and needs no request", async () => {
   const look = supply();
   asked.ground = "-9_4";

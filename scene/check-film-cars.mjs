@@ -41,7 +41,7 @@ try {
         await page.keyboard.press("v");
       }
       await garage.waitFor();
-      const tab = garage.locator('[data-page="characters"]');
+      const tab = garage.getByRole("button", { name: "Cars movie characters", exact: true });
       if (await tab.getAttribute("aria-pressed") !== "true") {
         if (mobile) await tab.tap();
         else await tab.click();

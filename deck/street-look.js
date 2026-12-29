@@ -226,6 +226,8 @@ const trackLook = ({ slab, cable }, here) => `
       plain = max(plain, steel);
     }`;
 
+const centreLine = ({ singleYellow }) => `stripe(${singleYellow ? "street.aside" : "abs(street.aside) - .11"}, .105, px.y)`;
+
 export function roadLook(city) {
   const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter, tracks } = city;
   const has = (name) => Object.values(kinds).includes(name);
@@ -320,7 +322,7 @@ export function roadLook(city) {
     if (street.kerb > 0. && street.wide > 1.) {
       if (open > 0. && (highway || street.wide > ${num(quiet / 2)})) {
         bool both = (street.marks & 1) == 0;
-        if (both) line = stripe(abs(street.aside) - .11, .105, px.y) * open;
+        if (both) line = ${centreLine(city)} * open;
         ${yellowEdge ? `line = max(line, stripe(street.kerb - .4, .12, px.y) * open);` : ""}
         // a highway has a line at each edge, and the left one is yellow.
         float side = highway ? stripe(abs(street.aside) - paved, .14, px.y) * open : 0.;
@@ -511,7 +513,8 @@ export function walkLook(city) {
 
 // a mirror on a car shows the lines, the crossings and the edge of the road, and nothing
 // finer. the numbers are those of the road itself.
-export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, kerb }) {
+export function mirrorLook(city) {
+  const { old, dash, quiet, bars, yellow, yellowEdge, flags, kerb } = city;
   return `
   ${lineCode}
   vec3 streetTone(vec2 at, int deck) {
@@ -525,7 +528,7 @@ export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, 
     float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
     float line = 0., middle = 0.;
     if (highway || street.wide > ${num(quiet / 2)}) {
-      if (both) middle = stripe(away - .11, .105, px.y);
+      if (both) middle = ${centreLine(city)};
       ${yellowEdge ? "middle = max(middle, stripe(street.kerb - .4, .12, px.y));" : ""}
       float edge = away + (street.lanes % 2 == 0 ? 0. : .5 * laneWide), off = abs(fract(edge / laneWide + .5) - .5) * laneWide;
       if (away < paved - .6 && !(both && away < laneWide * .5))

@@ -111,6 +111,8 @@ export const place = {
   prefixes: ["CN", "YYZ", "TO", "GTA", "ON", "WST", "EAS", "TOR"],
   slogan: "YOURS TO DISCOVER",
   district: "Downtown Toronto",
+  regionMap: "./gta/map.js",
+  openRoad: (name) => /^(Highway 4\d\d|Highway (?:7\/8|8)\b|Queen Elizabeth Way|Gardiner Expressway|Don Valley Parkway|Red Hill Valley Parkway|Conestoga Parkway)/.test(name),
   key: "toronto-drive",
   // the colour of a sign with the name of a street.
   signColor: 0x13558b,

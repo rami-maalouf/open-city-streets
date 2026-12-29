@@ -38,6 +38,10 @@ const login = await Bun.file(join(hosting, "wrangler.jsonc")).json();
 login.name = "racing-local-accounts";
 login.routes = [];
 login.vars = { ACCOUNT_ORIGIN: account, LOGIN_MAIL: "cloudflare", RACE_ORIGIN: game };
+if (/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.RACE_TEST_RELAY)) {
+  Object.assign(login.vars, { VOICE_RELAY: process.env.RACE_TEST_RELAY + "/relay/v1",
+    VOICE_APP_ID: "app", VOICE_APP_SECRET: "secret" });
+}
 await Bun.write(join(identity, "wrangler.jsonc"), JSON.stringify(login));
 try {
   await writeFile(join(identity, ".dev.vars"),
@@ -61,10 +65,13 @@ function spawn(cwd, args) {
 }
 const options = ["--local", "--persist-to", store];
 if (await spawn(identity, ["d1", "migrations", "apply", "PLAYERS", ...options]).exited) throw Error("Local migration failed");
-const dev = ["dev", ...options, "--ip", "127.0.0.1", "--infer-origin-from-routes=false", "--show-interactive-dev-session=false"];
+// both runtimes initialize the same sqlite metadata on a cold start. isolate the
+// test worker's store while keeping existing local accounts and saves in place.
+const raceStore = login.vars.VOICE_RELAY ? join(store, "voice-test") : store;
+const dev = ["dev", "--local", "--ip", "127.0.0.1", "--infer-origin-from-routes=false", "--show-interactive-dev-session=false"];
 const hosts = [
-  spawn(identity, [...dev, "--port", String(authPort), "--inspector-port", String(authPort + 1000)]),
-  spawn(build, [...dev, "--port", String(port), "--inspector-port", String(port + 1000), "--config", config]),
+  spawn(identity, [...dev, "--persist-to", store, "--port", String(authPort), "--inspector-port", String(authPort + 1000)]),
+  spawn(build, [...dev, "--persist-to", raceStore, "--port", String(port), "--inspector-port", String(port + 1000), "--config", config]),
 ];
 function stop() {
   for (const host of hosts) if (host.exitCode === null) host.kill();

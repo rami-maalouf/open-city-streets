@@ -268,9 +268,10 @@ impl Game for TorontoDrive {
         w.publish("past", past);
         w.publish("eras", eras);
         let travelled = flight::travel(w, options);
-        let [ground, roofs] = flight::wanted(w);
+        let [ground, roofs, region] = flight::wanted(w);
         w.publish("ground", ground);
         w.publish("roofs", roofs);
+        w.publish("region", region);
         if travelled {
             publish_position(w, w.tick_end().tick);
             return;

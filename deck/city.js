@@ -105,7 +105,7 @@ function mount(world) {
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking, callout;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
-  let supply;
+  let supply, openRegion, approachRegion;
   let broken = "",
     lastBroken,
     wasMoving = false,
@@ -290,6 +290,7 @@ function mount(world) {
   quickMenu(world, view, {
     ...dialogs,
     online: () => !!online,
+    openRegion: place.regionMap ? () => openRegion?.() : null,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
     past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
@@ -393,9 +394,10 @@ function mount(world) {
       return;
     }
     const replay = races.replay.frame(now);
+    const driver = replay ? { ...replay.pose, replay: true } : pose;
+    regional?.position(driver);
     online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp);
     garage?.update(pose, flight || transit.active || replay);
-    const driver = replay ? { ...replay.pose, replay: true } : pose;
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
     quiet(moving && !replay, driver.speed);
     const ratio = resolution(dt, moving);
@@ -422,10 +424,8 @@ function mount(world) {
       schedule();
       return;
     }
-    regional?.position(driver);
-    if (regional) {
-      regional.update(driver, dt, hour, flight, liveAir(flight, dt, conditions.planes));
-    } else if (flight) {
+    regional?.update(driver, dt, hour, flight, place.regional && liveAir(flight, dt, conditions.planes));
+    if (flight && !place.regional) {
       airfield(flight, dt, hour);
       // nobody else uses the runway while the player stands beside it.
       airTraffic(flight, dt, liveAir(flight, dt, conditions.planes && !spotting) || spotting);
@@ -531,7 +531,7 @@ function mount(world) {
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     const busy = Boolean(
       online ||
-      regional ||
+      (regional && (place.regional || regional.busy())) ||
       zooming ||
       precipitation ||
       peopleMoving ||
@@ -556,7 +556,7 @@ function mount(world) {
       if (status.isConnected && settling()) return;
     }
     shown();
-    if (flight && !regional && !spotting) drawMap.flight(flight);
+    if (flight && !place.regional && !spotting) drawMap.flight(flight);
     if (busy) schedule();
     else if (picture.settling) again();
     else if (clock.active) timer = setTimeout(again, 500);
@@ -602,12 +602,12 @@ function mount(world) {
         roadRig.park(pose);
         groundView = driveMode;
         driveMode = "chase";
-        camera.far = regional ? 96000 : 11500;
+        camera.far = place.regional ? 96000 : 11500;
         camera.near = 0.55;
       } else {
         instruments(null);
         airRig?.hide();
-        if (!regional) {
+        if (!place.regional) {
           airfield(null, 0);
           airTraffic(null, 0);
           liveAir(null, 0, conditions.planes);
@@ -683,6 +683,8 @@ function mount(world) {
     const room = tell("room") || "", raw = tell("city-pose");
     if (rawFlight && pendingArrival?.departure) pendingArrival = null;
     if (ready && ensureScenery && !ensureScenery(beyond(rawFlight, room, raw))) return;
+    if (ready && approachRegion && !regional && !rawFlight && !room && raw)
+      approachRegion(raw, tell("region"));
     readFlight(rawFlight, tell("wind"));
     // the scenery has let the simulation go when it was ready.
     if (inbound?.watching) inbound.hold();
@@ -755,8 +757,8 @@ function mount(world) {
     if (world.dataset.reverse !== String(reverse)) world.dataset.reverse = String(reverse);
     let message = "";
     if (bounds) {
-      const [n, e, s, w] = bounds;
-      if (!place.regional && Math.min(x - n, s - x, z - e, w - z) < 16) message = "Edge of district";
+      const [n, e, s, w] = regional?.map.bounds ?? bounds;
+      if ((!place.regionMap || regional) && Math.min(x - n, s - x, z - e, w - z) < 16) message = "Edge of map";
       else if (walking && !canInteract) message = "Car · " + Math.round(distance) + " m";
     }
     label(el(".notice"), message);
@@ -808,7 +810,7 @@ function mount(world) {
   }
   function toggleMap(open = map.getAttribute("aria-expanded") !== "true", course) {
     clock.close();
-    if (open && regional && (flight || regional.outside(pose))) return regional.toggle();
+    if (open && regional && (flight ? place.regional : regional.outside(pose))) return regional.toggle();
     races?.board.map(open && !flight, course);
     view.classList.toggle("event-map", open && !flight);
     map.setAttribute("aria-expanded", String(open));
@@ -869,6 +871,7 @@ function mount(world) {
         walkers?.reset?.();
         wildlife?.reset();
         races?.reset();
+        regional?.clearRoute();
         setMode("chase");
       }
       if (e.target.closest("[data-action]")) focus();
@@ -955,7 +958,7 @@ function mount(world) {
       if (e.code === "KeyC") el(".camera").click();
       if (e.code === "KeyQ" && foot) foot.greet();
       else if (e.code === "KeyQ" && rig.rearView(true)) schedule();
-      if (e.code === "KeyM") toggleMap();
+      if (e.code === "KeyM") e.shiftKey && openRegion && !flight ? openRegion() : toggleMap();
       if (
         [
           "KeyW",
@@ -1098,9 +1101,10 @@ function mount(world) {
     if (signal.aborted) return;
     ({ city, lighting, weather, detail } = streetParts);
     // a journey may start before anything shows, and it waits for the streets of its place.
-    const asked = (kind) => world.querySelector(`[data-testid=${kind}]`)?.textContent || "";
+    const asked = (kind) => kind === "region" && !regional ? "" : tell(kind) || "";
     supply = supplyMap({
       pieces: index.pieces, directory, asked, signal,
+      region: place.regionMap ? (i, j) => regional.cell(i, j) : null,
       other: {
         past: (cell) => import("./past.js").then(({ oldGround }) => oldGround(cell)),
         eras: (cell) => import("./past.js").then(({ oldRoofs }) => oldRoofs(cell)),
@@ -1418,7 +1422,77 @@ function mount(world) {
       focus();
       schedule();
     }
+    // the driving survey is independent of the two-airport flight chart. start
+    // it as the player approaches the boundary or asks for directions.
+    if (place.regionMap) {
+      let coming, failed = false;
+      const closeMap = () => {
+        if (map.ariaExpanded === "true") toggleMap(false);
+      };
+      function loadRegion() {
+        if (regional) return Promise.resolve();
+        return coming ??= import(new URL(place.regionMap, import.meta.url).href)
+          .then(({ load }) => load({
+            scene, view, signal, maps, cars, trees, cityKey: place.key, localArrival,
+            read: () => ({ pose, flight }),
+            available: () => !flight && available(),
+            onOpen: closeMap,
+            onRoute: () => races.navigate(null, ""),
+            travel: (_, x, z, heading, highway, site) =>
+              teleport({ x, z, heading, highway, site: camera.aspect < 1 ? site : undefined }),
+          }))
+          .then((land) => {
+            regional = land;
+            drawMap.explorer.extend(land.map);
+            renderer.shadowMap.needsUpdate = true;
+            supply();
+            schedule();
+          })
+          .catch((error) => {
+            coming = null;
+            failed = true;
+            throw error;
+          });
+      }
+      const ensureRegion = aerialScenery({
+        signal,
+        scenery: {
+          patience: 60000,
+          here: () => !!regional,
+          words: () => ["Greater Toronto & beyond", "Loading streets from Waterloo to Oshawa…"],
+          load: loadRegion,
+          rest() {},
+          dispose() {},
+        },
+        pause(paused) {
+          world.toggleAttribute("data-preparing", paused);
+          changePause(paused, "region");
+        },
+        resume(why) {
+          if (why === "atlas") regional.toggle(true);
+          readPose();
+        },
+        leave(why) {
+          if (why === "outside") world.querySelector("[data-testid=restart]").click();
+          focus();
+        },
+      });
+      openRegion = () => {
+        if (!ready || flight || !available()) return;
+        closeMap();
+        if (ensureRegion("atlas")) regional.toggle(true);
+      };
+      approachRegion = (raw, requested) => {
+        const [x, z] = raw.split(",", 2).map(Number), [n, e, s, w] = bounds;
+        const distance = Math.min(x - n, s - x, z - e, w - z);
+        if (distance < 33 || (requested && failed)) ensureRegion("outside");
+        else if (!failed && (requested || distance < 255))
+          loadRegion().catch((error) => { if (!signal.aborted) console.warn("Loading the GTA map", error); });
+        else if (!requested) ensureRegion("");
+      };
+    }
     drawMap.explorer = mapExplorer(view, map, {
+      openRegion,
       signal,
       schedule,
       available,
@@ -1446,7 +1520,7 @@ function mount(world) {
     // the player belongs to one walking session. an import may finish after re-entry.
     let walking, pending;
     startWalking = () => {
-      if (walking) return walking.createWalking({ scene, renderer, camera, world, view, life, parking, walkers, focus });
+      if (walking) return walking.createWalking({ scene, renderer, camera, world, view, life, parking, walkers, sound, focus });
       pending ??= import("./walking.js").then(module => {
         walking = module;
         if (!signal.aborted) schedule();

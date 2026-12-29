@@ -4,7 +4,9 @@ import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
 import { kinds, regionStreets, streets, underShoe } from "../deck/street-finish.js";
+import { mirrorLook, roadLook } from "../deck/street-look.js";
 import { byCell, roadRows } from "../deck/street-map.js";
+import { cities } from "../deck/street-surface.js";
 import { createWeather } from "../deck/weather.js";
 
 function compile(material) {
@@ -12,6 +14,13 @@ function compile(material) {
   material.onBeforeCompile(shader);
   return shader;
 }
+
+test("two-way streets have one yellow centreline in Toronto and a pair in New York, including in mirrors", () => {
+  for (const look of [roadLook, mirrorLook]) {
+    expect(look(cities["toronto-drive"])).toMatch(/if \(both\) \w+ = stripe\(street\.aside, /);
+    expect(look(cities["midtown-drive"])).toMatch(/if \(both\) \w+ = stripe\(abs\(street\.aside\) - \.11, /);
+  }
+});
 
 test("one shader draws the road and one the pavement, and both keep their coat of snow", () => {
   const scene = new T.Scene();

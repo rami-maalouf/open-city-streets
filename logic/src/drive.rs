@@ -180,12 +180,12 @@ impl Driver {
     }
 
     fn grade(&self) -> f32 {
-        if !crate::location::REGIONAL || self.highway != 0 || !self.visit.room.is_empty() {
+        if self.highway != 0 || !self.visit.room.is_empty() {
             return 0.;
         }
         let a = self.position + self.forward() * 3.;
         let b = self.position - self.forward() * 3.;
-        let slope = (crate::location::terrain(a.x, a.y) - crate::location::terrain(b.x, b.y)) / 6.;
+        let slope = (self.ground.height(a) - self.ground.height(b)) / 6.;
         9.81 * slope.clamp(-0.26, 0.26)
     }
 

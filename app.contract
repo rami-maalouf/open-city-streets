@@ -15,6 +15,7 @@ shape Hud
   past: string
   eras: string
   year: number
+  region: string
 
 shape Viewport
   pointer: string
@@ -111,6 +112,7 @@ component TorontoDrive
         text hud.past testId="past" aria-hidden=true font-size=0
         text hud.eras testId="eras" aria-hidden=true font-size=0
         text `${hud.year}` testId="year" aria-hidden=true font-size=0
+        text hud.region testId="region" aria-hidden=true font-size=0
         text `${hud.ticks}` testId="ticks" aria-hidden=true font-size=0
         row testId="dashboard" position="absolute" bottom=36 right=24 align-items="center" gap=8
           text `${hud.speed}` testId="speed" font-size=36 font-variant-numeric="tabular-nums"

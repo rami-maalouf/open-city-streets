@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport, openRegion },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -76,9 +76,10 @@ export function mapExplorer(
     if (!open) return;
     airborne = flying;
     camera = airborne ? chart : ground;
-    action("region").hidden = !region && !flying;
+    action("region").hidden = !region && !flying && !openRegion;
     action("region").querySelector("span").textContent = flying
       ? "Toronto streets"
+      : openRegion ? "GTA map"
       : place.city === "Beirut"
         ? "All Lebanon"
         : "All " + place.city;
@@ -156,6 +157,7 @@ export function mapExplorer(
       if (op === "fit") fit();
       if (op === "region") {
         clear();
+        if (!airborne && openRegion) return openRegion();
         camera.fit(airborne ? bounds : region.bounds);
       }
       if (op === "in" || op === "out") camera.move(op === "in" ? 1.8 : 1 / 1.8);

@@ -15,8 +15,10 @@
 !hosting/race/join.js
 !hosting/race/room.js
 !hosting/race/saves.js
+!hosting/race/voice.js
 !hosting/race/wheel.js
 !hosting/race/services.test.mjs
+!hosting/race/voice.test.mjs
 !hosting/www/redirect.js
 !hosting/www/redirect.test.mjs
 !controller/*.js
@@ -24,6 +26,10 @@
 !controller/index.html
 !deck/*.js
 !deck/*.css
+!deck/gta/*.js
+!deck/gta/*.css
+!deck/gta/*.bin
+!deck/gta/*.webp
 !deck/*.glb
 !deck/mobile/*.glb
 !deck/characters/*.glb
@@ -32,6 +38,7 @@
 !deck/cockpit-light.webp
 !deck/people/cast.js
 !deck/radio/*.mp3
+!deck/greetings/*.mp3
 !deck/district.json
 !deck/city/index.json
 !deck/facades.json

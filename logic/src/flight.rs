@@ -453,23 +453,27 @@ pub(super) fn aloft(w: &World) -> Option<(Vec2, f32)> {
 }
 
 // the parts of the map that the page should send now, on the ground and for a plane.
-pub(super) fn wanted(w: &World) -> [String; 2] {
+pub(super) fn wanted(w: &World) -> [String; 3] {
     let driver = w.resource::<super::Driver>();
     let flight = w.resource::<Flight>();
     let journey = w.resource::<Journey>();
     // the player goes on while a journey waits.
-    let [mut streets, mut roofs] = [Vec::new(), Vec::new()];
+    let [mut streets, mut roofs, mut region] = [Vec::new(), Vec::new(), Vec::new()];
     if flight.active {
         roofs = driver.ground.roofs_ahead(flight.position, flight.altitude);
     } else {
         streets = driver.ground.streets_ahead(driver.position);
+        region = driver.ground.region_ahead(driver.position);
     }
     match journey.goal {
         Some(goal) if journey.aloft => roofs.extend(driver.ground.roofs_ahead(goal, 0.)),
-        Some(goal) => streets.extend(driver.ground.streets_ahead(goal)),
+        Some(goal) => {
+            streets.extend(driver.ground.streets_ahead(goal));
+            region.extend(driver.ground.region_ahead(goal));
+        }
         None => {}
     }
-    [streets, roofs].map(super::ground::names)
+    [streets, roofs, region].map(super::ground::names)
 }
 
 // whether the map of the place where a journey ends is still missing, and that place.
@@ -678,8 +682,8 @@ pub(super) fn tick(
             return true;
         }
         let mut drive = controls.axes(input.stick("yoke"));
-        let throttle_key =
-            u8::from(input.held("throttle_up")) as f32 - u8::from(input.held("throttle_down")) as f32;
+        let throttle_key = u8::from(input.held("throttle_up")) as f32
+            - u8::from(input.held("throttle_down")) as f32;
         if throttle_key != 0. {
             drive.y = throttle_key;
         }
@@ -694,8 +698,8 @@ pub(super) fn tick(
         } else {
             controls.pitch
         };
-        let rudder =
-            u8::from(input.held("rudder_right")) as f32 - u8::from(input.held("rudder_left")) as f32;
+        let rudder = u8::from(input.held("rudder_right")) as f32
+            - u8::from(input.held("rudder_left")) as f32;
         let level = input.held("level") || input.pressed("level");
         let handling = Handling::read(handling_raw);
         let turb = weather_turbulence(weather);
@@ -887,7 +891,10 @@ impl Flight {
     }
 
     fn track_forward(&self) -> Vec2 {
-        Vec2::new(math::sin(self.track_heading), -math::cos(self.track_heading))
+        Vec2::new(
+            math::sin(self.track_heading),
+            -math::cos(self.track_heading),
+        )
     }
 
     fn crash(&mut self) {
@@ -1058,10 +1065,8 @@ impl Flight {
         } else {
             weather_turb * model.turbulence * alt_fade
         };
-        let roll_gust =
-            sample_turbulence(self.flight_time * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turb;
-        let pitch_gust =
-            sample_turbulence(self.flight_time * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turb;
+        let roll_gust = sample_turbulence(self.flight_time * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turb;
+        let pitch_gust = sample_turbulence(self.flight_time * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turb;
 
         // lateral control: 120 Hz substepped AttitudeAxis + coordinated turn + rudder slip.
         let autopilot_bank = if stalled {
@@ -1139,11 +1144,7 @@ impl Flight {
                     -GLIDE + 0.035 * flare
                 };
                 let climb = target_path.min(((CEILING - self.altitude) * 0.003).max(0.));
-                let attitude = if glide {
-                    0.025 + 0.055 * flare
-                } else {
-                    climb
-                };
+                let attitude = if glide { 0.025 + 0.055 * flare } else { climb };
                 let desired_vy = self.speed * math::sin(climb) - if stalled { 3.5 } else { 0. };
                 let vs_lambda = if glide {
                     model.response
@@ -1219,8 +1220,7 @@ impl Flight {
             self.speed += correction.clamp(-model.decel * dt, model.power * dt);
         } else {
             let fraction = self.speed / model.cruise;
-            let drag =
-                0.40 + (model.power - 0.40) * fraction * fraction + (load_factor - 1.) * 1.4;
+            let drag = 0.40 + (model.power - 0.40) * fraction * fraction + (load_factor - 1.) * 1.4;
             let acceleration = model.power * self.throttle
                 - drag
                 - 6.2 * self.vertical / self.speed.max(model.stall * 0.7);

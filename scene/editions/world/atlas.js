@@ -1,6 +1,7 @@
 import { airlineFor } from "./airlines.js";
 import { mapCamera, mapGestures, drawRoadPin } from "./map-camera.js";
 import { startTrial } from "./trial.js";
+import { progress as records } from "./progress.js";
 import { say } from "./words.js";
 
 // road vertices are decimetre coordinates. matching the full pair keeps crossings
@@ -9,7 +10,7 @@ const metres = (n) => (n >= 1000 ? (n / 1000).toFixed(n < 10000 ? 1 : 0) + " km"
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 const yieldTask = () => globalThis.scheduler?.yield?.() ?? new Promise((resolve) => setTimeout(resolve, 0));
 
-async function roadNetwork(roads, signal) {
+export async function roadNetwork(roads, signal, nearest) {
   let vertices = 0,
     arcs = 0;
   for (const r of roads) {
@@ -25,6 +26,10 @@ async function roadNetwork(roads, signal) {
   const to = new Uint32Array(arcs + 1),
     link = new Uint32Array(arcs + 1),
     way = new Uint32Array(arcs + 1);
+  const widths = new Float32Array(roads.length);
+  // carry the lift of the chosen road through the search. the nearest
+  // deck at a crossing might be the one a driver is passing underneath.
+  let lifts;
   const ids = new Map();
   let count = 0,
     edge = 0,
@@ -36,15 +41,15 @@ async function roadNetwork(roads, signal) {
     link[edge] = head[a];
     head[a] = edge;
   }
-  for (let r = 0; r < roads.length; r++) {
+  for (const [r, road] of roads.entries()) {
     if (r % 512 === 0 && performance.now() >= deadline) {
       await yieldTask();
       if (signal.aborted) return;
       deadline = performance.now() + 5;
     }
     // the country beyond the city has holes where nobody has been yet.
-    const road = roads.at(r);
     if (!road) continue;
+    widths[r] = road[1];
     const [, , , one, p] = road;
     let prev;
     for (let j = 0; j < p.length; j += 2) {
@@ -55,6 +60,10 @@ async function roadNetwork(roads, signal) {
         ids.set(key, id);
         x[id] = p[j];
         z[id] = p[j + 1];
+      }
+      if (road[5]) {
+        lifts ??= new Int16Array(vertices);
+        lifts[id] = road[5][j / 2];
       }
       if (j && id !== prev) {
         connect(prev, id, r);
@@ -69,6 +78,7 @@ async function roadNetwork(roads, signal) {
       node;
     for (let i = 0; i < count; i++) {
       const d = (x[i] - point.x) ** 2 + (z[i] - point.z) ** 2;
+      if (d === 0) return i;
       if (d < best) {
         best = d;
         node = i;
@@ -77,11 +87,48 @@ async function roadNetwork(roads, signal) {
     return node;
   }
   const distance = (a, b) => Math.sqrt((x[a] - x[b]) ** 2 + (z[a] - z[b]) ** 2);
+  // the nearest vertex might be on the ramp overhead. split the actual
+  // segment at the car and the pin, leaving the shared graph untouched.
+  function anchor(point, departing) {
+    const hit = nearest?.(point.x, point.z, point.heading);
+    if (hit?.r == null) {
+      const id = closest(point);
+      return { nodes: [id], x: x[id], z: z[id] };
+    }
+    const { r, k, t } = hit;
+    const [, , , one, p] = roads.at(r);
+    const at = (j) => closest({ x: p[j], z: p[j + 1] });
+    if (t <= 0 || t >= 1) {
+      const id = at(t <= 0 ? k : k + 2);
+      return { nodes: [id], x: x[id], z: z[id] };
+    }
+    const nodes = one ? [at(departing ? k + 2 : k)] : [at(k), at(k + 2)];
+    return { ...hit, nodes, one };
+  }
+  const weight = (r) => (r == null ? 1 : 1 + Math.max(0, 9 - widths[r]) * 0.085);
+  const gap = (id, p) => Math.hypot(x[id] - p.x, z[id] - p.z);
+  function describe(points, rises, streets) {
+    if (points.length < 2) return null;
+    const remaining = new Float64Array(points.length);
+    const turns = [];
+    for (let i = points.length - 2; i >= 0; i--) {
+      const [x, z] = points[i], [u, v] = points[i + 1];
+      remaining[i] = remaining[i + 1] + Math.hypot(u - x, v - z);
+      if (!i || streets[i - 1] === streets[i]) continue;
+      const [a, b] = points[i - 1];
+      const angle = Math.atan2(u - x, z - v) - Math.atan2(x - a, b - z);
+      const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
+      if (Math.abs(delta) > 0.58) turns.push({ i, right: delta > 0, name: roads.at(streets[i])[0] });
+    }
+    return { points, rises, remaining, turns: turns.reverse(), index: 0, off: 0 };
+  }
   // a* with a distance lower bound and a small preference for arterial roads.
   return async function route(start, end, cancelled) {
-    const origin = closest(start),
-      goal = closest(end);
-    if (origin === undefined || goal === undefined || origin === goal) return null;
+    if (!count) return null;
+    const from = anchor(start, true), finish = anchor(end, false);
+    if (from.x === finish.x && from.z === finish.z) return null;
+    if (from.r != null && from.r === finish.r && from.k === finish.k && (!from.one || from.t < finish.t))
+      return describe([[from.x, from.z], [finish.x, finish.z]], lifts && [from.rise, finish.rise], [from.r]);
     const cost = new Float64Array(count).fill(Infinity);
     const previous = new Uint32Array(count),
       street = new Uint32Array(count);
@@ -112,8 +159,12 @@ async function roadNetwork(roads, signal) {
       }
       return node;
     }
-    cost[origin] = 0;
-    push(origin, distance(origin, goal));
+    for (const id of from.nodes) {
+      cost[id] = gap(id, from) * weight(from.r);
+      previous[id] = count;
+      push(id, cost[id] + gap(id, finish));
+    }
+    let goal, best = Infinity;
     let iteration = 0;
     while (heap.length) {
       if (!(iteration++ % 2048) && performance.now() >= deadline) {
@@ -122,37 +173,43 @@ async function roadNetwork(roads, signal) {
         deadline = performance.now() + 5;
       }
       const { id, score } = pop();
-      if (id === goal) break;
-      if (score > cost[id] + distance(id, goal)) continue;
+      if (score >= best) break;
+      if (score > cost[id] + gap(id, finish)) continue;
+      if (finish.nodes.includes(id)) {
+        const total = cost[id] + gap(id, finish) * weight(finish.r);
+        if (total < best) {
+          best = total;
+          goal = id;
+        }
+      }
       for (let e = head[id]; e; e = link[e]) {
-        const next = to[e],
-          width = roads.at(way[e])[1];
-        const value = cost[id] + distance(id, next) * (1 + Math.max(0, 9 - width) * 0.085);
+        const next = to[e];
+        const value = cost[id] + distance(id, next) * weight(way[e]);
         if (value >= cost[next]) continue;
         cost[next] = value;
         previous[next] = id;
         street[next] = way[e];
-        push(next, value + distance(next, goal));
+        push(next, value + gap(next, finish));
       }
     }
-    if (!Number.isFinite(cost[goal])) return null;
-    const nodes = [goal];
-    while (nodes.at(-1) !== origin) nodes.push(previous[nodes.at(-1)]);
+    if (goal === undefined) return null;
+    const nodes = [];
+    for (let id = goal; id !== count; id = previous[id]) nodes.push(id);
     nodes.reverse();
     const points = nodes.map((n) => [x[n], z[n]]);
-    const remaining = new Float64Array(points.length);
-    const turns = [];
-    for (let i = nodes.length - 2; i >= 0; i--) {
-      const a = nodes[i],
-        b = nodes[i + 1];
-      remaining[i] = remaining[i + 1] + distance(a, b);
-      if (!i || street[a] === street[b]) continue;
-      const c = nodes[i - 1];
-      const angle = Math.atan2(x[b] - x[a], z[a] - z[b]) - Math.atan2(x[a] - x[c], z[c] - z[a]);
-      const delta = Math.atan2(Math.sin(angle), Math.cos(angle));
-      if (Math.abs(delta) > 0.58) turns.push({ i, right: delta > 0, name: roads.at(street[b])[0] });
+    const rises = lifts && nodes.map((id) => lifts[id] / 100);
+    const streets = nodes.slice(1).map((id) => street[id]);
+    if (from.r != null) {
+      points.unshift([from.x, from.z]);
+      rises?.unshift(from.rise);
+      streets.unshift(from.r);
     }
-    return { points, remaining, turns: turns.reverse(), index: 0, off: 0 };
+    if (finish.r != null) {
+      points.push([finish.x, finish.z]);
+      rises?.push(finish.rise);
+      streets.push(finish.r);
+    }
+    return describe(points, rises, streets);
   };
 }
 
@@ -195,6 +252,7 @@ export function createAtlas({
   arrival = (p) => p,
 }) {
   const { roads, airports, places, bounds } = data;
+  const drivingOnly = !airports.length;
   const [north, east, south, west] = bounds;
   const airportsList = [];
   let strip = 0;
@@ -257,6 +315,33 @@ export function createAtlas({
   const air = $(".journey-air"),
     status = $(".journey-status");
   const world = view.parentElement;
+  if (data.title) $("header strong").textContent = data.title;
+  if (data.credit) $(".journey-credit").textContent = data.credit;
+  action("cruise").hidden = drivingOnly;
+  const shortcuts = new Map();
+  if (data.shortcuts) {
+    const row = document.createElement("nav");
+    row.className = "journey-shortcuts";
+    row.setAttribute("aria-label", "Quick destinations");
+    for (const [name, label] of data.shortcuts) {
+      const pin = pins.find((p) => p.name === name);
+      if (!pin) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => select(pin, true), { signal });
+      shortcuts.set(pin, button);
+      row.append(button);
+    }
+    $(".journey-pick").after(row);
+  }
+  let note;
+  if (data.placeNotes) {
+    note = document.createElement("aside");
+    note.className = "journey-note";
+    note.append(document.createElement("strong"), document.createElement("p"));
+    $("section").append(note);
+  }
   const position = () => {
     const { pose, flight } = read();
     return flight || pose;
@@ -325,8 +410,12 @@ export function createAtlas({
         y = Y(pin.x);
       const limit = y < 205 ? w - 62 : w - 6;
       if (x < 6 || x > limit || y < 12 || y > h - 32) continue;
-      const length = ctx.measureText(pin.name).width;
-      const tx = [x + 12, x - 12 - length].find((left) => {
+      const short = scale < 0.012 && data.overviewLabels?.[pin.name];
+      const label = short || pin.name;
+      const length = ctx.measureText(label).width;
+      const sides = [x + 12, x - 12 - length];
+      if (short) sides.reverse();
+      const tx = sides.find((left) => {
         if (left < 4 || left + length > limit) return false;
         const start = Math.min(x - 6, left - 4);
         const end = Math.max(x + 6, left + length + 4);
@@ -335,7 +424,7 @@ export function createAtlas({
       if (tx == null) continue;
       const start = Math.min(x - 6, tx - 4),
         end = Math.max(x + 6, tx + length + 4);
-      hits.push({ pin, start, end, x, y, tx });
+      hits.push({ pin, label, start, end, x, y, tx });
     }
     drawBase(ctx, { w, h, scale, X, Y, pins: hits });
     ctx.lineCap = ctx.lineJoin = "round";
@@ -363,7 +452,7 @@ export function createAtlas({
       ctx.lineWidth = 4;
       ctx.stroke();
     }
-    for (const { pin, x, y, tx } of hits) {
+    for (const { pin, label, x, y, tx } of hits) {
       const active = pin === selected;
       ctx.fillStyle = active ? "#75ffdc" : pin.airport ? "#ffc875" : "#faefd1";
       ctx.strokeStyle = "#07131f";
@@ -373,8 +462,8 @@ export function createAtlas({
       ctx.fill();
       ctx.stroke();
       ctx.lineWidth = 4;
-      ctx.strokeText(pin.name, tx, y);
-      ctx.fillText(pin.name, tx, y);
+      ctx.strokeText(label, tx, y);
+      ctx.fillText(label, tx, y);
     }
     const p = position();
     if (p) {
@@ -448,6 +537,15 @@ export function createAtlas({
     const i = pins.indexOf(pin);
     dropped.text = pin.custom ? selected.name : "Dropped pin";
     choice.value = i < 0 ? "" : String(i);
+    for (const [item, button] of shortcuts) button.setAttribute("aria-pressed", String(item === pin));
+    if (note) {
+      const info = !pin.custom && data.placeNotes[pin.name];
+      note.hidden = !info;
+      if (info) {
+        note.firstChild.textContent = info[0];
+        note.lastChild.textContent = info[1];
+      }
+    }
     const marker = pin.custom && access ? access : pin;
     const p = position(),
       dist = p ? Math.hypot(marker.x - p.x, marker.z - p.z) : 0;
@@ -467,7 +565,9 @@ export function createAtlas({
       : "";
     if (!inside) status.textContent = "Choose a point inside the region.";
     else if (looking) status.textContent = "Finding a road";
-    else if (!access) status.textContent = "No road nearby. Choose a different point or fly over.";
+    else if (!access) status.textContent = drivingOnly
+      ? "No road nearby. Drop a pin closer to a street."
+      : "No road nearby. Choose a different point or fly over.";
     if (pin.airport) {
       runway.replaceChildren();
       if (data.runwayPairs?.[pin.airport.id]) runway.add(new Option("Auto", "auto"));
@@ -528,7 +628,7 @@ export function createAtlas({
       const from = read().pose;
       if (from) await along(from, destination);
       if (cancelled()) return;
-      if (joined !== known()) [network, joined] = [roadNetwork(roads, signal), known()];
+      if (joined !== known()) [network, joined] = [roadNetwork(roads, signal, drivingOnly ? nearest : null), known()];
       const search = await network;
       if (cancelled()) return;
       const { pose, flight } = read();
@@ -549,8 +649,8 @@ export function createAtlas({
         return;
       }
       route = { ...next, name: target.name, target, destination };
-      if (timed) route.trial = startTrial(cityKey, route, pose);
-      onRoute(route.points);
+      if (timed) route.trial = startTrial(cityKey, route, pose, records);
+      onRoute(route.points, route.rises);
       showGuide(target.name, metres(route.remaining[0]) + " to go");
       status.textContent = "Route to " + target.name;
       paint();
@@ -584,7 +684,7 @@ export function createAtlas({
         const [outbound, inbound] = selectedRunways();
         depart(op, op === "fly" ? outbound : inbound, Number(aircraft.value));
       }
-      if (op === "cruise" && inBounds(selected)) {
+      if (!drivingOnly && op === "cruise" && inBounds(selected)) {
         const bearing = selected.custom ? null : data.flyoverHeadings?.[selected.name];
         const heading = bearing ?? p?.heading ?? 0;
         // give small landmarks room to appear beyond the nose of the plane.
@@ -601,7 +701,7 @@ export function createAtlas({
         const start = !selected.custom && data.driveStarts?.[selected.name];
         if (start) return depart("drive", ...start);
         const road = selected.airport || selected.custom ? access : arrival(access);
-        depart("drive", road.x, road.z, road.heading);
+        depart("drive", road.x, road.z, road.heading, ...(road.highway ? [road.highway] : []));
       }
       if ((op === "route" || op === "trial") && access) {
         toggle(false);
@@ -629,7 +729,7 @@ export function createAtlas({
     (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (
-        ((event.code === "KeyO" && !event.shiftKey) || (event.code === "KeyM" && panel.open)) &&
+        ((!drivingOnly && event.code === "KeyO" && !event.shiftKey) || (event.code === "KeyM" && panel.open)) &&
         (panel.open || world.contains(event.target) || event.target === document.body)
       ) {
         if (!event.repeat) toggle();

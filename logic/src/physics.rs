@@ -252,7 +252,11 @@ impl Driver {
     }
 
     pub(crate) fn can_arrive(&self, point: Vec2, heading: f32, highway: u8) -> bool {
-        if !self.visit.room.is_empty() || !in_district(point) {
+        let [north, east, south, west] = driving_bounds();
+        if !self.visit.room.is_empty()
+            || !(north..south).contains(&point.x)
+            || !(east..west).contains(&point.y)
+        {
             return false;
         }
         if highway != 0 {
@@ -756,14 +760,10 @@ fn segment_delta(point: Vec2, a: Vec2, b: Vec2) -> Vec2 {
 }
 
 fn driving_bounds() -> [f32; 4] {
-    if super::location::REGIONAL {
-        super::airports::BOUNDS
-    } else {
-        BOUNDS
-    }
+    super::location::DRIVING_BOUNDS
 }
 
-fn in_district(p: Vec2) -> bool {
+pub(crate) fn in_district(p: Vec2) -> bool {
     p.x >= BOUNDS[0] && p.y >= BOUNDS[1] && p.x <= BOUNDS[2] && p.y <= BOUNDS[3]
 }
 
