@@ -230,12 +230,18 @@ try {
       return Math.hypot(a - x, b - z) < .3;
     }, point, { timeout: 3000 });
   }
-  await placeCar(route.gates[0]);
-  await placeCar(route.gates[1]);
+  async function passGate(index) {
+    // the simulation publishes the pose before the race has credited the gate.
+    await placeCar(route.gates[index]);
+    const count = (index + 1) + " / " + route.gates.length + " gates";
+    await timer.locator("small").filter({ hasText: count }).waitFor({ timeout: 3000 });
+  }
+  await passGate(0);
+  await passGate(1);
   await placeCar(229);
   await call.filter({ hasText: /Left\s*71 m/ }).waitFor({ timeout: 3000 });
   await shot("tower-left");
-  await placeCar(route.gates[2]);
+  await passGate(2);
   await placeCar(365);
   await call.filter({ hasText: /Right\s*87 m/ }).waitFor({ timeout: 3000 });
   await shot("tower-right");
