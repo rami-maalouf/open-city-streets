@@ -10,7 +10,7 @@ export const approaches = [
 ];
 
 export function highwaySigns(scene) {
-  const steel = new T.MeshStandardMaterial({ color: 0x91a0a9, roughness: 0.46, metalness: 0.59 });
+  const steel = new T.MeshStandardMaterial({ color: 0x969b9c, roughness: 0.62, metalness: 0.35 });
   const posts = [];
   for (const [i, lane] of carriageways.entries()) {
     for (const index of [1, Math.floor(lane.length / 2), lane.length - 62]) {
@@ -46,11 +46,14 @@ export function highwaySigns(scene) {
       sign.position.set(0, 6.1, 0.1);
       group.add(sign);
       group.updateMatrix();
-      const bar = (w, h, d, a, b) =>
-        posts.push(new T.BoxGeometry(w, h, d).translate(a, b, 0).applyMatrix4(group.matrix));
+      const bar = (w, h, d, a, b, c = 0) =>
+        posts.push(new T.BoxGeometry(w, h, d).translate(a, b, c).applyMatrix4(group.matrix));
       bar(6.63, 2.23, 0.14, 0, 6.1);
       bar(width * 2, 0.16, 0.22, 0, 5.34);
       for (const side of [-1, 1]) bar(0.18, 5.4, 0.18, side * (width - 0.1), 2.7);
+      // who comes the other way sees the rails that hold the sheet.
+      for (const high of [5.35, 6.1, 6.85]) bar(6.5, 0.1, 0.1, 0, high, -0.12);
+      for (const side of [-1, 1]) bar(0.14, 2.3, 0.14, side * 1.9, 6.15, -0.22);
       scene.add(group);
     }
   }
