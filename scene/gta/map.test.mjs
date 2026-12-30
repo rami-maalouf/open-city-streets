@@ -7,8 +7,10 @@ import { readTerrain } from "../../deck/gta/terrain.js";
 import { through } from "../../deck/gta/through.js";
 import { roadArrival } from "../../deck/road-arrival.js";
 import { carriageways } from "../../deck/carriageways.js";
+import { streetMap } from "../../deck/street-map.js";
 import { city, district } from "../../hosting/neighborhood.js";
-import { readSurvey, sortChunks } from "../editions/world/region-survey.js";
+import { lampLayout } from "../editions/world/lamp-layout.js";
+import { cell, key, readSurvey, sortChunks } from "../editions/world/region-survey.js";
 import { bundle } from "./vendor.mjs";
 
 const bytes = async (name) => Bun.gunzipSync(await Bun.file(join(import.meta.dir, "../../deck/gta", name)).bytes());
@@ -28,6 +30,52 @@ const mac = "McMaster University",
 
 test("toronto ships the same regional renderer as the other editions", async () => {
   for (const [name, text] of await bundle()) expect((await Bun.file(name).text()) === text, name).toBe(true);
+});
+
+function detailedStreets() {
+  const local = roadIndex(data, height, sorted), links = new Set(data.centres.flatMap((town) => town.links));
+  local.neighborhoods = { replaces: () => false, paves: (r) => links.has(r) && !roads.at(r)[2] && !roads.at(r)[5] };
+  return local;
+}
+
+test("the new lane at the brampton stop is road under the wheels as well as in the picture", () => {
+  const local = detailedStreets();
+  const { r, k, length, name } = local.nearest(-5055, 29631);
+  expect(name).toBe("Queen Street East");
+  const [a, b, c, d] = roads.at(r)[4].slice(k, k + 4), u = (c - a) / length, v = (d - b) / length;
+  const i = cellOf(c), j = cellOf(d), map = streetMap();
+  map.add(i, j, local.streetRows(i, j));
+  const ground = groundPlan(data, local)(i, j);
+  // the simulation tests a point against a list of segments with round ends.
+  function drive(along, side, paved) {
+    const x = c - along * u - side * v, z = d - along * v + side * u;
+    const pose = { x, z, heading: Math.atan2(u, -v) };
+    local.position(pose);
+    expect(map.at(x, z).kerb > 0).toBe(paved);
+    expect(pose.roadY - height(x, z) < 0.2).toBe(paved);
+    expect(ground.roads.some(([a, b, c, d, half]) => {
+      const dx = c - a, dz = d - b;
+      const t = Math.min(1, Math.max(0, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - a - t * dx, z - b - t * dz) <= half;
+    })).toBe(paved);
+  }
+  for (const side of [-1, 1]) {
+    drive(10, side * 5.6, true);
+    drive(10, side * 6.7, false);
+    drive(22, side * 5.6, false);
+  }
+  expect(cells(data, local, height)(i, j).length).toBeGreaterThan(0);
+});
+
+test("corporate drive keeps its outer kerb and lamp clear of both carriageways", () => {
+  const local = detailedStreets(), point = local.nearest(-15339.84, -10995.94);
+  expect(point.name).toBe("Corporate Drive");
+  const { r, k, x, z } = point;
+  expect(local.pavement(r, k).median).toEqual(new Set([-1]));
+  const lamps = lampLayout(data, local, height)(local.chunks.get(key(cell(x), cell(z))));
+  const positions = lamps.map(({ x, z }) => local.nearest(x, z)).filter((p) => p.r === r && p.k === k && p.shoulder > 0);
+  expect(positions.length).toBeGreaterThan(0);
+  for (const p of positions) expect(p.distance - p.width / 2 - p.shoulder).toBeCloseTo(0.39);
 });
 
 test("the fast worker index places every road and building in the same squares as the simulation", async () => {

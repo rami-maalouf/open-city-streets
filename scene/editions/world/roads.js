@@ -4,9 +4,9 @@ import * as T from "./three.js";
 import { farHouses } from "./far-houses.js";
 import { place } from "./location.js";
 import { createGrowth, whole } from "./pace.js";
-import { depth, pavements, topAt } from "./pavements.js";
+import { depth, pavementPlan, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
-import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street-map.js";
+import { byCell, cellSize, deckOf, extraWidth, numberOf, pointKey, roadRows } from "./street-map.js";
 import { cell, chunkMap, joinSurvey, key, lotsOf, partsOf, settle, sortChunks, tile } from "./region-survey.js";
 import { createDecks, lifted, parapet, roofed, tones } from "./decks.js";
 import { inTown } from "./lamp-layout.js";
@@ -50,7 +50,11 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     return slopes.get(r);
   }
   // a strip of the country beyond the city, see strips.js.
-  const join = (strip) => joinSurvey(chunks, data, strip, place.customBuilding);
+  const joints = new Map();
+  const join = (strip) => {
+    joints.clear();
+    return joinSurvey(chunks, data, strip, place.customBuilding);
+  };
   // the pieces of road that leave a point. each one is in the lists of the chunks at both its ends.
   const points = new Map();
   function armsAt(x, z) {
@@ -68,6 +72,61 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       }
     }
     return known.get(pointKey(x, z)) ?? [];
+  }
+  // the same junction can be seen from two chunks. use all its arms on this level.
+  function pavementArms(x, z) {
+    const arms = [];
+    for (const { r, k, at, to } of armsAt(x, z)) {
+      const [, width, layer, , p, up] = roads.at(r);
+      if (layer) continue;
+      const angle = Math.atan2(p[to + 1] - p[at + 1], p[to] - p[at]);
+      arms.push({ r, k, half: width / 2, angle, paved: index.neighborhoods.paves(r, k), raised: !!up });
+    }
+    return arms;
+  }
+  function pavement(r, k) {
+    if (!index.neighborhoods?.paves?.(r, k)) return;
+    const id = r * 65536 + k;
+    if (!joints.has(id)) {
+      if (joints.size > 2000) joints.clear();
+      const [name, width, , one, p] = roads.at(r), line = p.slice(k, k + 4);
+      const plan = pavementPlan(pavementArms, [r, k], line);
+      if (one && name) plan.median = median(r, line, name, width / 2 + plan.reach);
+      joints.set(id, plan);
+    }
+    return joints.get(id);
+  }
+  // two carriageways can run closer than the depth of one pavement. a raised
+  // sidewalk between them would stand in the other lanes. leave that side flat.
+  function median(r, [a, b, c, d], name, half) {
+    const length = Math.hypot(c - a, d - b), u = (c - a) / length, v = (d - b) / length;
+    const margin = half + depth + 16;
+    let sides;
+    for (let i = cell(Math.min(a, c) - margin); i <= cell(Math.max(a, c) + margin); i++)
+      for (let j = cell(Math.min(b, d) - margin); j <= cell(Math.max(b, d) + margin); j++) {
+        const refs = chunks.get(key(i, j))?.refs;
+        if (!refs) continue;
+        for (let n = 0; n < refs.length; n += 2) {
+          if (refs[n] === r) continue;
+          const [other, width, layer, one, p, up] = roads.at(refs[n]);
+          if (!one || layer || up) continue;
+          const k = refs[n + 1], x = p[k] - a, z = p[k + 1] - b, dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+          const at = x * u + z * v, along = dx * u + dz * v;
+          if (Math.abs(along) < 0.85 * Math.hypot(dx, dz)) continue;
+          const from = Math.max(0, Math.min(at, at + along)), to = Math.min(length, Math.max(at, at + along));
+          if (from >= to) continue;
+          const aside = (s) => z * u - x * v + ((s - at) / along) * (dz * u - dx * v);
+          const middle = aside((from + to) / 2);
+          // a differently named slip road counts only where its lanes overlap.
+          const gap = (name === other ? Math.min(Math.abs(aside(from)), Math.abs(aside(to))) - depth : Math.abs(middle)) - width / 2;
+          if (gap < half) (sides ??= new Set()).add(Math.sign(middle));
+        }
+      }
+    return sides;
+  }
+  function widening(r, k, right, along, length) {
+    const joint = pavement(r, k);
+    return joint?.reach ? extraWidth(joint.extra[+right], along, length) : 0;
   }
   // the curves in the heights of a road: for each of its points how far the curve reaches to both sides, and its strength. where
   // more than two pieces of road meet, all of them need the same height, so there is no curve.
@@ -149,7 +208,11 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
             if (turned) score += (1 - Math.abs(sin * dx - cos * dz) / Math.sqrt(sq)) * road[1] * road[1];
             if (score >= best) continue;
             if (stood) {
-              if (away > (road[1] / 2 + 0.7) ** 2) score += beside * beside;
+              const edge = road[1] / 2 + 0.7;
+              if (away > edge * edge) {
+                const length = Math.sqrt(sq), right = (z - p[at + 1]) * dx > (x - p[at]) * dz;
+                if (away > (edge + widening(refs[a], at, right, along * length, length)) ** 2) score += beside * beside;
+              }
               if (score >= best) continue;
               if (apart(stood, refs[a], at, along, p[at] + along * dx, p[at + 1] + along * dz)) score += above * above;
               if (score >= best) continue;
@@ -174,7 +237,8 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       };
     const [name, width, layer, , p] = roads.at(r), dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
     const u = p[k] + t * dx, v = p[k + 1] + t * dz;
-    const shoulder = openRoad(roads.at(r), v) ? shoulders[+((z - v) * dx > (x - u) * dz)] : 0;
+    const right = (z - v) * dx > (x - u) * dz, length = Math.hypot(dx, dz);
+    const shoulder = openRoad(roads.at(r), v) ? shoulders[+right] : widening(r, k, right, t * length, length);
     return {
       x: u,
       z: v,
@@ -183,7 +247,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       shoulder,
       layer,
       heading: Math.atan2(dx, -dz),
-      length: Math.hypot(dx, dz),
+      length,
       distance: Math.hypot(x - u, z - v),
       rise: rise(r, k, t, x, z),
       r,
@@ -230,8 +294,9 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     return known.get(id)(x, z);
   }
   // how high the road, its pavement or the ground beside them stands at a place.
-  function level({ r, k, distance, width, shoulder = 0, rise }, x, z) {
-    const paved = index.neighborhoods?.paves?.(r, k), beside = distance - width / 2 - shoulder;
+  function level({ r, k, distance, width, shoulder = 0, rise, heading, x: u, z: v }, x, z) {
+    const plan = pavement(r, k), beside = distance - width / 2 - shoulder;
+    const paved = plan && !plan.median?.has(Math.sign((x - u) * Math.cos(heading) + (z - v) * Math.sin(heading)));
     if (beside < (paved ? 0 : 0.7)) return paving({ r, k }, x, z);
     const [, , layer, , , , banks] = roads.at(r) ?? [];
     return height(x, z) + (banks && !layer ? Math.max(0, rise - (beside - 0.7) / slope) : paved && beside < depth ? topAt(beside) : 0);
@@ -338,38 +403,16 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       for (let k = 2; k <= from; k += 2) start += Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]);
       for (let k = from; k <= to + 2; k += 2) points.push([p[k], p[k + 1]]);
       const highway = !!one && layer >= 0 && isFreeway(name);
-      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer), kind: index.neighborhoods?.groundOf?.(r) };
+      const widen = (i) => pavement(r, from + i * 2)?.extra;
+      return { name: name || r, width, one: !!one, points, start, number: numberOf([p]), highway, deck: deckOf(layer), kind: index.neighborhoods?.groundOf?.(r), widen };
     });
     const rows = roadRows(parts, kinds(height), true).filter(([a, b, c, d]) => gap((a + c) / 2, (b + d) / 2) >= -1);
     return byCell(rows).get(i + "," + j) ?? [];
   }
   const shoulder = (r, z, right) => (openRoad(roads.at(r), z) ? shoulders[+right] : 0);
-  const index = { chunks, gap, nearest, rise, surface, plunges, grain, paving, shoulder, position, streetRows, within, join, lengthsOf };
+  const index = { chunks, gap, nearest, rise, surface, plunges, grain, paving, pavement, widening, shoulder, position, streetRows, within, join, lengthsOf };
   index.decks = createDecks(index, roads, height);
   return index;
-}
-
-// the streets that leave a point on the ground, for the corners of their pavements. a street
-// is in the lists of the chunks at both its ends.
-function meetings({ chunks, neighborhoods }, roads) {
-  const known = new Map();
-  return (x, z) => {
-    const id = key(cell(x), cell(z));
-    if (!known.has(id)) {
-      const points = new Map(), refs = chunks.get(id).refs;
-      known.set(id, points);
-      for (let n = 0; n < refs.length; n += 2) {
-        const [r, k] = [refs[n], refs[n + 1]], [, width, layer, , p] = roads.at(r);
-        if (layer) continue;
-        for (const [at, to] of [[k, k + 2], [k + 2, k]]) {
-          const name = pointKey(p[at], p[at + 1]), arm = { r, k, half: width / 2, angle: Math.atan2(p[to + 1] - p[at + 1], p[to] - p[at]), paved: neighborhoods.paves(r, k) };
-          if (points.has(name)) points.get(name).push(arm);
-          else points.set(name, [arm]);
-        }
-      }
-    }
-    return known.get(id).get(pointKey(x, z));
-  };
 }
 
 // shade asks for a new picture of the shadows.
@@ -478,7 +521,7 @@ export function createRoads(scene, data, height, index, maps, shade) {
       // where the ground is open above a road that goes down to a tunnel.
       holes = [];
     // inset is where the corners of a pavement take the place of its kerbs.
-    function* segment(r, k, p, width, layer, one, inset) {
+    function* segment(r, k, p, width, layer, one, inset, extra) {
       const x = p[k],
         z = p[k + 1],
         dx = p[k + 2] - x,
@@ -490,6 +533,7 @@ export function createRoads(scene, data, height, index, maps, shade) {
       const name = !trail && data.roads.at(r)[0];
       const freeway = !trail && fast(data.roads.at(r)), [count, fine] = trail ? [Math.ceil(length / 10), 1] : index.grain(r, k);
       const open = freeway && openRoad(data.roads.at(r), z), banks = !trail && data.roads.at(r)[6];
+      const widens = extra && (extra[0] || extra[1]);
       // a road in the fields has no pavement, only gravel.
       const rural = !freeway && !trail && !!place.openLand?.(z) && !inTown(index, x, z);
       // a wall below the road, from one side to the other.
@@ -646,7 +690,15 @@ export function createRoads(scene, data, height, index, maps, shade) {
           }
           continue;
         }
-        for (const side of [-1, 1]) strip(side * w, side * (w + 0.68), 0.13, [0, 1, deck]);
+        for (const side of [-1, 1]) {
+          const code = widens && extra[+(side > 0)];
+          const from = extraWidth(code, t * length, length), to = extraWidth(code, u * length, length);
+          if (from || to) {
+            // carry the same apron under the receding kerb. the shader draws asphalt up to it.
+            const a = side * w, b = side * (w + from + 0.68), c = side * (w + to + 0.68);
+            quad(edge(t, a, 0.13), edge(t, b, 0.13), edge(u, c, 0.13), edge(u, a, 0.13), [0, 1, deck]);
+          } else strip(side * w, side * (w + 0.68), 0.13, [0, 1, deck]);
+        }
         if (index.plunges(data.roads.at(r))) {
           for (const side of [-1, 1]) strip(side * (w + 0.6), side * (w + 0.6), 0.1, wall, 5.6);
           if (rise(r, k, t) < -4.8) strip(-w - 0.6, w + 0.6, 5.55, wall);
@@ -657,7 +709,15 @@ export function createRoads(scene, data, height, index, maps, shade) {
       const p = trail.flat();
       for (let k = 0; k < p.length - 2; k += 2) yield* segment(0, k, p, 0.58, 0, 0);
     } else {
-      const paves = index.neighborhoods?.paves, pave = paves && pavements(height, meetings(index, data.roads));
+      const pave = pavements(height);
+      // cover the circular end that the street map already counts as road.
+      // it sits just below the strips, so only the gaps between them show.
+      function apron({ x, z, arm }) {
+        const point = (x, z) => [x, height(x, z) + 0.095, z];
+        const center = point(x, z), radius = arm.half + 0.68;
+        const rim = (i) => point(x + radius * Math.cos(i * Math.PI / 8), z + radius * Math.sin(i * Math.PI / 8));
+        for (let i = 0; i < 16; i += 2) quad(center, rim(i), rim(i + 1), rim(i + 2), [0, 1, 0]);
+      }
       const face = (a, b, c, d) => {
         for (const [x, y, z, up] of [a, b, c, a, c, d]) {
           points.push(x, y, z);
@@ -672,7 +732,12 @@ export function createRoads(scene, data, height, index, maps, shade) {
           continue;
         if (index.highways?.replaces?.(r, k) || index.neighborhoods?.replaces(r, k)) continue;
         if (lifted(data.roads.at(r), k)) holes.push(...(yield* index.decks.lay(r, k, off.quad)));
-        else yield* segment(r, k, p, width, layer, one, paves?.(r, k) && pave([r, k], p.slice(k, k + 4), width / 2, face));
+        else {
+          const joint = index.pavement(r, k);
+          if (joint) for (const end of joint.ends) if (end.cap) apron(end);
+          const inset = joint && pave([r, k], p.slice(k, k + 4), width / 2, face, joint);
+          yield* segment(r, k, p, width, layer, one, inset, joint?.extra);
+        }
         yield;
       }
     }
