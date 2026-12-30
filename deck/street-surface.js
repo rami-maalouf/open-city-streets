@@ -74,7 +74,7 @@ export const cities = {
     ],
   },
   "beirut-drive": {
-    old: [0.15, 0.141, 0.126], grit: 0.45, polish: 0.22, cracks: 0.75, slab: 4,
+    old: [0.15, 0.141, 0.126], grit: 0.45, polish: 0.22, cracks: 0.5, slab: 4,
     kinds: { Monot: "setts" },
     dash: [3, 9], quiet: 9.5, bars: [0.5, 1], yellow: [0.6, 0.4, 0.09],
     kerb: { wide: 0.2, tone: [0.325, 0.298, 0.25] },
@@ -126,7 +126,7 @@ export const cities = {
     ],
   },
   "calgary-drive": {
-    old: [0.111, 0.106, 0.098], grit: 1.15, polish: 0.12, cracks: 1, slab: 5,
+    old: [0.111, 0.106, 0.098], grit: 1.15, polish: 0.12, cracks: 0.6, slab: 5,
     dash: [3, 9], quiet: 9.5, bars: [0.6, 1.2], yellow: [0.63, 0.34, 0.035],
     gutter: 0.5,
     kerb: { wide: 0.16, tone: [0.29, 0.277, 0.254] },

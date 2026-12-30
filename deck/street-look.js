@@ -280,7 +280,7 @@ export function roadLook(city) {
     // fine cracks open where a section is old and tired.
     float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
     // a road breaks in places, and first where the tyres press on it.
-    tired *= .2 + .8 * smoothstep(.42, .62, wear.b + .14 * bands);
+    tired *= .08 + .92 * smoothstep(.5, .72, wear.b + .14 * bands);
     float crack = wear.r * tired * ${num(cracks)} * (highway ? .5 : 1.);
     colour *= 1. - .8 * crack;
     colour *= 1. - .5 * joint;
