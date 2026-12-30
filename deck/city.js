@@ -295,6 +295,7 @@ function mount(world) {
   quickMenu(world, view, {
     ...dialogs,
     online: () => !!online,
+    raceActions: () => races?.onCourse ? races.raceKey : null,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
     past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
@@ -933,8 +934,8 @@ function mount(world) {
       }
       if (e.code === "KeyR" && !flight) {
         if (map.ariaExpanded === "true") toggleMap();
-        clock.close();
-        races.toggle();
+        e.preventDefault();
+        if (!races.raceKey(e.shiftKey)) races.toggle();
         return;
       }
       if (races.open) {

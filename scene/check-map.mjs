@@ -99,6 +99,9 @@ export async function dropPin(page, road, regional) {
     await page.mouse.down();
     try {
       await page.mouse.move(x + du, y + dv, { steps: 6 });
+      const [opacity, animations] = await open.evaluate((el) => [getComputedStyle(el).opacity, el.getAnimations().length]);
+      assert.equal(opacity, "1", "drag dimmed map");
+      assert.equal(animations, 0, "drag animated map opacity");
     } finally {
       await page.mouse.up();
     }

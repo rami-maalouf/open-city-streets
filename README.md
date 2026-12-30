@@ -163,7 +163,9 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
 | Shift+M or fit map | Zoom out to the entire region on the same map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
-| R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
+| Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. R opens this menu outside races and time trials. |
+| R during a race or time trial | Return to the last gate you passed, facing forward. Before the first gate you return to the start. The clock keeps running. |
+| Shift+R | Restart the same race or time trial from the beginning with the same difficulty. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
 On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
@@ -363,6 +365,8 @@ Steer briefly into a slide to help the rear regain grip. On dry pavement the rea
 Press **M** to open the map. Select a numbered pin or a name under **Races** or **Jobs**. Choose **Set GPS** to drive there, or start from the event card. Slow down near a start and press **Enter** or tap the prompt to see its details. Hold **W** during the three-second countdown to launch on green.
 
 Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The eight street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
+
+In street races, follow the mint line and raised arrows. The cue under the timer shows which way to turn and the distance to the junction. Look for the yellow chevrons above that junction. If you miss a gate, press **R** to recover or **Shift+R** to start over. Both actions are also in **Menu** during races and solo time trials.
 
 Choose **08 Tower Loop** to race [Smit Patel’s Toronto street circuit](https://smitpatel.xyz/toronto-f1) at 11 pm in the rain. Each lap follows 4.57 km of the game's roads. Start on Front Street, duck under the tracks on York, then follow Lake Shore to the hairpin at Dan Leckie Way. Turn up Rees toward the CN Tower and come back over the Blue Jays Way bridge. The finish screen shows both lap times. Choose **Drive** to remove the temporary barriers and return to your previous time and weather.
 
