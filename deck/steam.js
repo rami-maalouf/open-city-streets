@@ -1,5 +1,5 @@
 // the steam under new york. it comes out of some covers in the road and of the striped pipes that lead it over the
-// heads of the people, and the wind takes it along the street.
+// heads of the people, and the wind takes it along the street. a little of the same rises from the food carts.
 //
 // the covers are those that the road draws, so nothing about them is in the files of the map. the graphics card moves
 // the puffs: a plume is one set of small clouds that never changes, and only the list of the places does.
@@ -7,7 +7,7 @@ import { light } from "./air.js";
 import { cellDistance, cellOf } from "./cells.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
-import { polesLike } from "./props.js";
+import { furniture, polesLike } from "./props.js";
 import { dice } from "./street-map.js";
 import { cities, coversOn } from "./street-surface.js";
 import { canvasMap } from "./surfaces.js";
@@ -19,6 +19,8 @@ import { wind } from "./wind.js";
 const leaks = 6;
 // the mouth of a pipe, in metres above the road. deck/poles.js draws it.
 export const mouth = 3.5;
+// the hot plate of a cart, see deck/furniture.js.
+const grill = 1.6;
 const reach = mobile ? 150 : 260, most = mobile ? 8 : 20, puffs = mobile ? 10 : 16;
 // so many puffs leave a mouth in one turn of the clock of the wind, see deck/wind.js.
 const turns = 180 / (200 * Math.PI);
@@ -94,7 +96,10 @@ export function raiseSteam(parent, ways, life, broken, texture = canvasMap) {
   parent.add(mesh);
   life.use({
     add(cell) {
-      const list = polesLike(cell, "stack").map((i) => [cell.props.id[i], cell.props.x[i], cell.props.z[i]]);
+      const { props } = cell, row = (i, ...how) => [props?.id[i], props?.x[i], props?.z[i], ...how];
+      // a pipe that lies on the road leaves a hole behind, and a cart that lies there cooks no more.
+      const list = polesLike(cell, "stack").map((i) => row(i, mouth, 1.5, 1.2));
+      for (let i = 0; i < (props?.count ?? 0); i++) if (furniture[props.kind[i]] === "cart") list.push(row(i, grill, 0.34, 0));
       if (!list.length) return;
       pipes.set(cell, list);
       eye.x = Infinity;
@@ -106,8 +111,7 @@ export function raiseSteam(parent, ways, life, broken, texture = canvasMap) {
   let fallen = 0;
   function gather() {
     const vents = [];
-    // a pipe that lies on the road leaves a hole behind.
-    for (const list of pipes.values()) for (const [id, x, z] of list) vents.push(broken.has(id) ? [x, 0, z, 1.2] : [x, mouth, z, 1.5]);
+    for (const list of pipes.values()) for (const [id, x, z, high, strong, left] of list) vents.push(broken.has(id) ? [x, 0, z, left] : [x, high, z, strong]);
     for (const key of covers.keys()) if (cellDistance(...key.split(",").map(Number), eye.x, eye.z) > reach) covers.delete(key);
     let whole = true;
     for (let i = cellOf(eye.x - reach); i <= cellOf(eye.x + reach); i++) for (let j = cellOf(eye.z - reach); j <= cellOf(eye.z + reach); j++) {
