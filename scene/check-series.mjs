@@ -212,6 +212,7 @@ try {
   await start(events.find(c => c.id === "tower"));
   assert.equal(await page.locator(".daylight span").textContent(), "23:00");
   assert.equal(await page.getByTestId("road-weather").inputValue(), "rain");
+  await page.locator(".lights-out").filter({ hasText: /^2$/ }).waitFor({ timeout: 2500 });
   await shot("tower-grid");
   await page.keyboard.press("r");
   await page.locator(".event-picker .cruise").click();
