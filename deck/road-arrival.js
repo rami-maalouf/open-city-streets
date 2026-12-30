@@ -28,9 +28,9 @@ function distance2(e, x, z) {
   return square(x - e.x - s * e.dx, z - e.z - s * e.dz);
 }
 
-// the gardiner is a separate collision surface over lake shore. only select
-// the elevated deck on a direct hit, then keep both axles inside the ramps.
-function highwayArrival(lanes, x, z) {
+// the expressways have separate collision surfaces. only select a deck
+// on a direct hit, then keep both axles inside its ends.
+function highwayArrival(lanes, x, z, labels) {
   let best;
   for (const [index, lane] of lanes.entries()) {
     for (let i = 1; i < lane.length; i++) {
@@ -51,7 +51,7 @@ function highwayArrival(lanes, x, z) {
           z: v,
           heading: Math.atan2(e.dx, -e.dz),
           distance,
-          name: index ? "Gardiner W" : "Gardiner E",
+          name: labels?.[index] ?? (index ? "Gardiner W" : "Gardiner E"),
           highway: index + 1,
         };
     }
@@ -61,11 +61,11 @@ function highwayArrival(lanes, x, z) {
 
 // life needs the streets around the place, see arrivalBox. lanes are those of a motorway on
 // pillars. there is no answer where no car fits.
-export function roadArrival({ x, z }, life, bounds, lanes = []) {
+export function roadArrival({ x, z }, life, bounds, lanes = [], labels) {
   const [north, east, south, west] = bounds;
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   if (x < north - range || x > south + range || z < east - range || z > west + range) return null;
-  const elevated = highwayArrival(lanes, x, z);
+  const elevated = highwayArrival(lanes, x, z, labels);
   if (elevated) return elevated;
   const cells = life.over(...arrivalBox({ x, z })), circles = [];
   // the cars at the kerb stand where the map has them until somebody moves them.

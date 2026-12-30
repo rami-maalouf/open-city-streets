@@ -109,6 +109,10 @@ async function assemble({
   for (const [r, heights] of data.rises) network.at(r).push(heights);
   const { height, cover } = readTerrain(data, grid);
   const roads = roadIndex(data, height, chunks);
+  // the separate downtown decks supply their own rails, lamps and pavement.
+  // retain these roads in the graph for directions and grade queries.
+  const decks = new Set(data.throughRoads);
+  roads.highways = { replaces: (road) => decks.has(road) };
   const group = new T.Group();
   group.name = "greater toronto";
   group.visible = false;

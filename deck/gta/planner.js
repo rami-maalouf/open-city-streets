@@ -1,5 +1,8 @@
 import { directory } from "./directory.js";
 import { chartLabels, chartMarks, destinations, drawDestinations } from "./chart.js";
+import { carriageways } from "../carriageways.js";
+import { through } from "./through.js";
+import { buildExpressways, drawExpressways } from "./expressways.js";
 
 const places = directory.places.map(([name, x, z]) => ({ name, x, z }));
 const byName = new Map(places.map((p) => [p.name, p]));
@@ -7,6 +10,10 @@ const { bounds, shortcuts, placeViews, placeNotes, overviewLabels, credit } = di
 
 export const gtaMap = {
   bounds,
+  lanes: [...carriageways, ...through.map((road) => road.points)],
+  directions: ["Gardiner E", "Gardiner W", ...through.map((road) => road.label)],
+  buildExpressways,
+  drawExpressways,
   load: (options) => import("./map.js").then(({ load }) => load(options)),
   planner,
 };

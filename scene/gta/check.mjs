@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "../../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { through } from "../../deck/gta/through.js";
 import { readSurvey } from "../editions/world/region-survey.js";
 
 const base = "http://127.0.0.1:" + (process.argv[2] || 8765) + "/";
@@ -110,13 +111,13 @@ async function check(touch) {
   }
   // position a car on a known piece of road through the regular drive command.
   // no simulation state or scenery responses are replaced.
-  async function start(x, z, h) {
+  async function start(x, z, h, layer = 0) {
     await page.evaluate(
-      async ([x, z, h]) => {
+      async ([x, z, h, layer]) => {
         const { journey } = await import("/deck/drive-controls.js");
-        journey("drive", x, z, h);
+        journey("drive", x, z, h, layer);
       },
-      [x, z, h],
+      [x, z, h, layer],
     );
     await arrived(x, z);
   }
@@ -303,6 +304,24 @@ async function check(touch) {
       ]);
       assert.ok(Math.abs((await pose())[0] - 19010) < 5);
       console.log("walked through University Hall and up to Dana Porter Library");
+      // enter from the regional road, then test the far end independently.
+      // driving the whole crossing on a single steering input would hit a rail.
+      for (const [i, { label, points }] of through.entries()) {
+        const id = i + 3;
+        const [[x, z], [u, v]] = points;
+        await start(x + 3 * (x - u), z + 3 * (z - v), Math.atan2(u - x, z - v));
+        await move("w", (lane) => document.querySelector('[data-testid="highway"]').textContent.startsWith(lane), id + ",");
+        await page.waitForFunction(
+          (name) => document.querySelector(".road-view .atlas .street").textContent === name,
+          label,
+        );
+        await shot("join-" + label.toLowerCase().replace(" ", "-"));
+        const [a, b] = points.at(-5), [c, d] = points.at(-4);
+        await start(a, b, Math.atan2(c - a, b - d), id);
+        assert.ok((await page.getByTestId("highway").textContent()).startsWith(id + ","));
+        await move("w", () => !document.querySelector('[data-testid="highway"]').textContent);
+        console.log("entered and left", label);
+      }
       await start(33684, 35445, 2.53421);
       await open();
       await choose(0);
@@ -320,12 +339,12 @@ async function check(touch) {
       await load();
       const before = requests;
       await start(-7860, 628.6, -1.719);
-      const through = ([x, sign]) =>
+      const pastX = ([x, sign]) =>
         sign * (Number(document.querySelector('[data-testid="city-pose"]').textContent.split(",")[0]) - x) > 0;
-      await move("w", through, [-7912, -1]);
+      await move("w", pastX, [-7912, -1]);
       assert.equal(requests, before + 1);
       await shot("yonge-north");
-      await move("s", through, [-7880, 1]);
+      await move("s", pastX, [-7880, 1]);
       console.log("crossed the district boundary both ways");
 
       // drop one survey request, then exercise the retry button on a cold map.

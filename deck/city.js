@@ -20,7 +20,7 @@ import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { supplyMap } from "./map-supply.js";
-import { streets, underShoe } from "./street-finish.js";
+import { airside, streets, underShoe } from "./street-finish.js";
 import { parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
@@ -1141,6 +1141,7 @@ function mount(world) {
     const [routes, cars, gt, garden, transitAssets, pace, region] = await opening.files;
     if (signal.aborted) return;
     if (place.flight && !place.regional) highwaySigns(scene);
+    place.regionMap?.buildExpressways(scene, maps, airside, city.lamps);
     const { life } = city;
     bounds = city.bounds;
     laying = streets(city.ways, life);
@@ -1224,7 +1225,8 @@ function mount(world) {
     // a clear lane near a point, or null. the streets there may have to load first.
     async function localArrival(point) {
       const streets = await city.survey.load(arrivalBox(point));
-      return roadArrival(point, streets, bounds, place.regional ? [] : carriageways);
+      const lanes = place.regional ? [] : place.regionMap?.lanes ?? carriageways;
+      return roadArrival(point, streets, bounds, lanes, place.regionMap?.directions);
     }
     const available = () =>
       !boat &&
