@@ -1,5 +1,6 @@
 // walk around the cn tower in the packaged game, with a mouse and keys, and again with fingers.
-// SHOTS=<folder> keeps pictures. ONLY=desktop or ONLY=touch runs one of the two.
+// a third run is a low phone of somebody who wants less motion.
+// SHOTS=<folder> keeps pictures. ONLY=desktop, ONLY=touch or ONLY=calm runs one of them.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
@@ -15,6 +16,12 @@ async function check(touch) {
   const page = await context.newPage(), key = page.keyboard, el = (selector) => page.locator(selector);
   const press = (selector) => (touch ? el(selector).tap() : el(selector).click());
   page.setDefaultTimeout(20000);
+  // a gamepad that the check holds.
+  if (!touch) await page.addInitScript(() => {
+    window.pad = { id: "Test gamepad", index: 0, connected: false, mapping: "standard", timestamp: 0,
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    Object.defineProperty(navigator, "getGamepads", { value: () => (pad.connected ? [pad] : []) });
+  });
   if (touch) await page.addInitScript(() => {
     navigator.canShare = () => true;
     navigator.share = async ({ files }) => { window.shared = files[0]; };
@@ -173,6 +180,31 @@ async function check(touch) {
     await press(".quick-menu");
     await press('[data-item="tower"]');
     await outside();
+    // the walker on the second visit is the one of the first.
+    await press(".camera");
+    await el('.road-view[data-camera="outside"]').waitFor();
+    await shot("second");
+    await press(".camera");
+    // a stick to the side walks. up does not tip anybody over the edge, and a does.
+    const stick = (x, y, a = false) => page.evaluate(([x, y, a]) => {
+      pad.connected = true;
+      pad.timestamp = performance.now();
+      pad.axes = [x, y, 0, 0];
+      pad.buttons[0] = { pressed: a, value: +a };
+    }, [x, y, a]);
+    await stick(0, 0);
+    await page.waitForTimeout(300);
+    await stick(0, -1);
+    await page.waitForTimeout(900);
+    await lean(false);
+    const still = await heading();
+    await stick(1, 0);
+    await page.waitForFunction((old) => (+document.querySelector(".rim-compass").ariaLabel.match(/(\d+)°/)[1] - old + 360) % 360 >= 10, still);
+    await stick(0, 0, true);
+    await lean(true);
+    await stick(0, 0);
+    await lean(false);
+    await page.evaluate(() => { pad.connected = false; });
     await key.press("j");
     await gone();
   }
@@ -181,9 +213,41 @@ async function check(touch) {
   console.log(name, "passed");
 }
 
-const runs = process.env.ONLY ? [process.env.ONLY === "touch"] : [false, true];
+// whoever wants less motion does not ride up, and has every control at once.
+async function calm() {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const page = await context.newPage(), el = (selector) => page.locator(selector), errors = [];
+  page.setDefaultTimeout(20000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(url, { timeout: 60000 });
+  await el(".loading").waitFor({ state: "detached", timeout: 60000 });
+  await el(".quick-menu").tap();
+  await el('[data-item="tower"]').tap();
+  await el('[data-tower=""] .rim').waitFor();
+  await el(".rim-sight strong").filter({ hasText: "First Canadian Place" }).waitFor();
+  const boxes = [];
+  for (const part of [".rim-back", ".rim-compass", ".tools", ".rim-height", ".rim-walk", ".rim-extra"]) {
+    const box = await el(part).boundingBox();
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= 844 && box.y + box.height <= 390, part);
+    for (const [name, b] of boxes) assert(box.x >= b.x + b.width || b.x >= box.x + box.width || box.y >= b.y + b.height || b.y >= box.y + box.height, part + " covers " + name);
+    boxes.push([part, box]);
+  }
+  await page.waitForTimeout(600);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "calm-start.jpg"), type: "jpeg", quality: 90 });
+  await el(".rim-lean").tap();
+  await el('.rim-lean[aria-pressed="true"]').waitFor();
+  await page.waitForTimeout(600);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "calm-lean.jpg"), type: "jpeg", quality: 90 });
+  await el(".rim-back").tap();
+  await el("[data-tower]").waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+  await context.close();
+  console.log("calm passed");
+}
+
+const runs = { desktop: () => check(false), touch: () => check(true), calm };
 try {
-  await Promise.all(runs.map(check));
+  await Promise.all((process.env.ONLY ? [process.env.ONLY] : Object.keys(runs)).map((name) => runs[name]()));
 } finally {
   await browser.close();
 }

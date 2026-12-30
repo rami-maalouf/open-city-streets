@@ -13,20 +13,26 @@ const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
 // the ride up takes this many seconds. it is a surprise only once, so a later visit begins with its last part.
 const rise = 2.8, last = 0.9;
 let seenBefore = false;
+// the crowd on a stage keeps its pictures for as long as the game runs, so every visit takes the same stage.
+const stages = new WeakMap();
+function stageOf(renderer) {
+  if (!stages.has(renderer)) stages.set(renderer, { stage: new T.Group(), player: createPlayer(renderer, climber) });
+  return stages.get(renderer);
+}
 
 export function embark(kind, controls) {
   const { world, view, scene, camera, renderer, picture, airfield, airTraffic, lighting, weather, conditions,
     city, held, warmup, trees, parking, sound, focus, transit, walkers } = controls;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)"), touch = matchMedia("(pointer: coarse)").matches;
   const p = arrive();
-  const floor = createLedge(), gear = createGear(), player = createPlayer(renderer, climber), stage = new T.Group();
+  const floor = createLedge(), gear = createGear(), { stage, player } = stageOf(renderer);
   const previous = { far: camera.far, near: camera.near, fov: camera.fov };
   const cameraName = view.querySelector(".camera span");
   // the outside camera flies around the walker: how far to the side, how high and how far away.
   const orbit = { side: 0.95, up: 0.2, range: 8.5 };
   const eye = new T.Vector3(), aim = new T.Vector3(), from = new T.Vector3(), target = new T.Vector3();
   const head = new T.Object3D(), towards = new T.Matrix4();
-  let outside = false, ride = reduced.matches ? rise : seenBefore ? rise - last : 0, seen = null, snap = false, wide = 1, roll = 0, blink = 0;
+  let laps = 0, outside = false, ride = reduced.matches ? rise : seenBefore ? rise - last : 0, seen = null, snap = false, wide = 1, roll = 0, blink = 0;
 
   scene.add(floor.group, gear.group, stage);
   world.dataset.tower = "arriving";
@@ -55,11 +61,18 @@ export function embark(kind, controls) {
   function cycle() {
     act();
     outside = !outside;
-    p.wide = 1;
     named();
     focus();
   }
   named();
+  // the controls come with the first picture from up here, also for somebody who wants less motion and skips the ride.
+  let there = false;
+  function arrived() {
+    there = true;
+    world.dataset.tower = "";
+    seenBefore = true;
+    hud.tell(touch ? "Drag to look · Pinch to zoom" : "Drag to look · Scroll to zoom · Hold Space to lean out", 6);
+  }
 
   // where the eyes are, and where they look.
   function look(dt) {
@@ -101,11 +114,6 @@ export function embark(kind, controls) {
     camera.quaternion.setFromRotationMatrix(towards);
     camera.position.lerpVectors(from, eye, into);
     camera.quaternion.slerp(head.quaternion, into);
-    if (ride >= rise) {
-      world.dataset.tower = "";
-      seenBefore = true;
-      hud.tell(touch ? "Drag to look · Pinch to zoom" : "Drag to look · Scroll to zoom · Hold Space to lean out", 6);
-    }
     return 52 + (fov - 52) * into;
   }
 
@@ -140,6 +148,10 @@ export function embark(kind, controls) {
     draw(dt, hour, driver, broken) {
       const arriving = ride < rise;
       advance(p, arriving ? {} : hud.read(), dt);
+      if (p.laps > laps) {
+        laps = p.laps;
+        hud.tell(laps === 1 ? "All the way around the tower" : laps + " times around the tower", 5);
+      }
       let fov = look(dt);
       if (arriving) fov = arrival(dt, fov);
       else if (outside) fov = hover(orbit.side, orbit.up, orbit.range, 50);
@@ -198,6 +210,7 @@ export function embark(kind, controls) {
       }
       if (!warmup.ready()) return;
       picture.draw(scene, camera);
+      if (!there && ride >= rise) arrived();
       if (snap) {
         snap = false;
         hud.flash();

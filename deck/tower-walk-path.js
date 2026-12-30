@@ -18,7 +18,7 @@ export const start = Math.atan2(-895 - axis[0], -(-791 - axis[1]));
 export function arrive(angle = start) {
   const p = {
     kind: "tower", angle: turn(angle), look: 0, pitch: -0.2, wide: 1, way: 0, lean: 0, body: 0,
-    stride: 0, trod: 0, steps: 0, walked: 0, time: 0, speed: 0, throttle: 0, cruise: false, docked: false,
+    stride: 0, trod: 0, steps: 0, walked: 0, round: 0, laps: 0, time: 0, speed: 0, throttle: 0, cruise: false, docked: false,
     x: 0, z: 0, heading: 0, feet: stands, eye: [0, 0, 0],
   };
   place(p);
@@ -69,6 +69,12 @@ export function advance(p, { walk = 0, lean = false, fast = false }, dt) {
   const step = (before + p.way) * 0.5 * dt;
   p.angle = turn(p.angle + step / stands);
   p.walked += Math.abs(step);
+  // a lap counts in one direction, so a walk back takes it away again.
+  p.round += step / stands;
+  if (Math.abs(p.round) >= 2 * Math.PI) {
+    p.laps++;
+    p.round = 0;
+  }
   p.speed = Math.abs(p.way);
   p.throttle = p.speed / hurry;
   // whoever goes faster takes longer steps. each foot that lands counts once.

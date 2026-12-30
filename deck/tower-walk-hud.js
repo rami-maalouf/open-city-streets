@@ -14,6 +14,8 @@ const label = (el, text) => {
 };
 const walking = { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 };
 const leans = new Set(["Space", "KeyW", "ArrowUp"]);
+// a finger that stays on an arrow for so many seconds is in a hurry.
+const patience = 1.4;
 
 // the bearings slide behind a window. three turns of them leave no end in sight.
 const tick = 3.2;
@@ -72,7 +74,7 @@ export function towerControls({ view, world, focus, clock, sound, pause, leave, 
   for (const [selector, way] of [[".rim-left", -1], [".rim-right", 1]]) {
     const button = find(selector);
     button.onpointerdown = (e) => {
-      held.set(e.pointerId, way);
+      held.set(e.pointerId, { way, since: p.time });
       button.setPointerCapture(e.pointerId);
       locked = false;
       actions.act();
@@ -81,7 +83,7 @@ export function towerControls({ view, world, focus, clock, sound, pause, leave, 
     button.oncontextmenu = (e) => e.preventDefault();
     button.onclick = (e) => {
       if (e.detail) return focus();
-      held.set(selector, way);
+      held.set(selector, { way, since: p.time });
       setTimeout(() => held.delete(selector), 600);
     };
   }
@@ -171,16 +173,21 @@ export function towerControls({ view, world, focus, clock, sound, pause, leave, 
 
   return {
     key, clear, tell,
+    // a stick only walks. up must not tip somebody over the edge who wants to go to the side.
     pad(x, y, brake) {
       stick = Math.abs(x) > 0.12 ? x : 0;
-      push = brake || y > 0.55;
+      push = brake;
     },
     read() {
       let walk = stick;
       for (const code of pressed) walk += walking[code] || 0;
-      for (const way of held.values()) walk += way;
+      let fast = pressed.has("ShiftLeft") || pressed.has("ShiftRight") || Math.abs(stick) > 0.95;
+      for (const { way, since } of held.values()) {
+        walk += way;
+        fast ||= p.time - since > patience;
+      }
       return {
-        walk, fast: pressed.has("ShiftLeft") || pressed.has("ShiftRight"),
+        walk, fast,
         lean: locked || push || [...leans].some((code) => pressed.has(code)),
       };
     },
@@ -191,6 +198,7 @@ export function towerControls({ view, world, focus, clock, sound, pause, leave, 
       flash.getAnimations().forEach((animation) => animation.cancel());
       flash.animate([{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: "ease-out" });
     },
+    // the speed of the wind comes in metres per second.
     // place is where the sight stands on the screen, from nought to one.
     update(heading, high, speed, seen, place, far) {
       const degrees = bearing(heading);
@@ -198,7 +206,7 @@ export function towerControls({ view, world, focus, clock, sound, pause, leave, 
       const said = compass(heading) + ", " + Math.round(degrees / 5) * 5 + "°";
       if (strip.ariaLabel !== said) strip.ariaLabel = said;
       label(height, String(high));
-      label(wind, speed == null ? "above the city" : "Wind " + Math.round(speed) + " km/h");
+      label(wind, speed == null ? "above the city" : "Wind " + Math.round(speed * 3.6) + " km/h");
       const out = String(p.lean > 0.5);
       if (lean.ariaPressed !== out) {
         lean.ariaPressed = out;

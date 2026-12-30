@@ -112,3 +112,12 @@ test("distances read like a map", () => {
   expect(metres(2739)).toBe("2.7 km");
   expect(metres(19512)).toBe("20 km");
 });
+
+test("a full walk around in one direction is a lap, and a walk back is not", () => {
+  const p = arrive(), once = (2 * Math.PI * 22.35) / 4.42;
+  run(p, once * 0.6, { walk: 1 });
+  run(p, once * 0.7, { walk: -1 });
+  expect(p.laps).toBe(0);
+  run(p, once, { walk: -1 });
+  expect(p.laps).toBe(1);
+});

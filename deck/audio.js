@@ -243,6 +243,8 @@ export function createAudio(button, signal) {
     road.setTargetAtTime(0.05 + 0.06 * gust + 0.05 * p.lean, now, 0.35);
     intake.setTargetAtTime(0.02 + 0.07 * gust * (0.4 + p.lean), now, 0.3);
     rumble.setTargetAtTime(0.03 + 0.05 * gust, now, 0.4);
+    // a new visit counts its steps from nought again.
+    if (p.steps < trodden) trodden = 0;
     if (p.steps > trodden) footfall("metal", now);
     trodden = p.steps;
   }

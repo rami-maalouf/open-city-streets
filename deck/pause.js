@@ -41,7 +41,7 @@ function guide(world, flight) {
   const { transit, walking, room, watercraft, tower } = world.dataset;
   if (tower !== undefined) return ["Tower walk", [
     ["Walk around", "A D", "Hold an arrow"],
-    ["Walk faster", "Shift", "Not on touch"],
+    ["Walk faster", "Shift", "Keep holding"],
     ["Lean over the edge", "Space", "Lean out"],
     ["Look around", "Drag", "Drag"],
     ["Zoom", "+ -", "Pinch"],

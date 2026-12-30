@@ -132,6 +132,11 @@ export function createLedge() {
   };
   repeat(48, [beam([kerb, floor - 0.16], [lip, floor - 0.1], 0.06, 0.09), beam([kerb + 0.3, floor - 0.95], [lip - 0.4, floor - 0.16], 0.05, 0.07)], frame);
   repeat(24, [beam([wall - 0.3, railHeight + 0.24], [rail + 0.12, railHeight + 0.2], 0.12, 0.12), beam([wall - 0.2, railHeight - 0.75], [rail - 0.7, railHeight + 0.16], 0.07, 0.07)], frame, 0.5);
+  // the red warning lamps of the roof are flat panes. from here you see them close, so each one gets a case and two legs.
+  repeat(4, [
+    new T.BoxGeometry(0.3, 1.02, 1.1).translate(19.31, 361.33, 0),
+    ...[-0.36, 0.36].map((side) => new T.BoxGeometry(0.07, 0.6, 0.07).translate(19.24, 360.6, side)),
+  ], frame, -0.53 / (Math.PI / 2));
   const glow = new T.MeshBasicMaterial({ color: 0x20242a });
   repeat(96, [new T.BoxGeometry(0.03, 0.035, 0.34).translate(grate - 0.02, floor + 0.018, 0)], glow);
   const day = new T.Color(0x3a3f45), lit = new T.Color(2.4, 1.6, 0.9);
