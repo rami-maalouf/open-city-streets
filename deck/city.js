@@ -829,7 +829,7 @@ function mount(world) {
     view.classList.toggle("event-map", open && !flight);
     map.setAttribute("aria-expanded", String(open));
     label(el(".map-control"), open ? "Close" : "M");
-    drawMap?.explorer?.toggle(open, !!flight);
+    drawMap?.explorer?.toggle(open, !!flight, course);
     map.title = open ? "Close map (M)" : "Open map (M)";
     focus();
     schedule();
@@ -1195,6 +1195,7 @@ function mount(world) {
       beep: sound.beep,
       countdown: sound.countdown,
       map: toggleMap,
+      frame: (course) => drawMap?.explorer?.frame(course),
       navigate: (point, name) => place.regionMap
         ? mapDirections(point && { x: point[0], z: point[1] }, name)
         : races.navigate(point, name),
@@ -1543,6 +1544,7 @@ function mount(world) {
       localArrival,
       position: () => flight || pose,
       location: drawMap.location,
+      courses: () => races.state.events,
       select: (course) => races.board.select(course),
       craft() {
         toggleMap(false);

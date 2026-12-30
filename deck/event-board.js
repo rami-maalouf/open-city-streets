@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { place } from "./location.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
@@ -86,6 +87,20 @@ function marker(scene) {
     ring.material.color.copy(sign.material.color);
   };
 }
+// who came in, and how far apart: the time of the winner, then the gap to it. who is still on the road has metres.
+export function finishOrder({ rivals, place }, elapsed, length) {
+  const cars = [...rivals, { name: "You", color: "#fff", place, finishTicks: elapsed, you: true }].sort((a, b) => a.place - b.place);
+  const first = cars[0].finishTicks;
+  return cars.map(({ name, color, place, finishTicks, along, you }) => ({
+    name,
+    color,
+    place,
+    you: !!you,
+    gap: finishTicks == null
+      ? Math.max(1, Math.round(length - along)) + " m to go"
+      : place === 1 ? clock(finishTicks) : "+" + ((finishTicks - first) / 60).toFixed(2),
+  }));
+}
 export function eventBoard(root, scene, state, profile, controls) {
   const { events } = state;
   const beacon = marker(scene);
@@ -93,7 +108,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   ui.className = "city-series";
   ui.innerHTML = `
  <aside class="series-panel" aria-label="City events" hidden>
-   <header><div><small>${place.regionMap ? "GREATER TORONTO" : place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">×</button></header>
+  <header><div><small>${place.regionMap ? "GREATER TORONTO" : place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">${cross}</button></header>
    <div class="career-line"><b></b><span></span></div><div class="career-track"><i></i></div>
    <div class="series-list"><nav><button type="button">All</button><button type="button">Races</button><button type="button">Jobs</button>${place.sights ? '<button type="button">Places</button>' : ""}</nav><div class="event-rows"></div></div>
    <div class="series-detail" hidden></div>
@@ -186,6 +201,7 @@ export function eventBoard(root, scene, state, profile, controls) {
     preview(c);
     detail.hidden = !c;
     list.hidden = !!c;
+    controls.frame(c);
     if (!c) {
       rows.scrollTop = 0;
       [...el("nav").children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === filter)));
@@ -364,6 +380,7 @@ export function eventBoard(root, scene, state, profile, controls) {
       result.innerHTML = `<small>${c.name} · ${run.tier ? tiers[run.tier].name + " · " : ""}${clock(elapsed)}</small>
       <h2>${run.reason || (field ? ord[field.place] + " place" : c.success || "Job complete")}</h2>
       ${medal(run.stars)}
+      ${field && !run.reason ? '<ol class="finish-order">' + finishOrder(field, elapsed, c.route.length).map((d) => "<li" + (d.you ? ' class="player-row"' : "") + "><b>" + d.place + '</b><i style="background:' + d.color + '"></i>' + d.name + "<span>" + d.gap + "</span></li>").join("") + "</ol>" : ""}
       <p>${opened ? "The City Final unlocked" : run.reason ? c.brief : (earned ? "+" + earned + (earned === 1 ? " star · " : " stars · ") : "") + profile.stars() + " / " + events.length * 3 + " career stars"}</p>
       <div><button type="button" class="again">Retry</button><button type="button" class="next-event">City events</button><button type="button" class="leave-event">Drive</button></div>
       <button type="button" class="watch-run"><svg aria-hidden="true" viewBox="0 0 12 12"><path d="M2 1v10l9-5z"/></svg>Watch replay</button>`;

@@ -72,6 +72,14 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
       context.drawImage(map, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
     }
     grid.replaceChildren();
+    let group;
+    function section(name) {
+      const part = document.createElement("section"), title = document.createElement("h3");
+      title.textContent = name;
+      group = document.createElement("div");
+      part.append(title, group);
+      grid.append(part);
+    }
     function item(name, label, selector, key, unavailable) {
       const target = typeof selector === "string" ? world.querySelector(selector) : selector;
       if (!target || (target.hidden && !unavailable)) return;
@@ -95,16 +103,19 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
         if (typeof target === "function") target();
         else target.click();
       };
-      grid.append(action);
+      group.append(action);
     }
+    section("Drive");
     item("map", place.regionMap && world.dataset.flight !== "true" ? "GTA map" : "City map", ".atlas", "M");
     item("races", "Races", ".events", "R");
     const racing = !view.querySelector(".timing").hidden;
     if (!walking) item("garage", "Garage", ".vehicle-choice", "V", racing ? "After race" : "Stop to open");
+    if (!walking) item("radio", "Radio", ".fm-toggle", place.regional ? "Shift O" : "O");
+    section("Travel");
     item("fly", "Fly", "[data-testid=plane]", "F");
     if (launch && !racing) {
       item("ski", "Jet ski", () => launch("ski"), "U");
-      item("ferry", "Island ferry", () => launch("ferry"), "Shift U");
+      item("ferry", "Island ferry", () => launch("ferry"), "⇧ U");
       item("tower", "Tower walk", () => launch("tower"));
     }
     if (world.dataset.near !== "false") item("car", walking ? "Get in" : "Get out", "[data-testid=interact]", "E");
@@ -112,11 +123,11 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
       item("atlas", "Atlas", ".journey-open", "O");
       item("transit", "Station", ".metro-near", "B");
     } else if (place.rail && !racing) item("transit", "Transit", ".transit", "B");
-    if (!walking) item("radio", "Radio", ".fm-toggle", place.regional ? "Shift O" : "O");
-    if (past && !racing) item("past", past.on ? "Back to today" : "Travel through time", past.toggle);
+    section("Settings");
+    if (past && !racing) item("past", past.on ? "Back to today" : "Time travel", past.toggle);
     item("weather", "Time & weather", ".daylight");
     item("camera", "Camera", ".camera", "C");
-    item("view", view.querySelector(".look").textContent, ".look", "T");
+    item("view", "See " + view.querySelector(".look").textContent, ".look", "T");
     item("controls", "Controllers", ".connect-pad", "K");
     item("pause", "Pause & help", ".pause-game", "Esc");
   }
@@ -128,7 +139,7 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
     change(true);
     dialog.showModal();
     grid.scrollTop = 0;
-    grid.firstElementChild.focus({ preventScroll: true });
+    grid.querySelector("button").focus({ preventScroll: true });
   }
   function close() {
     if (!dialog.open) return;
@@ -153,12 +164,24 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
   dialog.onkeydown = event => {
     if (!event.key.startsWith("Arrow")) return;
     event.preventDefault();
-    const items = [...grid.children];
-    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -columns, ArrowDown: columns }[event.key];
-    let index = items.indexOf(document.activeElement);
-    do index += step; while (items[index]?.disabled);
-    items[index]?.focus();
+    const items = [...grid.querySelectorAll("button:enabled")], at = items.indexOf(document.activeElement);
+    if (at < 0) return items[0].focus();
+    const across = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (across) return items[at + across]?.focus();
+    // the groups have rows of different lengths, so up and down go to the nearest one of the next row.
+    const place = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const from = place(items[at]), way = event.key === "ArrowDown" ? 1 : -1;
+    let best = Infinity, next;
+    for (const item of items) {
+      const { x, y } = place(item), row = (y - from.y) * way;
+      if (row < 9) continue;
+      const far = row * 9 + Math.abs(x - from.x);
+      if (far < best) [best, next] = [far, item];
+    }
+    next?.focus();
   };
   window.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
