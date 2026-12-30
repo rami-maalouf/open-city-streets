@@ -118,7 +118,7 @@ function material() {
         // the leaves of a hedge look in every direction, so many of them see the lamp.
         if (lamplight > 0. && fenceOf.x > 5.5) {
           vec3 way, lamps = lampsAt(${worldPoint}, fenceAt.y, way);
-          totalEmissiveRadiance += diffuseColor.rgb * lamplight * lamps * (.35 + .5 * max(0., dot(normal * mat3(viewMatrix), way)));
+          totalEmissiveRadiance += diffuseColor.rgb * leafUnderLamp * lamplight * lamps * (.5 + .7 * max(0., dot(normal * mat3(viewMatrix), way)));
         }`)
       .replace("#include <aomap_fragment>", `
         // the ground takes the sky from the foot of a wall.

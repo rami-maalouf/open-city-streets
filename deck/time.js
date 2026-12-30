@@ -254,7 +254,7 @@ export function addLamps(shader) {
       beam *= 1.-smoothstep(.45+.08*stretch,1.95+.22*stretch,abs(across-.68));
       float height = localPoint.y - roadHeight - range*roadGrade;
       beam *= (1.-smoothstep(.94,1.48+stretch*.024,height)) * smoothstep(-2.2,-.94,height);
-      vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
+      vec3 spill = underLamp(diffuseColor.rgb, led) * lamp * pool, local = beam * vec3(1.75,1.94,2.27);
       // reflect nearby lamps across the road plane.
       vec3 eye = cameraPosition - localPoint;
       if (eye.y > .25 && eye.y < 30. && overhead > .75 && localPoint.y < ceiling) {
@@ -272,7 +272,7 @@ export function addLamps(shader) {
         float beside = max(0., across - .6), away = .56 + behind * behind + beside * beside;
         local += vec3(.62,.008,.005) * tailGlow * behind / (away * away);
       }
-      totalEmissiveRadiance += diffuseColor.rgb * local * dark;
+      totalEmissiveRadiance += (spill + diffuseColor.rgb * local) * dark;
     }
   `;
   shader.fragmentShader =

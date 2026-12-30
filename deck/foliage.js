@@ -123,7 +123,7 @@ const near = {
       skyPart = ambient(from, world) * sheltered(lit, from);
       if (lamplight > 0.) {
         vec3 way, lamps = lampsAt(world, world.y - place.y, way);
-        skyPart += lamplight * lamps * open(lit, way) * (leaf > .5 ? .7 : max(0., .3 + .7 * dot(n, way)));
+        skyPart += lamplight * lamps * open(lit, way) * (leaf > .5 ? leafUnderLamp : vec3(max(0., .3 + .7 * dot(n, way))));
       }
       // in z the snow that lies on it, in w how much of the sun comes this far.
       mean = vec4(leaf * scattered(dot(eyeWay, sun)), snowfall * open(lit, vec3(0., 1., 0.)) * (leaf > .5 ? .3 + .7 * abs(n.y) : smoothstep(.1, .7, n.y)), open(lit, sun));
@@ -224,7 +224,7 @@ const far = {
       sunPart = sunlight * sunReach(world);
       skyPart = ambient(vec3(0., .6, 0.), world);
       vec3 lampWay;
-      if (lamplight > 0.) skyPart += .7 * lamplight * lampsAt(world, world.y - place.y, lampWay);
+      if (lamplight > 0.) skyPart += leafUnderLamp * lamplight * lampsAt(world, world.y - place.y, lampWay);
       vec2 mean = .72 * scattered(dot(way, sun));
       vec3 own = tint(build.z), leaf = mix(leaves[2 * kind], leaves[2 * kind + 1], .4) + wax;
       bark = mix(barks[2 * kind], barks[2 * kind + 1], .45);

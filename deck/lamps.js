@@ -73,6 +73,10 @@ export const poolsAt = `
   }
   // the light that a lamp lays on the ground at its foot.
   const vec3 warmPool = vec3(1.84,1.09,.42), ledPool = vec3(1.57,1.49,1.22);
+  // a lamp shows fewer colours than the sun does, and a warm one shows the fewest.
+  vec3 underLamp(vec3 colour, float cool) {
+    return mix(vec3(dot(colour, vec3(.3,.6,.1))), colour, mix(.5,.6,cool));
+  }
 #endif
 `;
 // the picture of the pools, for everything that reads it.
@@ -81,12 +85,14 @@ export const lampMap = { lampPools: { value: null }, lampWindows: { value: new T
 // which hangs about eight metres high. it shines down, so what stands above it gets little.
 export const lampsAt = `
   ${poolsAt}
+  // the part that a leaf sends back, against what it does by day: half its green is grey under a lamp.
+  const vec3 leafUnderLamp = vec3(.67,.55,1.);
   vec3 lampsAt(vec3 at, float high, out vec3 way) {
     vec3 here = poolsAt(at.xz);
     vec2 more = vec2(poolsAt(at.xz + vec2(2.5, 0.)).r, poolsAt(at.xz + vec2(0., 2.5)).r) - here.r;
     way = normalize(vec3(more.x, .4 * here.r * clamp(1. - high / 8., -.6, 1.) + .002, more.y));
     return mix(warmPool, ledPool, min(1., here.b / max(.02, here.r))) * here.r
-      * (1. + .9 * smoothstep(1., 6., high)) * (1. - smoothstep(7., 13., high));
+      * (1. + .4 * smoothstep(1., 5., high)) * (1. - smoothstep(6., 10.5, high));
   }
 `;
 
