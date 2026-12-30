@@ -100,11 +100,11 @@ async function check(touch) {
     assert.match(await minimap.locator(".street").textContent(), [/Sterling/, /Ring Road/, /Bremner/][n]);
     await shot(["mcmaster", "waterloo", "toronto"][n]);
   }
-  async function move(key, until, args) {
+  async function move(key, until, args, timeout = 25000) {
     await world.focus();
     await page.keyboard.down(key);
     try {
-      await page.waitForFunction(until, args, { timeout: 25000 });
+      await page.waitForFunction(until, args, { timeout });
     } finally {
       await page.keyboard.up(key);
     }
@@ -126,21 +126,21 @@ async function check(touch) {
     await key("e");
     await page.locator('[data-testid=world][data-walking="true"]').waitFor();
     await page.keyboard.down("Shift");
-    await page.keyboard.down("w");
     try {
       for (const [at, photo] of stops) {
-        await page.waitForFunction(
+        // release the key before capturing the frame. a slow write must not carry us past the next stop.
+        await move(
+          "w",
           ([axis, sign, at]) => {
             const p = document.querySelector('[data-testid="city-pose"]').textContent.split(",");
             return sign * (Number(p[axis]) - at) > 0;
           },
           [axis, sign, at],
-          { timeout: 30000 },
+          30000,
         );
         await shot(photo);
       }
     } finally {
-      await page.keyboard.up("w");
       await page.keyboard.up("Shift");
     }
   }
