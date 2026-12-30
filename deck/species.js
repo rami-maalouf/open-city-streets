@@ -75,15 +75,15 @@ export const species = {
     bark: { mix: [0.9, 0.1, 0, 0], grain: [12, 2], deep: 0.8 },
     colour: { bark: [0x3b352e, 0x928a7c], leaf: [0x5f6f36, 0x72844c], through: 0x818e57 },
   },
-  // blue rows of stiff arms down to the ground.
+  // blue rows of stiff arms. beside a street the lowest ones go, so that a car and its driver see the road.
   spruce: {
-    height: 13, crown: { base: 0.6, radius: 2.9, shape: [[0, 0.86], [0.08, 1], [0.35, 0.74], [0.7, 0.36], [1, 0.02]], uneven: 0.6 },
+    height: 13, crown: { base: 2.3, radius: 2.7, shape: [[0, 0.86], [0.08, 1], [0.35, 0.74], [0.7, 0.36], [1, 0.02]], uneven: 0.6 },
     trunk: { length: 13, thick: 0.17, lean: 0.01, wander: 0.02, thin: 0.06, flare: 0.2 },
-    limbs: { count: 58, from: 0.05, to: 0.985, crowding: 0.86, low: 1.75, high: 0.85, rise: 0.25, wander: 0.12, steps: 3 },
+    limbs: { count: 52, from: 0.18, to: 0.985, crowding: 0.86, low: 1.75, high: 0.85, rise: 0.25, wander: 0.12, steps: 3 },
     leaves: { count: 720, size: 0.95, spread: 0.6, droop: 0.16, fold: 0.22, sky: 1.5, wild: 0.5 },
     spray: { way: "needle", long: 0.05, density: 150, sides: 19, reach: 0.5, open: 1, thick: 2.6, spray: 0.9 },
     bark: { mix: [0.1, 0.5, 0, 0.1], grain: [34, 26], deep: 0.7 },
-    colour: { bark: [0x3a3531, 0x837b72], leaf: [0x445a50, 0x5b7166], through: 0x2b3430 },
+    colour: { bark: [0x3a3531, 0x837b72], leaf: [0x46564a, 0x5e6e5c], through: 0x2f382f },
   },
   // the great street tree of new york, with bark like camouflage.
   londonPlane: {
@@ -240,7 +240,7 @@ export const species = {
   },
   // the tree of the desert, grey and fine, with a hanging skirt.
   ghaf: {
-    height: 8, crown: { base: 2, radius: 3.7, shape: [[0, 0.6], [0.2, 0.9], [0.5, 1], [0.78, 0.82], [1, 0.3]], uneven: 1.4 },
+    height: 8, crown: { base: 2.5, radius: 3.6, shape: [[0, 0.6], [0.2, 0.9], [0.5, 1], [0.78, 0.82], [1, 0.3]], uneven: 1.4 },
     trunk: { length: 3.6, thick: 0.2, lean: 0.24, wander: 0.34, thin: 0.6, flare: 0.3 },
     limbs: { count: 11, from: 0.5, to: 1, low: 0.95, high: 0.15, rise: 0.1, wander: 0.5, length: 0.76 },
     clumps: { count: 66, size: 0.95, flat: 0.8 },
@@ -251,9 +251,9 @@ export const species = {
   },
   // a dense green screen beside the roads of the gulf.
   damas: {
-    height: 7.5, crown: { base: 1.4, radius: 2.5, shape: [[0, 0.68], [0.15, 0.94], [0.4, 1], [0.72, 0.84], [1, 0.24]], uneven: 0.7 },
+    height: 7.5, crown: { base: 2.1, radius: 2.4, shape: [[0, 0.68], [0.15, 0.94], [0.4, 1], [0.72, 0.84], [1, 0.24]], uneven: 0.7 },
     trunk: { length: 5.4, thick: 0.13, lean: 0.05, wander: 0.12, thin: 0.3, flare: 0.2 },
-    limbs: { count: 18, from: 0.2, to: 1, low: 0.9, high: 0.2, rise: 0.25, wander: 0.3, length: 0.74 },
+    limbs: { count: 18, from: 0.33, to: 1, low: 0.9, high: 0.2, rise: 0.25, wander: 0.3, length: 0.74 },
     clumps: { count: 66, size: 0.78, flat: 0.85, deep: 0.15 },
     leaves: { count: 680, size: 0.8, droop: 0.2, fold: 0.18, sky: 0.6, wild: 1.2 },
     spray: { way: "simple", leaf: "leaflet", long: 0.1, apart: 0.022, sides: 11, stalk: 0.1, spray: 0.7 },
