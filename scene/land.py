@@ -172,8 +172,8 @@ def off_the_footpath(city, trees, run_offs):
         own = bodies.get((tree[0], tree[1]))
         for deep, step in itertools.product(sorted(BESIDE, key=lambda deep: -deep if first else abs(deep - far)), (0, 1.5, -1.5)):
             x, z = city.local(foot + out * deep + np.array([-out[1], out[0]]) * step)
-            # round a corner the next kerb is nearer.
-            if abs(kerb([(x, -z)])[2][0] - deep) < 0.15 and free(x, z, own):
+            # round a corner the next kerb is nearer, and nothing stands outside of the city.
+            if city.area.contains(Point(x, -z)) and abs(kerb([(x, -z)])[2][0] - deep) < 0.15 and free(x, z, own):
                 break
         else:
             shut += 1
