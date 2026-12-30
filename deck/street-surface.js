@@ -225,9 +225,18 @@ export function coversOn({ works }, row) {
   return covers;
 }
 
+// between gardens grass lies on both sides of the footpath, and a little concrete leads through it to the street. gardenLook
+// in street-look.js throws the same dice.
+function inGrass([near, far], wide, road, { along, aside, kerb }) {
+  if (!road.leafy || along - road.from < 1 || road.to - along < 1 || -kerb < wide || (-kerb > near && -kerb < far)) return false;
+  if (-kerb > far) return true;
+  const stretch = Math.floor(along / 19), door = dice(road.number * 2 + (aside > 0), stretch + 7919);
+  return !(door & 48) || Math.abs(along - (stretch + 0.5) * 19 - (((door >>> 8) & 63) / 63 - 0.5) * 13) > (door & 7 ? 0.6 : 1.5);
+}
+
 // what lies under a wheel or a foot: the ground, how high it stands in millimetres, and
 // a number that changes with every edge that a wheel passes.
-export function surfaceAt({ works, slab, flags, pit, footpath }, rows, spot, out) {
+export function surfaceAt({ works, slab, flags, pit, footpath, kerb: edge }, rows, spot, out) {
   const road = lanesOf(rows, spot.row), { along, aside, kerb } = spot;
   const lane = Math.min(Math.max(Math.floor((aside + road.paved) / road.laneWide), 0), road.lanes - 1);
   for (let k = works.length - 1; k >= 0; k--) {
@@ -239,7 +248,7 @@ export function surfaceAt({ works, slab, flags, pit, footpath }, rows, spot, out
     if (radius ? Math.hypot(s, d) > radius : Math.abs(s) > at.long || Math.abs(d) > at.wide) continue;
     return found(out, ground[works[k].ground], k * 0x10000 + stretch * 16 + side + 0x1000000, high, at.roll);
   }
-  if (footpath && road.leafy && along - road.from > 1 && road.to - along > 1 && ((-kerb > 0.2 && -kerb < footpath[0]) || -kerb > footpath[1]))
+  if (footpath && inGrass(footpath, edge.wide, road, spot))
     return found(out, ground.soil, 0x6000000 + Math.floor(along / 2), [-6, 6], dice(road.number, Math.floor(along / 2)));
   if (kerb < 0 && pit && inHole(pit.size, rows, spot))
     return found(out, pit.grate ? ground.grate : ground.soil, 0x5000000 + Math.floor(along), pit.grate ? [-4, 0] : [-40, -20], road.number);

@@ -417,12 +417,14 @@ const gardenLook = ([near, far], wide, green) => `
       float deep = min(max(min(min(out_ - ${num(wide)}, ${num(near)} - out_), way), out_ - ${num(far)}), ends);
       vec3 blades = tended(turf, at, gx, gy);
       deep += .1 * near * (blades.g * 2.4 - .8);
-      float grass = smoothstep(-.5 * fine, .5 * fine + .02, deep);
+      // an iron cover lies in the grass too.
+      float grass = smoothstep(-.5 * fine, .5 * fine + .02, deep) * (1. - plain);
       // bare soil shows along its edge.
       colour = mix(colour, mix(vec3(.105, .085, .06), ${green} * blades, .35 + .65 * smoothstep(0., .1 + fine, deep)), grass);
       rough = mix(rough, .95, grass);
       metal *= 1. - grass;
-      bare = plain = max(bare, grass);
+      bare = max(bare, grass);
+      plain = max(plain, grass);
     }`;
 
 // a pavement belongs to its road: the flags count from the kerb, and turn with it. green is the colour of the turf, for a

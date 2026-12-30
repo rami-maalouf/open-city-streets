@@ -195,6 +195,12 @@ test("between gardens the footpath has grass on both sides, and it ends before a
     // people turn the corner on stone.
     expect(under(map, 211, out)).toBe(ground.flags);
   }
+  // a little concrete leads through the grass at the kerb, but none through the lawn behind the footpath.
+  const along = Array.from({ length: 1600 }, (_, i) => 25 + i / 10), paved = along.filter((x) => under(map, x, 0.6) === ground.flags);
+  const ways = paved.filter((x, i) => !(x - paved[i - 1] < 0.15)).length;
+  expect(ways).toBeGreaterThan(3);
+  expect(paved.length / 10 / ways).toBeWithin(1, 3.1);
+  expect(along.every((x) => under(map, x, 4) === ground.soil)).toBe(true);
   // the people of scene/footways.py walk 2.2 metres from the kerb, two beside each other.
   expect(near).toBeLessThan(2.2 - 0.8);
   expect(far).toBeGreaterThan(2.2 + 0.8);
