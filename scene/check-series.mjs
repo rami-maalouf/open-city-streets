@@ -206,6 +206,19 @@ try {
   assert.equal(await snow.getAttribute("aria-pressed"), "true");
   assert.equal(await page.getByTestId("road-weather").inputValue(), "snow");
   await shot("snow");
+  await page.locator('.time-presets [aria-label="Day"]').click();
+  await page.locator(".time-close").click();
+  await openMap();
+  await start(events.find(c => c.id === "tower"));
+  assert.equal(await page.locator(".daylight span").textContent(), "23:00");
+  assert.equal(await page.getByTestId("road-weather").inputValue(), "rain");
+  await shot("tower-grid");
+  await page.keyboard.press("r");
+  await page.locator(".event-picker .cruise").click();
+  await timer.waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".daylight span").textContent(), "15:00");
+  assert.equal(await page.getByTestId("road-weather").inputValue(), "snow");
+  await page.locator(".daylight").click();
   await page.route("https://api.open-meteo.com/**", (r) =>
     r.fulfill({
       json: {

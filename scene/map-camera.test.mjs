@@ -36,6 +36,21 @@ test("zooming out off-centre reveals the whole driving region and keeps it fitte
   }
 });
 
+test("the whole selected waterfront course stays in frame on rotation until the player pans", () => {
+  const region = [-98304, -79872, 61440, 110592];
+  const view = mapCamera(region, () => {}, { contain: true });
+  view.resize(846, 648);
+  view.frame([-631, -808, 377, 459], region);
+  view.resize(366, 354);
+  expect(view.Y(377)).toBeLessThanOrEqual(315);
+  expect(view.X(459)).toBeGreaterThanOrEqual(33);
+  expect(view.X(-808)).toBeLessThanOrEqual(289);
+  view.move(2, 100, 120);
+  const center = view.point(183, 177);
+  view.resize(846, 648);
+  expect(view.point(423, 324)).toEqual(center);
+});
+
 test("fit keeps north up, east to the right and ten pixels of padding", () => {
   const view = camera();
   expect(view.scale).toBeCloseTo(0.4);

@@ -87,10 +87,11 @@ export function mapExplorer(
   // "fit map" still shows all of the city.
   function frame(course) {
     if (tools.hidden || airborne) return;
-    const player = position(), points = (course ? course.route.points : courses().map(({ grid }) => [grid.x, grid.z])).concat([[player.x, player.z]]);
+    const player = position();
+    const points = course ? course.route.points : courses().map(({ grid }) => [grid.x, grid.z]).concat([[player.x, player.z]]);
     const down = points.map(([x]) => x), along = points.map(([, z]) => z);
     clear();
-    camera.frame([Math.min(...down), Math.min(...along), Math.max(...down), Math.max(...along)], bounds);
+    camera.frame([Math.min(...down), Math.min(...along), Math.max(...down), Math.max(...along)], course && wide ? wide.bounds : bounds);
   }
   function toggle(open, flying, course) {
     tools.hidden = !open;

@@ -8,6 +8,7 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
     x = 0,
     z = 0,
     scale = 1,
+    framed,
     revision = 0;
   const fitScale = ([n, e, s, wz]) => Math.min(Math.max(1, w - 20) / (wz - e), Math.max(1, h - 20) / (s - n));
   // keep the whole region in frame at minimum zoom, even after an off-centre pinch.
@@ -16,6 +17,7 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
     return clamp(value, low + margin, high - margin);
   }
   function center(u, v, s) {
+    framed = null;
     scale = clamp(s, fitScale(bounds), 3);
     x = axis(u, north, south, h);
     z = axis(v, east, west, w);
@@ -36,6 +38,8 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
       held((e + wz) / 2 - (right - side) / 2 / next, land[1], land[3], (w / 2 - 3) / next),
       next,
     );
+    // keep a selected course in view on rotation until the player pans or zooms.
+    framed = () => frame([n, e, s, wz], land, { side, right, top, below, most });
   }
   function point(u, v) {
     return { x: x + (v - h / 2) / scale, z: z - (u - w / 2) / scale };
@@ -66,7 +70,8 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
       const fitted = contain && scale === fitScale(bounds);
       w = width;
       h = height;
-      if (fitted) fit();
+      if (framed) framed();
+      else if (fitted) fit();
       else center(x, z, scale);
     },
   };
