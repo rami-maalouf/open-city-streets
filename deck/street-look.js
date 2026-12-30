@@ -376,10 +376,10 @@ export function roadLook(city) {
 }
 
 // a tree stands in bare soil or below an iron grate, with a rim of stone around it.
-const pitLook = ({ size, grate, soil = [0.062, 0.046, 0.031], rim }) => `
+const pitLook = ({ size, grate, soil = [0.062, 0.046, 0.031], rim }, where) => `
     vec2 root = vec2(dot(fromTree, street.way), dot(fromTree, side)), hole = ${vec(size.map((x) => x / 2))} - abs(root);
     float depth = min(hole.x, hole.y);
-    if (depth > -${num(rim ? 0.12 : 0.05)} - fine) {
+    if (${where}depth > -${num(rim ? 0.12 : 0.05)} - fine) {
       float open = cover(depth, ${num(Math.min(...size))}, fine);
       ${rim ? `colour = mix(colour, ${vec(rim)} * (.7 + .6 * wear.b) * (1. - .5 * joints(root.x + root.y, .24, .014, fine)), cover(depth + .11, 1., fine));` : ""}
       vec3 earth = ${vec(soil)} * (.35 + 1.3 * scan(WORN, at / .83, gx / .83, gy / .83).b) * (.7 + .6 * wear.b);
@@ -395,9 +395,40 @@ const pitLook = ({ size, grate, soil = [0.062, 0.046, 0.031], rim }) => `
       bare = open;
     }`;
 
-// a pavement belongs to its road: the flags count from the kerb, and turn with it.
-export function walkLook(city) {
-  const { kerb, flags, tactile, tracks, pit, gum = 0, leaf } = city, block = kerb.block ?? 3, { strip = 0, paint = [] } = kerb;
+// the turf of a lawn or a park, seen from any distance. wide shades and a second, turned copy hide where its
+// picture ends. dx and dy are the steps of a place from pixel to pixel.
+export const turfCode = `
+  vec3 tended(sampler2D turf, vec2 at, vec2 dx, vec2 dy) {
+    const mat2 turned = mat2(.83, -.56, .56, .83) * .047;
+    float high = smoothstep(.03, .3, max(length(dx), length(dy))), wide = streetNoise(at * .037 + 2.), patches = streetNoise(at.yx * .12);
+    vec3 blades = mix(textureGrad(turf, at / 5., dx / 5., dy / 5.).rgb, textureGrad(turf, turned * at, turned * dx, turned * dy).rgb, .35 + .4 * high);
+    return blades * (.78 + .28 * wide + .14 * patches) * mix(vec3(.86, .9, 1.02), vec3(1.05, .97, .82), .45 * smoothstep(.4, 1., patches));
+  }`;
+
+// between gardens grass lies on both sides of the footpath, and hangs a little over it. here and there concrete leads through
+// it to the street, and at a corner it ends.
+const gardenLook = ([near, far], wide, green) => `
+    if (leafy) {
+      float stretch = floor(street.along / 19.);
+      uint door = dice(street.number * 2 + (street.aside > 0. ? 1 : 0), int(stretch) + 7919);
+      float way = abs(street.along - (stretch + .5) * 19. - (float(door >> 8 & 63u) / 63. - .5) * 13.) - ((door & 7u) == 0u ? 1.5 : .6);
+      if ((door & 48u) == 0u) way = 9.;
+      float ends = min(street.along - street.lines.x, street.lines.y - street.along) - 1.;
+      float deep = min(max(min(min(out_ - ${num(wide)}, ${num(near)} - out_), way), out_ - ${num(far)}), ends);
+      vec3 blades = tended(turf, at, gx, gy);
+      deep += .1 * near * (blades.g * 2.4 - .8);
+      float grass = smoothstep(-.5 * fine, .5 * fine + .02, deep);
+      // bare soil shows along its edge.
+      colour = mix(colour, mix(vec3(.105, .085, .06), ${green} * blades, .35 + .65 * smoothstep(0., .1 + fine, deep)), grass);
+      rough = mix(rough, .95, grass);
+      metal *= 1. - grass;
+      bare = plain = max(bare, grass);
+    }`;
+
+// a pavement belongs to its road: the flags count from the kerb, and turn with it. green is the colour of the turf, for a
+// material that has a picture of it.
+export function walkLook(city, green) {
+  const { kerb, flags, tactile, tracks, pit, gum = 0, leaf } = city, footpath = green && city.footpath, block = kerb.block ?? 3, { strip = 0, paint = [] } = kerb;
   const size = flags.size ?? [flags.herringbone * 2, flags.herringbone], large = !flags.herringbone;
   return `
   Look walkOn(Street street, vec3 world) {
@@ -418,7 +449,14 @@ export function walkLook(city) {
     if (high > 0.) years = mix(years, scan(WEAR, mat2(.94, -.34, .34, .94) * at / 331., gx / 331., gy / 331.), high);
     vec3 grain = near > 0. ? scan(CONCRETE, at / 1.9, gx / 1.9, gy / 1.9) : vec3(.5);
 
-    vec2 gap = ${large ? `laid(grid, ${vec(size)}, ${num(flags.shift ?? 0)})` : `herringbone(grid, ${num(flags.herringbone)})`};
+    ${footpath ? `
+    bool leafy = !square && (street.marks & ${marks.leafy}) != 0;
+    vec2 flag = ${vec(size)};
+    if (leafy) {
+      flag.y = ${num(+(footpath[1] - footpath[0]).toFixed(2))};
+      grid.y = out_ - ${num(footpath[0])};
+    }` : ""}
+    vec2 gap = ${large ? `laid(grid, ${footpath ? "flag" : vec(size)}, ${num(flags.shift ?? 0)})` : `herringbone(grid, ${num(flags.herringbone)})`};
     uint cut = dice(street.number + stone.y * 2 + (street.aside > 0. ? 1 : 0), stone.x);
     float one = float(cut & 255u) / 255., apart = clamp(${num(Math.min(...size))} / fine - .5, 0., 1.);
     vec3 colour = ${flags.other ? `mix(${vec(flags.tone)}, ${vec(flags.other)}, mix(.45, step(.55, fract(one * 7.)), apart))` : vec(flags.tone)};
@@ -436,7 +474,7 @@ export function walkLook(city) {
     colour *= 1. - .55 * max(stripe(gap.x, .014, px.x), stripe(gap.y, .014, px.y));
     float rough = .84, metal = 0., plain = 0., bare = 0., level = 0.${tracks ? ", fresh = 0., crack = 0., pale = 0." : ""};
     vec2 lean = vec2(0.);
-    ${pit ? pitLook(pit) : ""}
+    ${pit ? pitLook(pit, footpath ? "!leafy && " : "") : ""}
 
     if (!square) {
       float laneWide = 1.;
@@ -447,6 +485,7 @@ export function walkLook(city) {
       colour = mix(colour, ${vec(kerb.tone)} * (.72 + .5 * years.b) * (1. - .28 * smoothstep(.45, .95, wear.g)) * (1. - .5 * joints(street.along, ${num(size[0])}, .014, px.x)), band);
       colour *= 1. - .5 * stripe(out_ - ${num(kerb.wide + strip)}, .014, px.y);` : ""}
     }
+    ${footpath ? gardenLook(footpath, kerb.wide, vec(green)) : ""}
     ${gum || leaf ? `
     // gum that went flat and black, and leaves where the wind leaves them.
     if (near > 0.) {

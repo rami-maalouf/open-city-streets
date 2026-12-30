@@ -65,7 +65,7 @@ def raise_lines(pavement):
     if tracks := [LineString(spots).buffer(4.5, cap_style="flat") for kind, *spots in known.get("land", []) if kind == "rail" and len(spots) > 1]:
         there = union_all([LineString(spots).buffer(3, quad_segs=1) for _, _, *spots in lines if len(spots) > 1])
         edge = city.asphalt.buffer(BACK + 0.2, quad_segs=2).boundary.intersection(union_all(tracks)).difference(there)
-        ends = line_merge(MultiLineString([part for part in get_parts(edge) if part.geom_type == "LineString"]))
+        ends = line_merge(MultiLineString([part for part in get_parts(edge) if part.geom_type == "LineString" and part.length]))
         lines += [["chain", 1.8, *part.coords] for part in get_parts(ends) if part.length > 2]
     for kind, height, *spots in lines:
         if kind == "guard" or len(spots) < 2:

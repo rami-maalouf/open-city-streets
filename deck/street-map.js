@@ -60,7 +60,7 @@ const hole = { reach: 1.8, step: 0.125 };
 const joint = 0.12;
 
 // what a piece of road says about itself, besides its lanes, its kind and its deck.
-export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4, highway: 8 };
+export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4, highway: 8, leafy: 2048 };
 // a road crosses over or under another one on a deck of its own. the streets have nought, each level above them an odd number
 // and each one below them an even number.
 export const deckOf = (layer) => (layer > 0 ? 2 * layer - 1 : -2 * layer);
@@ -128,7 +128,7 @@ export function roadRows(roads, kindOf = () => 0, joins = false) {
       if (other) gaps.push({ i, from: at[i] - other / 2 - 3.4, to: at[i] + other / 2 + 3.4 });
     });
     const lanes = road.highway ? Math.max(1, Math.round((width - 1.8) / 3.5)) : one ? Math.max(1, Math.round(width / 3.6)) : width > 13 ? 4 : 2;
-    const own = one * marks.oneWay + (road.highway ? marks.highway : 0);
+    const own = one * marks.oneWay + (road.highway ? marks.highway : 0) + (road.leafy ? marks.leafy : 0);
     let n = 0, start = 0, flags = own;
     for (let i = 1; i < points.length; i++) {
       for (; n < gaps.length && gaps[n].i < i; n++) {
@@ -140,7 +140,7 @@ export function roadRows(roads, kindOf = () => 0, joins = false) {
       const ahead = (from >= before + 3.2 && from - last > 9) * marks.crossingAhead;
       const kind = kindOf(road, points[gaps[n - 1]?.i ?? 0], points[gaps[n]?.i ?? points.length - 1]);
       const extra = road.widen?.(i - 1);
-      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kind + 2048 * (road.deck ?? 0),
+      rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kind + 4096 * (road.deck ?? 0),
         start, from === undefined ? length : from - 4.2, extra?.[0] ?? 0, extra?.[1] ?? 0]);
     }
   }
@@ -195,7 +195,7 @@ function choose(rows, base, list, from, count, x, z, out, deck) {
   let rank = -1, inside = -1e9, number = -1, other = -1e9, row = -1, u1 = 0, v1 = 0, before = false;
   for (let i = from; i < from + count; i++) {
     const at = base + ((list[i] & rowLimit) - 1) * rowWidth, own = rows[at + 6];
-    if (rows[at + 7] >> 11 !== deck) continue;
+    if (rows[at + 7] >> 12 !== deck) continue;
     const dx = rows[at + 2] - rows[at], dz = rows[at + 3] - rows[at + 1], length = Math.sqrt(dx * dx + dz * dz);
     const u = x - rows[at], v = z - rows[at + 1], along = (u * dx + v * dz) / length;
     const over = Math.max(0, -along, along - length);
@@ -329,7 +329,7 @@ export function streetMap() {
   const table = cellTable(streetSize, beside, (rows, base, near, from, count, x, z) => {
     votes.fill(0);
     decks.clear();
-    for (let k = 0; k < count; k++) decks.add(rows[base + (near[from + k] - 1) * rowWidth + 7] >> 11);
+    for (let k = 0; k < count; k++) decks.add(rows[base + (near[from + k] - 1) * rowWidth + 7] >> 12);
     for (let u = 0.5; u < texel; u++)
       for (let v = 0.5; v < texel; v++)
         for (const deck of decks) {
@@ -457,7 +457,7 @@ export const streetCode = `
       ivec3 at = ivec3((n & ${rowsAcross - 1}) * ${rowWidth / 4}, n / ${rowsAcross}, layer);
       vec4 ends = texelFetch(streetRows, at, 0), about = texelFetch(streetRows, at + ivec3(1, 0, 0), 0);
       int code = int(about.w);
-      if (code >> 11 != deck) continue;
+      if (code >> 12 != deck) continue;
       vec2 way = ends.zw - ends.xy, from = world - ends.xy;
       float size = length(way);
       way /= size;
@@ -482,7 +482,7 @@ export const streetCode = `
         rank = level;
         inside = deep;
         number = own;
-        street = Street(way, about.x + s, aside, about.y, 0., lines.xy, own, code & 15, code >> 4 & 15, code >> 8 & 7, 0);
+        street = Street(way, about.x + s, aside, about.y, 0., lines.xy, own, code & ${15 | marks.leafy}, code >> 4 & 15, code >> 8 & 7, 0);
       } else if (turns && over == 0.) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));

@@ -181,3 +181,21 @@ test("no cell of a city has more pieces than its table", () => {
   expect(most(byCell(roadRows(roads)))).toBeLessThan(1023);
   expect(most(byCell(trackRows(tracks, cities["toronto-drive"].tracks), 0))).toBeLessThan(1023);
 });
+
+test("between gardens the footpath has grass on both sides, and it ends before a corner", () => {
+  const street = { ...road("garden", 8, [20, 100], [220, 100]), leafy: true }, side = road("side", 8, [220, 20], [220, 100], [220, 180]);
+  const map = lay([street, side]), plain = lay([{ ...street, leafy: false }, side]), calgary = cities["calgary-drive"], [near, far] = calgary.footpath;
+  const under = (map, x, out) => {
+    const spot = map.at(x, 104 + out);
+    return surfaceAt(calgary, map.rows, { ...spot, works: 0, south: 1e3, west: 1e3 }, {}).ground;
+  };
+  for (const [out, grass] of [[0.6, true], [near - 0.1, true], [near + 0.1, false], [far - 0.1, false], [far + 0.1, true], [4.7, true]]) {
+    expect([out, under(map, 100, out)]).toEqual([out, grass ? ground.soil : ground.flags]);
+    expect(under(plain, 100, out)).toBe(ground.flags);
+    // people turn the corner on stone.
+    expect(under(map, 211, out)).toBe(ground.flags);
+  }
+  // the people of scene/footways.py walk 2.2 metres from the kerb, two beside each other.
+  expect(near).toBeLessThan(2.2 - 0.8);
+  expect(far).toBeGreaterThan(2.2 + 0.8);
+});

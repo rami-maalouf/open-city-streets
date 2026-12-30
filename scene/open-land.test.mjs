@@ -20,9 +20,9 @@ test("earth and scrub run one shader, and only a number says how much grows", ()
 });
 
 test("the strip around a ground has the look of each ground that scene/land.py sends", async () => {
-  const { fragmentShader } = compiled(verge(new T.Texture(), 0x92ab6f));
+  const { fragmentShader } = compiled(verge({ map: new T.Texture(), color: 0x92ab6f }));
   expect(fragmentShader).not.toMatch(/undefined|NaN/);
-  for (const part of ["discard", "tended(turf, at)", "vMapUv.y"]) expect(fragmentShader).toContain(part);
+  for (const part of ["discard", "tended(turf, at, dFdx(at), dFdy(at))", "vMapUv.y"]) expect(fragmentShader).toContain(part);
   const source = await Bun.file(new URL("land.py", import.meta.url)).text();
   expect(source).toContain('VERGES = {"earth": 0, "scrub": 1, "grass": 2, "ballast": 3}');
 });

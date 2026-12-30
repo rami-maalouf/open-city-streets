@@ -73,7 +73,7 @@ export function gutter(rows, x, z) {
   let best, near = 5;
   for (const [ax, az, bx, bz, along, wide, , code, from, to] of rows) {
     // a highway has no kerb, and a road in the air has no trees.
-    if (code & marks.highway || code >> 11) continue;
+    if (code & marks.highway || code >> 12) continue;
     const length = hypot(bx - ax, bz - az), u = (bx - ax) / length, v = (bz - az) / length;
     const s = (x - ax) * u + (z - az) * v, aside = (z - az) * u - (x - ax) * v, far = abs(abs(aside) - wide);
     const back = s - max(0, from - along), ahead = min(length, to - along) - s;

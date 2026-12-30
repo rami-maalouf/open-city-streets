@@ -31,7 +31,8 @@ export const groove = 0.17;
 // a kerb may have a `strip` of concrete behind it, and `paint` on a share of its stretches.
 // a share of the `flags` is `broken`. `pit` is the hole of a tree along the road and across
 // it, with a grate or a rim of stone. `gum` is the share of small squares that have a spot,
-// and `leaf` the colour of what falls from the trees.
+// and `leaf` the colour of what falls from the trees. a `footpath` between gardens leaves
+// the rest of its pavement to the grass.
 const cover = (every, share, high, radius = 0.36) => ({ ground: "iron", every, share, radius, high });
 const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.6], wide: [0.36, 0.36], kerb: 0.3, high: [-14, -6] });
 export const cities = {
@@ -39,7 +40,7 @@ export const cities = {
     old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
     dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05], singleYellow: true,
     kerb: { wide: 0.17, strip: 0.45, tone: [0.318, 0.305, 0.279] },
-    flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.18 },
+    flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.18 }, footpath: [1.35, 3.25],
     tactile: [0.2, 0.19, 0.18], pit: { size: [1.35, 1.2] }, gum: 0.4, leaf: [0.21, 0.14, 0.045],
     tracks: { tram: { gauge: 1.495, bed: 1.78 }, slab: 3 },
     works: [
@@ -130,6 +131,8 @@ export const cities = {
     gutter: 0.5,
     kerb: { wide: 0.16, tone: [0.29, 0.277, 0.254] },
     flags: { size: [1.5, 1.5], tone: [0.266, 0.254, 0.233], swing: 0.22, broken: 0.2 },
+    // between gardens the footpath has grass on both sides. it lies so far from the kerb, under the feet of scene/footways.py.
+    footpath: [1.35, 3.25],
     pit: { size: [1.25, 1.25], grate: true }, gum: 0.25, leaf: [0.24, 0.17, 0.05],
     tracks: { tram: { gauge: 1.435, bed: 1.7 }, slab: 4 },
     works: [
@@ -154,7 +157,7 @@ const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
   const half = row[at + 5], code = row[at + 7], lanes = (code >> 4) & 15;
   const laneWide = laneOf(2 * half, lanes, code & marks.highway), paved = (laneWide * lanes) / 2;
-  return { half, lanes, laneWide, paved, highway: code & marks.highway, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
+  return { half, lanes, laneWide, paved, highway: code & marks.highway, leafy: code & marks.leafy, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
 };
 // a work at the kerb counts the two sides of the road, a wide one its lanes.
 const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
@@ -224,7 +227,7 @@ export function coversOn({ works }, row) {
 
 // what lies under a wheel or a foot: the ground, how high it stands in millimetres, and
 // a number that changes with every edge that a wheel passes.
-export function surfaceAt({ works, slab, flags, pit }, rows, spot, out) {
+export function surfaceAt({ works, slab, flags, pit, footpath }, rows, spot, out) {
   const road = lanesOf(rows, spot.row), { along, aside, kerb } = spot;
   const lane = Math.min(Math.max(Math.floor((aside + road.paved) / road.laneWide), 0), road.lanes - 1);
   for (let k = works.length - 1; k >= 0; k--) {
@@ -236,6 +239,8 @@ export function surfaceAt({ works, slab, flags, pit }, rows, spot, out) {
     if (radius ? Math.hypot(s, d) > radius : Math.abs(s) > at.long || Math.abs(d) > at.wide) continue;
     return found(out, ground[works[k].ground], k * 0x10000 + stretch * 16 + side + 0x1000000, high, at.roll);
   }
+  if (footpath && road.leafy && along - road.from > 1 && road.to - along > 1 && ((-kerb > 0.2 && -kerb < footpath[0]) || -kerb > footpath[1]))
+    return found(out, ground.soil, 0x6000000 + Math.floor(along / 2), [-6, 6], dice(road.number, Math.floor(along / 2)));
   if (kerb < 0 && pit && inHole(pit.size, rows, spot))
     return found(out, pit.grate ? ground.grate : ground.soil, 0x5000000 + Math.floor(along), pit.grate ? [-4, 0] : [-40, -20], road.number);
   if (kerb < 0) {

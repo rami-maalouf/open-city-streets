@@ -2,7 +2,7 @@
 import { worldPoint } from "./air.js";
 import { place } from "./location.js";
 import { scanned, variation } from "./street-finish.js";
-import { scanCode } from "./street-look.js";
+import { scanCode, turfCode } from "./street-look.js";
 import { num, vec } from "./street-surface.js";
 import { Color } from "./three.js";
 
@@ -12,20 +12,14 @@ const soils = {
   "dubai-drive": { dry: [0.47, 0.36, 0.235], trodden: [0.32, 0.235, 0.148], weeds: [0.17, 0.165, 0.075], wild: -0.22 },
   "beirut-drive": { dry: [0.33, 0.265, 0.185], trodden: [0.19, 0.148, 0.1], weeds: [0.19, 0.185, 0.075], wild: 0.03 },
 };
-const gravel = { dry: [0.225, 0.2, 0.168], trodden: [0.118, 0.101, 0.08], weeds: [0.13, 0.17, 0.055], wild: 0.03 };
+const gravel = { dry: [0.225, 0.2, 0.168], trodden: [0.118, 0.101, 0.08], weeds: [0.142, 0.15, 0.066], wild: 0.03 };
 
-// the turf of a lawn or a park, seen from any distance. wide shades and a second, turned copy hide where its
-// picture ends.
-const tended = `
-  vec3 tended(sampler2D turf, vec2 at) {
-    float high = smoothstep(.03, .3, max(fwidth(at.x), fwidth(at.y))), wide = streetNoise(at * .037 + 2.), patches = streetNoise(at.yx * .12);
-    vec3 blades = mix(texture2D(turf, at / 5.).rgb, texture2D(turf, mat2(.83, -.56, .56, .83) * at * .047).rgb, .35 + .4 * high);
-    return blades * (.78 + .28 * wide + .14 * patches) * mix(vec3(.86, .9, 1.02), vec3(1.05, .97, .82), .45 * smoothstep(.4, 1., patches));
-  }`;
+// a lawn or the grass of a park.
+const step = (at) => `${at}, dFdx(${at}), dFdy(${at})`;
 export function lawn(shader) {
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${variation}\n${tended}`)
-    .replace("#include <map_fragment>", `diffuseColor.rgb *= tended(map, ${worldPoint}.xz);`);
+    .replace("#include <common>", `#include <common>\n${variation}\n${turfCode}`)
+    .replace("#include <map_fragment>", `vec2 at = ${worldPoint}.xz;\n    diffuseColor.rgb *= tended(map, ${step("at")});`);
 }
 
 // what nobody tends: `land` is its soil, and `green` says where weeds with these `blades` cover it. it needs
@@ -48,7 +42,8 @@ function untended() {
     float rough = clamp(stones.b * stones.b * 4., .5, 1.7) * mix(1., clamp(pebbles.b * pebbles.b * 4., .45, 2.1), near);
     vec3 land = mix(${vec(dry)}, ${vec(trodden)}, worn) * mix(1., rough, .75);
     // what grows stands in tufts, closer together where water stays.
-    vec3 blades = texture2D(turf, at * .37).rgb;
+    // from the air its picture would repeat, so there it has one tone.
+    vec3 blades = mix(texture2D(turf, at * .37).rgb, vec3(.23), smoothstep(.05, .2, pixel));
     float tufts = mix(.5, fine * .6 + streetNoise(at * 7.3 + 3.) * .4, 1. - smoothstep(.1, .45, pixel));
     float grows = .3 * wide + .25 * patches + .45 * tufts + .5 * (blades.g - .35) - .5 * tracks + ${num(wild)};
     float green = smoothstep(-.035, .035, grows + grown - 1.);
@@ -73,19 +68,19 @@ export const openLand = (turf, grown) => ({
 // where a ground ends. there is no line: sand and stones thin out over the paving, and grass ends in tufts with
 // bare soil before them. in the place of a picture it has the number of its kind, see VERGES in scene/land.py, and
 // how deep inside the ground a point lies, from nought to one.
-export const verge = (turf, colour) => ({
-  map: turf,
+export const verge = ({ map, color }) => ({
+  map,
   onBeforeCompile(shader) {
-    Object.assign(shader.uniforms, scanned, { turf: { value: turf } });
-    const { r, g, b } = new Color(colour);
+    Object.assign(shader.uniforms, scanned, { turf: { value: map } });
+    const green = new Color(color).toArray();
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform sampler2D turf;\n${scanCode}\n${variation}\n${tended}`)
+      .replace("#include <common>", `#include <common>\nuniform sampler2D turf;\n${scanCode}\n${variation}\n${turfCode}`)
       .replace("#include <map_fragment>", `
     float kind = floor(vMapUv.x + .5), grown = kind < .5 ? .36 : .56;
     ${untended()}
     float ragged = mix(.5, .45 * streetNoise(at * 1.3 + 4.) + .3 * streetNoise(at * 4.7) + .25 * streetNoise(at * 15.), 1. - smoothstep(.04, .3, pixel));
     float deep = vMapUv.y - .5 * ragged, share = smoothstep(-.05, .3, deep);
-    vec3 mown = tended(turf, at);
+    vec3 mown = tended(turf, ${step("at")});
     diffuseColor.rgb = mix(land, weeds, green);
     if (kind > 2.5) {
       // the broken stones of a railway.
@@ -93,7 +88,7 @@ export const verge = (turf, colour) => ({
       green = 0.;
     } else if (kind > 1.5) {
       float grass = smoothstep(.04, .12, deep + .3 * (blades.g - .35));
-      diffuseColor.rgb = mix(${vec(soils[place.key]?.trodden ?? gravel.trodden)} * mix(1., rough, .75), ${vec([r, g, b])} * mown, grass);
+      diffuseColor.rgb = mix(${vec(soils[place.key]?.trodden ?? gravel.trodden)} * mix(1., rough, .75), ${vec(green)} * mown, grass);
       share = smoothstep(-.02, .04, deep);
       green = grass;
     }

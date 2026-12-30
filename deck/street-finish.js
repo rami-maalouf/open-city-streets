@@ -6,7 +6,7 @@ import { light, worldPoint } from "./air.js";
 import { photograph, wide } from "./photographs.js";
 import { place } from "./location.js";
 import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
-import { lineCode, lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
+import { lineCode, lookCode, mirrorLook, roadLook, scanCode, scans, turfCode, walkLook } from "./street-look.js";
 import { cities, grounds, groundAt, kindOf, num, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
@@ -292,10 +292,14 @@ export function mirrorStreet(shader) {
   Object.assign(shader.uniforms, street);
   return streetCode + mirrorLook(city());
 }
-// one mesh holds the pavements and, just under street level, what lies between them.
-export function paving(shader, yards) {
+// one mesh holds the pavements and, just under street level, what lies between them. lawn is the picture of the turf and its colour.
+export function paving(shader, yards, lawn) {
   yards?.prepare(shader);
-  groundShader(shader, walkLook(city()) + (yards?.code ?? ""), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
+  const green = city().footpath && lawn;
+  // the yards bring the picture themselves.
+  if (green) shader.uniforms.turf = { value: lawn.map };
+  const own = yards?.code ?? (green ? `uniform sampler2D turf;\n${variation}` : "");
+  groundShader(shader, own + (green ? turfCode : "") + walkLook(city(), green && new T.Color(lawn.color).toArray()), `${yards ? "if (spot.y < 0.) look = yardAt(spot); else" : ""} look = walkAt(spot);`);
 }
 
 // the ground pictures for something that stands beside the street.

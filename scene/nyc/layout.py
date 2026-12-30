@@ -82,7 +82,6 @@ def ground(b, city):
             for start, end in itertools.pairwise(ring.coords):
                 if not border.contains(LineString([start, end])):
                     b.wall("concrete", start, end, -0.88, 0, 3)
-    b.surface("grass", city.parks.difference(city.asphalt), 0.012, 6)
     city.paths = union_all(
         [LineString(p).buffer(1.15) for p in city.data.get("paths", [])]
     )

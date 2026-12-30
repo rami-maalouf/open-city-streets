@@ -8,6 +8,7 @@ import json
 import math
 import random
 import tomllib
+from collections import defaultdict
 
 import numpy as np
 import shapely
@@ -30,13 +31,17 @@ BACK = 4.85
 # ground that nobody named starts this far from a wall and from a way, and it is nowhere narrower than this.
 # nobody leaves dry earth beside a garden, so that stays further away from one.
 APART, WIDE, TENDED = 3.5, 10, 24
+VERGES = {"earth": 0, "scrub": 1, "grass": 2, "ballast": 3}
 # no ground ends in a line. so many metres inside and outside of its edge it thins out, see verge in deck/open-land.js.
-INSIDE, OUTSIDE = 1.1, 0.35
+THIN = {"earth": (1.1, 0.35), "scrub": (1.1, 0.35), "grass": (0.5, 0.2), "ballast": (1.1, 0)}
+# grass lies on scrub and scrub on earth, and the lower one goes on so far below the upper one. nothing shows between them.
+LEVELS, UNDER = {"earth": 0.006, "scrub": 0.01, "grass": 0.014, "ballast": 0.018}, 1.6
 # the pavement lies higher than the land behind it. the strip rises to it and goes on over its stones.
 PAVEMENT = 0.151
-VERGES = {"earth": 0, "scrub": 1, "grass": 2, "ballast": 3}
 # dry earth leaves this much paving in front of a wall.
 APRON = 1.6
+# a wider street has shops and buses, and its pavement stays paved.
+WIDEST = 12
 
 
 def known(city):
@@ -47,12 +52,14 @@ def known(city):
 def lay(b, city, trees, run_offs):
     named = known(city)
     if not named:
+        city.leafy = shaded(city)
         return
     rest = tomllib.loads((city.tables / "styles.toml").read_text()).get("land", {}).get("rest")
     walks = union_all([LineString(p).buffer(1.3, quad_segs=1) for p in (*city.data["paths"], *(p for kind, *p in named if kind == "walk")) if len(p) > 1])
     plazas = union_all([Polygon(p).buffer(0) for p in city.data.get("plazas", [])])
-    kept = union_all([city.asphalt.buffer(BACK, quad_segs=2), city.structures, city.lake.buffer(0.6, quad_segs=1), city.parks, city.lots, plazas, walks])
-    free, count = city.extent.difference(kept), {}
+    street = city.asphalt.buffer(BACK, quad_segs=2)
+    kept = union_all([street, city.structures, city.lake.buffer(0.6, quad_segs=1), city.lots])
+    free, count, grounds = city.extent.difference(union_all([kept, city.parks, plazas, walks])), {}, defaultdict(list)
     # what thins out may lie on a pavement, but not on a road or in a wall.
     clear = city.extent.difference(union_all([city.asphalt.buffer(BACK - 1, quad_segs=2), city.structures, city.lake, city.lots]))
     tracks = MultiLineString([p for kind, *p in named if kind == "rail"]).intersection(free)
@@ -60,51 +67,106 @@ def lay(b, city, trees, run_offs):
         # two tracks that join never lie at one height.
         track(b, line.simplify(0.1), 0.022 + 0.004 * (i % 7))
     if tracks.length:
-        thin_out(b, "ballast", tracks.buffer(2.7, cap_style="flat").intersection(free), clear, city.walk, 0.018, 0)
+        thin_out(b, "ballast", tracks.buffer(2.7, cap_style="flat").intersection(free), clear, city.walk)
     for kind, surface in KINDS.items():
         # an empty union is no area, and nothing can cut it.
         shape = union_all([Polygon(p).buffer(0) for what, *p in named if what == kind]).buffer(0).intersection(free).buffer(0)
         free = free.difference(shape).buffer(0)
         if surface in ("earth", "scrub"):
             shape = shape.difference(city.structures.buffer(APRON, quad_segs=1))
-        count[kind] = draw(b, surface, shape, 1.2, clear, city.walk)
+        shape = opened(shape, 1.2)
+        count[kind] = shape.area
+        if surface:
+            grounds[surface].append(shape)
         if kind == "site":
             build(b, city, shape, trees, run_offs)
     if rest:
         near = union_all([shape.buffer(APART, quad_segs=1) for shape in (city.structures, walks, plazas)])
         if rest != "grass":
             near = near.union(city.parks.buffer(TENDED, quad_segs=2))
-        count["rest"] = draw(b, rest, free.difference(near), WIDE, clear, city.walk)
+        grounds[rest].append(opened(free.difference(near), WIDE))
+        count["rest"] = grounds[rest][-1].area
+    grounds["grass"].append(city.parks.difference(kept))
     print("open land in hectares:", {kind: round(area / 1e4, 1) for kind, area in count.items() if area})
+    above = Polygon()
+    for surface in sorted(grounds, key=LEVELS.get, reverse=True):
+        shape = union_all(grounds[surface])
+        # what the edges of two outlines leave between them is no strip of paving.
+        shape = shape.buffer(0.3, join_style="mitre").buffer(-0.3, join_style="mitre").difference(kept)
+        lower = shape.buffer(UNDER, join_style="mitre").intersection(above.buffer(0.4)).difference(kept)
+        above = above.union(shape)
+        # every ground goes on up to a kerb or to the water. grass also grows up to a wall, and joins the grass on a pavement.
+        firm = [city.lots, city.lake.buffer(0.6, quad_segs=1)]
+        if surface == "grass":
+            city.leafy = leafy(city, shape)
+            firm += [city.structures, *(line.buffer(width / 2 + BACK + 0.1, quad_segs=2) for i, (_, width, _, line) in enumerate(city.roads) if i in city.leafy)]
+        firm = union_all(firm)
+        thin_out(b, surface, shape.union(lower).buffer(0), clear, city.walk, firm)
 
 
-def draw(b, surface, shape, wide, clear, walk):
-    """one kind of ground, without the strips that are too narrow for it."""
-    shape = shape.buffer(-wide / 2, join_style="mitre").buffer(wide / 2, join_style="mitre", mitre_limit=2).intersection(shape).simplify(0.2)
-    if not surface:
-        return 0
-    thin_out(b, surface, shape, clear, walk, 0.01 + 0.004 * VERGES[surface])
-    return shape.area
+def between_gardens(city, share, enough):
+    """the streets with gardens behind most of their pavements. deck/street-look.js gives them grass at the kerb too, where a city has that."""
+    found = set()
+    for i, (_, width, _, line) in enumerate(city.roads):
+        beside = [city.pose(line, s, side * (width / 2 + BACK + 1))[0] for s in np.arange(4, max(line.length - 3, 5), 8) for side in (1, -1)]
+        if width < WIDEST and share(*np.array(beside).T).mean() > enough:
+            found.add(i)
+    return found
 
 
-def thin_out(b, surface, shape, clear, walk, height, outside=OUTSIDE):
-    """the middle of a ground, and around it two strips that know how far it is to the end of it."""
-    kind = VERGES[surface]
+def leafy(city, lawn):
+    near = lawn.buffer(1, quad_segs=1)
+    shapely.prepare(near)
+    return between_gardens(city, lambda x, y: shapely.contains_xy(near, x, y), 0.4)
+
+
+def shaded(city, cell=512, side=96, margin=180, around=9):
+    """toronto has no map of its gardens, but the survey of its trees, see ground_cover in scene/massing.py. between gardens they hide a third of the ground."""
+    import bpy
+
+    image = bpy.data.images.load(str(city.SOURCE / "cover.webp"))
+    wide, high = image.size
+    trees = np.array(image.pixels[:]).reshape(high, wide, 4)[::-1, :, 1]
+    south, west = (math.floor((edge - margin) / cell) for edge in (city.area.bounds[0], -city.area.bounds[3]))
+    sums = np.pad(trees, ((around // 2 + 1, around // 2), (around // 2 + 1, around // 2)), "edge").cumsum(0).cumsum(1)
+    # the mean of the fifty metres around each square.
+    mean = (sums[around:, around:] - sums[:-around, around:] - sums[around:, :-around] + sums[:-around, :-around]) / around**2
+
+    def share(x, y):
+        column, row = (np.floor((metres / cell - first) * side).astype(int) for metres, first in ((x, south), (-y, west)))
+        return mean[row.clip(0, high - 1), column.clip(0, wide - 1)]
+
+    return between_gardens(city, share, 0.32)
+
+
+def opened(shape, wide):
+    """a ground without the strips that are too narrow for it."""
+    return shape.buffer(-wide / 2, join_style="mitre").buffer(wide / 2, join_style="mitre", mitre_limit=2).intersection(shape).simplify(0.2)
+
+
+def thin_out(b, surface, shape, clear, walk, firm=None):
+    """the middle of a ground, and around it two strips that know how far it is to the end of it. it does not thin out along what is firm."""
+    kind, height, (wide, outside) = VERGES[surface], LEVELS[surface], THIN[surface]
     for part in get_parts(shape):
         if part.geom_type != "Polygon":
             continue
         # a narrow piece needs a narrow strip, or nothing would be left of it.
-        inside = next((w for w in (INSIDE, 0.6) if part.buffer(-w).buffer(w + 0.1).area > 0.9 * part.area), 0.3)
+        inside = next((w for w in (wide, 0.6) if w <= wide and part.buffer(-w).buffer(w + 0.1).area > 0.9 * part.area), 0.3)
         core = part.buffer(-inside, join_style="mitre", mitre_limit=2)
         if core.is_empty:
             continue
         if surface == "ballast":
             strip(b, core, kind, height, walk, lambda spots: np.ones(len(spots)))
         else:
-            b.surface(surface, core, 0.006, 5)
+            b.surface(surface, core, height, 5)
         # one at the core, nought where the last of it lies, and this at the edge between the two strips.
-        edge = outside / (inside + outside)
-        strip(b, part.difference(core).intersection(clear), kind, height, walk, lambda spots: np.where(shapely.distance(core, spots) < 1e-6, 1, edge))
+        edge, firmly = outside / (inside + outside), firm and shapely.clip_by_rect(firm, *part.buffer(1).bounds)
+
+        def deep(spots, core=core, edge=edge, firmly=firmly):
+            full = shapely.distance(core, spots) < 1e-6
+            return np.where(full | shapely.dwithin(firmly, spots, 0.05) if firmly else full, 1, edge)
+
+        strip(b, part.difference(core).intersection(clear), kind, height, walk, deep)
         if outside:
             around = part.buffer(outside, join_style="mitre", mitre_limit=2).difference(part).intersection(clear)
             strip(b, around, kind, height, walk, lambda spots: edge * np.maximum(1 - shapely.distance(part, spots) / outside, 0))
@@ -118,10 +180,7 @@ def strip(b, shape, kind, height, walk, deep):
     shapely.prepare(near)
     corners = np.array(list(b.triangles(shape))).reshape(-1, 2)
     spots = shapely.points(corners)
-    shares, high = deep(spots), np.where(shapely.dwithin(near, spots, 0.12), PAVEMENT, height)
-    # it leaves the middle at the height of the middle.
-    if kind != VERGES["ballast"]:
-        high = np.where(shares == 1, 0.006, high)
+    shares, high = deep(spots), np.where(shapely.dwithin(near, spots, 0.12), PAVEMENT + 0.002 * kind, height)
     for i in range(0, len(corners), 3):
         three = slice(i, i + 3)
         b.batches["verge"].append((tuple(b.point(p, h) for p, h in zip(corners[three], high[three])), [(kind, share) for share in shares[three]]))

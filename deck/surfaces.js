@@ -455,6 +455,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
   // the picture of the concrete is darker and yellower than most stones. these are the
   // shares of the light that a stone sends back.
   const rock = (r, g, b, amount) => surface("concrete", new T.Color(r / 0.181, g / 0.171, b / 0.126), amount);
+  const turf = { map: maps.grass, color: 0x92ab6f };
   const settings = {
     bronze: { color: 0xbd7258, metalness: 0.76, roughness: 0.26, envMapIntensity: 1.7 },
     skylight: {
@@ -474,10 +475,10 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     concrete: rock(0.33, 0.32, 0.29),
     cnTower: { color: 0xffffff },
     tower: rock(0.36, 0.35, 0.32, 0.16),
-    path: { onBeforeCompile: (shader) => paving(shader) },
+    path: { onBeforeCompile: (shader) => paving(shader, null, turf) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
-    grass: { map: maps.grass, color: 0x92ab6f, onBeforeCompile: lawn },
+    grass: { ...turf, onBeforeCompile: lawn },
     roof: { color: 0xedeff0, roughness: 0.6, metalness: 0.16 },
     steel: { color: 0x9ba3a7, metalness: 0.64, roughness: 0.36 },
     seam: { color: 0x575451 },
@@ -492,7 +493,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     hedge: { map: maps.grass, color: 0x759755 },
     earth: openLand(maps.grass, 0.36),
     scrub: openLand(maps.grass, 0.56),
-    verge: verge(maps.grass, 0x92ab6f),
+    verge: verge(turf),
     drain: { color: 0x292b29 },
     vent: { color: 0x41474b },
     red: { color: 0xc92e2c },
@@ -581,7 +582,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     settings.buffstone = rock(0.4, 0.32, 0.21);
     settings.limestone = rock(0.46, 0.43, 0.37, 0.32);
     each(["masonry"], () => ({ map: masonry(), roughness: 0.74 }));
-    settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass));
+    settings.path.onBeforeCompile = (shader) => paving(shader, yards(maps.ground, maps.grass), turf);
     settings.grass.onBeforeCompile = (shader) => parkland(shader, maps.ground);
     each(["rowhouse"], () => ({ map: brickFront(canvasMap, randomStream, mobile), roughness: 0.82 }));
     each(["rooftop"], () =>

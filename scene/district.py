@@ -380,6 +380,10 @@ def tracks():
     ]
 
 
+# the numbers of the streets between gardens, see scene/land.py.
+leafy = set()
+
+
 def streets():
     return [
         {
@@ -387,8 +391,9 @@ def streets():
             "one": one,
             "width": width,
             "points": [local(p) for p in line.coords],
+            **({"leafy": True} if i in leafy else {}),
         }
-        for name, width, one, line in roads
+        for i, (name, width, one, line) in enumerate(roads)
     ]
 
 
