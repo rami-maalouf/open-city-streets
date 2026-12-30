@@ -174,7 +174,22 @@ function finishCab(b, mat, tail) {
   box(0, -0.39, 0.11, 0.44, 0.12, 0.25, 0x5b5a56);
 }
 
-function materials(plain, dest) {
+function doorDisplay(c, current, next) {
+  c.fillStyle = "#101216";
+  c.fillRect(0, 0, 1536, 192);
+  c.beginPath();
+  c.arc(106, 96, 77, 0, 2 * Math.PI);
+  c.fillStyle = "#ffcb12";
+  c.fill();
+  label(c, "1", 105, 102, 126, "#101216", 100, 800);
+  label(c, current.toUpperCase(), 581, 102, 144, "#fff", 740, 800);
+  c.fillStyle = "#74777a";
+  c.fillRect(982, 27, 4, 138);
+  label(c, "NEXT", 1258, 50, 55, "#ffcb12", 470, 700);
+  label(c, next, 1258, 125, 94, "#fff", 477, 700);
+}
+
+function materials(plain, { destination, current, next }) {
   const number = (text) =>
     material(
       (c, w, h) => {
@@ -222,26 +237,7 @@ function materials(plain, dest) {
     256,
     { transparent: true, opacity: 0.21, depthWrite: false },
   );
-  const routeMap = material(
-    (c, w, h) => {
-      c.fillStyle = "#eee";
-      c.fillRect(0, 0, w, h);
-      c.fillStyle = "#f4b207";
-      c.fillRect(0, h * 0.55, w, 9);
-      ["Union", "King", "Queen", "TMU", "College", "Wellesley", "Bloor"].forEach((v, i) => {
-        c.beginPath();
-        c.arc(57 + i * 150, h * 0.55 + 3, 11, 0, Math.PI * 2);
-        c.fillStyle = "#fff";
-        c.fill();
-        c.lineWidth = 4;
-        c.strokeStyle = "#222";
-        c.stroke();
-        label(c, v, 57 + i * 150, h * 0.3, 26, "#1d2026", 131);
-      });
-    },
-    1024,
-    128,
-  );
+  const display = material((c) => doorDisplay(c, current, next), 1536, 192);
   const floor = material(
     (c, w, h) => {
       c.fillStyle = linear(c, w, 0, [
@@ -262,9 +258,9 @@ function materials(plain, dest) {
   );
   const velour = material(
     (c, w, h) => {
-      c.fillStyle = linear(c, w, 0, ["#661324", "#bd1938", "#a51831", "#ba2340", "#66182b"]);
+      c.fillStyle = linear(c, w, 0, ["#888", "#eee", "#fff", "#eee", "#888"]);
       c.fillRect(0, 0, w, h);
-      grain(c, w, h, 6000, "#f7e2b4", 0.22);
+      grain(c, w, h, 3600, "#261c27", 0.2);
     },
     128,
     128,
@@ -285,11 +281,11 @@ function materials(plain, dest) {
     steel: white,
     windows,
     warning,
-    routeMap,
+    display,
     firstNumber: number("5416"),
     lastNumber: number("5411"),
-    front: nose(dest, false),
-    tail: nose(dest, true),
+    front: nose(destination, false),
+    tail: nose(destination, true),
     glow: lightPool("#ffe8b7", 0.74),
     redGlow: lightPool("#ff4433", 0.79),
   };
@@ -349,12 +345,15 @@ function car(mat, cab, tail = false) {
           box(s * 1.495, 1.29 + u * 0.48, mid, 0.15, 0.071, glass, trim);
         }
         face(s * 1.496, 1.29, mid, glass, 0.99, 0xffffff, mat.windows, "x");
-        // red fabric seats with stainless edges, poles and overhead grab rails.
-        box(s * 1.198, 0.206, mid, 0.48, 0.4, 3.03, 0xb9bab6);
+        // recessed plinths and blue priority pairs beside the outer doors.
+        box(s * 1.25, 0.053, mid, 0.41, 0.106, 2.89, 0x414249);
+        box(s * 1.198, 0.245, mid, 0.48, 0.292, 3.03, 0xb9bab6);
         for (let i = -2; i <= 2; i++) {
           const at = mid + 0.556 * i;
-          box(s * 1.153, 0.445, at, 0.479, 0.096, 0.54, 0xffffff, mat.velour);
-          box(s * 1.349, 0.672, at, 0.079, 0.42, 0.54, 0xffffff, mat.velour);
+          const priority = (z === doorCenters[1] && i > 0) || (z === doorCenters[3] && i < 0);
+          const fabric = priority ? 0x226caf : 0xc51f37;
+          box(s * 1.153, 0.445, at, 0.479, 0.096, 0.54, fabric, mat.velour);
+          box(s * 1.349, 0.672, at, 0.079, 0.42, 0.54, fabric, mat.velour);
           box(s * 1.151, 0.398, at, 0.51, 0.018, 0.55, steel);
         }
         for (const u of [-1, 1]) {
@@ -374,8 +373,8 @@ function car(mat, cab, tail = false) {
       prior = z - 0.78;
       for (const u of [-1, 1]) box(s * 1.472, 1.04, z + u * 0.77, 0.184, 2.058, 0.057, 0x555250);
       box(s * 1.481, 2.079, z, 0.193, 0.054, 1.542, 0xeeeeee);
-      box(s * 1.38, 2.112, z, 0.033, 0.059, 1.5, stripe);
-      face(s * 1.413, 2.192, z, 1.51, 0.18, 0xffffff, mat.routeMap, s === 1 ? "-x" : "x");
+      box(s * 1.38, 2.084, z, 0.033, 0.03, 1.51, stripe);
+      face(s * 1.378, 2.191, z, 1.51, 0.185, 0xffffff, mat.display, s === 1 ? "-x" : "x");
       box(s * 1.333, 0.003, z, 0.405, 0.025, 1.503, 0xbebbb1);
       box(s * 0.57, 0.004, z + 0.66, 1.16, 0.013, 0.042, stripe);
       box(s * 0.57, 0.004, z - 0.66, 1.16, 0.013, 0.042, stripe);
@@ -425,12 +424,12 @@ function doors(mat, side, dir) {
   return group;
 }
 
-export function createRocket(root, plain, destination) {
+export function createRocket(root, plain, service) {
   const group = new T.Object3D();
   group.name = "Toronto Rocket 5411-5416";
   root.add(group);
-  const mat = materials(plain, destination);
-  let headsign = destination;
+  const mat = materials(plain, service);
+  let headsign = service.destination;
   const coach = car(mat, false);
   const doorSets = [-1, 1].flatMap((side) =>
     [-1, 1].map((dir) => ({ mesh: doors(mat, side, dir), side, dir })),
@@ -453,11 +452,14 @@ export function createRocket(root, plain, destination) {
     open(amount) {
       for (const [leaf, dir] of moving) leaf.position.z = dir * amount * 0.685;
     },
-    destination(value) {
-      if (headsign === value) return;
-      headsign = value;
+    arrive({ destination, current, next }) {
+      const display = mat.display.map;
+      doorDisplay(display.image.getContext("2d"), current, next);
+      display.needsUpdate = true;
+      if (headsign === destination) return;
+      headsign = destination;
       const old = mat.front.map;
-      const replacement = nose(value, false);
+      const replacement = nose(destination, false);
       mat.front.map = replacement.map;
       replacement.dispose();
       old.dispose();

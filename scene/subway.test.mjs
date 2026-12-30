@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { journey, nearestStation } from "../deck/subway.js";
+import { journey, nearestStation, serviceAt } from "../deck/subway.js";
 import line from "../deck/subway.json";
 import city from "../deck/district.json";
 
@@ -39,6 +39,23 @@ test("a continuous TTC line 1 trip crosses Union between St Andrew and King", ()
     const interval = station.distance - previous.distance;
     expect(interval).toBeGreaterThan(350);
     expect(interval).toBeLessThan(1130);
+  }
+});
+
+test("onboard and platform signs follow both directions through Union and both turnbacks", () => {
+  const names = stations.map((s) => s.name);
+  for (const [current, incoming, direction, next, destination] of [
+    ["Union", 1, 1, "King", "Finch"],
+    ["Union", -1, -1, "St Andrew", "Vaughan"],
+    ["Eglinton", 1, -1, "Davisville", "Vaughan"],
+    ["Dupont", -1, 1, "Spadina", "Finch"],
+  ]) {
+    expect(serviceAt(names, names.indexOf(current), incoming)).toEqual({
+      current,
+      direction,
+      next,
+      destination,
+    });
   }
 });
 
