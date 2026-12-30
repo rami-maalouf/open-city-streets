@@ -2,7 +2,7 @@
 // course keeps its way, and how much of the road is free beside parked cars and posts.
 import { strides } from "../../deck/course-file.js";
 import { eventStops } from "../../deck/events.js";
-import { route, streetGraph, streetSearch } from "../../deck/route.js";
+import { route, streetSearch } from "../../deck/route.js";
 import { spatialGrid } from "../../deck/spatial.js";
 import { sheet, write, writeLife } from "./life.mjs";
 
@@ -64,20 +64,31 @@ export function survey(way, district, { parking = [], stride = strides.event, le
 // the ways of events on a street map, for cityEvents in deck/events.js. the game reads finished
 // ones, and the tests and the tools drive their own.
 export function eventWays(district, options) {
-  const directions = streetGraph(district.roads);
+  const search = courseSearch(district.roads);
   return (entry) => {
-    const way = entry.way ? route(ownWay(entry.way)) : directions(...eventStops(entry));
-    return way && survey(way, district, options);
+    const line = search({ ...entry, stops: eventStops(entry) });
+    return line && survey(route(line), district, options);
   };
 }
 
-const ownWay = ({ name, points }) => points.map((point) => ({ point, name }));
+// a closed circuit can reverse a one-way street. keep the normal graph for every other trip.
+function courseSearch(roads) {
+  const directions = streetSearch(roads);
+  let closed;
+  return ({ stops, way, contraflow }) => {
+    if (way) return way.points.map((point) => ({ point, name: way.name }));
+    if (!contraflow) return directions(...stops);
+    closed ??= streetSearch(roads.map(road => ({ ...road, one: false })));
+    return closed(...stops);
+  };
+}
 
 // courses are { id, stops, stride, length }, or a way of their own. the text goes into a file for deck/course-file.js.
 export function driveCourses(courses, district, { parking, height } = {}) {
-  const search = streetSearch(district.roads), file = sheet();
-  for (const { id, stops, stride, length, way } of courses) {
-    const line = way ? ownWay(way) : search(...stops);
+  const search = courseSearch(district.roads), file = sheet();
+  for (const course of courses) {
+    const { id, stride, length } = course;
+    const line = search(course);
     if (!line) throw Error("no way through the stops of " + id);
     // the game reads whole centimetres, so measure along those.
     for (const step of line) step.point = step.point.map(n => Math.round(n * 100) / 100);

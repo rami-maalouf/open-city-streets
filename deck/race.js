@@ -9,7 +9,8 @@ import { tiers } from "./rival-drivers.js";
 import { cityEvents, eventRun, career } from "./events.js";
 import { eventBoard, objective } from "./event-board.js";
 import { createReplay } from "./replay.js";
-import { setGridHold } from "./drive-controls.js";
+import { reportImpact, setGridHold } from "./drive-controls.js";
+import { raceBarriers } from "./race-barriers.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { distance, metres } from "./route.js";
@@ -247,8 +248,11 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   const rivals = createRivals(scene, car, controls.eye);
   const replay = createReplay(view, controls, rivals);
   const board = eventBoard(ui, scene, state, profile, { navigate, ...controls, launch, watch: replay.watch });
-  let gridTime = 0;
+  let barriers, gridTime = 0;
   function dismiss() {
+    barriers?.dispose();
+    barriers = null;
+    if (race?.course.conditions) controls.raceConditions(null);
     controls.travel(null);
     poster.cancel();
     if (!results.panel.hidden) {
@@ -272,10 +276,12 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     controls.map(false);
     toggle(false);
     race = eventRun(course, tier);
+    if (course.conditions) controls.raceConditions(course.conditions);
     replay.reset(course);
     challenge = target = lastPoint = lastReroute = pending = null;
     asked++;
     route = course.route;
+    if (course.id === "tower") barriers = raceBarriers(scene, route, reportImpact);
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
     if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose?.vehicle, track: userPose?.track });
@@ -423,6 +429,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
         return false;
       }
       race.update(pose, now);
+      if (race.phase === "racing") barriers?.update(pose);
       if (before === "ready" && race.phase === "racing") setGridHold(false);
       if (before !== "complete" && race.phase === "complete") setGridHold(true);
       if (oldPassed !== race.passed || (before !== "complete" && race.phase === "complete")) {

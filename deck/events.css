@@ -531,6 +531,28 @@
   .series-panel header small {
     display: none;
   }
+  .series-detail .lineup {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding: 4px 0;
+  }
+  .series-detail .lineup div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 5px;
+  }
+  .series-detail .lineup span {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 11px;
+  }
+  .series-detail .event-tag {
+    margin: 4px 0;
+  }
+  .series-detail .tiers {
+    margin-top: 8px;
+  }
 }
 @media (max-width: 720px), (max-height: 520px) {
   .road-view .city-series .at-grid {

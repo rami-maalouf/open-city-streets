@@ -109,6 +109,38 @@ export const entries = place.entries ?? [
     ],
   },
   {
+    id: "tower",
+    name: "Tower Loop",
+    district: "Front Street",
+    difficulty: "club",
+    laps: 2,
+    contraflow: true,
+    conditions: { hour: 23, weather: "rain" },
+    brief: "Race Smit Patel’s circuit in the rain at night. Brake early for the Dan Leckie hairpin.",
+    // front, simcoe, wellington, university and the york underpass.
+    points: [
+      [-366, -239],
+      [-504, -510],
+      [-609, -521],
+      [-576, -625],
+      [-378, -770],
+      [-230, -753],
+      [-144, -619],
+      // lake shore runs out and back on opposite sides of the median.
+      [71, -561],
+      [168, -185],
+      [341, 377],
+      [315, 402],
+      [175, 23],
+      // rees, bremner, navy wharf and the blue jays way bridge.
+      [41, -346],
+      [26, -144],
+      [-133, -28],
+      [-310, -47],
+      [-366, -239],
+    ],
+  },
+  {
     id: "lastboat",
     name: "Last Ferry",
     district: "Bremner",
@@ -274,6 +306,15 @@ export function cityEvents(routeOf, catalog = entries) {
     const { points, laps = 1 } = entry;
     const route = routeOf(entry);
     if (!route) throw new Error("Disconnected event: " + entry.id);
+    // cross the same gates on every lap, including the start line itself.
+    if (laps > 1) {
+      const lap = route.length / laps;
+      const gates = route.gates.filter(m => m < lap - 48);
+      route.gates = [];
+      for (let i = 0; i < laps; i++) {
+        route.gates.push(...gates.map(m => i * lap + m), (i + 1) * lap);
+      }
+    }
     const stops = [];
     if (entry.type === "shuttle" || entry.pickup) {
       for (const point of points.slice(1, -1)) {
@@ -401,6 +442,7 @@ export function eventRun(course, tier) {
     tier,
     phase: "grid",
     elapsed: 0,
+    lapTimes: [],
     passed: 0,
     remaining: 0,
     count: 3,
@@ -482,7 +524,12 @@ export function eventRun(course, tier) {
     run.stop = mustStop && delta <= 45;
     if (delta > 11 || (mustStop && speed > 0.6)) return;
     run.stop = false;
-    if (++run.passed === route.gates.length) finish();
+    run.passed++;
+    if (course.laps > 1 && run.passed % (route.gates.length / course.laps) === 0) {
+      const previousTime = run.lapTimes.reduce((sum, ticks) => sum + ticks, 0);
+      run.lapTimes.push(run.elapsed - previousTime);
+    }
+    if (run.passed === route.gates.length) finish();
   }
   return run;
 }
