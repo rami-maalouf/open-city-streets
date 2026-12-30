@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import * as T from "../deck/three.js";
 
 const { createFarPlanes } = await import("../deck/far-planes.js");
@@ -14,7 +14,6 @@ afterAll(() => {
   light.skyTable.value = kept.table;
 });
 light.skyTable.value = new T.DataTexture(new Uint16Array(columns * rows * 4).fill(T.DataUtils.toHalfFloat(0.5)), columns, rows, undefined, T.HalfFloatType);
-const source = (name) => readFileSync(new URL("../deck/" + name, import.meta.url), "utf8");
 
 // a street at noon with one report, and what the game would draw of it.
 async function street(planes) {
@@ -115,15 +114,20 @@ test("clouds hide what flies above them", async () => {
   overcast.value = 0;
 });
 
-test("the street loads none of the models for a flight", () => {
+test("the street loads none of the models for a flight", async () => {
+  // both checks use the same files. read each once, without serial disk waits.
+  const deck = new URL("../deck/", import.meta.url);
+  const files = (await readdir(deck)).filter(name => name.endsWith(".js"));
+  const sources = new Map(await Promise.all(files.map(async name => [name, await readFile(new URL(name, deck), "utf8")])));
   const seen = new Set(), visit = (name) => {
     if (seen.has(name)) return;
     seen.add(name);
-    for (const [, next] of source(name).matchAll(/(?:from|import) "\.\/([\w-]+\.js)"/g)) visit(next);
+    for (const [, next] of sources.get(name).matchAll(/(?:from|import) "\.\/([\w-]+\.js)"/g)) visit(next);
   };
   visit("far-planes.js");
   expect([...seen].filter((name) => /^(aircraft|airframe|airliner-(?!shapes))/.test(name))).toEqual([]);
   // and the page itself knows the module only by an import that runs later.
-  for (const name of readdirSync(new URL("../deck/", import.meta.url)).filter((name) => name.endsWith(".js") && name !== "far-planes.js"))
-    expect(source(name)).not.toMatch(/from "\.\/far-planes\.js"/);
+  for (const [name, source] of sources) {
+    if (name !== "far-planes.js") expect(source).not.toMatch(/from "\.\/far-planes\.js"/);
+  }
 });
