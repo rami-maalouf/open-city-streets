@@ -58,6 +58,8 @@ The map gives outlines, names and few heights. The storeys of the houses, the he
 
 Kassir Sweets is a real shop on Cheikh Mouharram Aarify Street. Its place comes from its public map listing, and its house from OpenStreetMap. The front in [storefront.js](../deck/storefront.js) is drawn for the game in ordinary letters, from looking at a public photograph of 2025. It contains no logo and no picture of the shop, and it does not imply an endorsement.
 
+The block of flats behind it has its own model in [sidon-flats.js](../deck/sidon-flats.js). Its outline comes from OpenStreetMap. The parapet, the room on the roof, the solar panels, the tanks, the canopy, the drive and the trees follow what a public satellite view shows. No public photograph of its walls was found, so its height, windows, balconies, entrance and colours are invented.
+
 Rebuild it after the regional map:
 
 ```sh

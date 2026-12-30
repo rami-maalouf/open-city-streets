@@ -5,11 +5,12 @@ import { plugin } from "bun";
 // the page has these files in one folder.
 plugin({
   name: "sidon",
-  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone)?|storefront)\.js$/ }, async ({ path }) => ({
+  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone|-flats)?|storefront)\.js$/ }, async ({ path }) => ({
     contents: (await Bun.file(path).text()).replace(/"\.\/(three|time)\.js"/g, (_, name) => JSON.stringify(join(import.meta.dir, "../../deck", name + ".js"))), loader: "js",
   })),
 });
 const { boat, kinds, pairs, paving, quarry, within } = await import("./deck/sidon-stone.js");
+const { flats } = await import("./deck/sidon-flats.js");
 const { works } = await import("./deck/sidon.js");
 
 const file = (name) => Bun.file(join(import.meta.dir, name));
@@ -184,4 +185,41 @@ test("the shop stands in the wall of its house and looks at the street over a pa
   for (let v = 1.2; v < 14; v += 0.5) expect(Math.min(...close.map((one) => reach(before(v), one)))).toBeGreaterThan(0.4);
   for (let v = 1; v < 9; v++) expect(within(before(v), pairs(yard))).toBe(true);
   expect(Math.min(...streets.map(([a, b, half]) => beside(before(9.5), a, b) - half))).toBeLessThan(1.5);
+});
+
+test("the block of flats behind the shop fills its outline, and a car can reach its drive", () => {
+  const { ring: flat, floors, plot } = town.flats, ring = pairs(flat), q = quarry(ring[0][0], ring[0][1]);
+  const wall = (p) => Math.min(...ring.map((a, i) => beside(p, a, ring[(i + 1) % ring.length]))), nearby = streets.filter(([a, b]) => beside(ring[0], a, b) < 90);
+  const street = (p) => Math.min(...nearby.map(([a, b, half]) => beside(p, a, b) - half));
+  // the pin of the map lies on it, and no other house of the town stands there.
+  expect(within([37361.9, 11723.4], ring)).toBe(true);
+  expect(town.buildings.filter((one) => ring.some((p) => reach(p, one) < 1))).toEqual([]);
+  flats(q, town.flats, height);
+  const { position } = q.done(), ground = height(...ring[0]), top = ground + 3.9 + 3.2 * (floors - 1);
+  let highest = 0;
+  for (let k = 0; k < position.length; k += 3) {
+    const p = [position[k] + ring[0][0], position[k + 2] + ring[0][1]], y = position[k + 1];
+    highest = Math.max(highest, y);
+    // balconies reach over the yard, never over the street. what stands on the roof stays on it.
+    expect(street(p)).toBeGreaterThan(1);
+    if (y > top + 1.5) expect(within(p, ring)).toBe(true);
+    else if (y > ground + 4) expect(within(p, ring) || wall(p) < 1.6).toBe(true);
+  }
+  expect(highest - top).toBeLessThan(6);
+  // the wheels feel each wall, and nothing stops them on the way through the open half of the gate.
+  const close = [...town.buildings, ...town.walls].filter(([x, z]) => Math.hypot(x - ring[0][0], z - ring[0][1]) < 60);
+  for (const [i, a] of ring.entries()) {
+    const b = ring[(i + 1) % ring.length];
+    for (const t of [0.05, 0.5, 0.95]) expect(Math.min(...close.map((one) => reach([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], one)))).toBeLessThan(0.1);
+  }
+  const [a, b] = ring, long = Math.hypot(b[0] - a[0], b[1] - a[1]), [x, z] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+  for (let v = -5; v < 16; v += 0.5) expect(Math.min(...close.map((one) => reach([a[0] - 2.5 * x - z * v, a[1] - 2.5 * z + x * v], one)))).toBeGreaterThan(1.1);
+  // the garden behind it has trees, and none grows into a wall.
+  const trees = town.trees.filter(([x, z]) => within([x, z], pairs(plot)));
+  expect(trees.length).toBeGreaterThan(8);
+  for (const [x, z, , high] of trees) {
+    expect(within([x, z], ring)).toBe(false);
+    expect(wall([x, z])).toBeGreaterThan(high > 3 ? 2 : 0.8);
+    expect(street([x, z])).toBeGreaterThan(1);
+  }
 });

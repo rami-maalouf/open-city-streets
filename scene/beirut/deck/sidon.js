@@ -2,6 +2,7 @@
 // quays with their boats and our lady of mantara on the hill of maghdouche. all other houses stand in the survey of
 // the region, see scene/beirut/region/sidon.py.
 import { belfry, boat, castle, dome, edge, hall, house, luck, mantara, middle, minaret, pairs, paving, quarry, square, within, kinds } from "./sidon-stone.js";
+import { flats } from "./sidon-flats.js";
 import { storefront } from "./storefront.js";
 import * as T from "./three.js";
 import { sunlight } from "./time.js";
@@ -32,7 +33,7 @@ function townMaterial(lamps) {
           return mix(mix(dot2(i), dot2(i + vec2(1., 0.)), f.x), mix(dot2(i + vec2(0., 1.)), dot2(i + 1.), f.x), f.y);
         }
         vec3 lampLight = vec3(0.);
-        float shiny = 0.;
+        float shiny = 0., gloss = 0.;
         // blocks of sandstone in courses. from far away only their mean is left.
         vec3 ashlar(vec2 at, float high, float wide, vec3 tint, float worn) {
           float fine = max(fwidth(at.x), fwidth(at.y)), row = floor(at.y / high);
@@ -129,7 +130,33 @@ function townMaterial(lamps) {
               lampLight += hole * vec3(1., .78, .45) * lamps * .45;
             }
           } else if (kind < 14.5) own = tone < .1 ? vec3(.03, .15, .42) : tone < .28 ? vec3(.5, .05, .035) : tone < .44 ? vec3(.02, .28, .16) : tone < .6 ? vec3(.05, .33, .5) : tone < .78 ? vec3(.6, .33, .03) : vec3(.65);
-          else { own = mix(vec3(.12), vec3(.62, .66, .68), tone); shiny = .6; }
+          else if (kind < 15.5) { own = mix(vec3(.12), vec3(.62, .66, .68), tone); shiny = .6; }
+          else if (kind < 16.5) {
+            // the render of a block of flats. rain has washed dust down from its edges.
+            float wash = cloudy(vec2(at.x * 2.3, at.y * .12)) * cloudy(vec2(at.x * .4, at.y * .3 + 7.));
+            own = mix(vec3(.74, .69, .59), vec3(.6, .5, .37), tone) * (.9 + .1 * cloudy(at * .5) + .05 * grit) * (1. - .3 * smoothstep(.3, .75, wash));
+          } else if (kind < 17.5) {
+            // a window in its frame, with curtains and the dark of the room. in the evening somebody is at home.
+            float fine = max(fwidth(at.x), fwidth(at.y)), rim = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
+            float bars = 1. - smoothstep(.04, .04 + fine, min(rim, abs(at.x - .5 * size.x) + .012)), seed = dot2(vec2(tone * 251., 5.)), home = dot2(vec2(tone * 97., 3.));
+            float drawn = tone > .99 ? 0. : step(min(at.x, size.x - at.x), size.x * (seed < .7 ? .08 + .22 * seed : .5));
+            vec3 cloth = mix(vec3(.66, .62, .54), vec3(.5, .4, .3), home) * (.75 + .25 * sin(at.x * 46.) * (1. - smoothstep(.02, .08, fine)));
+            own = mix(mix(vec3(.018, .024, .03) + .02 * cloudy(at * 2.), cloth * .55, drawn), vec3(.3, .29, .27), bars);
+            lampLight += (1. - bars) * lamps * (tone > .99 ? vec3(1., .82, .55) * .55 : step(.42, home) * mix(vec3(1., .72, .4), cloth * vec3(1.5, 1., .55), drawn) * (.25 + .4 * seed));
+            gloss = 1. - bars;
+          } else if (kind < 18.5) {
+            // slats of blinds and shutters lie, and the stripes of a cloth hang.
+            float hang = step(.8, tone), run = hang > .5 ? at.x * 3.2 : at.y * 14., fine = fwidth(run), stripe = mix(smoothstep(.1, .3, abs(fract(run) - .5)), .75, smoothstep(.3, 1., fine));
+            vec3 paint = tone < .2 ? vec3(.58, .55, .48) : tone < .4 ? vec3(.2, .15, .1) : tone < .6 ? vec3(.1, .2, .15) : vec3(.36, .38, .38);
+            own = hang > .5 ? mix(vec3(.18, .27, .22), vec3(.62, .58, .47), stripe) * (.84 + .16 * sin(at.x * 21.)) : paint * (.62 + .38 * stripe);
+          } else {
+            // solar panels: dark cells in pale frames.
+            vec2 one = vec2(1.07, 1.95), cell = fract(at / one) * one, edge = min(cell, one - cell);
+            float fine = max(fwidth(at.x), fwidth(at.y)), rim = min(edge.x, edge.y);
+            vec2 grid = abs(fract(cell / .17) - .5);
+            own = mix(vec3(.012, .02, .05) * (1. + .9 * step(.46, max(grid.x, grid.y)) * (1. - smoothstep(.01, .05, fine))), vec3(.5, .52, .54), 1. - smoothstep(.03, .03 + fine, rim));
+            gloss = .9;
+          }
           diffuseColor.rgb = own;
           // lamps at the foot of the old walls, and lanterns over the lanes.
           float from = vWall.z * (kind < .5 ? .13 + .95 * exp(-max(0., at.y) / 5.) * (.5 + .5 * cos(at.x * .62)) : .55 * exp(-max(0., at.y) / 14.) + .15);
@@ -139,7 +166,7 @@ function townMaterial(lamps) {
             lampLight += own * lamps * vec3(1., .68, .32) * 2.6 * exp(-dot(way, way) / 4.5) * step(4., size.x);
           }
         }`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .38, shiny);")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .38, shiny), .1, gloss);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = shiny;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8), snowfall * step(-.5, vWall.y) * smoothstep(.6, .9, (vec4(normal, 0.) * viewMatrix).y));`)
@@ -167,6 +194,7 @@ export function works(town, height) {
     block.works.push(work);
     block.far = Math.max(block.far, far);
   };
+  near(...town.flats.ring.slice(0, 2), (q) => flats(q, town.flats, height), 3000);
   for (const one of town.houses) near(...one[3][0][0].slice(0, 2), (q) => house(q, one, height));
   // a stone arch frames each mouth of a lane that runs below a house.
   for (const [x, z, turn, high] of town.arches)
@@ -239,12 +267,13 @@ export async function sidon({ scene, height, trees }) {
   const beside = (p) => Math.hypot(Math.max(n - p.x, 0, p.x - s), Math.max(e - p.z, 0, p.z - w));
   const port = middle(town.boats.map(([x, z]) => [x, z]));
   const yard = pairs(town.shop.yard), [, doorX, doorZ] = town.shop.at;
+  const plot = pairs(town.flats.plot);
   let blocks, stone, ground, floor, fleet, shop;
   // a wall in a low sun would throw stripes of shade on itself. its shade starts a little behind it.
   const shade = new T.MeshDepthMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4 });
 
   // no tree, lamp or parked car of the region stands in the lanes, on the castle or where a monument is.
-  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130) || Math.hypot(x - doorX, z - doorZ) < 15;
+  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130) || Math.hypot(x - doorX, z - doorZ) < 15 || within([x, z], plot);
   const mesh = (q, x, z, material, name) => {
     const one = new T.Mesh(geometryOf(q.done()), material);
     one.position.set(x, 0, z);
@@ -303,6 +332,9 @@ export async function sidon({ scene, height, trees }) {
       // the yard before the shop is paved to the street.
       const [f, g] = middle(yard);
       if (f > ax - 40 && f < bx + 40 && g > az - 40 && g < bz + 40) rows.push(doorX - ax, bz - doorZ, 2 * f - doorX - ax, bz - 2 * g + doorZ, 22, 0);
+      // nothing wild grows around the flats.
+      const [u, v] = middle(plot);
+      if (u > ax - 50 && u < bx + 50 && v > az - 50 && v < bz + 50) rows.push(plot[0][0] - ax, bz - plot[0][1], plot[1][0] - ax, bz - plot[1][1], 44, 0);
       const [x, z] = town.mantara;
       if (x > ax - 40 && x < bx + 40 && z > az - 40 && z < bz + 40) rows.push(x - ax, bz - z, x - ax + 0.1, bz - z, 44, 0);
       return rows;
@@ -322,6 +354,7 @@ export async function sidon({ scene, height, trees }) {
       pen.fillStyle = "#a98a5c";
       shape(pairs(town.castle.outline));
       shape(pairs(town.castle.bridge));
+      shape(pairs(town.flats.ring));
       for (const { ring } of town.halls) shape(pairs(ring[0]));
       pen.restore();
     },
