@@ -11,16 +11,19 @@ export const lensGap = 0.43;
 // a flat cone is a round plate that looks up.
 const disc = (r, sides) => new T.CylinderGeometry(0, r, 1e-4, sides, 1, true);
 
+// give all corners of a shape one colour. what has colours at its corners shares the shader of the poles.
+export function tint(shape, colour) {
+  const rgb = new T.Color(colour), colours = new Float32Array(shape.attributes.position.count * 3);
+  for (let i = 0; i < colours.length; i += 3) rgb.toArray(colours, i);
+  return shape.setAttribute("color", new T.Float32BufferAttribute(colours, 3));
+}
+
 // a workshop takes down the shapes of one pole, what the road and a car can touch once it has fallen, and its lamps.
 // its weight is at this height, and so far out from the pole.
 function workshop(height, out = 0) {
   const shapes = [], contacts = [], rods = [], lenses = [], bulbs = [];
   let panel;
-  function add(shape, colour) {
-    const rgb = new T.Color(colour), colours = new Float32Array(shape.attributes.position.count * 3);
-    for (let i = 0; i < colours.length; i += 3) rgb.toArray(colours, i);
-    shapes.push(shape.setAttribute("color", new T.Float32BufferAttribute(colours, 3)));
-  }
+  const add = (shape, colour) => shapes.push(tint(shape, colour));
   // the places of contact count from the centre of the weight.
   const touch = (x, y, radius, z = 0) => contacts.push({ local: new T.Vector3(x - out, y - height, z), radius });
   const rod = (x, y, z, u, v, radius) =>
@@ -113,7 +116,7 @@ function workshop(height, out = 0) {
     // a cloth with a picture on both sides.
     banner(wide, high, x, y) {
       const front = new T.PlaneGeometry(wide, high).translate(x, y, 0.001);
-      panel = T.mergeGeometries([front, new T.PlaneGeometry(wide, high).rotateY(Math.PI).translate(x, y, -0.001)]);
+      panel = tint(T.mergeGeometries([front, new T.PlaneGeometry(wide, high).rotateY(Math.PI).translate(x, y, -0.001)]), 0xffffff);
     },
   };
   const finish = () => ({

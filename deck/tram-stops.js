@@ -1,4 +1,4 @@
-// the poles and flags at the stops of the streetcars share two batches. their wires hang in deck/wires.js.
+// the poles and flags at the stops of the streetcars are one mesh. their wires hang in deck/wires.js.
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 
@@ -61,16 +61,12 @@ export function tramStops(lines) {
     ctx.fillRect(12, 246, 76, 5);
   });
   paint.flipY = true;
-  const group = new T.Object3D();
-  for (const [points, options, coords] of [
-    [bars, { color: 0x343943 }],
-    [signs, { map: paint }, uv],
-  ]) {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    if (coords) geometry.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
-    const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ ...options, side: T.DoubleSide }));
-    group.add(mesh);
-  }
-  return group;
+  // the poles take their colour from their corners, and one white place of the picture.
+  const iron = new T.Color(0x343943), count = bars.length / 3, colours = new Float32Array(bars.length + signs.length).fill(1);
+  for (let i = 0; i < count; i++) iron.toArray(colours, i * 3);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute([...bars, ...signs], 3));
+  geometry.setAttribute("color", new T.Float32BufferAttribute(colours, 3));
+  geometry.setAttribute("uv", new T.Float32BufferAttribute([...Array(count).fill([60 / 128, 1 - 106 / 288]).flat(), ...uv], 2));
+  return new T.Mesh(geometry, new T.MeshBasicMaterial({ map: paint, vertexColors: true, side: T.DoubleSide }));
 }

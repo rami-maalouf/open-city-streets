@@ -6,7 +6,7 @@ import { sendCrowd } from "./crowds.js";
 import { known, smallThings } from "./furniture.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
-import { polesOf } from "./poles.js";
+import { polesOf, tint } from "./poles.js";
 import { canvasMap, randomStream, streetName } from "./surfaces.js";
 
 const up = new T.Vector3(0, 1, 0);
@@ -156,7 +156,7 @@ function street(scene, renderer) {
   }
   function partsOf(made) {
     const parts = [[made.metal, metal]];
-    if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: bannerTexture() })]);
+    if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: bannerTexture(), vertexColors: true })]);
     return parts;
   }
   const made = new Map(), flagpole = poles.number("lamp", "flag");
@@ -511,7 +511,7 @@ function motion(scene, burst, clearance) {
 function particles(scene, random) {
   const capacity = 160;
   function batch(material) {
-    const mesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), material, capacity);
+    const mesh = new T.InstancedMesh(tint(new T.BoxGeometry(1, 1, 1), 0xffffff), material, capacity);
     mesh.frustumCulled = mesh.visible = false;
     mesh.count = 0;
     scene.add(mesh);
@@ -525,7 +525,7 @@ function particles(scene, random) {
       blending: T.AdditiveBlending,
     })),
   );
-  const shards = batch(new T.MeshStandardMaterial({ color: 0x656e75, metalness: 0.5, roughness: 0.41 }));
+  const shards = batch(new T.MeshStandardMaterial({ color: 0x656e75, vertexColors: true, metalness: 0.5, roughness: 0.41 }));
   const live = [];
   const shape = new T.Object3D(),
     direction = new T.Vector3();
