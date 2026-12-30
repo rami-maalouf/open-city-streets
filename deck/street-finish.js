@@ -6,7 +6,7 @@ import { light, worldPoint } from "./air.js";
 import { photograph, wide } from "./photographs.js";
 import { place } from "./location.js";
 import { byCell, cellSize, streetCode, streetMap, streetSize, touchTracks, trackCode, trackMap, trackRows, trackSize } from "./street-map.js";
-import { lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
+import { lineCode, lookCode, mirrorLook, roadLook, scanCode, scans, walkLook } from "./street-look.js";
 import { cities, grounds, groundAt, kindOf, touch, vec, waterAt, workCode } from "./street-surface.js";
 
 const city = () => cities[place.key] ?? cities["midtown-drive"];
@@ -250,12 +250,19 @@ export function paving(shader, yards) {
 // the ground pictures for something that stands beside the street.
 export const scanned = { streetScans: street.streetScans };
 
-// the lines that do not belong to a road: parking bays, paths, the expressway.
+// the lines that do not belong to a road: parking bays, paths, the expressway. those of a bay lie in a wider
+// strip that knows how far its middle is, see line in scene/parking.py. so a line that is thinner than a pixel gets
+// pale, where it would break into dashes.
 export function roadPaint(shader) {
   Object.assign(shader.uniforms, street);
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying float bayLine;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nbayLine = uv.y;");
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\n" + scanCode)
+    .replace("#include <common>", "#include <common>\nvarying float bayLine;\n" + scanCode + lineCode)
     .replace("#include <map_fragment>", `
+      float share = stripe(bayLine - 8., .11, fwidth(bayLine) + 1e-4);
+      if (bayLine > 4. && grain(gl_FragCoord.xy) >= share) discard;
       vec2 ground = ${worldPoint}.xz;
       float stones = scan(WORN, ground / 2.3).b * 2.;
       vec3 wear = scan(WEAR, ground / 9.7);
