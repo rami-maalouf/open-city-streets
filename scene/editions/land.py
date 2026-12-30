@@ -75,6 +75,11 @@ class City:
     spread: int = 3
     # how much of its blue the shade on a mountain loses.
     shade: float = 0
+    # the tone of the ground and of the sea, where the median of a year is paler than a good day.
+    ground: tuple[float, float, float] = (1, 1, 1)
+    sea: tuple[float, float, float] = (1, 1, 1)
+    # places that somebody keeps free of trees, for the view, and how far around them in metres.
+    views: list[tuple[float, float, float]] = field(default_factory=list)
 
 
 CITIES = {
@@ -86,12 +91,13 @@ CITIES = {
     "calgary": City(
         51.047, -114.064, 111200, 70000, 64, (56, 96), "calgary/region/world.bin",
         [(50, -114), (50, -115), (50, -116), (51, -114), (51, -115), (51, -116)], (49, -119, 52, -114), 1040,
-        [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36)],
-        (0.5, 0.3), 1, 0.42, 2, 1,
+        [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36), (51.166, -115.74), (51.19, -115.8), (51.235, -115.86)],
+        (0.5, 0.3), 1, 0.42, 2, 1, [(51.16726, -115.56024, 60), (51.16667, -115.56075, 60)],
     ),
     "dubai": City(
         25.1972, 55.2744, 110780, 100800, 32, (56, 56), "dubai/region/world.bin",
         [(24, 55), (25, 55)], (23, 53, 27, 57), crowns=(0.14, 0.35),
+        ground=(1.06, 0.95, 0.76), sea=(0.72, 1.55, 1.75),
     ),
     "sf": City(
         37.794, -122.397, 111000, 88080, 64, (56, 56), "sf/region/world.bin",
@@ -99,7 +105,7 @@ CITIES = {
     ),
     "nyc": City(
         40.7579, -73.9855, 111100, 84440, 32, (56, 56), "nyc/region/world.bin",
-        [(40, -74), (40, -75)], (38, -77, 42, -72), crowns=(0.45, 0.35), season=0.8,
+        [(40, -74), (40, -75)], (38, -77, 42, -72), crowns=(0.45, 0.35), season=0.4,
     ),
 }
 
@@ -308,9 +314,14 @@ class Land:
             fields = share(kinds == 40)
             woods = share(np.isin(kinds, (10, 95)))
             crowns = np.maximum(crowns * (0.8 - 0.72 * fields), woods * (0.5 + 0.5 * crowns)) * ~water
+            (x0, z0), (x1, z1) = self.corner(level, i, j), self.corner(level, i + count, j + count)
+            row, col = np.mgrid[:side, :side] + 0.5 - spare
+            south, west = x0 + row * (x1 - x0) / (count * SIDE), z0 + col * (z1 - z0) / (count * SIDE)
+            for lat, lon, reach in self.city.views:
+                crowns[np.hypot(south - (self.city.lat - lat) * self.city.south, west - (self.city.lon - lon) * self.city.east) < reach] = 0
             planes[0], planes[2] = crowns * 255, fields * 255
         # the lens of the satellite spreads each pixel over its neighbours. take a part of that back.
-        light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN
+        light = np.moveaxis(colour[:3], 0, 2) / 10000 * GAIN * np.where(water[..., None], self.city.sea, self.city.ground)
         if self.city.season:
             # dry grass turns golden, and what still has leaves turns green.
             grown, alive = np.clip((plants - 0.1) / 0.1, 0, 1), np.clip((plants - self.city.alive) / 0.26, 0, 1)
@@ -321,7 +332,11 @@ class Land:
             # in the shade of a mountain the satellite sees the blue of the sky on woods and rock.
             light[..., 0] = np.maximum(light[..., 0], 0.66 * self.city.shade * grown * light[..., 1])
             light[..., 2] -= self.city.shade * np.maximum(0, light[..., 2] - (1.04 - 0.36 * grown) * light[..., 1])
-        light = np.clip(light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0))), 0, 1)
+        light = light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0)))
+        # a sea has no edges to sharpen, and in dark water the noise of the satellite would show. it is smoothed instead.
+        soft = lambda part: ndimage.gaussian_filter(part, (2.5, 2.5, 0)[: part.ndim])
+        calm = soft(light * water[..., None]) / np.maximum(1e-3, soft(water.astype(np.float32)))[..., None]
+        light = np.clip(np.where(water[..., None], calm, light), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
         cut = slice(MARGIN, side - MARGIN)
         return picture[cut, cut], planes[:, cut, cut]

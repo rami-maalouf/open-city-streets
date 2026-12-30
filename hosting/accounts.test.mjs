@@ -1,8 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { betterAuth } from "better-auth";
 import { authenticate, currentPlayer, publicPlayer } from "./accounts.js";
 import { accountOptions } from "./auth-config.js";
+
+// the keys of the provider take their time while other work fills the machine.
+setDefaultTimeout(30000);
 
 // stand in for the identity provider only. exercise the real oauth state,
 // secure cookies, token exchange, migrations and session lookup over https.

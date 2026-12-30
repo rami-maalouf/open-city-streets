@@ -15,13 +15,11 @@ import { distance, metres } from "./route.js";
 import { eaton, start, tracks } from "./routes.js";
 import { readRecord, sprint, clock } from "./sprint.js";
 import { stunt, stuntBest } from "./stunt.js";
+import { say as text } from "./words.js";
 
 const flag =
   '<svg viewBox="0 0 24 24"><path d="M4 21V4m0 1c5-5 10 4 16 0v10c-6 4-11-5-16 0"/><path d="M9 4v10m6-8v10M4 10c5-5 10 4 16 0"/></svg>';
 const arrow = '<svg viewBox="0 0 24 24"><path d="M12 21V3m-7 8 7-8 7 8"/></svg>';
-const text = (el, s) => {
-  if (el.textContent !== s) el.textContent = s;
-};
 
 function courseArt(canvas, route) {
   const ctx = canvas.getContext("2d");
@@ -247,9 +245,10 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
   const rivals = createRivals(scene, car);
   const replay = createReplay(view, controls, rivals);
-  const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
+  const board = eventBoard(ui, scene, state, profile, { navigate, ...controls, launch, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
+    controls.travel(null);
     poster.cancel();
     if (!results.panel.hidden) {
       results.panel.hidden = true;
@@ -264,6 +263,9 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   // the player's chosen rival tier, falling back to the course's own label. only races have rivals.
   function launch(course, key) {
     if (profile.locked(course)) return;
+    // the old city has to be here first. it launches again then.
+    const past = course.type === "time";
+    if (past && !controls.past(() => launch(course, key))) return;
     const tier = course.type !== "race" ? undefined : tiers[key] ? key : tiers[course.difficulty] ? course.difficulty : "club";
     dismiss();
     controls.map(false);
@@ -276,6 +278,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
     if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose?.vehicle, track: userPose?.track });
+    controls.travel(past ? course : null);
     controls.grid(course.grid);
     controls.schedule();
   }
@@ -524,7 +527,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
       text(
         el(".guide strong"),
         stopping
-          ? (dropoff ? "Stop to deliver" : "Stop for pickup")
+          ? (race.course.photos ? "Stop here" : dropoff ? "Stop to deliver" : "Stop for pickup")
           : arrive
             ? "Arrived"
             : missed

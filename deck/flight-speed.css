@@ -28,7 +28,7 @@
   border-radius: 18px;
 }
 .flight-time > button svg {
-  color: #84f4dc;
+  color: var(--mint);
 }
 [data-testid="world"] .flight-time .flight-wind {
   width: 36px;
@@ -39,7 +39,7 @@
   background: #ffffff30 !important;
 }
 [data-testid="world"] .flight-time button:is([data-fast], [aria-pressed="true"]):enabled {
-  background: #84f4dc !important;
+  background: var(--mint) !important;
   color: #0b2b32;
 }
 .flight-speed[data-fast] svg {

@@ -29,6 +29,8 @@ export function addLayer(material, name, uniforms, change) {
     material.customProgramCacheKey = () => [key, ...layers.map((layer) => layer.name)].join("-");
   }
   const { layers } = record, layer = { name, uniforms, change };
+  // a copy of another surface has the layers of that one.
+  if (record.shared && layers.some((known) => known.name === name)) return nothing;
   layers.push(layer);
   material.needsUpdate = true;
   return function remove() {
@@ -37,11 +39,34 @@ export function addLayer(material, name, uniforms, change) {
   };
 }
 
+// put more code behind everything that a material does, also when it runs a shader of its family. the layers stay
+// known, so none of them comes a second time.
+export function addCode(material, name, uniforms, change) {
+  const { onBeforeCompile } = material, key = material.customProgramCacheKey, record = records.get(material);
+  const run = function (shader, renderer) {
+    onBeforeCompile.call(this, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    change(shader);
+  };
+  if (record?.run === onBeforeCompile) records.set(material, { ...record, bare: false, run });
+  material.onBeforeCompile = run;
+  material.customProgramCacheKey = () => key.call(material) + "-" + name;
+  material.needsUpdate = true;
+  return material;
+}
+
 // true when a material has no code of its own, and no other layers than these.
 export function onlyLayers(material, names) {
   if (material.onBeforeCompile === nothing) return material.customProgramCacheKey === noName;
   const record = records.get(material);
   return !!record?.bare && record.run === material.onBeforeCompile && record.layers.every(({ name }) => names.includes(name));
+}
+
+// a copy that comes later runs the shader of the first one, with its numbers. it takes no layer a second time.
+export function runLike(copy, first) {
+  const { defines, onBeforeCompile, customProgramCacheKey } = first, record = records.get(first);
+  if (record) records.set(copy, Object.assign(record, { shared: true }));
+  return Object.assign(copy, { defines: { ...defines }, onBeforeCompile, customProgramCacheKey });
 }
 
 // from now on this material runs one shader with a name, and each layer brings only its numbers.

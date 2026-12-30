@@ -1,5 +1,6 @@
 import { hosted, worldBase } from "./hosted.js";
 import { place } from "./location.js";
+import { guest, saveGuestProgress } from "./progress.js";
 
 // layer one local landmark over the shared sunset.
 const landmarks = {
@@ -94,6 +95,9 @@ function guide(world, flight) {
   if (foot && placeAction) rows.push([placeAction, "J", "Tap prompt"]);
   if (room) rows.push(["Return to street", "Esc", room === "island" ? "Return ferry" : "Street"]);
   else rows.push(["Open map", "M", "Tap map"]);
+  if (world.querySelector('.voice:is([data-voice="open"], [data-voice="closed"])')) {
+    rows.push(["Microphone", ".", "Tap microphone"]);
+  }
   if (menu) rows.push(["Open menu", "/", "Tap top left"]);
   return [foot ? "Walking" : "Driving", rows];
 }
@@ -116,6 +120,53 @@ function showGuide(dialog, world, flight) {
     }
     list.append(title, value);
   }
+}
+
+// keep the drive alive while the account window handles email or google sign-in.
+function offerSave(dialog, signal) {
+  const exit = dialog.querySelector(".pause-exit");
+  exit.insertAdjacentHTML("beforebegin", `
+    <button type="button" class="pause-save" aria-describedby="pause-save-note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v6h8V3M7 21v-7h10v7"/></svg>
+      Sign in to save progress
+    </button>
+    <p id="pause-save-note" role="status"></p>`);
+  const save = dialog.querySelector(".pause-save");
+  const note = dialog.querySelector("#pause-save-note");
+  const start = new URLSearchParams(location.search).get("start");
+  const next = location.pathname + (start && !worldBase ? "?start=" + encodeURIComponent(start) : "");
+  const url = "/account/?next=" + encodeURIComponent(next) + "&signin=1&resume=1";
+  let login;
+  function reset() {
+    login = null;
+    note.textContent = "Saving on this device restarts your drive. Leaving without saving clears guest progress.";
+  }
+  reset();
+  dialog.addEventListener("close", reset);
+  save.onclick = () => {
+    if (login && !login.closed) return login.focus();
+    login = window.open(url, "_blank", "popup,width=640,height=780");
+    note.textContent = login ? "Finish signing in, then return here to save." : "Allow pop-ups to sign in. Your drive is still here.";
+  };
+  window.addEventListener("message", async event => {
+    if (!login || event.origin !== location.origin || event.source !== login || event.data !== "six-signed-in") return;
+    const account = login;
+    account.close();
+    note.textContent = "Saving progress…";
+    try {
+      // the window signals completion. only the server identifies the driver.
+      const response = await fetch("/api/driver", { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw Error();
+      const { number } = await response.json();
+      if (login !== account || !dialog.open) return;
+      saveGuestProgress(number);
+      location.reload();
+    } catch {
+      if (login !== account) return;
+      login = null;
+      note.textContent = "Couldn’t save. Check your connection and browser storage, then try again before leaving.";
+    }
+  }, { signal });
 }
 
 export function pauseMenu(world, view, { signal, focus, ready, info, change, handling }) {
@@ -191,6 +242,7 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change, han
   const accept = find(".pause-accept");
   const cancel = find(".pause-cancel");
   find(".pause-city").textContent = place.city;
+  if (guest) offerSave(dialog, signal);
   document.body.append(dialog);
   function syncHandling() {
     if (!handling) return;

@@ -111,6 +111,14 @@ T.ShaderChunk.water = `
       float roll = fract(shore / 26. + seaTime * .055 + large.x * 3. + .4 * lace);
       float foam = smoothstep(.35, 1., near * near * (.35 + swell) * pow(roll, 5.) * 1.9 + .9 * lace * near)
         + 1. - smoothstep(0., 3. + 5. * swell * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), shore + 5. * lace);
+      // from close by it is a net with holes, and only the thick foam at the edge is nearly closed.
+      highp float away = length(way);
+      float close = 1. - smoothstep(30., 120., away);
+      if (close > 0.) {
+        float level = log2(max(1., away * .09 / max(.12, eye.y)));
+        float net = textureLod(waveMap, world.xz / 2.3 + .12 * lace, level).x + textureLod(waveMap, world.zx / .83 - .2 * lace, level + 1.5).y - 1.;
+        foam *= mix(1., smoothstep(-.09, .13, net + .22 * (min(1., foam) - .62)), close);
+      }
       lit = mix(lit, vec3(.62) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach), min(.85, foam) * min(1., 1.6 * swell));
     }
     return lit;

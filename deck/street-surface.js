@@ -37,7 +37,7 @@ const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.
 export const cities = {
   "toronto-drive": {
     old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
-    dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
+    dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05], singleYellow: true,
     kerb: { wide: 0.17, strip: 0.45, tone: [0.318, 0.305, 0.279] },
     flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.18 },
     tactile: [0.2, 0.19, 0.18], pit: { size: [1.35, 1.2] }, gum: 0.4, leaf: [0.21, 0.14, 0.045],

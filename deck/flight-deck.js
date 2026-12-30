@@ -5,6 +5,7 @@ import { mobile } from "./mobile.js";
 import { place } from "./location.js";
 import { tapKey } from "./drive-controls.js";
 import { createFlightSpeed, rates } from "./flight-speed.js";
+import { say as set } from "./words.js";
 // the flight resource owns all motion. these instruments only read its published state.
 
 const heading = (angle) => ((Math.round((angle * 180) / Math.PI + 90) % 360) + 360) % 360;
@@ -110,9 +111,6 @@ export function createInstruments(view, signal) {
   const title = find(".flight-message strong"),
     hint = find(".flight-message span");
   const touch = matchMedia("(pointer:coarse)");
-  const set = (el, value) => {
-    if (el.textContent !== value) el.textContent = value;
-  };
   function notice(text, detail = "") {
     set(title, text);
     set(hint, detail);

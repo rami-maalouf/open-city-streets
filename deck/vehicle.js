@@ -191,7 +191,8 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     lastHeading,
     spin = 0,
     rearSpin = 0,
-    elevation = 0;
+    elevation = 0,
+    bank = 0;
 
   function updateVehicle(pose, dt, visible, distance = 0) {
     const { carX, carZ, carHeading, steering, walking, impact, brake = 0 } = pose;
@@ -224,7 +225,10 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
     car.visible =
       visible && (!!camera || !aroundEye(carX, elevation, carZ, Math.sin(carHeading), -Math.cos(carHeading), 2.6, 1.15));
     car.position.set(carX, 0.016 + elevation, carZ);
-    car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, 0, "YXZ");
+    // on a road that leans, the car stands with all wheels on it. the edge of a pavement comes softly.
+    const banked = pose.roadRoll || 0;
+    bank += (banked - bank) * (1 - Math.exp(-22 * dt));
+    car.rotation.set(-(pose.roadPitch || 0), Math.PI - carHeading, -bank, "YXZ");
     car.updateMatrix();
     const rack = pose.rack ?? (0.49 * steering) / (1 + 0.014 * speed * speed);
     const axle = wheels[2].position.z - wheels[0].position.z;
@@ -273,12 +277,12 @@ export function createVehicle(scene, cars, camera, gt, { remote = false, rendere
       ride?.moving ||
       Math.abs(rollRate) + Math.abs(pitchRate) > 0.001 ||
       Math.abs(acceleration) > 0.02 ||
-      Math.abs(surface - elevation) > 0.001 ||
+      Math.abs(surface - elevation) + Math.abs(banked - bank) > 0.001 ||
       Math.abs(lean.x - pitch) + Math.abs(lean.z - roll) > 0.0001
     );
   }
   function reset() {
-    velocity = acceleration = spin = rearSpin = elevation = rollRate = pitchRate = lean.x = lean.z = 0;
+    velocity = acceleration = spin = rearSpin = elevation = bank = rollRate = pitchRate = lean.x = lean.z = 0;
     lastHeading = undefined;
     ride?.reset();
     for (const model of Object.values(models)) model.body.rotation.set(0, 0, 0);

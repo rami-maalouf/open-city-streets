@@ -8,11 +8,11 @@ The relief uses the [Copernicus GLO-30 digital elevation model](https://registry
 
 The houses are the building outlines of [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), reduced to boxes. They are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Heights without a survey are estimates.
 
-The grain of soil, grass and rock close to the car comes from the scans `rocky_trail`, `withered_grass`, `leafy_grass`, `rock_face_03` and `sandy_gravel` of [Poly Haven](https://polyhaven.com/textures), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+The grain of soil, grass, rock, rippled sand and paving slabs close to the car comes from the scans `rocky_trail`, `withered_grass`, `leafy_grass`, `rock_face_03`, `sandy_gravel`, `aerial_beach_01` and `concrete_pavement_02` of [Poly Haven](https://polyhaven.com/textures), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Rebuilding
 
-Build the city once, because the relief follows its levelled heights. Then run these commands from the repository root. The cache keeps the downloads.
+Build the city once, because the relief follows its levelled heights. Then run these commands from the repository root. The cache keeps the downloads. The map extract is the one that the region of the city uses, see the readme in its `region` folder.
 
 ```sh
 uv run scene/editions/earth.py /path/to/cache/earth

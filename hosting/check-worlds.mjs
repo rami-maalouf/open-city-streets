@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
-import { expectChoices, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
+import { expectChoices, expectGuestChoices, expectGuestGame, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
 import { regions } from "./worlds.js";
 import { cityFiles } from "../deck/cell-file.js";
 import { dropPin } from "../scene/check-map.mjs";
@@ -79,8 +79,21 @@ try {
     } finally { await locked.close(); }
     await page.goto(hub + "/" + city, { waitUntil: "domcontentloaded" });
     if (!number) {
+      await expectGuestChoices(page, path);
+      await snapshot(city + "-guest");
+      if (local) {
+        await page.locator("#drive").click();
+        await expectGuestGame(page);
+        assert.equal(page.url(), game + path + "?online=0");
+        assert.equal(await profile(), null);
+        await detail(city);
+        await snapshot(city + "-guest-drive");
+        await page.goto(game + path, { waitUntil: "domcontentloaded" });
+        await expectGuestChoices(page, path);
+      }
+      await page.locator("#guest-signin").click();
       await expectSignIn(page, path);
-      assert.equal(await page.locator("#heading").textContent(), "Play " + region.name + " solo");
+      assert.equal(JSON.parse(await page.locator("#account-state").textContent()).city, region.name);
       await page.evaluate(() => document.fonts.ready);
       await snapshot(city + "-login");
       if (!local) continue;
@@ -169,6 +182,8 @@ try {
     assert.equal((await page.request.get([...scenery][0])).status(), 403);
     console.log("Toronto launch, profile, sign-out and revocation passed");
   } else {
+    await expectGuestChoices(page);
+    await page.locator("#join").click();
     await expectSignIn(page);
     console.log("all six live destinations and anonymous access checks passed");
   }

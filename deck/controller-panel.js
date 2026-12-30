@@ -1,6 +1,7 @@
 import { place } from "./location.js";
 import { canPairPhone } from "./phone-origins.js";
 import { hosted } from "./hosted.js";
+import { guest } from "./progress.js";
 
 const gamepadIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8c3 0 4 2 5 5l1.5 7a2.6 2.6 0 0 1-4.4 2L15 16H9l-3.1 3a2.6 2.6 0 0 1-4.4-2L3 10c1-3 2-5 5-5Z"/><path d="M5.5 10.5h5M8 8v5m7-1.5h.1M18 9h.1"/></svg>`;
 const layout = [
@@ -101,6 +102,11 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   }
   function invite() {
     stop();
+    if (guest) {
+      stop("To pair a phone, sign in from the pause menu. You can use a gamepad as a guest.");
+      retry.hidden = true;
+      return;
+    }
     if (!hosted && !canPairPhone(location.origin)) {
       stop("Open the game on your Mac with the city launcher. Phone pairing only works in the local game.");
       retry.hidden = true;
@@ -179,7 +185,7 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   function toggle() {
     if (dialog.open) return dialog.close();
     dialog.showModal();
-    show(connected || !name);
+    show(!guest && (connected || !name));
   }
   refresh();
   retry.onclick = () => (connected ? stop("Phone disconnected.") : invite());

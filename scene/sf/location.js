@@ -16,21 +16,6 @@ export const place = {
   longitude: -122.397,
   timeZone: "America/Los_Angeles",
   startHour: 16.5,
-  // the car radio. the songs are the same in every city, under names from the place itself.
-  radio: {
-    brand: "FOG CITY",
-    names: { dub: "Dub Harbor", lounge: "Bayside Lounge" },
-    songs: {
-      afterhours: [["Embarcadero Glow", "Fog Effect Club"], ["Last Ferry", "Valencia Blue"]],
-      junction: [["Westbound Glass", "Marin North"], ["Warm Signal", "Velour Index"]],
-      islands: [["Lands End", "June Kayak"], ["Lanterns on the Bay", "The Switchbacks"]],
-      boombap: [["Mission Cypher", "Crate Cable"], ["Rewind Mile", "Haight Tape"]],
-      dub: [["Ferry Dub", "Harbor Selectors"], ["Fillmore Riddim", "Ocean Beach Dub Crew"]],
-      lounge: [["Sunday Ferry Bossa", "The Wharfside Trio"], ["Kayak Slow", "Mavis Lantern"]],
-      club: [["Market Street Drive", "Dogpatch Machine"], ["Owl Train Platform", "Divisadero Circuit"]],
-    },
-    skyline: "M0 49V40h5v-7h6v10h4l6-39 6 39h4V32h6v11h3V26h3v14q8 7 15 0V26h3v14q5 6 11 7v25H0",
-  },
   haze: .16e-4,
   mist: .8e-4,
   clouds: .50,
@@ -43,6 +28,16 @@ export const place = {
   taxis: false,
   flight: true,
   regional: true,
+  // golden hills of dry grass, with green gardens and dark rock at the coast.
+  land: {
+    earth: ["straw", "grass", "rock", "paving"],
+    roofs: [[150, 146, 140], [200, 196, 188], [110, 104, 98], [128, 92, 78], [172, 164, 150]],
+    grass: 1,
+    stony: 0.1,
+    pale: [0.36, 0.34, 0.31],
+    paved: [0.3, 0.29, 0.27],
+    water: { chop: 0.6, surf: 0.4 },
+  },
   utcOffset: -8,
   rail: false,
   ghosts: false,

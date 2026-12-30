@@ -1,5 +1,5 @@
 // drive over the edge of the city's map into the bow valley and back, then stop along the whole
-// highway to canmore and back, twice. nothing may load, jump, move or grow.
+// highway to banff and back, twice. nothing may load, jump, move or grow.
 // usage: CALGARY_URL=<address of the city> bun scene/calgary/check-canmore.mjs     SHOTS=<folder> keeps pictures
 import { chromium } from "../../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
@@ -201,7 +201,7 @@ try {
   }
 
   const session = await page.context().newCDPSession(page);
-  const stops = [...Array(15).keys()].map((k) => 11000 + 6000 * k).filter((z) => z < end),
+  const stops = [...Array(18).keys()].map((k) => 11000 + 6000 * k).filter((z) => z < end),
     seen = new Map(),
     gone = [],
     laps = [];
@@ -224,7 +224,7 @@ try {
         if (!lap) {
           seen.set(key, standing);
           things += standing.length;
-          await shot(`canmore-${way}-${Math.round(place[1] / 1000)}`);
+          await shot(`highway-${way}-${Math.round(place[1] / 1000)}`);
         } else {
           const now = new Set(standing),
             first = seen.get(key),

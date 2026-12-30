@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 // use the same 60 hz clock as the driving simulation and sprint events.
 const duration = 90 * 60;
 const comboWindow = 3 * 60;
@@ -6,7 +7,7 @@ const storageKey = place.key + "/v1/stunt-90";
 
 export function stuntBest() {
   try {
-    const value = Number(localStorage.getItem(storageKey));
+    const value = Number(progress.getItem(storageKey));
     return Number.isSafeInteger(value) && value > 0 ? value : 0;
   } catch {
     return 0;
@@ -65,7 +66,8 @@ export function stunt(bay = () => null) {
     attempt.record = true;
     attempt.best = attempt.score;
     try {
-      localStorage.setItem(storageKey, String(attempt.best));
+      progress.setItem(storageKey, String(attempt.best), (prior, score) =>
+        Number.isSafeInteger(prior) ? Math.max(prior, score) : score);
     } catch {
       // the result still belongs to this attempt if storage is unavailable.
     }

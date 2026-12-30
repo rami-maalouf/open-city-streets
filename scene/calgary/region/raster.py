@@ -18,7 +18,7 @@ from urllib.request import urlretrieve
 
 import numpy as np
 import rasterio
-from coordinates import BOUNDS, CITY, EAST, LAT, LON, SOUTH, VALLEY
+from coordinates import BOUNDS, CELLS, CITY, EAST, LAT, LON, SOUTH, VALLEY
 from PIL import Image
 from rasterio.merge import merge
 from rasterio.windows import Window, from_bounds
@@ -79,7 +79,7 @@ def elevation():
 def valley(bare, edge):
     """heights every 96 m between the city and the mountains, level across the main roads."""
     n, e, s, w = VALLEY
-    x, z = np.linspace(n, s, 513), np.linspace(w, e, 769)
+    x, z = np.linspace(n, s, CELLS[0] + 1), np.linspace(w, e, CELLS[1] + 1)
     ground = bare(x[:, None], z)
     posts = np.stack(np.meshgrid(x, z, indexing="ij"), -1).reshape(-1, 2)
     roads = json.loads(gzip.open(ROOT / "world.json.gz").read())["roads"]
@@ -90,7 +90,7 @@ def valley(bare, edge):
         points = np.concatenate(
             [
                 np.linspace(a, b, ceil(dist(a, b) / 24), endpoint=False)
-                for *_, path in chosen
+                for _, _, _, _, path, *_ in chosen
                 for a, b in pairwise(zip(path[::2], path[1::2]))
             ]
         )

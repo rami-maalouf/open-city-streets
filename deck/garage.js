@@ -1,5 +1,6 @@
 import { selectVehicle } from "./drive-controls.js";
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 import { characterPicker } from "./character-picker.js";
 import { packs } from "./character-packs.js";
 import { characters, vehicles, finishes, isPaint } from "./vehicle-options.js";
@@ -17,7 +18,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   const paint = Object.fromEntries(vehicles.map(([id, , , , color]) => [id, color]));
   let useRoomPaint = true;
   try {
-    const saved = JSON.parse(localStorage.getItem(storage));
+    const saved = JSON.parse(progress.getItem(storage));
     owned = saved?.owned === true;
     if ((owned || saved?.vehicle !== "track") && vehicles.some(([id]) => id === saved?.vehicle))
       vehicle = saved.vehicle;
@@ -54,7 +55,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   panel.innerHTML = `<header><h2>Garage</h2><button type="button" aria-label="Close garage" class="leave">×</button></header>
     <div class="garage-pages" role="group" aria-label="Vehicle collection">
       <button type="button" data-page="cars" aria-pressed="true">Cars</button>
-      <button type="button" data-page="characters" aria-pressed="false">Cars crew</button>
+      <button type="button" data-page="characters" aria-pressed="false">Cars movie characters</button>
     </div>
     <div class="garage-cars">
       <div class="lineup-cars">${vehicles.map(([id, name, type]) => `<button type="button" data-car="${id}"><i></i><strong>${name}</strong><span>${type}</span></button>`).join("")}</div>
@@ -134,7 +135,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
     if (mechanical) selectVehicle(vehicle + "," + ++serial);
     if (pose) Object.assign(pose, selection(), mechanical ? { damage: 0 } : {});
     try {
-      localStorage.setItem(storage, JSON.stringify({ vehicle, paint, owned, character: character?.id }));
+      progress.setItem(storage, JSON.stringify({ vehicle, paint, owned, character: character?.id }), mergeGarage);
     } catch {}
     display();
     schedule();
@@ -161,7 +162,7 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
       return;
     if (view.classList.contains("event-map")) closeMap();
     clock.close();
-    previous = rig.mode === "driver" ? "driver" : "chase";
+    previous = rig.seated ? "driver" : "chase";
     trigger.ariaExpanded = "true";
     panel.hidden = false;
     view.dataset.garage = "true";
@@ -258,4 +259,13 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
       return selection();
     },
   };
+}
+
+// keep purchased cars and any paint the guest didn't change.
+export function mergeGarage(previous, guest) {
+  const paint = { ...guest.paint };
+  for (const [id, , , , color] of vehicles) {
+    if (paint[id] === color && isPaint(previous.paint?.[id])) paint[id] = previous.paint[id];
+  }
+  return { ...guest, paint, owned: guest.owned || previous.owned === true };
 }

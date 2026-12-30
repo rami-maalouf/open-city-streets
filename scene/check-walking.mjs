@@ -11,9 +11,20 @@ async function check(touch) {
   const page = await browser.newPage(touch
     ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 }
     : { viewport: { width: 1440, height: 900 } });
-  const errors = [], modules = new Set();
+  const errors = [], modules = new Set(), greetings = [];
+  await page.addInitScript(() => {
+    // the short, mono replies share the street mix. ignore the looping engine and longer ambience.
+    window.spoken = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const result = start.apply(this, args);
+      if (!this.loop && this.buffer?.numberOfChannels === 1 && this.buffer.duration < 4) window.spoken++;
+      return result;
+    };
+  });
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => {
+    if (request.url().includes("/deck/greetings/")) greetings.push(request.url());
     if (/\/(walking|player-model)\.js$/.test(request.url())) modules.add(request.url());
   });
   page.setDefaultTimeout(8000);
@@ -72,6 +83,7 @@ async function check(touch) {
   const hello = el("[data-greet] .say-hello");
   await hello.waitFor({ timeout: 22000 });
   await shot("hello");
+  assert.deepEqual(greetings, []);
   if (touch) {
     const box = await hello.boundingBox();
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -81,6 +93,9 @@ async function check(touch) {
   assert(await el(".reply span").textContent());
   await page.waitForTimeout(480);
   await shot("waving");
+  assert.equal(greetings.length, 1);
+  assert.equal(await page.evaluate(() => window.spoken), 1);
+  console.log(name, await el(".reply span").textContent(), new URL(greetings[0]).pathname);
   await el(".greeting .reply").waitFor({ state: "hidden" });
   assert.deepEqual((await pose()).slice(3, 6), start.slice(3, 6));
 

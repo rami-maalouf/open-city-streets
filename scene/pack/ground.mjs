@@ -103,7 +103,7 @@ export function cutBlocks(district, parking = []) {
   return [...cells.values()].filter(within(bounds)).map(({ x, z, ...kinds }) => ({ x, z, bytes: block(x, z, kinds) }));
 }
 
-function block(i, j, { faces, parks, obstacles, props, parking, roads }) {
+export function block(i, j, { faces, parks, obstacles, props, parking, roads }) {
   const { bytes, number, exact, go, from } = writer();
   for (const outlines of [faces, parks]) {
     from(i, j);

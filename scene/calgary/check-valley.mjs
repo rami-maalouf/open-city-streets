@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 const zipped = await Bun.file(join(import.meta.dir, "region/world.json.gz")).bytes();
-const { roads } = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(zipped)));
+const { roads, driveStarts } = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(zipped)));
 // a run on the highway to the west, in its right lane, as near as possible to a place. a route ends at a point of the
 // map, so the run does too. it is straight, because nobody steers.
 function course(place, length) {
@@ -110,17 +110,32 @@ try {
   await there(90609, 1500);
   await shot("canmore");
 
-  await atlas("Canmore");
-  await act("cruise");
-  const flying = () => read("flight").then((v) => v.length > 9 && v[2] > 80000 && v[9] === 2);
-  for (let k = 0; k < 60 && !(await flying()); k++) await page.waitForTimeout(250);
-  await page.waitForTimeout(4000);
-  assert.ok(await flying(), "a flight over canmore goes on");
-  const [x, y, z] = await read("flight"),
-    ground = await page.evaluate(async ([x, z]) => (await import("/deck/terrain.js")).terrainHeight(x, z), [x, z]);
-  assert.ok(y - ground > 150, `the aircraft is ${Math.round(y - ground)} m above the ground`);
-  console.log("over canmore at", Math.round(y), "m,", Math.round(y - ground), "m above the ground");
-  await shot("air");
+  // in banff the car stands on the main street and looks at cascade mountain. at the hotel its model comes.
+  for (const [name, street] of [["Banff", "Banff Avenue"], ["Banff Springs Hotel", "Spray Avenue"], ["Surprise Corner", ""]]) {
+    const [x, z, heading] = driveStarts[name];
+    await atlas(name);
+    await act("drive");
+    await there(z, 4);
+    const pose = await read("city-pose");
+    assert.ok(Math.hypot(pose[0] - x, pose[1] - z) < 4 && Math.cos(pose[2] - heading) > 0.99, `the car at ${name} stands at ${pose.slice(0, 3)}`);
+    if (street) await page.getByText(street, { exact: false }).first().waitFor({ state: "attached" });
+    await page.waitForTimeout(2500);
+    await shot(name.toLowerCase().replaceAll(" ", "-"));
+  }
+
+  for (const [name, west] of [["Canmore", 80000], ["Banff", 95000]]) {
+    await atlas(name);
+    await act("cruise");
+    const flying = () => read("flight").then((v) => v.length > 9 && v[2] > west && v[9] === 2);
+    for (let k = 0; k < 60 && !(await flying()); k++) await page.waitForTimeout(250);
+    await page.waitForTimeout(4000);
+    assert.ok(await flying(), `a flight over ${name} goes on`);
+    const [x, y, z] = await read("flight"),
+      ground = await page.evaluate(async ([x, z]) => (await import("/deck/terrain.js")).terrainHeight(x, z), [x, z]);
+    assert.ok(y - ground > 150, `the aircraft is ${Math.round(y - ground)} m above the ground`);
+    console.log("over", name, "at", Math.round(y), "m,", Math.round(y - ground), "m above the ground");
+    await shot("air-" + name.toLowerCase());
+  }
 
   await atlas("Lac des Arcs");
   await act("drive");

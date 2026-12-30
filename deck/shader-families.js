@@ -104,12 +104,12 @@ function makePlain(material) {
     ]);
     if (!lit) return;
     for (const [name, uniform] of Object.entries({ ...noLamps, ...noWeather })) shader.uniforms[name] ??= uniform;
-    shader.fragmentShader = edit(shader.fragmentShader, [
-      guard("emissivemap_fragment", "traits.y"), guard("normal_fragment_maps", "traits.z"),
-    ]);
+    shader.fragmentShader = edit(shader.fragmentShader, [guard("emissivemap_fragment", "traits.y")]);
     shareNormalUv(shader, "vMapUv");
     addLamps(shader);
     coat(shader, "cap");
+    // the weather comes to every surface, so only the relief itself stands behind the switch.
+    shader.fragmentShader = edit(shader.fragmentShader, [guard("normal_fragment_maps", "traits.z")]);
   });
 }
 

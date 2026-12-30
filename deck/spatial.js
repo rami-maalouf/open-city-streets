@@ -42,7 +42,7 @@ const inside = (plan, x, z) => {
 // sweep a disc along a unit direction. on contact, return the safe distance and optionally
 // the outward normal at the first face or rounded corner. life has the walls and the round
 // things of the street, see deck/life.js. parked cars move, so their discs come from the fleet.
-export function streetClearance(life, { parking, staticOnly, radius = 0.34 } = {}) {
+export function streetClearance(life, { parking, staticOnly, wallsOnly, radius = 0.34 } = {}) {
   const moving = staticOnly ? [] : parking?.circles ?? [];
   return function clearance(x, z, dx, dz, reach, normal) {
     const endX = x + dx * reach,
@@ -90,6 +90,7 @@ export function streetClearance(life, { parking, staticOnly, radius = 0.34 } = {
         normal.z = side * tx;
       }
     });
+    if (wallsOnly) return reach;
     life.near("obstacles", minX, minZ, maxX, maxZ, (table, i) =>
       circle(table.x[i] - x, table.z[i] - z, table.r[i] + radius));
     for (const [cx, cz, r] of moving) circle(cx - x, cz - z, r + radius);

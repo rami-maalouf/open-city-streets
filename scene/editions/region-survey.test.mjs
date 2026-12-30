@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { packSurvey } from "./region-survey.mjs";
 import { cutStrips } from "./strips.mjs";
-import { Roads, chunkMap, joinSurvey, readSurvey, sortChunks } from "./world/region-survey.js";
+import { Roads, chunkMap, joinSurvey, partsOf, readSurvey, sortChunks } from "./world/region-survey.js";
 
 const cities = ["nyc", "beirut", "dubai", "sf", "calgary"];
 // the survey of a city, and the strips of the country beyond it.
@@ -51,12 +51,12 @@ test("the strips of the country join the squares of the city, in any order", asy
     for (const [r, road] of Object.entries(strip.roads)) roads[r] = road;
     buildings.push(...strip.buildings);
   }
-  for (const strip of [5, 0, 7, 1, 2, 6, 4, 3].map((n) => strips[n])) {
+  for (const strip of [5, 0, 9, 7, 1, 2, 6, 8, 4, 3].map((n) => strips[n])) {
     const before = new Set(chunks.keys()), added = joinSurvey(chunks, read, strip);
     expect(added.length).toBe(chunks.size - before.size);
     expect(added.some(({ id }) => before.has(id))).toBe(false);
   }
-  expect(strips).toHaveLength(8);
+  expect(strips).toHaveLength(10);
   expect(read.roads.length).toBe(roads.length);
   // the same as if everything had been there from the start.
   const all = chunkMap(sortChunks({ ...data, roads, buildings })), pairs = ({ refs }) => Array.from({ length: refs.length / 2 }, (_, k) => refs[2 * k] + ":" + refs[2 * k + 1]).sort().join();
@@ -89,4 +89,17 @@ test("a road that comes later has its number, and there are holes before it", ()
   expect([...roads.entries()].map(([r, [name]]) => r + name)).toEqual(["0a", "3b"]);
   expect([...roads].map(([name]) => name)).toEqual(["a", "b"]);
   expect(roads.findIndex(([name]) => name === "b")).toBe(3);
+});
+
+test("a road lies on even ground in one part, and follows the edges of the ground in smaller ones", () => {
+  // a road of ten metres goes 100 m to the south, in ten pieces.
+  const parts = (ground) => partsOf(ground, [0, 0, 100, 0], 5, 10);
+  expect(parts(() => 300)).toBe(1);
+  expect(parts((x, z) => 0.2 * x - 0.3 * z)).toBe(1);
+  // an edge across the road in the middle of a piece, a ridge below its middle, and a hollow.
+  expect(parts((x) => -0.02 * Math.abs(x - 35))).toBe(2);
+  expect(parts((x, z) => -0.05 * Math.abs(z))).toBe(5);
+  expect(parts((x, z) => 0.05 * Math.abs(z))).toBe(5);
+  // a cliff does not make a road of a thousand parts.
+  expect(parts((x) => (x > 35 ? 40 : 0))).toBe(8);
 });

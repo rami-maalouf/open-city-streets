@@ -65,9 +65,11 @@ const seek = `
       // the same two facets that the land draws.
       float y = f.x + f.y < 1. ? a + f.x * (b - a) + f.y * (c - a) : d + (1. - f.x) * (c - d) + (1. - f.y) * (b - d);
       foot = vec3(spot.x, y - .22, spot.y);
-      soil = textureLod(paint, coord, 0.).rgb / 1.5;
+      vec4 below = textureLod(paint, coord, 0.);
+      soil = below.rgb / 1.5;
       vec4 face = textureLod(shape, coord, 0.);
-      grass = face.a * 25.5;
+      // none grows on the pavement of a town.
+      grass = face.a * 25.5 * step(below.a, .74);
       // the root of the slope, as the worker keeps it.
       slope = length(face.xy * 2. - 1.);
       slope *= slope;
