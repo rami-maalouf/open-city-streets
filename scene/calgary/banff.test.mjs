@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { cutStrips } from "../editions/strips.mjs";
+import { onDeck } from "../pack/stage.mjs";
 
 const bytes = (file) => Bun.file(join(import.meta.dir, "region", file)).bytes();
 const read = async (file) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await bytes(file))));
@@ -130,3 +131,23 @@ test("both roads of the highway go through the arches of a bridge for animals, w
     expect(through).toBeGreaterThan(8);
   }
 });
+
+test("a model that somebody left half built does not hold up what waits for the land around them", () =>
+  onDeck("calgary", ["avenue.js", "crossing.js", "springs.js"], async (load) => {
+    const trees = { plant() {}, clear() {} };
+    for (const [name, reach] of [["avenue", 2200], ["crossing", 5000], ["springs", 9000]]) {
+      const { [name]: make } = await load(name + ".js"), table = one(name), { line } = table;
+      const [x, z] = table.at ?? [(line[0] + line.at(-2)) / 2, (line[1] + line.at(-1)) / 2];
+      const model = make(table, { scene: { add() {} }, height: () => 0, trees });
+      // no picture has time left for it, so it does not stand before the end of the test.
+      const at = (away) => model.update({ x: x + away, z }, 12, 0);
+      expect(model.busy()).toBe(false);
+      at(reach / 2);
+      expect(model.busy()).toBe(true);
+      // the player drives on, and comes back later.
+      at(reach + 100);
+      expect(model.busy()).toBe(false);
+      at(reach / 2);
+      expect(model.busy()).toBe(true);
+    }
+  }));
