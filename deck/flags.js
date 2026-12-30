@@ -1,17 +1,16 @@
 // the flags on the poles of a city. scene/street_set.py says where a pole stands and what it carries.
-//
-// the graphics card moves the cloth: a weak wind lets it hang and swing, a strong one stretches it.
+// deck/thin.js moves the cloth.
 import { canvasMap } from "./surfaces.js";
 import { cellDistance } from "./cells.js";
 import { mobile } from "./mobile.js";
 import { polesLike } from "./props.js";
 import { randomStream } from "./random.js";
 import * as T from "./three.js";
-import { wind } from "./wind.js";
+import { thin } from "./thin.js";
 
 const reach = mobile ? 160 : 320, most = mobile ? 40 : 220;
-// the cloth in metres, and how high its upper edge is. deck/poles.js draws the pole.
-const wide = 2.3, high = 1.35, top = 9.05;
+// how high the upper edge of the cloth is. deck/poles.js draws the pole.
+const top = 9.05;
 
 const bands = (...colours) => (ctx, w, h) => colours.forEach((colour, i) => {
   ctx.fillStyle = colour;
@@ -135,58 +134,17 @@ function atlas(ctx) {
   });
 }
 
-const cloth = `
-  #include <wind>
-  attribute vec4 pole;
-  // the cloth at a place of it, u away from the pole and v down from the upper edge, in metres.
-  vec3 clothAt(vec2 at, vec2 way, float push, float own) {
-    float taut = smoothstep(.15, 1.1, push), u = at.x / ${wide.toFixed(2)};
-    float hang = mix(1.2, .06, taut) * (.88 + .12 * sin(flutter * .9 + own)), swing = (.5 - .3 * taut) * sin(flutter * .7 + own * 2.) * u;
-    // it leaves the pole outwards and then falls, more and more.
-    float bent = hang * (.35 + .65 * u), wave = u * sin(at.x * mix(3.4, 4.6, taut) - flutter * mix(2., 7., taut) + at.y * .9 + own) * mix(.09, .15, taut);
-    float out_ = at.x * cos(bent), fall = at.x * sin(bent);
-    vec2 side = vec2(-way.y, way.x);
-    vec2 flat_ = way * out_ + side * (wave + swing * at.x * .5 + .1 * (1. - taut) * sin(at.x * 7. + own) * u);
-    return vec3(flat_.x, -fall - at.y * mix(1., .97, u), flat_.y);
-  }`;
-
 export function hoistFlags(parent, life, broken, texture = canvasMap) {
-  const geometry = new T.InstancedBufferGeometry(), sheet = new T.PlaneGeometry(1, 1, mobile ? 8 : 12, mobile ? 3 : 5);
-  geometry.setIndex(sheet.index);
-  geometry.setAttribute("position", sheet.attributes.position);
-  geometry.setAttribute("normal", sheet.attributes.normal);
-  geometry.setAttribute("uv", sheet.attributes.uv);
-  // where the pole stands, which flag it carries, and a number of its own.
-  const poles = new T.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(T.DynamicDrawUsage);
-  geometry.setAttribute("pole", poles);
-  geometry.instanceCount = 0;
-  const map = texture(tile[0] * across, tile[1] * down, atlas);
-  const material = new T.MeshStandardMaterial({ name: "flags", map, roughness: 0.85, side: T.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, wind);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\n" + cloth)
-      .replace("#include <uv_vertex>", `
-        vec2 patch_ = vec2(mod(pole.z, ${across}.), floor(pole.z / ${across}.)) + mix(vec2(.012, .02), vec2(.988, .98), vec2(uv.x, 1. - uv.y));
-        vMapUv = patch_ / vec2(${across}., ${down}.);`)
-      .replace("#include <beginnormal_vertex>", `
-        vec2 at = vec2(uv.x * ${wide.toFixed(2)}, (1. - uv.y) * ${high.toFixed(2)}), air_ = breeze * gust(pole.xy);
-        float push = length(air_);
-        vec2 way = air_ / max(push, .01);
-        vec3 spot = clothAt(at, way, push, pole.w);
-        vec3 along = clothAt(at + vec2(.05, 0.), way, push, pole.w) - spot, below = clothAt(at + vec2(0., .05), way, push, pole.w) - spot;
-        vec3 objectNormal = normalize(cross(below, along));`)
-      .replace("#include <begin_vertex>", `vec3 transformed = vec3(pole.x, ${top.toFixed(2)}, pole.y) + vec3(way.x, 0., way.y) * .05 + spot;`);
-  };
-  const mesh = new T.Mesh(geometry, material), cells = new Map(), eye = { x: Infinity, z: 0 };
-  mesh.name = "flags";
-  mesh.visible = mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+  const { mesh, write, sample } = thin("flags", most, new T.PlaneGeometry(1, 1, mobile ? 8 : 12, mobile ? 3 : 5), {
+    picture: texture(tile[0] * across, tile[1] * down, atlas), across, down, reach,
+  });
+  const cells = new Map(), eye = { x: Infinity, z: 0 };
   parent.add(mesh);
   life.use({
     add(cell) {
       const { props, names: words } = cell, list = polesLike(cell, "flag").map((i) => {
         const id = props.id[i];
-        return [id, [props.x[i], props.z[i], slotOf(words[props.sign[i]], id), (id * 2.399) % 6.283]];
+        return [id, [props.x[i], top, props.z[i], 0, (id * 2.399) % 6.283, 0, 0, slotOf(words[props.sign[i]], id), 1, 1, 1, 0]];
       });
       if (!list.length) return;
       cells.set(cell, list);
@@ -205,17 +163,14 @@ export function hoistFlags(parent, life, broken, texture = canvasMap) {
       const near = [];
       for (const [cell, list] of cells) if (cellDistance(cell.x, cell.z, x, z) < reach)
         for (const [id, row] of list) {
-          const far = Math.hypot(row[0] - x, row[1] - z);
+          const far = Math.hypot(row[0] - x, row[2] - z);
           // a flag goes with its pole.
           if (far < reach && !broken.has(id)) near.push([far, row]);
         }
       near.sort(([a], [b]) => a - b).splice(most);
-      near.forEach(([, row], i) => poles.array.set(row, i * 4));
-      poles.needsUpdate = true;
-      geometry.instanceCount = near.length;
+      write(near.map(([, row]) => row));
       mesh.visible = near.length > 0;
     },
-    // so that the shader is ready before the first flag comes near.
-    sample: () => new T.Mesh(geometry, material),
+    sample,
   };
 }

@@ -98,13 +98,12 @@ try {
   const atlas = page.locator(".atlas canvas");
   await snapshot("map");
   const { road, label } = place.sights.find(site => site.id === "drift");
-  const { bounds: [north, east, south, west] } = await (await fetch(new URL("deck/city/index.json", url))).json();
+  // the map opens on the player. three steps back from there it shows the middle of the city.
+  await page.locator('[data-map="here"]').click();
+  for (let i = 0; i < 3; i++) await page.locator('[data-map="out"]').click();
+  const scale = 0.55 / 1.8 ** 3, [x, z] = (await page.getByTestId("city-pose").textContent()).split(",").map(Number);
   const { width: w, height: h } = await atlas.boundingBox();
-  const scale = Math.min((w - 20) / (west - east), (h - 20) / (south - north));
-  await atlas.click({ position: {
-    x: w / 2 + ((east + west) / 2 - road.z) * scale,
-    y: h / 2 + (road.x - (north + south) / 2) * scale,
-  } });
+  await atlas.click({ position: { x: w / 2 + (z - road.z) * scale, y: h / 2 + (road.x - x) * scale } });
   assert.equal(await page.locator(".map-selection strong").textContent(), label);
   await page.locator('[data-map="route"]').click();
   await page.waitForFunction(() => document.querySelector(".guide").innerText.includes("Distillery"), null, {

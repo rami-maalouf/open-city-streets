@@ -13,9 +13,10 @@ import { randomStream } from "./random.js";
 import { marks } from "./street-map.js";
 import { cities } from "./street-surface.js";
 import { canvasMap } from "./surfaces.js";
+import { thin } from "./thin.js";
 import { wind } from "./wind.js";
 
-const reach = mobile ? 34 : 55, most = mobile ? 130 : 480, row = 12;
+const reach = mobile ? 34 : 55, most = mobile ? 130 : 480;
 // a car pushes the air away this far beside it, and drags it along behind.
 const beside = 1.5, half = 0.92, long = 2.3;
 // palms and needles leave nothing that would fly.
@@ -65,38 +66,6 @@ function pictures(ctx, w, h) {
     ctx.fillRect(-0.55 * r, -0.85 * r, 0.2 * r, 1.7 * r);
   });
 }
-
-const vertexShader = `
-  #include <light>
-  // where it lies and how large it is, how it is turned and which picture it has, its colour and how far it is folded.
-  attribute vec4 spot, turned, tone;
-  uniform float reach;
-  varying vec2 coord;
-  varying vec3 colour;
-  mat2 turn2(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
-  void main() {
-    vec3 p = vec3(position.x, abs(position.x) * tone.a, position.y), n = normalize(vec3(-sign(position.x) * tone.a, 1., 0.));
-    p.xy = turn2(turned.z) * p.xy; n.xy = turn2(turned.z) * n.xy;
-    p.yz = turn2(turned.y) * p.yz; n.yz = turn2(turned.y) * n.yz;
-    p.xz = turn2(turned.x) * p.xz; n.xz = turn2(turned.x) * n.xz;
-    vec3 at = spot.xyz + p * spot.w * (1. - smoothstep(.7 * reach, reach, distance(spot.xyz, cameraPosition)));
-    if (dot(n, cameraPosition - at) < 0.) n = -n;
-    // the sun also shines through it. sunReach knows the shade of roofs, and a leaf lies in that of its tree too.
-    float facing = dot(n, sun), open = turned.w < 1.5 ? .42 : 1.;
-    vec3 lit = ambient(n, at) + sunlight * sunReach(at) * open * (max(facing, 0.) + .35 * max(-facing, 0.)) + lamplight * vec3(1., .8, .56) * .22;
-    colour = air(tone.rgb * lit, at);
-    coord = vec2((turned.w + position.x + .5) / 4., position.y + .5);
-    gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
-  }`;
-const fragmentShader = `
-  uniform sampler2D picture;
-  varying vec2 coord;
-  varying vec3 colour;
-  void main() {
-    vec4 seen = texture2D(picture, coord);
-    if (seen.a < .5) discard;
-    gl_FragColor = vec4(colour * seen.rgb, 1.);
-  }`;
 
 // where the kerb is that stands closest to a tree, for the rows of deck/street-map.js: a place in the gutter, the way
 // along it, and how far it goes on to both sides before the next corner.
@@ -190,18 +159,8 @@ function fly(a, dt, clock, height) {
 }
 
 export function scatterLitter(parent, life, ways, height, texture = canvasMap) {
-  const geometry = new T.InstancedBufferGeometry(), sheet = new T.PlaneGeometry(1, 1, 2, 1), dry = cities[place.key].leaf ?? [0.22, 0.15, 0.06];
-  geometry.setIndex(sheet.index);
-  geometry.setAttribute("position", sheet.attributes.position);
-  const data = new T.InstancedInterleavedBuffer(new Float32Array(most * row), row).setUsage(T.DynamicDrawUsage);
-  ["spot", "turned", "tone"].forEach((name, i) => geometry.setAttribute(name, new T.InterleavedBufferAttribute(data, 4, i * 4)));
-  geometry.instanceCount = 0;
-  const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
-    name: "litter", side: T.DoubleSide, vertexShader, fragmentShader,
-    uniforms: { ...light, reach: { value: reach }, picture: { value: texture(256, 64, pictures) } },
-  }));
-  mesh.name = "litter";
-  mesh.visible = mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+  const dry = cities[place.key].leaf ?? [0.22, 0.15, 0.06];
+  const { mesh, write, sample } = thin("litter", most, new T.PlaneGeometry(1, 1, 2, 1), { picture: texture(256, 64, pictures), across: 4, reach });
   parent.add(mesh);
   const cells = new Set(), eye = { x: Infinity, z: 0 };
   life.use({
@@ -231,13 +190,6 @@ export function scatterLitter(parent, life, ways, height, texture = canvasMap) {
     for (const a of near) if (!a.up) a.y = height(a.x, a.z) + 0.015;
     return whole;
   }
-  function write() {
-    near.forEach(({ x, y, z, size, yaw, pitch, roll, kind, tone, fold }, i) => data.array.set([x, y, z, size, yaw, pitch, roll, kind, ...tone, fold], i * row));
-    data.clearUpdateRanges();
-    data.addUpdateRange(0, near.length * row);
-    data.needsUpdate = true;
-    geometry.instanceCount = near.length;
-  }
   return {
     // true while something moves. fleet has the other cars, and own is that of the player.
     update(own, fleet, dt, still) {
@@ -265,10 +217,9 @@ export function scatterLitter(parent, life, ways, height, texture = canvasMap) {
           stirred = true;
         }
       }
-      if (moved || stirred) write();
+      if (moved || stirred) write(near.map(({ x, y, z, size, yaw, pitch, roll, kind, tone, fold }) => [x, y, z, size, yaw, pitch, roll, kind, ...tone, fold]));
       return stirred;
     },
-    // so that the shader is ready before the first leaf comes near.
-    sample: () => new T.Mesh(geometry, mesh.material),
+    sample,
   };
 }

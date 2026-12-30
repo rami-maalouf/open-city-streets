@@ -5,14 +5,15 @@ import { packSurvey } from "../editions/region-survey.mjs";
 
 const cache = process.argv[2] ?? "target/gta";
 const read = (name) => Bun.file(join(cache, name + ".json")).json();
-const [network, buildings, campuses, water, bridges, roadside, coast] = await Promise.all(
-  ["network", "buildings", "campuses", "water", "bridges", "roadside", "coast"].map(read),
+const [network, buildings, campuses, centres, water, bridges, roadside, coast] = await Promise.all(
+  ["network", "buildings", "campuses", "centres", "water", "bridges", "roadside", "coast"].map(read),
 );
 const rises = bridges.map(([r, points, heights]) => {
   network.roads[r][4] = points;
   return [r, heights];
 });
 const [mac, uw, toronto] = network.places.map(([name]) => name);
+const { far } = Bun.TOML.parse(await Bun.file(join(import.meta.dir, "../styles.toml")).text());
 // the chase camera in portrait can look towards the entrance until the
 // driver moves. keep the wheels pointing down the lane on every screen.
 const entrance = (start, campus) => [...start, 0, { facade: campus.gate.slice(0, 2) }];
@@ -20,6 +21,8 @@ const bytes = packSurvey({
   ...network,
   buildings,
   campuses,
+  centres,
+  fronts: Object.fromEntries(far.map(({ style }, i) => [style, i])),
   water,
   coast,
   roadside,

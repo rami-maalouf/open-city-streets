@@ -45,8 +45,55 @@ def blocks(batch):
     return np.column_stack([centre, sizes, height, angle])[(sizes.min(1) > 3) & (sizes.max(1) < 400)]
 
 
+def finish(cache, lots, landmarks, sites):
+    # a rectangular approximation can spill into a neighbouring lot.
+    # prefer the larger building and preserve the original survey order.
+    rows = [lot for _, lot in lots.values()]
+    a = np.asarray(rows)
+    outlines = occupied(a, a[:, 2], a[:, 3], a[:, 5])
+    i, j = shapely.STRtree(outlines).query(outlines, predicate="intersects")
+    size = a[:, 2] * a[:, 3] * a[:, 4]
+    pairs = [(u, v) for u, v in zip(i, j) if size[u] > size[v] or (size[u] == size[v] and u < v)]
+    keep = np.ones(len(rows), dtype=bool)
+    for u, v in sorted(pairs, key=lambda pair: (-size[pair[0]], pair[0])):
+        if keep[u]:
+            keep[v] = False
+
+    # check the full street name blades and tree crowns against the
+    # final skyline, including the simplified buildings at the edges.
+    solid = shapely.STRtree(np.concatenate((outlines[keep], landmarks.geometries)))
+    for site in sites:
+        for key, radius in (("posts", 1.8), ("trees", 2.25)):
+            items = site[key]
+            if items:
+                points = shapely.points([item[:2] for item in items])
+                blocked = set(solid.query(points, predicate="dwithin", distance=radius)[0])
+                site[key] = [item for n, item in enumerate(items) if n not in blocked]
+
+    print("retained", keep.sum())
+    (cache / "buildings.json").write_text(json.dumps(a[keep].tolist(), separators=(",", ":")))
+    (cache / "centres.json").write_text(json.dumps(sites, separators=(",", ":"), ensure_ascii=False))
+
+
 def build(cache):
     data = json.loads((cache / "network.json").read_text())
+    sites = json.loads((cache / "sites.json").read_text())
+    campuses = json.loads((cache / "campuses.json").read_text())
+
+    # the detailed buildings keep their own silhouettes and courtyards.
+    # no box from the wider survey should grow through them.
+    def polygon(rings):
+        shell, *holes = [list(zip(r[::2], r[1::2])) for r in rings]
+        return shapely.Polygon(shell, holes)
+
+    landmarks = shapely.STRtree(
+        [
+            polygon(rings)
+            for site in sites + campuses
+            for *_, volumes, _ in site["buildings"]
+            for _, rings in volumes
+        ]
+    )
     towns = np.array([p[1:] for p in data["places"]])
     centers = shapely.STRtree(shapely.points(towns))
     roads = data["roads"]
@@ -54,6 +101,7 @@ def build(cache):
     streets = shapely.STRtree(lines)
     widths = np.array([r[1] / 2 + 1.2 for r in roads])
     district = shapely.box(*data["core"]).buffer(5)
+    n, e, s, west = data["core"]
     region = shapely.box(*BOUNDS)
     lots = {}
     taken = 0
@@ -68,6 +116,7 @@ def build(cache):
         keep = shapely.within(outlines, region) & shapely.disjoint(outlines, district)
         for bounds in SITES.values():
             keep &= ~shapely.contains_xy(shapely.box(*bounds), x, z)
+        keep[landmarks.query(outlines, predicate="intersects")[0]] = False
         # use the rounded rectangles that physics will see. no facade may
         # overhang a road, even around the inside of a hairpin.
         a, b = streets.query(outlines, predicate="dwithin", distance=18)
@@ -79,7 +128,10 @@ def build(cache):
         distances = np.linalg.norm(chosen[:, :2] - towns[close], axis=1)
         for row, away in zip(chosen.tolist(), distances):
             x, z, w, d, h, _ = row
-            spacing = 22 if away < 800 else 44 if away < 1800 else 92
+            # keep both street fronts through the town centres and where
+            # the hand-built downtown district meets the wider survey.
+            away = min(away, max(n - x, e - z, x - s, z - west))
+            spacing = 12 if away < 1200 else 32 if away < 2200 else 72
             key = (x, z) if h >= 21 or w * d >= 3000 else (spacing, x // spacing, z // spacing)
             size = w * d * h
             if key not in lots or size > lots[key][0]:
@@ -107,10 +159,8 @@ def build(cache):
             batch.clear()
     if batch:
         add(batch)
-    print("unobstructed, retained", taken, len(lots))
-    (cache / "buildings.json").write_text(
-        json.dumps([lot for _, lot in lots.values()], separators=(",", ":"))
-    )
+    print("unobstructed, sampled", taken, len(lots))
+    finish(cache, lots, landmarks, sites)
 
 
 if __name__ == "__main__":

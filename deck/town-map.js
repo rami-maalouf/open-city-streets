@@ -93,15 +93,16 @@ export function createTownMap({ index, directory, survey, mobile, signal, change
     const box = boxOf(X, Y, scale, w, h);
     if (box[0] > south || box[1] > west || box[2] < north || box[3] < east) return;
     if (!ready) prepare();
+    // clip on the same device pixels as the tiles. a fractional edge leaves
+    // a hairline against the regional layer when both maps share a shoreline.
+    const whole = (n) => Math.round(n * dpr) / dpr;
     pen.save();
     pen.beginPath();
-    pen.rect(X(west), Y(north), (west - east) * scale, (south - north) * scale);
+    pen.rect(whole(X(west)), whole(Y(north)), whole(X(east)) - whole(X(west)), whole(Y(south)) - whole(Y(north)));
     pen.clip();
     pen.fillStyle = ground;
     pen.fillRect(0, 0, w, h);
     const sharp = scale * dpr, used = new Set();
-    // whole pixels of the screen, so no line shows between two neighbours.
-    const whole = (n) => Math.round(n * dpr) / dpr;
     function square(x, z, span) {
       const left = whole(X((z + 1) * span)), top = whole(Y(x * span));
       return [left, top, whole(X(z * span)) - left, whole(Y((x + 1) * span)) - top];

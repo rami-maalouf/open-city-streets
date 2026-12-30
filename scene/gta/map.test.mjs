@@ -14,7 +14,8 @@ const roads = new Roads(columns);
 const data = { ...Object.fromEntries(rest.map(([k, v]) => [k, JSON.parse(v)])), roads, buildings };
 for (const [r, heights] of data.rises) roads.at(r).push(heights);
 const { height, cover } = readTerrain(data, (await bytes("terrain.bin")).buffer);
-const index = roadIndex(data, height, sortChunks(data));
+const sorted = sortChunks(data);
+const index = roadIndex(data, height, sorted);
 const places = Object.fromEntries(data.places.map(([name, x, z]) => [name, { x, z }]));
 const plan = groundPlan(data, index);
 const packed = cells(data, index, height);
@@ -24,6 +25,35 @@ const mac = "McMaster University",
 
 test("toronto ships the same regional renderer as the other editions", async () => {
   for (const [name, text] of await bundle()) expect((await Bun.file(name).text()) === text, name).toBe(true);
+});
+
+test("the fast worker index places every road and building in the same squares as the simulation", async () => {
+  const { chunks } = readSurvey(await bytes("region.bin"), { indexed: true });
+  for (const [key, values] of Object.entries(sorted))
+    expect(Buffer.from(chunks[key].buffer).equals(Buffer.from(values.buffer)), key).toBe(true);
+});
+
+test("the detailed map has parks, woodlands, lakes and streams within their tiles", async () => {
+  const tiles = JSON.parse(new TextDecoder().decode(await bytes("parks.bin")));
+  const layers = new Set(), names = new Set();
+  let features = 0;
+  for (const tile of Object.values(tiles)) {
+    for (const path of tile) {
+      const [layer, name] = path;
+      layers.add(layer);
+      names.add(name);
+      features++;
+      let x = 0, z = 0;
+      for (let i = 2; i < path.length; i += 2) {
+        x += 2 * path[i];
+        z += 2 * path[i + 1];
+        if (!(x >= 0 && x <= 4096 && z >= 0 && z <= 4096)) throw Error("bad map tile near " + name);
+      }
+    }
+  }
+  expect(features).toBeGreaterThan(50000);
+  expect([...layers].sort()).toEqual([0, 1, 2, 3]);
+  for (const name of ["High Park", "Waterloo Park"]) expect(names.has(name), name).toBe(true);
 });
 
 test("the multiplayer and driving bounds agree and local streets continue outside the old map", () => {
@@ -125,6 +155,38 @@ test("campus buildings have solid footprints, open passages and mapped paths", (
       .faces.map(wall)
       .some((blocks) => blocks(x, z)),
   ).toBe(false);
+});
+
+test("town centres have local street names, walks and solid landmark outlines", () => {
+  const landmarks = new Set();
+  expect(new Set(data.centres.map((site) => site.id)).size).toBe(38);
+  let signs = 0;
+  for (const { id, grid, buildings, paths, trees, links, posts } of data.centres) {
+    const [n, e, s, w] = grid;
+    const p = places[id];
+    expect(p.x > n && p.x < s && p.z > e && p.z < w, id).toBe(true);
+    expect(buildings.length, id).toBeGreaterThan(0);
+    expect(paths.length, id).toBeGreaterThan(0);
+    expect(trees.length, id).toBeGreaterThan(0);
+    const streets = new Set(links.map((r) => roads.at(r)[0]));
+    for (const [x, z, first, a, second, b] of posts) {
+      if (!streets.has(first) || !streets.has(second) || first === second || !Number.isFinite(a + b))
+        throw Error("bad street sign in " + id + " at " + first + " and " + second);
+      const lane = index.nearest(x, z);
+      if (lane.distance < lane.width / 2 + 1) throw Error("sign on the road in " + id);
+      signs++;
+    }
+    for (const [name, , , , , volumes] of buildings) {
+      if (!name) continue;
+      landmarks.add(name);
+      const [x, z] = volumes[0][1][0];
+      const solid = plan(cellOf(x), cellOf(z)).faces.some((face) => wall(face)(x, z));
+      expect(solid, id + " " + name).toBe(true);
+    }
+  }
+  expect(signs).toBeGreaterThan(2000);
+  for (const name of ["Hamilton City Hall", "Mississauga Civic Centre", "Kitchener City Hall", "Terminal 1"])
+    expect(landmarks.has(name), name).toBe(true);
 });
 
 function checkRoad(points, name) {

@@ -8,13 +8,13 @@ The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named
 
 The game uses metres south and west of the Toronto origin (43.6407061, -79.3915229). [coordinates.py](coordinates.py) holds the limits, in north, east, south, west order. [roads.py](roads.py) clips Ontario roads to the outside of the detailed district. Intersections keep their shared points, including 149 connections at the district boundary. [bridges.py](bridges.py) grades the approaches to mapped road and rail crossings and gives connecting ways the same elevation at each junction. A route starting between vertices follows that road and its permitted direction, even when a ramp crosses overhead.
 
-The [map planner](../../deck/gta/planner.js) starts with the regional bounds and all destinations. The overview and driving survey load in the background on the first map open. If the survey is unavailable, you can still use the city map and retry without losing your destination. [The game](../../deck/city.js) also requests the survey within 255 m of a district edge. A worker reads [region.bin](../../deck/gta/region.bin) and indexes each road and building in 560 m squares. The renderer builds nearby scenery as the player moves. The full land texture stays off phones, which use the smaller chart. [The simulation](../../logic/src/ground.rs) asks for individual 512 m cells. [ground.js](../../deck/gta/ground.js) uses the same building outlines, shorelines and streets to supply those cells. Each ends with 25 signed little-endian decimetre heights sampled every 128 m. The downtown and regional surveys can share a cell along the boundary.
+The [map planner](../../deck/gta/planner.js) starts with the regional bounds and all destinations. The overview and driving survey load in the background on the first map open. If the survey is unavailable, you can still use the city map and retry without losing your destination. [The game](../../deck/city.js) also requests the survey within 255 m of a district edge. A worker reads [region.bin](../../deck/gta/region.bin), indexes the road segments and locates each 560 m square in the pre-sorted building data. Closer views request [parks.bin](../../deck/gta/parks.bin) separately for parks, woods, rivers and water bodies. The map retries this optional layer on the next open if a request fails. The renderer builds nearby scenery as the player moves. The full land texture stays off phones, which use the smaller chart. [The simulation](../../logic/src/ground.rs) asks for individual 512 m cells. [ground.js](../../deck/gta/ground.js) uses the same building outlines, shorelines and streets to supply those cells. Each ends with 25 signed little-endian decimetre heights sampled every 128 m. The downtown and regional surveys can share a cell along the boundary.
 
-The cores of both campuses use actual footprint outlines, mapped paths, open courtyards and modelled entrances. In the surrounding towns, the game samples the building stock, estimates missing heights and simplifies footprints to oriented blocks. Sign layout, trees, facades, bridge heights and road widths are approximations. The graph preserves one-way roads but omits live closures and some access and turn restrictions. This map is for play.
+Both campuses and 38 local centres use mapped outlines, paths and courtyards. Each local centre covers a square about a kilometre across. On the map, schools, civic buildings and transit landmarks stand out from the residential blocks. In the street, sign panels follow the directions and names of the roads at each junction. The surrounding neighbourhoods use a sample of the building stock with simplified outlines. The packer keeps the larger building where two blocks overlap and checks the trees and sign panels against the resulting walls. Building heights with no survey value, shop fronts, sign placements, trees, bridge heights and road widths are approximations. The graph preserves one-way roads but omits live closures and some access and turn restrictions. This map is for play.
 
 ## Rebuild
 
-The game ships the resulting files in [deck/gta](../../deck/gta). A normal build needs no external geodata. To regenerate the survey, start from the project root with the existing [district](../../deck/district.json) in place. Use the same Ontario extract for both passes. The dated download may rotate off the mirror. The cached file for this build has SHA-256 `9fa10bd301906cb46efb3111ffc3e004baec0920e878a41c6b3a655ea3944183`.
+The game ships the resulting files in [deck/gta](../../deck/gta). A normal build needs no external geodata. To regenerate the survey, start from the project root with the existing [district](../../deck/district.json) in place. Use the same Ontario extract for all passes. The dated download may rotate off the mirror. The cached file for this build has SHA-256 `9fa10bd301906cb46efb3111ffc3e004baec0920e878a41c6b3a655ea3944183`.
 
 ```sh
 source /Volumes/Exact/env.sh
@@ -25,9 +25,11 @@ shasum -a 256 "$ontario"
 uv run scene/gta/extract.py "$ontario" target/gta
 uv run scene/gta/corridors.py "$ontario" target/gta
 uv run scene/gta/roads.py target/gta
+uv run scene/gta/campuses.py target/gta
+uv run scene/gta/centres.py target/gta "$ontario"
 uv run scene/gta/buildings.py target/gta
 uv run scene/gta/terrain.py target/gta
-uv run scene/gta/campuses.py target/gta
+uv run scene/gta/parks.py target/gta
 uv run scene/gta/bridges.py target/gta
 uv run scene/gta/roadside.py target/gta
 bun scene/gta/pack.mjs
@@ -38,6 +40,8 @@ bun exact.mjs test-rust
 bun exact.mjs web-build
 bun scene/editions/runtime.mjs target/web-dist
 ```
+
+[centres.py](centres.py) caches mapped trees, paths, areas and multipolygon relations in `localities.json`. After the first run you can omit the Ontario argument to reuse that cache. Run [buildings.py](buildings.py) next to resolve clearances and write the final `centres.json` and `buildings.json` together. [parks.py](parks.py) clips the wider land survey into 4,096 m squares and stores coordinates as differences in two-metre steps.
 
 [terrain.py](terrain.py) downloads six GLO-30 tiles into `target/gta/dem` on first use. It smooths the terrain, subtracts lake level and blends the surface into downtown and the two campuses. The terrain file contains the row-major height grid from north to south and west to east, followed by one canopy density byte per square. Both textures are original renderings of the land cover and shaded relief.
 
@@ -53,7 +57,7 @@ Serve the built game locally and run `SHOTS=target/gta/qa bun scene/gta/check.mj
 
 The Ontario survey is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Geofabrik Ontario](https://download.geofabrik.de/north-america/canada/ontario/index.html), 27 December 2026. The derived road, building, campus, land cover and shoreline database is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [pack.mjs](pack.mjs) and the [survey reader](../editions/world/region-survey.js) document the packed representation. Keep the existing [downtown notices](../../NOTICES.md) with the district.
 
-Campus references include [McMaster visitor directions](https://future.mcmaster.ca/parking/), [University Hall](https://www.humanities.mcmaster.ca/about-the-faculty-of-humanities/our-history/), [Waterloo campus directions](https://uwaterloo.ca/hire/contact-us/our-facility) and the [Dana Porter Library](https://uwaterloo.ca/daily-bulletin/2017-03-23). Entrance signs, towers, windows and materials are original game models.
+Campus references include [McMaster visitor directions](https://future.mcmaster.ca/parking/), [University Hall](https://www.humanities.mcmaster.ca/about-the-faculty-of-humanities/our-history/), [Waterloo campus directions](https://uwaterloo.ca/hire/contact-us/our-facility) [South Campus Hall](https://uwaterloo.ca/campus-plan/sites/default/files/uploads/documents/2026-03-06-uw-campus-plan-final-aoda_compressed_revised.pdf#page=50), [Mills Memorial Library](https://library.mcmaster.ca/news/april-extended-hours-campus-libraries), [L.R. Wilson Hall](https://provost.mcmaster.ca/events/new-faculty-orientation-2024-teaching-learning/) and the [Dana Porter Library](https://uwaterloo.ca/daily-bulletin/2017-03-23). Entrance signs, towers, windows and materials are original game models.
 
 The heights and shaded relief use [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/). The following notices apply to the modified elevation data.
 

@@ -1,6 +1,7 @@
 // fences, walls and hedges. every straight piece is a box, and the shader draws what its kind is made
 // of. so all that stand around the player are one draw, and wires far away thin out by themselves.
 import { cellDistance } from "./cells.js";
+import { sendCrowd } from "./crowds.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
 import { lineCode, scanCode } from "./street-look.js";
@@ -22,15 +23,7 @@ const walls = {
   "beirut-drive": { stone: [0.46, 0.35, 0.21], size: [0.46, 0.26], cap: [0.5, 0.43, 0.32] },
   "dubai-drive": { stone: [0.6, 0.53, 0.42], cap: [0.66, 0.61, 0.52] },
 };
-const reach = mobile ? 120 : 220, most = mobile ? 220 : 520, row = 7, longest = 30;
-
-const stand = `
-  float long_ = length(from.zw), wide_ = ${kinds.reduceRight((code, kind, i) => i === kinds.length - 1 ? num(thick[kind]) : `made.z < ${num(i + 0.5)} ? ${num(thick[kind])} : ${code}`, "")};
-  vec3 way = vec3(from.z, 0., from.w) / long_, side = vec3(-way.z, 0., way.x);
-  // a wall closes its corners. it stops a little short of the face of the next one.
-  float along = position.x * long_ + (position.x - .5) * (made.z > 2.5 ? wide_ - .01 : 0.);
-  vec3 transformed = vec3(from.x, 0., from.y) + way * along + side * (position.z * wide_);
-  float tall = made.y * (1. - smoothstep(${num(0.84 * reach)}, ${num(0.97 * reach)}, distance(cameraPosition.xz, transformed.xz)));`;
+const reach = mobile ? 120 : 220, most = mobile ? 220 : 520, longest = 30;
 
 const tones = ({ stone, size, cap }) => `
   // how much of the pixel is there, what it is made of, and how bare and how rough that is.
@@ -89,31 +82,27 @@ const tones = ({ stone, size, cap }) => `
   }
   if (share < 1. && grain(gl_FragCoord.xy) >= share) discard;`;
 
-function stood(shader) {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nattribute vec4 from;\nattribute vec3 made;")
-    .replace("#include <begin_vertex>", `${stand}
-      // light falls through wires and bars.
-      transformed.y = made.z < 1.5 ? -9. : position.y * tall;`);
-}
-
 function material() {
   const iron = new T.MeshStandardMaterial({ name: "barriers" });
   iron.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, scanned);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
-        attribute vec4 from;
+        // the metres since the start of the line, the height and the kind.
         attribute vec3 made;
         varying vec3 fenceAt, fenceOf;
         varying vec2 fenceWay;`)
-      .replace("#include <beginnormal_vertex>", `${stand}
+      .replace("#include <beginnormal_vertex>", `
+        float long_ = length(instanceMatrix[0].xyz), wide_ = length(instanceMatrix[2].xyz);
+        // before it is so far away, it goes into the ground.
+        float grown = 1. - smoothstep(${num(0.84 * reach)}, ${num(0.97 * reach)}, distance(cameraPosition.xz, (instanceMatrix * vec4(position, 1.)).xz));
         // the leaves at the edge of a hedge stand above its top.
-        transformed.y = position.y * (made.z > 5.5 && normal.y > .5 ? tall - .07 : tall);
-        fenceAt = vec3(made.x + along, position.y * made.y, position.z * wide_);
+        if (made.z > 5.5 && normal.y > .5) grown -= .07 / made.y;
+        vec3 transformed = position * vec3(1., grown, 1.);
+        fenceAt = vec3(made.x + position.x * long_, position.y * made.y, position.z * wide_);
         fenceOf = vec3(made.z, made.y, abs(normal.y) + 2. * abs(normal.x));
-        fenceWay = way.xz;
-        vec3 objectNormal = way * normal.x + vec3(0., normal.y, 0.) + side * normal.z;`)
+        fenceWay = instanceMatrix[0].xz / long_;
+        vec3 objectNormal = normal;`)
       .replace("#include <begin_vertex>", "");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 fenceAt, fenceOf;\nvarying vec2 fenceWay;\n${scanCode}${lineCode}`)
@@ -146,43 +135,39 @@ function box() {
   return { corners, normals, index };
 }
 
-function crowd(count, look, shade) {
-  const geometry = new T.InstancedBufferGeometry(), { corners, normals, index } = box();
-  geometry.setAttribute("position", new T.Float32BufferAttribute(corners, 3));
-  geometry.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
-  geometry.setIndex(index);
-  const data = new T.InstancedInterleavedBuffer(new Float32Array(count * row), row).setUsage(T.DynamicDrawUsage);
-  geometry.setAttribute("from", new T.InterleavedBufferAttribute(data, 4, 0));
-  geometry.setAttribute("made", new T.InterleavedBufferAttribute(data, 3, 4));
-  geometry.instanceCount = 0;
-  const mesh = new T.Mesh(geometry, look);
-  mesh.name = "barriers";
-  mesh.customDepthMaterial = shade;
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = mesh.matrixAutoUpdate = false;
-  return { mesh, data };
-}
-
-// the straight pieces of a cell: a place and the way to its end, the metres since the start of the
-// line, the height and the kind.
+// the straight pieces of a cell: where the box of each stands, and what it is made of. light falls through wires and
+// bars, so they are apart from the others.
 function straight({ start, x, z, kind, height, count }) {
-  const rows = [];
+  const solid = [], open = [];
   for (let i = 0; i < count; i++) for (let k = start[i] + 1, sum = 0; k < start[i + 1]; k++) {
-    const dx = x[k] - x[k - 1], dz = z[k] - z[k - 1], long = Math.hypot(dx, dz), parts = Math.ceil(long / longest);
-    for (let n = 0; n < parts; n++) {
-      rows.push(x[k - 1] + (dx * n) / parts, z[k - 1] + (dz * n) / parts, dx / parts, dz / parts, sum, height[i], kind[i]);
-      sum += long / parts;
-    }
+    const dx = x[k] - x[k - 1], dz = z[k] - z[k - 1], all = Math.hypot(dx, dz), parts = Math.ceil(all / longest), long = all / parts;
+    const u = dx / all, v = dz / all, wide = thick[kinds[kind[i]]];
+    // a wall closes its corners. it stops a little short of the face of the next one.
+    const over = kind[i] > 2 ? wide - 0.01 : 0, side = long + over;
+    for (let n = 0; n < parts; n++, sum += long) (kind[i] < 2 ? open : solid).push({
+      x: x[k - 1] + u * long * (n + 0.5), z: z[k - 1] + v * long * (n + 0.5), made: [sum - over / 2, height[i], kind[i]],
+      matrix: [u * side, 0, v * side, 0, 0, height[i], 0, 0, -v * wide, 0, u * wide, 0, x[k - 1] + u * (long * n - over / 2), 0, z[k - 1] + v * (long * n - over / 2), 1],
+    });
   }
-  return Float32Array.from(rows);
+  return [solid, open];
 }
 
 export function raiseBarriers(parent, life) {
-  const shade = new T.MeshDepthMaterial(), cells = new Map(), eye = new T.Vector2(Infinity, 0);
-  shade.onBeforeCompile = stood;
-  const { mesh, data } = crowd(most, material(), shade);
-  mesh.visible = false;
+  const { corners, normals, index } = box(), geometry = new T.BufferGeometry().setIndex(index), cells = new Map(), eye = new T.Vector2(Infinity, 0);
+  geometry.setAttribute("position", new T.Float32BufferAttribute(corners, 3));
+  geometry.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+  const made = new T.InstancedBufferAttribute(new Float32Array(most * 3), 3).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute("made", made);
+  const mesh = new T.InstancedMesh(geometry, material(), most);
+  mesh.name = "barriers";
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.visible = mesh.frustumCulled = mesh.matrixAutoUpdate = false;
   parent.add(mesh);
+  // the solid ones are first, and only they have a shadow.
+  let solid = 0, all = 0;
+  mesh.onBeforeShadow = () => (mesh.count = solid);
+  mesh.onAfterShadow = () => (mesh.count = all);
   life.use({
     add(cell) {
       if (!cell.barriers) return;
@@ -195,20 +180,23 @@ export function raiseBarriers(parent, life) {
   });
   function gather(range) {
     let count = 0;
-    for (const [{ x, z }, rows] of cells) {
-      if (cellDistance(x, z, eye.x, eye.y) > range) continue;
-      for (let i = 0; i < rows.length; i += row) {
-        const dx = rows[i] + rows[i + 2] / 2 - eye.x, dz = rows[i + 1] + rows[i + 3] / 2 - eye.y;
-        if (Math.hypot(dx, dz) > range + longest / 2) continue;
-        if (count === most) return false;
-        data.array.set(rows.subarray(i, i + row), count++ * row);
+    for (const part of [0, 1]) {
+      for (const [{ x, z }, pieces] of cells) {
+        if (cellDistance(x, z, eye.x, eye.y) > range) continue;
+        for (const piece of pieces[part]) {
+          if (Math.hypot(piece.x - eye.x, piece.z - eye.y) > range + longest / 2) continue;
+          if (count === most) return false;
+          mesh.instanceMatrix.array.set(piece.matrix, count * 16);
+          made.array.set(piece.made, count++ * 3);
+        }
       }
+      if (!part) solid = count;
     }
-    mesh.geometry.instanceCount = count;
-    mesh.visible = count > 0;
-    data.clearUpdateRanges();
-    data.addUpdateRange(0, count * row);
-    data.needsUpdate = true;
+    mesh.count = all = count;
+    sendCrowd(mesh);
+    made.clearUpdateRanges();
+    made.addUpdateRange(0, count * 3);
+    made.needsUpdate = true;
     return true;
   }
   return {
@@ -219,6 +207,6 @@ export function raiseBarriers(parent, life) {
       for (let range = reach; range > 1 && !gather(range);) range *= 0.8;
     },
     // one piece, so that the shaders are ready before the first fence comes near.
-    sample: () => new T.Mesh(mesh.geometry, mesh.material),
+    sample: () => Object.assign(new T.InstancedMesh(geometry, mesh.material, 1), { castShadow: true, receiveShadow: true }),
   };
 }

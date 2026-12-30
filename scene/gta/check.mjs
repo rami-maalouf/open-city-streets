@@ -25,9 +25,15 @@ async function check(touch) {
   page.setDefaultTimeout(15000);
   const errors = [];
   let requests = 0,
+    parks = 0,
     interrupt = false;
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /WebGLProgram|WebGL: INVALID|shader error/i.test(message.text()))
+      errors.push(message.text());
+  });
   page.on("response", (r) => {
+    if (r.url().endsWith("/gta/parks.bin") && r.ok()) parks++;
     if (r.url().endsWith("/gta/region.bin")) {
       requests++;
       if (r.status() === 503 && interrupt) {
@@ -190,6 +196,7 @@ async function check(touch) {
   try {
     await load();
     assert.equal(requests, 0, "downtown should start without the regional survey");
+    assert.equal(parks, 0, "downtown should start without detailed regional parks");
     // on a slow connection the camera, town labels and event list work first.
     const gate = Promise.withResolvers();
     if (!touch) await page.route("**/deck/gta/region.bin", async (request) => {
@@ -243,6 +250,7 @@ async function check(touch) {
       await page.setViewportSize({ width: 390, height: 844 });
     }
     await drive(1);
+    assert.equal(parks, 1, "the map should reuse its park and river data between towns");
     if (!touch) {
       // downtown events are reachable from the same board while away.
       await open();
@@ -272,9 +280,12 @@ async function check(touch) {
       for (const [label, x, z] of places.slice(3)) {
         await key("Shift+m");
         await menu.locator("[aria-label=Destination]").selectOption({ label });
+        const photo = ["Brampton", "Kitchener", "Pearson Airport", "Mississauga"].includes(label);
+        if (photo) await shot("map-" + label);
         await press(button("drive"));
         await menu.waitFor({ state: "hidden" });
         await arrived(x, z, 96).catch(() => assert.fail("arrival refused at " + label));
+        if (photo) await shot("street-" + label);
       }
       console.log(places.length, "named destinations reached");
       // park on access road and run south through university hall. crossing
@@ -329,12 +340,22 @@ async function check(touch) {
       await press(menu.locator(".journey-shortcuts button").first());
       assert.ok(await button("drive").isDisabled());
       await shot("retry");
+      const interrupted = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/gta/parks.bin"));
+      await page.route("**/deck/gta/parks.bin", (route) => route.abort(), { times: 1 });
       await press(button("retry"));
       await menu.locator("[data-do=drive]:enabled").waitFor({ timeout: 60000 });
       assert.equal(await menu.locator(".trip-destination strong").innerText(), mac[0]);
       assert.equal(await page.locator('link[href*="/gta/atlas.css"]').count(), 1);
       assert.equal(interrupt, false);
       console.log("recovered after an interrupted survey download");
+      // an optional map layer can fail without blocking the trip.
+      await interrupted;
+      await drive(0);
+      const next = page.waitForResponse("**/deck/gta/parks.bin");
+      await open();
+      await choose(1);
+      assert.ok((await next).ok());
+      console.log("recovered the detailed parks on the next map open");
     }
     assert.deepEqual(errors, []);
   } catch (e) {
