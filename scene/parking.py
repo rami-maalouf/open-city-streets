@@ -78,6 +78,8 @@ def lay(b, city, trees, run_offs):
     streets = STRtree([line for *_, line in city.roads])
     walks = union_all([*(LineString(p).buffer(0.9) for p in city.data.get("paths", []) if len(p) > 1), *(line.buffer(0.4) for *_, line in city.barriers)])
     things = STRtree([Point(x, -z) for x, z, *_ in [*trees, *city.obstacles, *((p["x"], p["z"]) for p in city.props)]])
+    # the cars along the streets came first.
+    cars = STRtree([Point(x - math.sin(a) * d, y + math.cos(a) * d) for (x, y), a in city.cars for d in (-1.3, 0, 1.3)])
     rng, before, count = random.Random(2077), len(city.cars), 0
     for lot in lots:
         b.surface("asphalt", lot, 0.006, 5)
@@ -88,7 +90,8 @@ def lay(b, city, trees, run_offs):
         ways = [line for line in lines(aisles.intersection(lot)) if line.length > 9] or [line for way in own_ways(lot) for line in lines(way.intersection(lot))]
         full, painted = rng.uniform(0.3, 0.75), set()
         for middle, into in bays(lot, ways, walks.intersection(lot.envelope)):
-            if things.query(Point(middle), predicate="dwithin", distance=1.5).size:
+            room = LineString([middle - into * 1.6, middle + into * 1.6])
+            if things.query(room, predicate="dwithin", distance=1.4).size or cars.query(room, predicate="dwithin", distance=1.9).size:
                 continue
             count += 1
             side = np.array([into[1], -into[0]]) * WIDE / 2
