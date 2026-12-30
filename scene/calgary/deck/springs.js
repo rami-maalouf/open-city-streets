@@ -211,8 +211,9 @@ export function springs({ at: [x, z], blocks }, { scene, height, shape, material
     // it is built bit by bit until the deadline, and stands there when it is complete.
     update(p, hour, deadline) {
       const away = Math.hypot(p.x - x, p.z - z);
-      if (away > far + 500) return dispose();
-      if (!group && away < far) {
+      // it stays a little longer when it is complete. half built it goes at once, so that nobody waits for it.
+      if (away > far + (group ? 500 : 0)) return dispose();
+      if (!group) {
         steps ??= build();
         while (performance.now() < deadline) if (steps.next().done) break;
         if (!group) return;

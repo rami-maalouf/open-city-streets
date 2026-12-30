@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { follow, giveWay } from "./world/give-way.js";
+import { follow, giveWay, sight, views } from "./world/give-way.js";
 
 const lane = (dx, dz) => ({ dx, dz });
 // two cars drive to the place where their streets cross, and the second one came later. how near do they get?
@@ -36,7 +36,7 @@ test("a car keeps its distance on its own deck, and nobody brakes for a car on a
   expect(follow(me(), ahead({ y: 6.4, rise: 6.4 }))).toBe(Infinity);
   expect(follow(me(), ahead({ y: -6.4, rise: -6.4 }))).toBe(Infinity);
   // the two decks of a bridge are less than five metres apart, and that counts all the way to the end of the look ahead.
-  for (let far = 7; far < 32; far++) expect(follow(me({ y: 30, rise: 30 }), car(0, far, lane(0, 1), 13, { y: 34.8, rise: 34.8 }))).toBe(Infinity);
+  for (let far = 7; far < 130; far++) expect(follow(me({ y: 30, rise: 30 }), car(0, far, lane(0, 1), 13, { y: 34.8, rise: 34.8 }))).toBe(Infinity);
   // the steepest streets climb 31 metres on a hundred. on a bridge the ground can fall away below the car ahead.
   expect(follow(me(), ahead({ y: 5 }))).toBe(8);
   expect(follow(me({ y: 40, rise: 6 }), ahead({ y: 40.5, rise: 39 }))).toBe(8);
@@ -61,4 +61,54 @@ test("nobody waits for a car in the same street, or one that stands", () => {
   expect(giveWay(me, car(3, 10, lane(0, -1), 9))).toBe(Infinity);
   expect(giveWay(me, car(-12, 0, lane(1, 0), 0))).toBe(Infinity);
   expect(giveWay(me, car(-12, 0, lane(1, 0), 9))).toBe(4);
+});
+
+// a car comes from far away on a road of short pieces, each of them turned a little, and somebody is on it so many metres ahead.
+function meet({ pace, open = false, turn = 0, far = 150, ahead = 0, seconds = 40 }) {
+  const long = 12, pieces = [];
+  for (let k = 0, x = 0, z = 0; k < 90; k++) {
+    const dx = Math.sin(k * turn), dz = -Math.cos(k * turn);
+    pieces.push({ dx, dz, k, s: { x, z, length: long } });
+    x += dx * long;
+    z += dz * long;
+  }
+  const next = (lane) => pieces[lane.k + 1], point = ({ s, dx, dz }, d) => ({ x: s.x + d * dx, z: s.z + d * dz });
+  const put = (car, along) => Object.assign(car, { lane: pieces[Math.floor(along / long)], d: along % long }, point(pieces[Math.floor(along / long)], along % long), { along });
+  const me = put({ id: 1, y: 0, rise: 0, speed: pace }, 0), other = put({ y: 0, rise: 0, speed: ahead }, far);
+  let nearest = Infinity;
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const wish = Math.min(pace, ...views(me, sight(me.speed, open), next, point).map(({ view, from }) => follow(view, other, open, from)));
+    me.speed += Math.max(-7 / 60, Math.min(2.5 / 60, wish - me.speed));
+    put(me, me.along + me.speed / 60);
+    put(other, other.along + ahead / 60);
+    nearest = Math.min(nearest, other.along - me.along);
+  }
+  return { nearest, last: other.along - me.along };
+}
+
+test("a car stops in time behind one that stands, however fast it comes", () => {
+  for (const [open, room, paces] of [[false, 6, [5, 9, 13, 16, 18, 19, 20.5, 25]], [true, 9, [19, 27, 30, 34]]])
+    for (const pace of paces)
+      // the road is straight, or it bends as much as the ramp of a highway.
+      for (const turn of [0, 0.03, 0.12]) {
+        const { nearest, last } = meet({ pace, open, turn, far: 200 });
+        expect(nearest).toBeGreaterThan(room - 0.6);
+        expect(last).toBeLessThan(room + 1);
+      }
+});
+
+test("a car that comes to a slower one keeps the room that its speed needs, and no more", () => {
+  const { nearest, last } = meet({ pace: 19, ahead: 10 });
+  expect(nearest).toBeGreaterThan(17);
+  // at 10 m/s it is 18.5 metres from middle to middle.
+  expect(last).toBeCloseTo(18.5, 0);
+});
+
+test("far away on a bend a car minds only those who are on its own road", () => {
+  const lane = (x, z, dx, dz, length) => ({ dx, dz, s: { x, z, length } }), first = lane(0, 0, 0, 1, 40), second = lane(0, 40, 1, 0, 60);
+  const point = ({ s, dx, dz }, d) => ({ x: s.x + d * dx, z: s.z + d * dz }), me = { ...car(0, 0, first, 19), d: 0 };
+  const wish = (other) => Math.min(...views(me, sight(me.speed), (one) => (one === first ? second : undefined), point).map(({ view, from }) => follow(view, other, false, from)));
+  // around the corner on the same road, and across the corner on another one.
+  expect(wish(car(5, 40, second, 0))).toBeLessThan(20);
+  expect(wish(car(-20, 40, second, 0))).toBe(Infinity);
 });

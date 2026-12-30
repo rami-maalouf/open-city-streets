@@ -1,4 +1,4 @@
-import { follow, giveWay } from "./give-way.js";
+import { follow, giveWay, sight, views } from "./give-way.js";
 import * as T from "./three.js";
 import { darkens } from "./air.js";
 import { sendCrowd } from "./crowds.js";
@@ -239,6 +239,8 @@ function neighborhood(pose, roads, data, clear) {
 }
 
 function continuation(lane, graph) {
+  // each car asks several times in a frame, and the answer changes only with the streets around the player.
+  if (lane.graph === graph) return lane.next;
   let next,
     score = -0.45;
   for (const other of graph.get(lane.end) ?? []) {
@@ -251,7 +253,8 @@ function continuation(lane, graph) {
       score = quality;
     }
   }
-  return next;
+  lane.graph = graph;
+  return (lane.next = next);
 }
 
 export function createRoadLife({ scene, data, height, roads, cars, signal }) {
@@ -472,7 +475,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     poseX,
     poseZ,
     serial = 0,
-    tick = 0;
+    tick = 0,
+    mine = [];
   const vehicles = [];
   const colours = [0xe1e2e6, 0x314657, 0x65798c, 0xb5b7bd, ny ? 0xffbb23 : 0xf7efda, 0x5d6770, 0xf7fbff];
   // on a highway one car in four drives in the lane beside the right one, and it is faster.
@@ -503,8 +507,10 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     return v;
   }
   function car(lane, d) {
-    const id = ++serial;
-    return stand({ ...point(lane, d, id), id, lane, on: lane.s, d, speed: cruise(lane, d, id), yaw: Math.atan2(lane.dx, lane.dz) });
+    const id = ++serial, v = stand({ ...point(lane, d, id), id, lane, on: lane.s, d, speed: cruise(lane, d, id), yaw: Math.atan2(lane.dx, lane.dz) });
+    // it comes so fast that it can still stop behind the player.
+    v.speed = allowed(v);
+    return v;
   }
   // on a highway the cars are spread over all of the road that a driver sees. a new one comes in at its far end.
   function fill(pose, target, initial) {
@@ -541,16 +547,25 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       }
     }
   }
-  function advance(v, dt, player) {
-    let speed = Math.min(cruise(v.lane, v.d, v.id), follow(v, player, local.open));
-    // near the end of its piece of road it also looks along the next one, as if it already drove there.
-    const rest = v.lane.s.length - v.d, next = rest < 32 && continuation(v.lane, local.graph);
-    const soon = next && { ...v, ...point(next, -rest, v.id), lane: next };
+  // somebody on the road, as the traffic sees them.
+  const body = (x, z, y, heading, speed) => ({ x, z, y, rise: y - height(x, z), speed, lane: { dx: Math.sin(heading), dz: -Math.cos(heading) } });
+  // how fast it may drive, with the player and with every other car.
+  function allowed(v) {
+    const { open, graph } = local, far = sight(v.speed, open), seen = views(v, far, (lane) => continuation(lane, graph), point);
+    let speed = cruise(v.lane, v.d, v.id);
+    const mind = (other) => {
+      for (const { view, from } of seen) speed = Math.min(speed, follow(view, other, open, from));
+    };
+    mine.forEach(mind);
     for (const other of vehicles) {
       if (other === v) continue;
-      speed = Math.min(speed, follow(v, other, local.open), soon ? follow(soon, other, local.open) : Infinity);
+      if ((other.x - v.x) ** 2 + (other.z - v.z) ** 2 < far ** 2) mind(other);
       if (other.id < v.id) speed = Math.min(speed, giveWay(v, other));
     }
+    return speed;
+  }
+  function advance(v, dt, player) {
+    const speed = allowed(v);
     v.braking = speed < v.speed - 0.7;
     v.speed += Math.max(-7 * dt, Math.min(2.5 * dt, speed - v.speed));
     v.d += dt * v.speed;
@@ -608,7 +623,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   );
   let stale = false;
   function update(pose, dt, hour, flight, activity) {
-    const player = pose && { x: pose.x, z: pose.z, y: pose.roadY, rise: pose.roadY - height(pose.x, pose.z) }, below = player?.rise < roofed;
+    const player = pose && body(pose.x, pose.z, pose.roadY, pose.heading, pose.speed), below = player?.rise < roofed;
     root.visible =
       !!pose &&
       !signal?.aborted &&
@@ -632,6 +647,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       decorate(local);
       tick = 0;
     }
+    // the player, and the car that stays on the road when they get out.
+    mine = pose.walking ? [player, body(pose.carX, pose.carZ, pose.carY, pose.carHeading, 0)] : [player];
     const dark = sunlight(hour).lights;
     lamps.color.setScalar(0.4 + dark * 3.2);
     pools.visible = dark > 0.04 && pools.count > 0;
