@@ -19,3 +19,29 @@ Coordinates are local metres south and west of 33.8938 N, 35.5018 E, matching th
 The 164,000 scenery boxes represent a sample of mapped building outlines outside the central district, prioritizing towns and main roads and omitting boxes that would overlap the road surface. Heights come from tagged heights and floor counts where available. Other heights and missing road widths are estimates. Bus paths follow route relation member ways and split at gaps. Named stops are included within 160 m of the mapped routes. They do not imply live service or verified schedules.
 
 The only included civilian airport is [Beirut-Rafic Hariri International](https://www.openstreetmap.org/relation/13271009). Runway endpoints are taken from the three mapped centerlines and ordered by runway designation. Ground access is the connected public street vertex closest to the terminal centroid. These are game coordinates, unsuitable for aviation or navigation.
+
+## Zahlé
+
+Zahlé has its own survey inside the regional pack. It covers 9.4 km by 9.4 km and replaces the sampled scenery there with the mapped buildings, the Berdawni between its walls, its bridges, the trees and the tower of Our Lady of Zahlé.
+
+- [zahle.json.gz](zahle.json.gz) is derived from the same Geofabrik extract page as the regional map, © OpenStreetMap contributors, under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). It uses the 2026-12-29T21:22:51Z extract with SHA-256 `dec935c49a599399163cb848790d87a0a2d3e8adb2c637f2db7acbae528373c3`. Buildings become 24,925 boxes. Parts that would stand on a street are cut away.
+- [zahle.bin](zahle.bin) stores 833 × 833 signed little-endian heights in decimetres, 11.25 m apart. They are resampled from the N33 E035 tile of [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/), smoothed to remove the buildings, levelled across the streets and lowered along the river so that it always falls. At the edge they meet the 180 m terrain of the flight map.
+
+  > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+  > The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
+  When sharing these elevation data or modifications, keep both notices and pass on the obligations in [Article 6 of the Copernicus WorldDEM-30 licence](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) to subsequent users. Do not imply endorsement by the providers.
+- [zahle-tower.bin](../deck/zahle-tower.bin) is the tower that Rami Maalouf modelled for the 3D map of [maalouf.family](https://maalouf.family), packed for the game.
+
+Most buildings have no mapped height. Their storeys are estimated from the size of the plot, the kind of building and the distance to the centre. The colours, roofs and windows are invented. The river is drawn 7.5 m wide because its width is not mapped, and it stays covered where the map shows it underground. The trees along the river and around the tower are planted by rule, in addition to the mapped ones.
+
+Rebuild it after the regional map:
+
+```sh
+curl -fLsS -o /path/to/dem.tif https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E035_00_DEM/Copernicus_DSM_COG_10_N33_00_E035_00_DEM.tif
+uv run scene/beirut/region/zahle.py /path/to/lebanon-latest.osm.pbf /path/to/dem.tif
+bun test scene/beirut/zahle.test.mjs
+```
+
+The tower only changes with its model: `bun scene/beirut/region/tower.mjs /path/to/shrine.bin`.

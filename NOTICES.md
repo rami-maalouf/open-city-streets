@@ -29,7 +29,7 @@ The following regional notes give the sources, licenses, modifications and requi
 | --- | --- |
 | Greater Toronto, Hamilton and Waterloo | [Ontario roads, campuses, land cover and Copernicus WorldDEM-30 obligations](scene/gta/README.md#sources-and-licences) |
 | New York | [Midtown](scene/nyc/README.md), [regional map](scene/nyc/region/README.md), [street activity](scene/editions/activity/README.md) |
-| Beirut and Lebanon | [Beirut Urban Lab, CNRS and OpenStreetMap](scene/beirut/README-sources.md), [regional map](scene/beirut/region/README-sources.md), [terrain and satellite imagery](scene/lebanon/README-sources.md) |
+| Beirut and Lebanon | [Beirut Urban Lab, CNRS and OpenStreetMap](scene/beirut/README-sources.md), [regional map, Zahlé and Copernicus WorldDEM-30 obligations](scene/beirut/region/README-sources.md), [terrain and satellite imagery](scene/lebanon/README-sources.md) |
 | Dubai | [Downtown](scene/dubai/README-sources.md), [regional map, imagery and Copernicus WorldDEM-30 obligations](scene/dubai/region/README-sources.md) |
 | San Francisco | [City](scene/sf/README-sources.md), [Bay Area](scene/sf/region/README-sources.md) |
 | Calgary | [City](scene/calgary/README-sources.md), [landmarks](scene/calgary/landmark-sources.md), [regional map](scene/calgary/region/README-sources.md), [terrain](scene/calgary/region/terrain-sources.md) |

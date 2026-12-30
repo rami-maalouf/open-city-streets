@@ -53,4 +53,6 @@ export const place = {
   rail: false,
   ghosts: false,
   citySigns,
+  // zahlé lies an hour away. its river has a bed there, and its houses stand where they do.
+  neighborhoods: async (context) => (await import("./zahle.js")).zahle(context),
 };

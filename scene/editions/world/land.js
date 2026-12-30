@@ -116,6 +116,10 @@ const fragmentShader = `
   flat varying vec2 metre;
   flat varying float stride;
   varying float clear;
+  #ifdef OPENING
+    uniform sampler2D opening;
+    uniform highp vec4 openingAt;
+  #endif
   vec4 look(sampler2DArray map) {
     vec4 now = texture(map, vec3(coord.yx, which.x));
     // a new tile fades in over the one it replaces.
@@ -204,6 +208,10 @@ const fragmentShader = `
     return albedo * (ambient(up) * open + bounce + sunlight * direct);
   }
   void main() {
+    #ifdef OPENING
+      // here the land is cut open for a river that lies between walls.
+      if (texture2D(opening, (world.zx - openingAt.xy) * openingAt.zw).r < .5) discard;
+    #endif
     vec4 soil = look(paint), face = look(shape);
     vec3 below = soil.rgb / 1.5, lit = vec3(0.);
     float shore = (soil.a - .5) * stride, wet = clamp(.5 - shore / max(1., fwidth(shore)), 0., 1.);
@@ -337,6 +345,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     pixel = { value: 0 };
   const uniforms = { ...light, ...sea, ...maps, earth: { value: earth.map }, close, pixel, snowline: { value: snowline }, lens: { value: lens }, dry: straws };
   const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader }),
+    cut = new T.ShaderMaterial({ uniforms: { ...uniforms, opening: { value: null }, openingAt: { value: new T.Vector4() } }, vertexShader, fragmentShader, defines: { OPENING: "" } }),
     behind = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { BEYOND: "" }, side: T.DoubleSide });
   const quarters = patch(),
     near = sheet(quarters, material),
@@ -349,6 +358,8 @@ export async function createLand({ scene, renderer, profile, known, streets, run
   // the city and its floor hide a part of the land, so they come first. the far land comes last, just before the sky.
   near.mesh.renderOrder = flat.mesh.renderOrder = 1;
   beyond.mesh.renderOrder = 9999;
+  const sample = new T.Mesh(near.mesh.geometry, cut);
+  sample.visible = false;
   const sheets = [near, flat, beyond],
     group = new T.Group();
   group.add(...sheets.map(({ mesh }) => mesh));
@@ -526,7 +537,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       const corner = grid.corner(0, i >> -level, j >> -level);
       Object.assign(job, { nodes: corners(...corner, grid.size(0)), flying }, streets(x, z, size, level < 0));
     }
-    worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
+    worker.postMessage(job, [job.nodes, job.strokes, job.roofs, job.banks].filter(Boolean).map((part) => part.buffer));
     return true;
   }
 
@@ -634,6 +645,15 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     if (!busy && !arrived.length) shade();
   }
 
+  // cut the land open where a picture is darker than a half, until somebody closes it again. `at` is the corner of
+  // the picture in the east and the north, and one over its two sides.
+  function open(map, at = [0, 0, 0, 0]) {
+    cut.uniforms.opening.value = map;
+    cut.uniforms.openingAt.value.fromArray(at);
+    near.mesh.material = flat.mesh.material = map ? cut : material;
+    // the picture waits for the shaders of what is new in the scene.
+    if (map) sample.removeFromParent(), scene.add(sample);
+  }
   function update(camera) {
     const now = performance.now(),
       root = tiles.get(key(top, 0, 0));
@@ -669,12 +689,13 @@ export async function createLand({ scene, renderer, profile, known, streets, run
     worker.terminate();
     growth.dispose();
     group.removeFromParent();
+    sample.removeFromParent();
     delete scene.userData.horizon;
     for (const { mesh } of sheets) {
       mesh.geometry.dispose();
-      mesh.material.dispose();
     }
+    for (const one of [material, cut, behind]) one.dispose();
     for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
-  return { group, update, dispose };
+  return { group, update, open, dispose };
 }

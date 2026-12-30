@@ -8,6 +8,9 @@ import { aircraftShape } from "../../deck/airliner-shapes.js";
 import { packSurvey } from "./region-survey.mjs";
 import { cutStrips } from "./strips.mjs";
 
+// a town of the region that was surveyed on its own, house by house, on finer ground.
+const towns = { beirut: "zahle" };
+
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
 function distance(x, z, [, , a, b, c, d]) {
@@ -23,8 +26,16 @@ export async function geography(city, root, source, place) {
   // the floor of the city covers its whole rectangle, but for the openings where its water lies.
   const { bounds: core, water: openings } = await Bun.file(join(root, "deck/district.json")).json();
   const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
-  const { bounds, valley, airports, buildings, hills, eastBay, campus } = survey;
+  const { bounds, valley, airports, hills, eastBay, campus } = survey;
   const lebanon = city === "beirut";
+  const town = towns[city] && JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file(towns[city] + ".json.gz")).bytes())));
+  if (town) {
+    // it brings every house within its bounds, so the sample of them goes.
+    const [n, e, s, w] = town.bounds;
+    survey.buildings = survey.buildings.filter(([x, z]) => x < n || x > s || z < e || z > w).concat(town.buildings);
+    survey.places = survey.places.concat(town.places);
+    survey.driveStarts = { ...survey.driveStarts, ...town.driveStarts };
+  }
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
   // the heights of the city are metres. a valley that its roads lead into lies west of them, in larger cells of
@@ -107,10 +118,23 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
-  const all = new Int16Array(heights.length + valleyHeights.length);
+  const patch = town && { bounds: town.bounds, cells: town.cells, metre: 0.1 };
+  const patchHeights = town ? new Int16Array(await Bun.file(file(towns[city] + ".bin")).arrayBuffer()) : new Int16Array(0);
+  if (town) {
+    const [rows, cols] = town.cells;
+    assert.equal(patchHeights.length, (rows + 1) * (cols + 1));
+    // a row begins with a height and goes on with what is added to it.
+    const steps = patchHeights.map((h, k) => (k % (cols + 1) ? h - patchHeights[k - 1] : h));
+    await write(`deck/${towns[city]}-ground.bin`, Bun.gzipSync(steps, { level: 9 }));
+    profile.patch = { ...patch, file: towns[city] + "-ground.bin" };
+    const { river, shrine, trees } = town;
+    await write(`deck/${towns[city]}.json`, JSON.stringify({ river, shrine, trees }));
+  }
+  const all = new Int16Array(heights.length + valleyHeights.length + patchHeights.length);
   all.set(heights);
   all.set(valleyHeights, heights.length);
-  assert.equal(all.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
+  all.set(patchHeights, heights.length + valleyHeights.length);
+  assert.equal(all.length - patchHeights.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
   await write("deck/world.bin", heights);
   await write("logic/src/terrain.bin", all);
   Object.assign(profile, { gates, core, openings, runwayPairs });
@@ -135,7 +159,9 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
   const size = 192;
   const cols = Math.ceil((bounds[3] - bounds[1]) / size),
     rows = Math.ceil((bounds[2] - bounds[0]) / size);
-  const groups = new Map();
+  const groups = new Map(), { buildings } = survey;
+  // the page draws the walls of the river itself, and the wheels feel them like a house.
+  buildings.push(...(town?.walls ?? []));
   for (const lots of [hills?.homes, eastBay?.lots, campus?.lots])
     for (const lot of lots ?? []) buildings.push(lot.slice(0, 6));
   for (const b of buildings) {
@@ -165,13 +191,15 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
   }
   await write("logic/src/blocks.bin", blocks);
   await write("logic/src/cells.bin", offsets);
+  const posts = ({ bounds: [n, e, s, w], cells: [rows, cols], metre }) => `(${floats([n, w, (s - n) / rows, (w - e) / cols])},[${rows},${cols}],${fixed(metre)})`;
   await write(
     "logic/src/airports.rs",
     `// generated from the regional survey. see map-sources.txt for attribution.
 pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
 // each grid of heights: its corner in the north-west, the size of a cell, its cells, and its unit.
-pub const GRIDS: &[([f32;4], [usize;2], f32)] = &[${grids.map(({ bounds: [n, e, s, w], cells: [rows, cols], metre }) => `(${floats([n, w, (s - n) / rows, (w - e) / cols])},[${rows},${cols}],${fixed(metre)})`)}];
+pub const GRIDS: &[([f32;4], [usize;2], f32)] = &[${grids.map(posts)}];
+pub const PATCH: Option<([f32;4], [usize;2], f32)> = ${patch ? `Some(${posts(patch)})` : "None"};
 const TILE: f32 = ${fixed(size)};
 const COLS: usize = ${cols};
 ` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),

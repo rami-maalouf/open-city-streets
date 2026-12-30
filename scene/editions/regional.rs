@@ -3,14 +3,26 @@ static OFFSETS: &[u8] = include_bytes!("cells.bin");
 static BLOCKS: &[u8] = include_bytes!("blocks.bin");
 
 pub fn terrain(x: f32, z: f32) -> f32 {
+    // a town in the first grid may have finer posts of its own.
+    if let Some(patch) = PATCH {
+        let ([north, west, dx, dz], [rows, cols], _) = patch;
+        if x >= north && x <= north + dx * rows as f32 && z <= west && z >= west - dz * cols as f32 {
+            let start = GRIDS.iter().map(|(_, [r, c], _)| (r + 1) * (c + 1)).sum();
+            return level(patch, start, x, z);
+        }
+    }
     // the second grid begins where the first one ends in the west.
     let second = GRIDS.len() > 1 && z > GRIDS[0].0[1];
-    let ([north, west, dx, dz], [rows, cols], metre) = GRIDS[second as usize];
     let start = if second {
         (GRIDS[0].1[0] + 1) * (GRIDS[0].1[1] + 1)
     } else {
         0
     };
+    level(GRIDS[second as usize], start, x, z)
+}
+
+fn level(grid: ([f32; 4], [usize; 2], f32), start: usize, x: f32, z: f32) -> f32 {
+    let ([north, west, dx, dz], [rows, cols], metre) = grid;
     let height = |r: usize, c: usize| {
         let i = 2 * (start + r * (cols + 1) + c);
         i16::from_le_bytes([TERRAIN[i], TERRAIN[i + 1]]) as f32 * metre

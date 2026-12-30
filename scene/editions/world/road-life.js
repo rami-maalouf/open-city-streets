@@ -28,6 +28,8 @@ const arabic = {
   "Port Rashid": "ميناء راشد",
   "Jebel Ali": "جبل علي",
   Beirut: "بيروت",
+  Berdawni: "البردوني",
+  "Our Lady of Zahlé": "سيدة زحلة",
   Jounieh: "جونية",
   Byblos: "جبيل",
   Batroun: "البترون",

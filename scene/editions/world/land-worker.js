@@ -228,7 +228,7 @@ async function earth(names) {
 }
 
 // a tile of its own level takes its source as it is. a finer one enlarges a part of level nought.
-async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying }) {
+async function paint({ level, i, j, corner, size, nodes, strokes, roofs, banks, flying }) {
   const parts = 2 ** Math.max(0, -level),
     row = i % parts,
     col = j % parts;
@@ -257,12 +257,13 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     const near = Array.from({ length: roofs.length / 6 }, (_, k) => roofs.subarray(6 * k, 6 * k + 6)).filter(inside),
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
-    const marks = mark(flying ? all : near, strokes, size, corner);
+    const marks = mark(flying ? all : near, strokes, size, corner, banks);
     if (paved) pave(pixels, cover, marks);
     crowns = plant({ level, i, j, metres }, pixels, cover, shape, marks);
     // grass is lower than anything else that stands here.
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
+    streets(board, size, banks, "rgb(128 118 98 / .8)");
     build(flying || level > finest ? all : near, strokes, size, colour, { x, y, parts, row, col });
   } else {
     board.putImageData(picture, 0, 0);
@@ -471,6 +472,14 @@ function crown(x, y, radius, tall, tone, pixels, shape, marks) {
 }
 const unroot = (v) => ((v - 128) / 127) * Math.abs((v - 128) / 127);
 
+// the relief between its samples. the posts of a town are closer together than those.
+function sample(h, v, u) {
+  const a = Math.min(relief - 1, Math.floor(v)),
+    b = Math.min(relief - 1, Math.floor(u)),
+    o = (spare + a) * samples + spare + b;
+  return mix(mix(h[o], h[o + 1], u - b), mix(h[o + samples], h[o + samples + 1], u - b), v - a);
+}
+
 // the heights of a tile, twice: as they are drawn from afar, and as the wheels feel them.
 function ground(h, level, parts, row, col, nodes) {
   const out = new Float32Array(posts * posts * 2);
@@ -483,12 +492,7 @@ function ground(h, level, parts, row, col, nodes) {
     for (let c = 0; c < posts; c++, k += 2) {
       const v = ((r / (posts - 1) + row) / parts) * relief,
         u = ((c / (posts - 1) + col) / parts) * relief;
-      const a = Math.min(relief - 1, Math.floor(v)),
-        b = Math.min(relief - 1, Math.floor(u)),
-        s = v - a,
-        t = u - b,
-        o = (spare + a) * samples + spare + b;
-      let y = mix(mix(h[o], h[o + 1], t), mix(h[o + samples], h[o + samples + 1], t), s),
+      let y = sample(h, v, u),
         felt = y;
       if (nodes) {
         const p = (v * cells) / relief,
@@ -498,7 +502,7 @@ function ground(h, level, parts, row, col, nodes) {
           e = p - m,
           f = q - n;
         const node = (d, g) => nodes[(m + d) * wide + n + g];
-        const miss = (d, g) => node(d, g) - h[(spare + ((m + d) * relief) / cells) * samples + spare + ((n + g) * relief) / cells];
+        const miss = (d, g) => node(d, g) - sample(h, ((m + d) * relief) / cells, ((n + g) * relief) / cells);
         felt = planar(e, f, node(0, 0), node(1, 0), node(0, 1), node(1, 1));
         // the true relief passes through the same corners, so a road or a house never hangs in the air.
         y += mix(mix(miss(0, 0), miss(0, 1), f), mix(miss(1, 0), miss(1, 1), f), e);
@@ -549,7 +553,7 @@ function box(c, [south, east, w, d, , angle], style) {
 
 // where nothing can grow: red is the height of a house in decimetres, green a road or a
 // paved place, and blue the ground beside it, where no tree stands.
-function mark(houses, strokes, size, [x, z]) {
+function mark(houses, strokes, size, [x, z], banks) {
   tall.globalCompositeOperation = "source-over";
   tall.fillStyle = "#000";
   tall.fillRect(0, 0, full, full);
@@ -558,6 +562,7 @@ function mark(houses, strokes, size, [x, z]) {
   // a trace of green is grass that somebody mows.
   streets(tall, size, strokes, "#001800", verge, 14);
   streets(tall, size, strokes, "#0f0", verge, 1);
+  streets(tall, size, banks, "#0ff");
   streets(tall, size, runways.flatMap(([a, b, c, d, width]) => [a - x, z - b, c - x, z - d, width, 0]), "#0ff", 200);
   measure(tall, size);
   tall.fillStyle = "#0ff";

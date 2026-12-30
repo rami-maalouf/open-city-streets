@@ -88,7 +88,7 @@ export async function loadWorld(signal, pace) {
     const highways = await place.highways?.({ scene, data, height, roads, trees: context.trees, signal, pace });
     roads.highways = highways;
     await pace.rest();
-    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, pace });
+    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, land: terrain, pace });
     roads.neighborhoods = neighborhoods;
     await pace.rest();
     const landscape = createRoads(scene, data, height, roads, context.maps);
@@ -283,6 +283,7 @@ function miniMap(view, data, pictures, roads) {
       c.drawImage(image, x(w), y(n), (w - e) * scale, (s - n) * scale);
     c.fillStyle = "#0b1b2db3";
     c.fillRect(0, 0, width, height);
+    roads.neighborhoods?.sketch?.(c, x, y, scale);
     c.strokeStyle = "#a8c3d2";
     c.lineWidth = 1.5;
     if (!air) {

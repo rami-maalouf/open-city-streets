@@ -5,6 +5,7 @@
 """bake the bays that a city uses into two sheets, and list its styles for deck/facades.js.
 
 usage: uv run scene/modules/sheet.py <toronto|nyc|beirut|dubai|sf|calgary> [folder that keeps finished bays]
+with --styles instead of the folder only the rows of the styles are new, and the baked bays stay.
 a sheet holds the bays from the bottom of the picture up, four in a row.
 """
 
@@ -145,11 +146,29 @@ def beyond(table):
             "roof": crowns.index(row.get("roof", style.get("roof", "flat"))),
             "ends": int(row.get("ends", False)),
             "often": row["often"],
+            # a town with houses of its own kind: its middle, and how far it goes. its roofs may stand on top of the walls.
+            **({"near": row["near"]} if "near" in row else {}),
+            **({"loft": 1} if style.get("loft") else {}),
             **{k: row.get(k, [0, 1e6]) for k in ("high", "wide", "over")},
             **{k: style[k] for k in ("floor", "ground", "dirt")},
             "crown": style["top"][1],
-            **{k: [reflect(c) for c in style[k]] for k in ("walls", "trims", "accents", "roofs")},
+            **{k: [reflect(c) for c in row.get(k, style[k])] for k in ("walls", "trims", "accents", "roofs")},
         }
+
+
+def restyle(folder, table, names):
+    """write the rows of the styles again. the bays and their pictures stay."""
+    file = folder / "deck/facades.json"
+    data = json.loads(file.read_text())
+    if names != [m["name"] for m in data["modules"]]:
+        raise SystemExit("the styles name other bays than the sheets hold, so bake them all")
+    data |= {"styles": list(book(table, names)), "far": list(beyond(table))}
+    save(file, data)
+
+
+def save(file, data):
+    text = json.dumps(data, separators=(",", ":"))
+    file.write_text(text.replace("},{", "},\n{") + "\n")
 
 
 def matter(face, form):
@@ -171,6 +190,8 @@ def main(city, keep):
     folder = SCENE if city == "toronto" else SCENE / city
     table = Styles(folder).table
     names = list(dict.fromkeys(used(table)))
+    if keep is None:
+        return restyle(folder, table, names)
     made = {}
     for source in ("common", "america", city):
         if (SCENE / "modules" / f"{source}.py").exists():
@@ -220,9 +241,9 @@ def main(city, keep):
         "notes": signs(table["names"], "notes")[0],
         "boards": table.get("boards", []),
     }
-    text = json.dumps(data, separators=(",", ":"))
-    (out / "facades.json").write_text(text.replace("},{", "},\n{") + "\n")
+    save(out / "facades.json", data)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2] if len(sys.argv) > 2 else SCENE.parent / "artifacts/bays"))
+    where = sys.argv[2] if len(sys.argv) > 2 else SCENE.parent / "artifacts/bays"
+    main(sys.argv[1], None if where == "--styles" else Path(where))
