@@ -5,7 +5,7 @@ import { ShapeUtils, Vector2 } from "./three.js";
 export const square = 256;
 export const kinds = {
   rough: 0, house: 1, blind: 2, roof: 3, paving: 4, wood: 5, smooth: 6, tiles: 7, bronze: 8, dark: 9, rock: 10, white: 11, dome: 12, hall: 13, paint: 14, steel: 15,
-  render: 16, glass: 17, slats: 18, solar: 19,
+  render: 16, glass: 17, slats: 18, solar: 19, coat: 20,
 };
 const storey = 3.3;
 
@@ -45,10 +45,10 @@ export function quarry(x0, z0) {
     }
   };
   // a flat piece at one height, or on a slope.
-  function plate(ring, holes, y, look) {
+  function plate(ring, holes, y, look, along = (x, z) => [x, z]) {
     const at = typeof y === "function" ? y : () => y, all = [ring, ...holes].map((r) => r.map(([x, z]) => new Vector2(x, z)));
     const points = all.flat();
-    for (const triangle of ShapeUtils.triangulateShape(all[0], all.slice(1))) face(triangle.map((k) => [points[k].x, at(points[k].x, points[k].y), points[k].y, points[k].x, points[k].y]), look);
+    for (const triangle of ShapeUtils.triangulateShape(all[0], all.slice(1))) face(triangle.map((k) => [points[k].x, at(points[k].x, points[k].y), points[k].y, ...along(points[k].x, points[k].y)]), look);
   }
   // walls along rings from one height to another. a ruin has a broken edge.
   function extrude(rings, low, high, look = {}) {
@@ -401,8 +401,8 @@ export function boat(q, [x, z, turn, long, hue]) {
 }
 
 // the paving of the lanes, cut out of the ground along the line around the old city. it bends where the ground does.
-export function paving(q, ring, height, [north, , , west], above, post = 11.25) {
-  const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k])), look = { kind: kinds.paving, tone: above > 0 ? 0.9 : 0.3 };
+export function paving(q, ring, height, [north, , , west], above, post = 11.25, look = { kind: kinds.paving, tone: above > 0 ? 0.9 : 0.3 }) {
+  const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
   const cut = (points, [ax, az], [bx, bz]) => {
     const side = ([x, z]) => (bx - ax) * (z - az) - (bz - az) * (x - ax), out = [];
     for (const [i, p] of points.entries()) {

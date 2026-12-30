@@ -88,7 +88,7 @@ export async function loadWorld(signal, pace) {
     const highways = await place.highways?.({ scene, data, height, roads, trees: context.trees, signal, pace });
     roads.highways = highways;
     await pace.rest();
-    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, land: terrain, pace });
+    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, cars: context.cars, land: terrain, pace });
     roads.neighborhoods = neighborhoods;
     await pace.rest();
     const landscape = createRoads(scene, data, height, roads, context.maps);

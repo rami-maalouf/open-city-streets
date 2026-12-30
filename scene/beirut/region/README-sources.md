@@ -56,9 +56,16 @@ Sidon has a survey of the same kind. It covers 9.4 km by 7.4 km, from the temple
 
 The map gives outlines, names and few heights. The storeys of the houses, the height of the castle, the domes and the minarets are estimates. Published heights of the tower of Mantara differ: the model has a shaft of 28 m with the statue on top. The house fronts, colours, domes, boats, rocks and most trees are invented by rule. The models are built in [sidon-stone.js](../deck/sidon-stone.js) from the mapped outlines and from looking at public photographs. No photograph is part of the game.
 
-Kassir Sweets is a real shop on Cheikh Mouharram Aarify Street. Its place comes from its public map listing, and its house from OpenStreetMap. The front in [storefront.js](../deck/storefront.js) is drawn for the game in ordinary letters, from looking at a public photograph of 2025. It contains no logo and no picture of the shop, and it does not imply an endorsement.
+Kassir Sweets is a real shop on Cheikh Mouharram Aarify Street. Its place comes from its public map listing. The front in [storefront.js](../deck/storefront.js) is drawn for the game in ordinary letters, from looking at a public photograph of 2025. It contains no logo and no picture of the shop, and it does not imply an endorsement.
 
-The block of flats behind it has its own model in [sidon-flats.js](../deck/sidon-flats.js). Its outline comes from OpenStreetMap. The parapet, the room on the roof, the solar panels, the tanks, the canopy, the drive and the trees follow what a public satellite view shows. No public photograph of its walls was found, so its height, windows, balconies, entrance and colours are invented.
+The quarter around the shop is measured by hand, because the map has only part of its houses and few of its heights. [sidon-quarter.json](sidon-quarter.json) has 53 houses, the kinds of ground, the walls, the trees, the lines and the parked cars, in metres from its origin. The measures come from looking at the public satellite view of Esri World Imagery and were compared with the outlines of OpenStreetMap. No picture is part of the game or of this repository. [quarter.py](quarter.py) joins the file to the streets of the map, and [sidon-quarter.js](../deck/sidon-quarter.js) builds it.
+
+- **Measured:** outlines, roofs, solar panels, rooms on the roofs, terraces, car parks, walls, the garden, single trees, and the width of the streets.
+- **Estimated:** floors, from how far each roof leans in the picture. They can be wrong by one floor.
+- **Seen in part:** the picture was taken from the south-east, so 111 of the 328 walls have balconies and windows from it. The words in `walls` say what it shows.
+- **Invented by rule:** the other walls, the colours of the render, the shop fronts and their boards, the entrances, the tanks and dishes, and the stems below the closed leaves of the garden. A photograph can replace each of them: change the words of that wall in the file.
+
+Streets keep the course of the map, which lies up to 3 m beside the real asphalt, so some parked cars stand up to 2.6 m from their true place.
 
 Rebuild it after the regional map:
 

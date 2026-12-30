@@ -17,6 +17,7 @@ import shapely as geo
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.ops import linemerge, polygonize
 
+import quarter
 import town
 from town import POST, ROOT, STOREY, along, fade, position
 
@@ -37,10 +38,8 @@ CASTLE = {"outline": 975007853, "tower": 661161078, "turret": 661161077, "annex"
 STUBS = [661161079, 661161080, 661161081, 661161082, 1524930115, 1524930116]
 OMARI, OMARI_COURT, LAND_CASTLE, MANTARA = 1447180221, 1447180222, 570195220, 893667482
 PODIUM = 1444561217
-# a shop that everybody knows, the house it is in, and its name as it stands over the door.
-SHOP, SHOP_HOUSE, SHOP_SIGNS = "Kassir Sweets", 935782986, ["Al Kassir", "حلويات القصير"]
-# the block of flats behind it has a model of its own, see scene/beirut/deck/sidon-flats.js. its floors are an estimate.
-FLATS, FLATS_FLOORS = 834737540, 6
+# a shop that everybody knows, and its name as it stands over the door. its house belongs to the measured quarter.
+SHOP, SHOP_SIGNS = "Kassir Sweets", ["Al Kassir", "حلويات القصير"]
 
 
 def inside(x, z, margin=0):
@@ -460,50 +459,16 @@ def edge_of_town(land, ways, open_at):
     return out
 
 
-def storefront(ways, roads):
-    """a shop in the wall of its house: its place and where it looks, the paving before it, and what stops a car."""
-    spot, ring = geo.Point(PLACES[SHOP]), ring_of(ways, SHOP_HOUSE)
-    a, b = min(pairwise(ring.exterior.coords), key=lambda ab: geo.LineString(ab).distance(spot))
-    long = dist(a, b)
-    dx, dz = (b[0] - a[0]) / long, (b[1] - a[1]) / long
-    s = (spot.x - a[0]) * dx + (spot.y - a[1]) * dz
-    x, z = a[0] + dx * s, a[1] + dz * s
-    out = (-dz, dx) if not ring.contains(geo.Point(x - dz, z + dx)) else (dz, -dx)
-    at = lambda u, v: (x + dx * u + out[0] * v, z + dz * u + out[1] * v)
-    yard = geo.Polygon([at(-11, 0), at(11, 0), at(11, 16), at(-11, 16)]).difference(geo.union_all([geo.LineString(r[-1]).buffer(r[1] / 2 + 0.7) for r in roads if r[2] >= 0]))
-    yard = max(pieces(yard, 1), key=lambda part: -part.distance(spot))
-    shop = [SHOP, round(x, 2), round(z, 2), round(atan2(*out), 4)]
-    return shop, flat(yard.exterior.coords[:-1], 1), [*(round(v, 1) for v in at(0, 0.2)), 15, 0.9, 4, round(atan2(dz, dx), 4)]
-
-
-def flats(ways, roads):
-    """a block of flats by its outline from the front at the street: the paving around it, its trees and what stops a car."""
-    points, clear = ring_of(ways, FLATS).exterior.coords[:-1], [geo.LineString(r[-1]) for r in roads if r[2] >= 0]
-    street = geo.union_all(clear)
-    first = min(range(len(points)), key=lambda k: street.distance(geo.LineString([points[k], points[k - 1]]).centroid))
-    ring = [points[(first - 1 + k) % len(points)] for k in range(len(points))]
-    # around the house the way the page has it: the front runs from west to east.
-    if ring[0][1] < ring[1][1]:
-        ring = [ring[1], ring[0], *ring[:1:-1]]
-    (ax, az), (bx, bz) = ring[:2]
-    long = dist(*ring[:2])
-    ux, uz = (bx - ax) / long, (bz - az) / long
-    at = lambda u, v: (ax + ux * u - uz * v, az + uz * u + ux * v)
-    streets = geo.union_all([geo.LineString(r[-1]).buffer(r[1] / 2 + 0.7) for r in roads if r[2] >= 0])
-    yard = geo.Polygon([at(-9.2, -9), at(28.4, -9), at(28.4, 1.2), at(26, 1.2), at(0, 0), at(0.2, 17.7), at(-6.4, 17.7), at(-9.2, 3.8)]).difference(streets)
-    yard = max(pieces(yard, 1), key=geo.area)
-    spots = [(-3.5, 20.6, "ficus", 6.5), (1.2, 21.4, "montereyCypress", 8.5), (5.6, 21.2, "ficus", 7.2), (10.2, 21.8, "poinciana", 6.4), (14.8, 21.6, "ficus", 7.6), (18.6, 19.2, "montereyCypress", 7.8), (22.4, 16.6, "ficus", 6.2), (26.4, 14.6, "jacaranda", 6.6), (31.5, 4.6, "ficus", 7)]
-    # a small one stands in each pot at the door.
-    spots += [(10.1, -1.1, "montereyCypress", 1.9), (16.3, -1.1, "montereyCypress", 1.9)]
-    trees = [[*(round(v, 1) for v in at(u, v)), kind, high] for u, v, kind, high in spots]
-    high = 3.9 + 3.2 * (FLATS_FLOORS - 1) + 1.2
-    core = geo.Polygon(ring).buffer(-1.6, join_style="mitre")
-    stops = edges(ring, high) + [[round(float(v), 1) for v in row[:4]] + [round(high, 1), round(float(row[4]), 4)] for row in town.boxes(core)]
-    turn = atan2(uz, ux)
-    for u, v, w, d, tall in ((-8.3, 3.9, 0.5, 0.5, 2), (-0.5, 3.9, 0.5, 0.5, 2), (-6.3, 3.9, 3.5, 0.2, 1.6), (-3.05, 17.8, 6.1, 0.3, 1.5)):
-        stops.append([*(round(c, 1) for c in at(u, v)), w, d, tall, round(turn, 4)])
-    plot = flat([at(-9, -5), at(33, -5), at(33, 14), at(17, 24), at(-6, 24)], 1)
-    return {"ring": flat(ring), "floors": FLATS_FLOORS, "plot": plot}, flat(yard.exterior.coords[:-1], 1), trees, stops
+def storefront():
+    """a shop in the wall of its house: its place and where it looks, and what stops a car."""
+    (ax, az), (bx, bz) = quarter.shop_wall()
+    long = dist((ax, az), (bx, bz))
+    dx, dz = (bx - ax) / long, (bz - az) / long
+    # the pin of the map lies a little before the wall. the front is 15 m wide and stays on it.
+    s = min(max((PLACES[SHOP][0] - ax) * dx + (PLACES[SHOP][1] - az) * dz, 7.6), long - 7.6)
+    x, z = ax + dx * s - dz * 0.16, az + dz * s + dx * 0.16
+    shop = [SHOP, round(x, 2), round(z, 2), round(atan2(-dz, dx), 4)]
+    return shop, [round(x - dz * 0.2, 1), round(z + dx * 0.2, 1), 15, 0.9, 4, round(atan2(dz, dx), 4)]
 
 
 def quays(land, ways, roads, houses, lines, walks):
@@ -516,19 +481,7 @@ def quays(land, ways, roads, houses, lines, walks):
     paved = paved.difference(geo.union_all([shape for *_, shape in houses if shape.intersects(paved)]))
     # it would climb on a walkway.
     paved = paved.difference(geo.union_all([geo.LineString([w[:2], w[2:4]]).buffer(w[4] + 0.1, cap_style="flat") for w in walks]))
-    out, size = [], 128
-    x0, z0, x1, z1 = paved.bounds
-    for i in range(int(x0 // size), int(x1 // size) + 1):
-        for j in range(int(z0 // size), int(z1 // size) + 1):
-            todo = pieces(paved.intersection(geo.box(i * size, j * size, (i + 1) * size, (j + 1) * size)), 6)
-            while todo:
-                part = todo.pop()
-                if not part.interiors:
-                    out.append(flat(part.simplify(0.15).exterior.coords[:-1], 1))
-                    continue
-                x = geo.Polygon(part.interiors[0]).centroid.x
-                a, b, c, d = part.bounds
-                todo += pieces(part.intersection(geo.box(a - 1, b - 1, x, d + 1)), 2) + pieces(part.intersection(geo.box(x, b - 1, c + 1, d + 1)), 2)
+    out = [flat(part.simplify(0.15).exterior.coords[:-1], 1) for part in quarter.tiles(paved, 6)]
     print(len(out), "pieces of paving")
     return out
 
@@ -605,7 +558,7 @@ def main():
     coast = save_coast(away, open_sea)
     posts = ground(level(town.relief(args.dem, BOUNDS), houses, away, axes), roads)
 
-    mine = {*CASTLE.values(), *STUBS, 1524930125, OMARI, OMARI_COURT, MANTARA, FLATS}
+    mine = {*CASTLE.values(), *STUBS, 1524930125, OMARI, OMARI_COURT, MANTARA, *quarter.WAYS}
     halls, domes, towers, hall_rows = shrines(houses)
     mine |= {hall["way"] for hall in halls}
     special = lambda tags: tags.get("tower:type") or tags.get("man_made") in ("lighthouse", "tower") or tags.get("roof:shape") == "dome"
@@ -674,9 +627,11 @@ def main():
     walls = [part for row in walls for part in opened(row, free)]
     print(len(walls), "walls")
     shores = edge_of_town(land, ways, open_at)
-    shop, yard, front = storefront(ways, roads)
-    block, forecourt, planted, stops = flats(ways, roads)
+    shop, front = storefront()
+    beside = quarter.load()["frame"].buffer(20)
+    block, planted, stops = quarter.build(roads, [shape for _, _, _, shape in plain if shape.intersects(beside)], edges)
     walls += [front, *stops]
+    standing = quarter.load()["frame"]
     out = {
         "bounds": BOUNDS,
         "places": [[name, *at] for name, at in PLACES.items()],
@@ -696,13 +651,13 @@ def main():
         "ruins": ruins,
         "landCastle": fort_land,
         "edges": shores,
-        "quays": [*quays(land, ways, roads, houses, shores, walks), yard, forecourt],
-        "shop": {"at": shop, "signs": SHOP_SIGNS, "yard": yard},
-        "flats": block,
+        "quays": quays(land, ways, roads, houses, shores, walks),
+        "shop": {"at": shop, "signs": SHOP_SIGNS},
+        "quarter": block,
         "boats": boats(land, ways),
         "mantara": [*PLACES["Our Lady of Mantara"], area(MANTARA)],
         "lighthouse": [35783.7, 12389.7],
-        "trees": grove(nodes, ways, land, houses, roads) + planted,
+        "trees": [tree for tree in grove(nodes, ways, land, houses, roads) if not standing.contains(geo.Point(tree[:2]))] + planted,
     }
     town.save("sidon", posts, out)
 

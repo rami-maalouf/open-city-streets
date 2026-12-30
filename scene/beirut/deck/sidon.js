@@ -2,7 +2,8 @@
 // quays with their boats and our lady of mantara on the hill of maghdouche. all other houses stand in the survey of
 // the region, see scene/beirut/region/sidon.py.
 import { belfry, boat, castle, dome, edge, hall, house, luck, mantara, middle, minaret, pairs, paving, quarry, square, within, kinds } from "./sidon-stone.js";
-import { flats } from "./sidon-flats.js";
+import { kerbside } from "./kerbside.js";
+import { works as quarter } from "./sidon-quarter.js";
 import { storefront } from "./storefront.js";
 import * as T from "./three.js";
 import { sunlight } from "./time.js";
@@ -134,7 +135,7 @@ function townMaterial(lamps) {
           else if (kind < 16.5) {
             // the render of a block of flats. rain has washed dust down from its edges.
             float wash = cloudy(vec2(at.x * 2.3, at.y * .12)) * cloudy(vec2(at.x * .4, at.y * .3 + 7.));
-            own = mix(vec3(.74, .69, .59), vec3(.6, .5, .37), tone) * (.9 + .1 * cloudy(at * .5) + .05 * grit) * (1. - .3 * smoothstep(.3, .75, wash));
+            own = mix(vec3(.7, .64, .53), vec3(.58, .47, .335), tone) * (.9 + .1 * cloudy(at * .5) + .05 * grit) * (1. - .3 * smoothstep(.3, .75, wash));
           } else if (kind < 17.5) {
             // a window in its frame, with curtains and the dark of the room. in the evening somebody is at home.
             float fine = max(fwidth(at.x), fwidth(at.y)), rim = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
@@ -149,13 +150,32 @@ function townMaterial(lamps) {
             float hang = step(.8, tone), run = hang > .5 ? at.x * 3.2 : at.y * 14., fine = fwidth(run), stripe = mix(smoothstep(.1, .3, abs(fract(run) - .5)), .75, smoothstep(.3, 1., fine));
             vec3 paint = tone < .2 ? vec3(.58, .55, .48) : tone < .4 ? vec3(.2, .15, .1) : tone < .6 ? vec3(.1, .2, .15) : vec3(.36, .38, .38);
             own = hang > .5 ? mix(vec3(.18, .27, .22), vec3(.62, .58, .47), stripe) * (.84 + .16 * sin(at.x * 21.)) : paint * (.62 + .38 * stripe);
+          } else if (kind > 19.5) {
+            // what covers the ground of a quarter and its roofs. each has its own dust, cracks and seams.
+            float n = floor(tone * 32. + .5), fine = max(fwidth(at.x), fwidth(at.y)), wide_ = cloudy(at * .17), spots = cloudy(at * .8 + 3.), sharp = 1. - smoothstep(.02, .12, fine);
+            vec2 seam = abs(fract(at / 3.4) - .5) * 3.4;
+            float joint = (1. - smoothstep(.012, .03 + fine, 1.7 - max(seam.x, seam.y))) * (1. - smoothstep(.1, .5, fine));
+            float crack = (1. - smoothstep(0., .035, abs(cloudy(at * .55 + 9.) - .5))) * step(.52, cloudy(at * .21 + 31.)) * sharp;
+            if (n < .5) own = mix(vec3(.105, .102, .1), vec3(.15, .145, .14), wide_) * (.86 + .28 * grit) * (1. - .3 * crack) * (1. - .16 * smoothstep(.62, .8, spots));
+            else if (n < 1.5) own = mix(vec3(.25, .24, .22), vec3(.34, .325, .29), wide_) * (.84 + .22 * grit) * (1. - .22 * joint) * (1. - .22 * crack) * (1. - .2 * smoothstep(.6, .82, spots));
+            else if (n < 2.5) own = vec3(.66, .625, .56) * (.84 + .16 * wide_) * (.95 + .08 * grit) * (1. - .2 * smoothstep(.58, .85, spots));
+            else if (n < 3.5) own = mix(vec3(.5, .235, .15), vec3(.56, .3, .2), wide_) * (.88 + .16 * grit) * (1. - .12 * joint);
+            else if (n < 4.5) own = mix(vec3(.47, .385, .27), vec3(.55, .46, .34), wide_) * (.82 + .26 * grit);
+            else if (n < 5.5) own = mix(vec3(.62, .61, .57), vec3(.2, .19, .18), .75 * smoothstep(.55, .75, cloudy(at * 5.)));
+            else if (n < 6.5) own = mix(vec3(.36, .38, .35), vec3(.46, .47, .43), wide_) * (.88 + .16 * grit) * (1. - .18 * joint);
+            else if (n < 7.5) own = vec3(.62, .47, .39) * (.88 + .14 * wide_ + .06 * grit);
+            else if (n < 8.5) own = mix(vec3(.17, .125, .08), vec3(.28, .215, .14), wide_) * (.7 + .45 * grit) + vec3(-.01, .022, -.005) * smoothstep(.35, .9, spots) * smoothstep(.3, .7, grit);
+            else if (n < 9.5) own = mix(vec3(.12, .17, .06), vec3(.22, .25, .1), wide_) * (.7 + .5 * grit);
+            else if (n < 10.5) { own = vec3(.05, .2, .38) * (.85 + .3 * wide_); gloss = .5; }
+            else if (n < 11.5) own = mix(vec3(.46, .44, .4), vec3(.56, .53, .48), wide_) * (.88 + .16 * grit) * (1. - .2 * smoothstep(.55, .8, spots));
+            else own = ashlar(at.yx, .12, .22, vec3(.33, .2, .16), .3);
           } else {
             // solar panels: dark cells in pale frames.
             vec2 one = vec2(1.07, 1.95), cell = fract(at / one) * one, edge = min(cell, one - cell);
             float fine = max(fwidth(at.x), fwidth(at.y)), rim = min(edge.x, edge.y);
             vec2 grid = abs(fract(cell / .17) - .5);
-            own = mix(vec3(.012, .02, .05) * (1. + .9 * step(.46, max(grid.x, grid.y)) * (1. - smoothstep(.01, .05, fine))), vec3(.5, .52, .54), 1. - smoothstep(.03, .03 + fine, rim));
-            gloss = .9;
+            own = mix(vec3(.012, .02, .05) * (1. + .9 * step(.46, max(grid.x, grid.y)) * (1. - smoothstep(.01, .05, fine))), vec3(.42, .44, .46), mix(1. - smoothstep(.025, .025 + fine, rim), .09, smoothstep(.06, .3, fine)));
+            gloss = .55;
           }
           diffuseColor.rgb = own;
           // lamps at the foot of the old walls, and lanterns over the lanes.
@@ -194,7 +214,7 @@ export function works(town, height) {
     block.works.push(work);
     block.far = Math.max(block.far, far);
   };
-  near(...town.flats.ring.slice(0, 2), (q) => flats(q, town.flats, height), 3000);
+  quarter(town.quarter, height, town.bounds, near);
   for (const one of town.houses) near(...one[3][0][0].slice(0, 2), (q) => house(q, one, height));
   // a stone arch frames each mouth of a lane that runs below a house.
   for (const [x, z, turn, high] of town.arches)
@@ -260,20 +280,19 @@ export function works(town, height) {
   return [...map.values()];
 }
 
-export async function sidon({ scene, height, trees }) {
+export async function sidon({ scene, height, trees, cars }) {
   const town = await load("sidon.json"), old = pairs(town.old), lamps = { value: 0 };
   const [n, e, s, w] = town.bounds, box = [0, 1].flatMap((k) => old.map((p) => p[k])), size = old.length;
   const [x0, x1, z0, z1] = [Math.min(...box.slice(0, size)), Math.max(...box.slice(0, size)), Math.min(...box.slice(size)), Math.max(...box.slice(size))];
   const beside = (p) => Math.hypot(Math.max(n - p.x, 0, p.x - s), Math.max(e - p.z, 0, p.z - w));
   const port = middle(town.boats.map(([x, z]) => [x, z]));
-  const yard = pairs(town.shop.yard), [, doorX, doorZ] = town.shop.at;
-  const plot = pairs(town.flats.plot);
-  let blocks, stone, ground, floor, fleet, shop;
+  const [, doorX, doorZ] = town.shop.at, frame = pairs(town.quarter.frame), [frameX, frameZ] = middle(frame);
+  let blocks, stone, ground, floor, fleet, shop, parked;
   // a wall in a low sun would throw stripes of shade on itself. its shade starts a little behind it.
   const shade = new T.MeshDepthMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4 });
 
   // no tree, lamp or parked car of the region stands in the lanes, on the castle or where a monument is.
-  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130) || Math.hypot(x - doorX, z - doorZ) < 15 || within([x, z], plot);
+  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130) || within([x, z], frame);
   const mesh = (q, x, z, material, name) => {
     const one = new T.Mesh(geometryOf(q.done()), material);
     one.position.set(x, 0, z);
@@ -298,7 +317,8 @@ export async function sidon({ scene, height, trees }) {
     for (const block of blocks) if (block.mesh) drop(block.mesh);
     for (const one of [floor, fleet]) if (one) drop(one);
     shop?.dispose();
-    blocks = floor = fleet = shop = null;
+    parked?.dispose();
+    blocks = floor = fleet = shop = parked = null;
     trees.clear(town);
     stone.dispose();
     ground.dispose();
@@ -329,12 +349,10 @@ export async function sidon({ scene, height, trees }) {
         const [a, b] = middle(pairs(flat));
         if (a > ax - 30 && a < bx + 30 && b > az - 30 && b < bz + 30) rows.push(a - ax, bz - b, a - ax + 0.1, bz - b, Math.min(48, 14 + 2 * Math.hypot(flat[0] - a, flat[1] - b)), 0);
       }
-      // the yard before the shop is paved to the street.
-      const [f, g] = middle(yard);
-      if (f > ax - 40 && f < bx + 40 && g > az - 40 && g < bz + 40) rows.push(doorX - ax, bz - doorZ, 2 * f - doorX - ax, bz - 2 * g + doorZ, 22, 0);
-      // nothing wild grows around the flats.
-      const [u, v] = middle(plot);
-      if (u > ax - 50 && u < bx + 50 && v > az - 50 && v < bz + 50) rows.push(plot[0][0] - ax, bz - plot[0][1], plot[1][0] - ax, bz - plot[1][1], 44, 0);
+      // the ground of the measured quarter is known: asphalt, slabs, sand and the soil of its garden.
+      const [southward, westward] = [0, 1].map((k) => frame.map((p) => p[k])).map((list) => [Math.min(...list), Math.max(...list)]);
+      if (southward[1] > ax - 30 && southward[0] < bx + 30 && westward[1] > az - 30 && westward[0] < bz + 30)
+        for (let z = westward[0] + 20; z < westward[1]; z += 38) rows.push(southward[0] + 22 - ax, bz - z, southward[1] - 22 - ax, bz - z, 46, 0);
       const [x, z] = town.mantara;
       if (x > ax - 40 && x < bx + 40 && z > az - 40 && z < bz + 40) rows.push(x - ax, bz - z, x - ax + 0.1, bz - z, 44, 0);
       return rows;
@@ -354,7 +372,7 @@ export async function sidon({ scene, height, trees }) {
       pen.fillStyle = "#a98a5c";
       shape(pairs(town.castle.outline));
       shape(pairs(town.castle.bridge));
-      shape(pairs(town.flats.ring));
+      for (const { ring } of town.quarter.houses) shape(pairs(ring));
       for (const { ring } of town.halls) shape(pairs(ring[0]));
       pen.restore();
     },
@@ -405,6 +423,10 @@ export async function sidon({ scene, height, trees }) {
       const door = Math.hypot(p.x - doorX, p.z - doorZ);
       if (!shop && door < 900) scene.add((shop = storefront(town.shop.at, town.shop.signs, height)).group);
       else if (shop && door > 1300) shop = shop.dispose();
+      const quarterAway = Math.hypot(p.x - frameX, p.z - frameZ);
+      if (!parked && quarterAway < 900) scene.add((parked = kerbside(town.quarter.cars, cars, height)).group);
+      else if (parked && quarterAway > 1300) parked = parked.dispose();
+      parked?.update(p);
       // the water of a harbour hardly moves.
       if (fleet) fleet.position.y = 0.05 * Math.sin(performance.now() / 900) + 0.02;
       lamps.value = sunlight(hour).lights;

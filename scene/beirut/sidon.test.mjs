@@ -5,12 +5,12 @@ import { plugin } from "bun";
 // the page has these files in one folder.
 plugin({
   name: "sidon",
-  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone|-flats)?|storefront)\.js$/ }, async ({ path }) => ({
-    contents: (await Bun.file(path).text()).replace(/"\.\/(three|time)\.js"/g, (_, name) => JSON.stringify(join(import.meta.dir, "../../deck", name + ".js"))), loader: "js",
+  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone|-quarter)?|storefront|kerbside)\.js$/ }, async ({ path }) => ({
+    contents: (await Bun.file(path).text()).replace(/"\.\/(three|time|wheels|mobile)\.js"/g, (_, name) => JSON.stringify(join(import.meta.dir, "../../deck", name + ".js"))), loader: "js",
   })),
 });
 const { boat, kinds, pairs, paving, quarry, within } = await import("./deck/sidon-stone.js");
-const { flats } = await import("./deck/sidon-flats.js");
+const { block, topOf, words } = await import("./deck/sidon-quarter.js");
 const { works } = await import("./deck/sidon.js");
 
 const file = (name) => Bun.file(join(import.meta.dir, name));
@@ -160,7 +160,7 @@ test("every square of the town is whole, and the card can carry it", () => {
   for (const one of town.boats) boat(q, one);
   look(q);
   expect(faces - before).toBeGreaterThan(10_000);
-  expect(faces).toBeLessThan(400_000);
+  expect(faces).toBeLessThan(600_000);
   // each boat floats.
   for (const [x, z] of town.boats) expect(away(x, z)).toBeLessThan(1);
 });
@@ -175,51 +175,97 @@ test("the atlas leads to a street that looks at each place", () => {
   }
 });
 
-test("the shop stands in the wall of its house and looks at the street over a paved yard", () => {
-  const { at: [name, x, z, turn], yard } = town.shop, out = [Math.sin(turn), Math.cos(turn)], before = (v) => [x + out[0] * v, z + out[1] * v];
-  expect(town.places.some(([other, a, b]) => other === name && Math.hypot(a - x, b - z) < 1)).toBe(true);
-  // its house is behind it, and the way to the street is free.
-  const near = town.buildings.filter(([a, b]) => Math.hypot(a - x, b - z) < 60);
-  expect(Math.min(...near.map((one) => reach(before(-1), one)))).toBeLessThan(0);
-  const close = [...near, ...town.walls.filter(([a, b]) => Math.hypot(a - x, b - z) < 60)];
-  for (let v = 1.2; v < 14; v += 0.5) expect(Math.min(...close.map((one) => reach(before(v), one)))).toBeGreaterThan(0.4);
-  for (let v = 1; v < 9; v++) expect(within(before(v), pairs(yard))).toBe(true);
-  expect(Math.min(...streets.map(([a, b, half]) => beside(before(9.5), a, b) - half))).toBeLessThan(1.5);
+const { quarter } = town, outlines = quarter.houses.map((one) => [one, pairs(one.ring)]);
+const rim = (p, ring) => Math.min(...ring.map((a, i) => beside(p, a, ring[(i + 1) % ring.length])));
+const [frameNorth, frameSouth] = [Math.min, Math.max].map((most) => most(...pairs(quarter.frame).map(([x]) => x)));
+const nearby = streets.filter(([[x], [u]]) => Math.max(x, u) > frameNorth - 20 && Math.min(x, u) < frameSouth + 20).filter(([[, z], [, v]]) => Math.max(z, v) > 11540 && Math.min(z, v) < 11880);
+const street = (p) => Math.min(...nearby.map(([a, b, half]) => beside(p, a, b) - half));
+const stops = [...town.buildings, ...town.walls].filter(([x, z]) => x > frameNorth - 40 && x < frameSouth + 40 && z > 11530 && z < 11890);
+
+test("the shop stands in the wall of its house and looks over the open ground before it", () => {
+  const { at: [name, x, z, turn] } = town.shop, out = [Math.sin(turn), Math.cos(turn)], before = (v) => [x + out[0] * v, z + out[1] * v];
+  expect(town.places.some(([other, a, b]) => other === name && Math.hypot(a - x, b - z) < 5)).toBe(true);
+  // its house is behind all of its front, and a visitor can walk up to it.
+  const [, ring] = outlines.find(([one]) => one.name === "33");
+  for (const u of [-7.3, 0, 7.3]) expect(within([before(-0.8)[0] + out[1] * u, before(-0.8)[1] - out[0] * u], ring)).toBe(true);
+  for (let v = 0.5; v < 8; v++) expect(within(before(v), ring)).toBe(false);
+  const close = stops.filter(([a, b]) => Math.hypot(a - x, b - z) < 60);
+  for (let v = 1.2; v < 8; v += 0.5) expect(Math.min(...close.map((one) => reach(before(v), one)))).toBeGreaterThan(0.4);
+  for (let v = 1; v < 8; v++) expect(quarter.ground.some(([, flat]) => within(before(v), pairs(flat)))).toBe(true);
 });
 
-test("the block of flats behind the shop fills its outline, and a car can reach its drive", () => {
-  const { ring: flat, floors, plot } = town.flats, ring = pairs(flat), q = quarry(ring[0][0], ring[0][1]);
-  const wall = (p) => Math.min(...ring.map((a, i) => beside(p, a, ring[(i + 1) % ring.length]))), nearby = streets.filter(([a, b]) => beside(ring[0], a, b) < 90);
-  const street = (p) => Math.min(...nearby.map(([a, b, half]) => beside(p, a, b) - half));
-  // the pin of the map lies on it, and no other house of the town stands there.
-  expect(within([37361.9, 11723.4], ring)).toBe(true);
-  expect(town.buildings.filter((one) => ring.some((p) => reach(p, one) < 1))).toEqual([]);
-  flats(q, town.flats, height);
-  const { position } = q.done(), ground = height(...ring[0]), top = ground + 3.9 + 3.2 * (floors - 1);
-  let highest = 0;
-  for (let k = 0; k < position.length; k += 3) {
-    const p = [position[k] + ring[0][0], position[k + 2] + ring[0][1]], y = position[k + 1];
-    highest = Math.max(highest, y);
-    // balconies reach over the yard, never over the street. what stands on the roof stays on it.
-    expect(street(p)).toBeGreaterThan(1);
-    if (y > top + 1.5) expect(within(p, ring)).toBe(true);
-    else if (y > ground + 4) expect(within(p, ring) || wall(p) < 1.6).toBe(true);
+test("the houses of the measured quarter keep to their outlines, and the wheels feel each wall", () => {
+  // a pin that somebody dropped on a picture from above lies a few steps beside the foot of its block.
+  const pin = [37361.9, 11723.4], [[nearest, ring]] = outlines.toSorted(([, a], [, b]) => rim(pin, a) - rim(pin, b));
+  expect(nearest.name).toBe("41");
+  expect(rim(pin, ring)).toBeLessThan(4);
+  for (const [one, ring] of outlines) {
+    // each wall has its word, and a word is a part of the wall.
+    expect([one.walls.length, one.shops.length]).toEqual([ring.length, ring.length]);
+    for (const [kind, from, to] of one.walls.flatMap(words)) {
+      expect("bwsn").toContain(kind);
+      if (kind !== "n") expect(from >= 0 && to <= 1 && to >= from).toBe(true);
+    }
+    const heart = ring[0], q = quarry(...heart), grounds = ring.map((p) => height(...p)), top = grounds.reduce((a, b) => a + b) / ring.length + topOf(one);
+    block(q, one, height);
+    const { position } = q.done();
+    let worst = 0, over = Infinity, highest = 0;
+    for (let k = 0; k < position.length; k += 3) {
+      const p = [position[k] + heart[0], position[k + 2] + heart[1]], y = position[k + 1];
+      highest = Math.max(highest, y);
+      if (!within(p, ring)) worst = Math.max(worst, rim(p, ring));
+      if (y < top - 1) over = Math.min(over, street(p));
+    }
+    // balconies and cloths reach over the pavement, never over the street.
+    if (worst > 1.8) throw Error(one.name + " reaches out of its outline: " + worst);
+    if (over < 0) throw Error(one.name + " hangs over a street: " + over);
+    expect(highest - top).toBeLessThan(6);
+    const close = stops.filter(([x, z]) => Math.hypot(x - heart[0], z - heart[1]) < 90);
+    for (const [i, a] of ring.entries()) {
+      const b = ring[(i + 1) % ring.length];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.6) for (const t of [0.05, 0.5, 0.95]) expect(Math.min(...close.map((wall) => reach([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], wall)))).toBeLessThan(0.1);
+    }
+    // no box of the map stands in a measured house.
+    for (const box of town.buildings) if (Math.hypot(box[0] - heart[0], box[1] - heart[1]) < 60 && within(box, ring)) throw Error("a box stands in " + one.name);
   }
-  expect(highest - top).toBeLessThan(6);
-  // the wheels feel each wall, and nothing stops them on the way through the open half of the gate.
-  const close = [...town.buildings, ...town.walls].filter(([x, z]) => Math.hypot(x - ring[0][0], z - ring[0][1]) < 60);
-  for (const [i, a] of ring.entries()) {
-    const b = ring[(i + 1) % ring.length];
-    for (const t of [0.05, 0.5, 0.95]) expect(Math.min(...close.map((one) => reach([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], one)))).toBeLessThan(0.1);
+}, 30_000);
+
+test("the ground, the cars and the trees of the quarter leave the streets and the houses free", () => {
+  // a street that leads nowhere is cut straight at its end, and the ground goes on behind it.
+  const tips = nearby.flatMap((one) => one.slice(0, 2).filter((tip) => nearby.every((other) => other === one || beside(tip, ...other) > 0.9)));
+  const areas = quarter.ground.map(([, flat]) => pairs(flat));
+  for (const ring of areas) for (const p of ring) expect(street(p) > 0.5 || tips.some((tip) => Math.hypot(p[0] - tip[0], p[1] - tip[1]) < 6)).toBe(true);
+  // and there is no hole in it.
+  const bare = [], frame = pairs(quarter.frame), boxes = town.buildings.filter((box) => Math.hypot(box[0] - 37366, box[1] - 11712) < 260);
+  for (let x = frameNorth + 1; x < frameSouth; x += 1.5) for (let z = 11573; z < 11852; z += 1.5)
+    if (within([x, z], frame) && street([x, z]) > 0.8 && !outlines.some(([, ring]) => within([x, z], ring) || rim([x, z], ring) < 0.1) && !areas.some((ring) => within([x, z], ring)) && !boxes.some((box) => reach([x, z], box) < 0.3)) bare.push([x, z]);
+  expect(bare.length).toBeLessThan(12);
+  expect(quarter.cars.length).toBeGreaterThan(120);
+  const corners = ([x, z, turn], long = 2.2, half = 0.9) => [[long, half], [long, -half], [-long, half], [-long, -half]].map(([a, b]) => [x + a * Math.cos(turn) - b * Math.sin(turn), z + a * Math.sin(turn) + b * Math.cos(turn)]);
+  for (const car of quarter.cars) {
+    for (const p of [car, ...corners(car)]) {
+      expect(street(p)).toBeGreaterThan(0.2);
+      expect(outlines.some(([, ring]) => within(p, ring))).toBe(false);
+    }
+    // a car stops the wheels like a wall does.
+    expect(stops.some(([x, z, w]) => Math.hypot(x - car[0], z - car[1]) < 0.1 && w === 4.4)).toBe(true);
   }
-  const [a, b] = ring, long = Math.hypot(b[0] - a[0], b[1] - a[1]), [x, z] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
-  for (let v = -5; v < 16; v += 0.5) expect(Math.min(...close.map((one) => reach([a[0] - 2.5 * x - z * v, a[1] - 2.5 * z + x * v], one)))).toBeGreaterThan(1.1);
-  // the garden behind it has trees, and none grows into a wall.
-  const trees = town.trees.filter(([x, z]) => within([x, z], pairs(plot)));
-  expect(trees.length).toBeGreaterThan(8);
+  const trees = town.trees.filter(([x, z]) => within([x, z], pairs(quarter.frame)));
+  expect(trees.length).toBeGreaterThan(300);
   for (const [x, z, , high] of trees) {
-    expect(within([x, z], ring)).toBe(false);
-    expect(wall([x, z])).toBeGreaterThan(high > 3 ? 2 : 0.8);
-    expect(street([x, z])).toBeGreaterThan(1);
+    expect(street([x, z])).toBeGreaterThan(0.9);
+    expect(outlines.some(([, ring]) => within([x, z], ring) || rim([x, z], ring) < (high > 8 ? 0.55 : 0.5))).toBe(false);
   }
-});
+}, 30_000);
+
+test("somebody can drive through each street of the quarter", () => {
+  for (const [a, b, half] of nearby) {
+    const count = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2);
+    for (let k = 0; k <= count; k++) {
+      const p = [a[0] + ((b[0] - a[0]) * k) / count, a[1] + ((b[1] - a[1]) * k) / count];
+      if (!within(p, pairs(quarter.frame))) continue;
+      const free = Math.min(...stops.map((one) => reach(p, one)));
+      if (free < Math.min(half, 1.6)) throw Error("closed at " + p + ": " + free);
+    }
+  }
+}, 30_000);
