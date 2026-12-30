@@ -38,17 +38,19 @@ const vertexShader = `
     // it shoots up and gets slow, while the wind takes hold of it.
     float force = vent.w * (.8 + .2 * sin(flutter * .4 + own * 6.28)), rise = 1. - (1. - t) * (1. - t);
     vec3 at = vent.xyz + vec3(cos(side), 0., sin(side)) * force * (.12 + .5 * t) * dice;
-    at.y += force * (1.5 + .9 * dice) * rise;
+    at.y += force * (2.6 + 1.8 * dice) * rise;
     at.xz += breeze * gust(vent.xz) * 11. * t * t;
-    float size = force * mix(.16, 1.05, sqrt(t)) * (.8 + .4 * dice);
+    float size = force * mix(.2, 1.9, sqrt(t)) * (.75 + .5 * dice);
     // it rolls over the road and does not sink into it.
     at.y = max(at.y, vent.y * step(1., vent.y) + .6 * size);
     // a puff in front of the lens would fill the picture, so it thins out there.
-    float far = distance(at, cameraPosition);
-    float share = .42 * smoothstep(0., .1, t) * pow(1. - t, 1.4) * clamp(far / (1.7 * size) - .6, 0., 1.) * (1. - smoothstep(${(0.7 * reach).toFixed(1)}, ${reach.toFixed(1)}, far));
+    float far = max(distance(at, cameraPosition), .01);
+    float share = .62 * smoothstep(0., .08, t) * pow(1. - t, 1.3) * clamp(far / (1.7 * size) - .6, 0., 1.) * (1. - smoothstep(${(0.7 * reach).toFixed(1)}, ${reach.toFixed(1)}, far));
     // against the sun it glows.
     float against = max(0., dot(at - cameraPosition, sun) / far);
     vec3 lit = .92 * (ambient(vec3(0., .35, 0.), at) + sunlight * sunReach(at) * (.26 + .9 * pow(against, 5.)));
+    // by night the lamps and the windows of the street shine into it.
+    lit += lamplight * vec3(1., .8, .56) * (.08 + .24 * exp(-at.y / 4.));
     tone = vec4(air(lit, at), share);
     coord = .5 + .5 * position.xy;
     vec4 centre = viewMatrix * vec4(at, 1.);

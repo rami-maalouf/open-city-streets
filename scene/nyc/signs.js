@@ -347,26 +347,6 @@ function landmarkSigns() {
         label(name, 374, 139);
         label(sub, 451, 52, "#fffba9");
       });
-    tile(15, () => {
-      const colors = [
-        ["#164ea3", "#fff", "#e33030"],
-        ["#087953", "#fff", "#ec4934"],
-        ["#1a191a", "#d91909", "#ffe022"],
-        ["#aa1b2e", "#fff", "#aa1b2e"],
-        ["#fff", "#1465af", "#fff"],
-        ["#ffcc02", "#0066ba", "#e82136"],
-        ["#ff9837", "#fff", "#0d8031"],
-        ["#2098d9", "#fff", "#2098d9"],
-      ];
-      colors.forEach((stripes, i) =>
-        stripes.forEach((ink, j) => {
-          const x = Math.floor(i / 4) * 256,
-            y = (3 - (i % 4)) * 128;
-          if (i < 2 || i === 3) box(ink, x + (j * 256) / 3, y, 86, 128);
-          else box(ink, x, y + (j * 128) / 3, 256, 43);
-        }),
-      );
-    });
     for (let y = 0; y < 2048; y += 4) box("#00000019", 0, y, 2048, 1);
   });
 }

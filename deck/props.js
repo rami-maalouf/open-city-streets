@@ -159,7 +159,7 @@ function street(scene, renderer) {
     if (made.panel) parts.push([made.panel, new T.MeshStandardMaterial({ map: bannerTexture() })]);
     return parts;
   }
-  const made = new Map();
+  const made = new Map(), flagpole = poles.number("lamp", "flag");
   function design(kind, look) {
     const model = poles.model(kind, look);
     if (!made.has(model)) made.set(model, { ...model, parts: partsOf(model) });
@@ -218,7 +218,8 @@ function street(scene, renderer) {
           small.push(item);
           continue;
         }
-        const model = design(kind, props.look[i]), sign = names[props.sign[i]];
+        // a flagpole says with its sign which flag it carries.
+        const model = design(kind, props.look[i]), sign = kind === "lamp" && props.look[i] === flagpole ? undefined : names[props.sign[i]];
         if (!groups.has(model)) groups.set(model, { model, items: [], box: new T.Box3() });
         const { items, box } = groups.get(model);
         items.push(Object.assign(item, { design: model, sign: sign && !unnamed.test(sign) ? sign : undefined, slot: -1 }));

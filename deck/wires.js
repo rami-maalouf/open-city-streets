@@ -83,7 +83,7 @@ export function hangWires(parent, life, broken) {
       Object.assign(eye, { x, z });
       fallen = broken.size;
       // a place with more of them than there is room for shows the ones close by.
-      for (let range = reach; !gather(range);) range *= 0.8;
+      for (let range = reach; range > 1 && !gather(range);) range *= 0.8;
     },
     // so that the shader is ready before the first wire comes near.
     sample: () => new T.Mesh(mesh.geometry, mesh.material),

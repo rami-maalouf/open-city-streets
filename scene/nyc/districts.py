@@ -240,51 +240,6 @@ def rockefeller(b, city, p, block):
                     v = (i + 0.5) / k - 0.5
                     city.add_obstacle(p(s + v * n, e + v * w), 0.47)
 
-    def flag(s, e, i):
-        a = p(s, e)
-        city.add_obstacle(a, 0.16)
-        b.tube("steel", a, a + b.up * 7.7, 0.085, 6, 0.049)
-        b.tube("bronze", a + b.up * 7.7, a + b.up * 7.91, 0.12)
-
-        def wave(t):
-            delta = math.sin(8 * t + i) * t
-            return p(
-                s + 2.45 * t,
-                e - 0.78 * t + 0.37 * delta,
-                7.51 - 0.36 * t + 0.09 * delta,
-            )
-
-        for j in range(6):
-            u, v = j / 6, (j + 1) / 6
-            x, y = wave(u), wave(v)
-            # eight different flag designs share a single strip of the atlas.
-            tx = (i % 8) // 4 * 0.125 + 0.75
-            ty = 1 - ((i % 8) % 4 + 1) * 0.0625 - 0.75
-            left, right = tx + 0.001 + u * 0.123, tx + 0.001 + v * 0.123
-            b.quad(
-                "nydisplay",
-                x - b.up * 1.48,
-                y - b.up * 1.48,
-                y,
-                x,
-                uv=[
-                    (left, ty + 0.001),
-                    (right, ty + 0.001),
-                    (right, ty + 0.0615),
-                    (left, ty + 0.0615),
-                ],
-            )
-
-    for i in range(15):
-        s = -388 + i * 4
-        if i != 7:
-            flag(s, 495.6, i)
-        if i < 5 or i > 9:
-            flag(s, 464.6, i + 5)
-    for i in range(7):
-        for side in (-1, 1):
-            flag(-360 + side * 30, 468 + i * 4, 2 * i + side)
-
     # evergreen layers with overlapping branches, coloured lamps and a faceted star.
     rng = random.Random(1260)
     center = p(-360, 460.8)

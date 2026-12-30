@@ -33,7 +33,8 @@ export function strands(name, rows, look, { steps = 1, far = 1e6 } = {}) {
         vec3 ropeAt = mix(from, to, position.y) - vec3(0., 4. * rope.y * position.y * (1. - position.y), 0.);
         vec3 ropeWay = to - from - vec3(0., 4. * rope.y * (1. - 2. * position.y), 0.);
         vec3 toEye = (inverse(modelViewMatrix) * vec4(0., 0., 0., 1.)).xyz - ropeAt;
-        vec3 ropeSide = normalize(cross(ropeWay, toEye));
+        vec3 ropeSide = cross(ropeWay, toEye);
+        ropeSide /= max(length(ropeSide), 1e-5);
         float onePixel = 2.2 * length(toEye) / (projectionMatrix[1][1] * pictureHigh), ropeWide = max(rope.x, onePixel);
         ropeShare = rope.x / ropeWide * (1. - smoothstep(.75 * ropeFar, ropeFar, length(toEye)));
         vec3 objectNormal = normalize(ropeSide * position.x + normalize(toEye) * .8);`)

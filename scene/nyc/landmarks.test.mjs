@@ -42,7 +42,6 @@ test.if(!!output)("the built scene batches ordinary walls and landmark displays"
   expect(walls.max[0] - walls.min[0]).toBeGreaterThan(2400);
   expect(batch("nycampaign").triangles).toBeGreaterThan(8);
   const displays = batch("nydisplay");
-  expect(displays.min[2]).toBeLessThan(-570); // plaza flags
   expect(displays.max[2]).toBeGreaterThan(700); // arena
   expect(displays.max[1]).toBeGreaterThan(110); // annual numerals
   expect(batch("rink").max[1]).toBeLessThan(0.3);

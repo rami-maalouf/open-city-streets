@@ -216,7 +216,7 @@ export function raiseBarriers(parent, life) {
       if (Math.hypot(x - eye.x, z - eye.y) < 6) return;
       eye.set(x, z);
       // a place with more of them than there is room for shows the ones close by.
-      for (let range = reach; !gather(range);) range *= 0.8;
+      for (let range = reach; range > 1 && !gather(range);) range *= 0.8;
     },
     // one piece, so that the shaders are ready before the first fence comes near.
     sample: () => new T.Mesh(mesh.geometry, mesh.material),
