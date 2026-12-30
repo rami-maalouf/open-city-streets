@@ -116,6 +116,7 @@ function loadingDialog([heading, message]) {
 export function aerialScenery({ signal, pause, scenery, resume, leave }) {
   let dialog, request, asked;
   let returning = false;
+  const fromStreet = () => asked === "atlas" || asked === "link";
 
   function close() {
     request?.abort();
@@ -127,7 +128,7 @@ export function aerialScenery({ signal, pause, scenery, resume, leave }) {
   }
 
   function cancel() {
-    returning = asked !== "atlas";
+    returning = !fromStreet();
     close();
     leave(asked);
   }
@@ -175,12 +176,12 @@ export function aerialScenery({ signal, pause, scenery, resume, leave }) {
     dialog?.remove();
   }, { once: true });
 
-  // why somebody needs it: "flight", "arrival" of one to watch, "island", "tower", "outside" of the district or the "atlas". without a reason the
-  // player is on the street again, and only the atlas is wanted there.
+  // why somebody needs it: "flight", "arrival" of one to watch, "island", "tower", "outside" of the district, the "atlas" or the place of a shared "link". without
+  // a reason the player is on the street again, and only the last two are wanted there.
   return (why) => {
     if (!why) {
       returning = false;
-      if (dialog && asked !== "atlas") close();
+      if (dialog && !fromStreet()) close();
       scenery.rest();
       return true;
     }

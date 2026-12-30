@@ -10,7 +10,7 @@ import { createMapLayer } from "./map-layer.js";
 import { beside } from "./beside.js";
 import { chartPictures } from "./chart-pictures.js";
 import { createStrips } from "./strips.js";
-import { driveArrival, pinArrival } from "./arrival.js";
+import { driveArrival, linkedStart, pinArrival } from "./arrival.js";
 import { createAtlas } from "./atlas.js";
 import { journey } from "./drive-controls.js";
 import { createStreetLights } from "./street-lights.js";
@@ -166,6 +166,10 @@ export async function loadWorld(signal, pace) {
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
       clearRoute: atlas.clear,
+      visit(link) {
+        const start = linkedStart(data.driveStarts, link);
+        if (start) travel("drive", ...start);
+      },
       navigate: atlas.navigate,
       position: roads.position,
       update(pose, dt, hour, flight, liveCount) {

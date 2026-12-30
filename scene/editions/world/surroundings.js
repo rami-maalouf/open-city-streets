@@ -15,6 +15,7 @@ place.activityAt = activityAt;
 const words = {
   flight: () => ["Preparing your flight", `Loading ${place.city} and its airports…`],
   outside: () => ["Leaving " + place.district, `Loading the roads around ${place.city}…`],
+  link: () => ["On the way", `Loading the roads beyond ${place.city}…`],
   atlas: () => ["Opening the atlas", `Loading the map of ${place.city}…`],
 };
 

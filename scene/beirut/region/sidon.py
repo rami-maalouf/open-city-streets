@@ -26,9 +26,9 @@ CENTRE = (36750, 11850)
 # the old city lies inside this line. its houses are drawn by their outlines, and no car gets in.
 OLD = geo.Polygon([(36440, 12005), (36560, 12005), (36720, 12021), (36790, 12030), (36960, 12062), (37000, 12090), (37000, 12190), (36970, 12235), (36945, 12285), (36965, 12380), (36840, 12392), (36745, 12420), (36690, 12340), (36655, 12270), (36640, 12220), (36490, 12190), (36480, 12130), (36440, 12060)])
 PLACES = {"Sidon Sea Castle": (36296, 12082), "Old Sidon": (36740, 12130), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546), "Kassir Sweets": (37325.8, 11713.8)}
-STARTS = {"Sidon Sea Castle": (36410, 11985), "Old Sidon": (36640, 12300), "Our Lady of Mantara": (40650, 11270), "Temple of Eshmun": (34170, 9560), "Kassir Sweets": (37329, 11768)}
+STARTS = {"Sidon Sea Castle": (36410, 11985), "Old Sidon": (36640, 12300), "Our Lady of Mantara": (40650, 11270), "Temple of Eshmun": (34170, 9560), "Kassir Sweets": (37329, 11768), "Haj Hafez Street": (37333.5, 11752.5)}
 # where these streets lead the eye.
-FACES = {"Sidon Sea Castle": (36470, 12120), "Old Sidon": (36560, 12230), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546), "Kassir Sweets": (37325.8, 11713.8)}
+FACES = {"Haj Hafez Street": (37362, 11723), "Sidon Sea Castle": (36470, 12120), "Old Sidon": (36560, 12230), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546), "Kassir Sweets": (37325.8, 11713.8)}
 # the coast is a picture of distances to the shore: its cells, and how far it knows them, in metres.
 CELL, KNOWN = 3, 63
 SEA_WEST, SEA_EAST = 13680, 10260

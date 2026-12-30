@@ -260,6 +260,15 @@ test("the boards of the shops hang on their own wall, read from the street and h
   expect(text.some((one) => /\d{4}/.test(one.replaceAll(" ", "")))).toBe(false);
 });
 
+test("a link to haj hafez street stops the car on it, with the block of flats ahead on the right", () => {
+  const [x, z, heading] = town.driveStarts["Haj Hafez Street"], [[, ring]] = outlines.filter(([one]) => one.name === "41");
+  expect(street([x, z])).toBeLessThan(-1);
+  const ahead = ring.map(([a, b]) => (a - x) * Math.sin(heading) - (b - z) * Math.cos(heading)), right = ring.map(([a, b]) => (a - x) * Math.cos(heading) + (b - z) * Math.sin(heading));
+  expect(Math.min(...ahead)).toBeGreaterThan(5);
+  expect(Math.min(...right)).toBeGreaterThan(2);
+  expect(Math.hypot(...[0, 1].map((k) => ring[0][k] - [x, z][k]))).toBeLessThan(45);
+});
+
 test("the ground, the cars and the trees of the quarter leave the streets and the houses free", () => {
   // a street that leads nowhere is cut straight at its end, and the ground goes on behind it.
   const tips = nearby.flatMap((one) => one.slice(0, 2).filter((tip) => nearby.every((other) => other === one || beside(tip, ...other) > 0.9)));
