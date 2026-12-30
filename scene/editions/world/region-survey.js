@@ -7,6 +7,15 @@ export const tile = 560;
 export const cell = (n) => Math.floor(n / tile);
 export const key = (i, j) => i * 4096 + j;
 
+// a street leans with the hillside that it runs on, and so does a road that is up to so many metres from the ground. from the
+// second number on it is level from one side to the other: a bridge high above a valley, and a tunnel behind its mouth. this says how
+// much of that a road has at a height. scene/editions/heights.mjs compares roads with the same rule.
+const leaning = { bridge: [7, 11], tunnel: [2.5, 6] };
+export function levelAt(high) {
+  const [from, to] = high < 0 ? leaning.tunnel : leaning.bridge;
+  return Math.max(0, Math.min(1, (Math.abs(high) - from) / (to - from)));
+}
+
 const text = new TextDecoder();
 // the heights come last, so a map without them reads as before.
 export const streams = ["name", "kind", "count", "south", "west", "souths", "wests", "houses", "highs"];
