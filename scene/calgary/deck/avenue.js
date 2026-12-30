@@ -235,9 +235,10 @@ export function avenue({ line, half, corners, strips, tubs, trees: mapped, bench
     dispose,
     update(p, hour, deadline) {
       const away = Math.hypot(p.x - middle.x, p.z - middle.z);
-      if (away > far + 300) return void ((group || steps || planted) && dispose());
+      // it stays a little longer when it is complete. half built it goes at once, so that nobody waits for it.
+      if (away > far + (group ? 300 : 0)) return void ((group || planted) && dispose());
       if (lights) lights.emissiveIntensity = 1.4 * sunlight(hour).lights;
-      if (group || away > far) return;
+      if (group) return;
       if (!planted) {
         planted = true;
         trees.plant(grove, mapped.map(([x, z, needles], k) => {

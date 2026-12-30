@@ -95,8 +95,9 @@ export function crossing({ at: [x, z], way: [dx, dz], long, arches, half, high, 
     dispose,
     update(p, hour, deadline) {
       const away = Math.hypot(p.x - x, p.z - z);
-      if (away > far + 300) return dispose();
-      if (group || away > far) return;
+      // it stays a little longer when it is complete. half built it goes at once, so that nobody waits for it.
+      if (away > far + (group ? 300 : 0)) return dispose();
+      if (group) return;
       steps ??= build();
       while (performance.now() < deadline) if (steps.next().done) break;
       if (!group) return;
