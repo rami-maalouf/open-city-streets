@@ -186,7 +186,16 @@ async function check(touch) {
     await tapPoint(19000, -30300);
     await page.locator(".map-selection").filter({ hasText: "No road nearby" }).waitFor();
     for (const op of ["teleport", "route", "trial"]) assert.ok(await control(op).isDisabled(), op);
+    const frame = await canvas.boundingBox();
+    const card = await page.locator(".map-selection").boundingBox();
+    const panel = await menu.boundingBox();
+    assert.deepEqual(await menu.locator(".map-selection button:visible").allInnerTexts(), ["Route", "Time trial", "Teleport"]);
+    assert.ok(card.x >= frame.x + frame.width || card.y >= frame.y + frame.height, "leave the whole map visible");
+    assert.ok(card.y + card.height <= panel.y + panel.height, "keep the pin controls inside the planner");
     await shot("lake-pin");
+    await press(button("events"));
+    assert.ok(await page.locator(".map-selection").isHidden());
+    assert.ok(await menu.locator(".event-rows").isVisible());
   }
   const guide = (text) => page.locator(".journey-guide").filter({ hasText: text }).waitFor();
   const moved = ([x, z]) => {
@@ -229,7 +238,7 @@ async function check(touch) {
     await tapPoint(uw[1], uw[2]);
     await menu.locator(".trip-destination strong").filter({ hasText: uw[0] }).waitFor();
     await press(button("events"));
-    if (!touch) await lake();
+    await lake();
     await choose(0);
     await shot("campus-map");
     if (!touch) {

@@ -82,7 +82,7 @@ function labelLimit(w, h, y) {
 
 // reserve labels before laying down street names and highway shields. the same
 // rectangles are the hit targets, even when the text falls left of its dot.
-export function destinations(ctx, { X, Y, w, h, scale }, places, selected, player, short, detail) {
+export function destinations(ctx, { X, Y, w, h, scale, pins = [] }, places, selected, player, short, detail) {
   const hits = [];
   const px = X(player.z), py = Y(player.x);
   ctx.save();
@@ -107,6 +107,7 @@ export function destinations(ctx, { X, Y, w, h, scale }, places, selected, playe
       if (left < 6 || left + length > limit || (left < 38 && y < 42)) return false;
       if (Math.abs(py - y) < 18 && px > left - 15 && px < left + length + 15) return false;
       const start = Math.min(x - 6, left - 4), end = Math.max(x + 6, left + length + 4);
+      if (pins.some((mark) => Math.abs(y - mark.y) < 19 && start < mark.end && end > mark.start)) return false;
       return !hits.some((mark) => Math.abs(y - mark.y) < (w < 500 ? 19 : 23) && start < mark.end && end > mark.start);
     });
     if (tx == null) continue;
@@ -123,10 +124,10 @@ export function drawDestinations(ctx, { w, h, scale }, hits, credit) {
   ctx.font = "600 12px system-ui";
   ctx.strokeStyle = "#07131f";
   ctx.lineJoin = "round";
-  function label(text, x, y) {
+  function label(text, x, y, width = w) {
     ctx.lineWidth = 4;
-    ctx.strokeText(text, x, y);
-    ctx.fillText(text, x, y);
+    ctx.strokeText(text, x, y, width);
+    ctx.fillText(text, x, y, width);
   }
   for (const { x, y, tx, active, here, label: name } of hits) {
     ctx.fillStyle = active ? "#78ffda" : "#fff3dc";
@@ -148,6 +149,7 @@ export function drawDestinations(ctx, { w, h, scale }, hits, credit) {
   ctx.fillRect(14, h - 12, units * scale, 2);
   ctx.textAlign = "right";
   ctx.font = "500 10px system-ui";
-  if (w > ctx.measureText(credit).width + 106) label(credit, w - 12, h - 14);
+  const room = w - Math.max(48, units * scale) - 36;
+  if (room > 0) label(credit, w - 12, h - 14, room);
   ctx.restore();
 }

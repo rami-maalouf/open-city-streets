@@ -31,7 +31,7 @@ export function mapExplorer(
       <button type="button" data-map="close" aria-label="Clear pin"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>`;
   view.append(tools);
-  const action = (name) => tools.querySelector('[data-map="' + name + '"]');
+  const actions = Object.fromEntries([...tools.querySelectorAll("[data-map]")].map((el) => [el.dataset.map, el]));
   const card = tools.querySelector(".map-selection");
   const chart = mapCamera(flightBounds, schedule);
   // the map of the land around the city may come later.
@@ -72,6 +72,10 @@ export function mapExplorer(
     if (!pin) return;
     pin = null;
     card.hidden = true;
+    if (planner && !airborne) {
+      planner.showPin(null);
+      tools.append(card);
+    }
     revision++;
     schedule();
   }
@@ -95,9 +99,9 @@ export function mapExplorer(
     if (!open) return;
     airborne = flying;
     camera = airborne ? chart : ground;
-    action("fit").title = planner && !flying ? "Fit the whole GTA (Shift+M)" : "Fit map";
-    action("region").hidden = !flying && (!!planner || !region);
-    action("region").querySelector("span").textContent = flying
+    actions.fit.title = planner && !flying ? "Fit the whole GTA (Shift+M)" : "Fit map";
+    actions.region.hidden = !flying && (!!planner || !region);
+    actions.region.querySelector("span").textContent = flying
       ? "Toronto streets"
       : place.city === "Beirut"
         ? "All Lebanon"
@@ -144,17 +148,21 @@ export function mapExplorer(
       : !road
         ? "Zoom in and pick a clear road"
         : (title && title !== road.name ? road.name + " · " : "") + distance(meters) + " away";
-    action("route").hidden = airborne;
-    action("route").disabled = !enabled || (!road && !title);
-    action("trial").hidden = airborne || !planner || !region;
-    action("trial").disabled = !enabled || !road || !!player.walking;
-    action("teleport").disabled = !enabled || !road;
+    actions.route.hidden = airborne;
+    actions.route.disabled = !enabled || (!road && !title);
+    actions.trial.hidden = airborne || !planner || !region;
+    actions.trial.disabled = !enabled || !road || !!player.walking;
+    actions.teleport.disabled = !enabled || !road;
     card.hidden = false;
-    // keep the arrival tip above the card when tapping near the bottom edge.
+    // the planner can host the pin without covering any of the map. this
+    // matters at full extent, where the camera cannot pan past the coast.
+    const docked = planner && !airborne;
+    if (docked) planner.showPin(card);
     const x = camera.X(target.z),
       y = camera.Y(target.x);
     const du = Math.max(20, Math.min(canvas.clientWidth - 20, x)) - x;
-    const dv = Math.max(42, Math.min(card.offsetTop - 12, y)) - y;
+    const limit = docked ? canvas.clientHeight - 36 : card.offsetTop - 12;
+    const dv = Math.max(42, Math.min(limit, y)) - y;
     if (du || dv) camera.move(1, undefined, undefined, du, dv);
     revision++;
     schedule();
@@ -216,7 +224,7 @@ export function mapExplorer(
     const { w, h, scale, X, Y } = viewport;
     const [n, e, s, wz] = bounds;
     const covered = detail && X(wz) <= 0 && X(e) >= w && Y(n) <= 0 && Y(s) >= h;
-    if (planner && !airborne) return planner.base(ctx, viewport, detail, covered);
+    if (planner && !airborne) return planner.base(ctx, viewport, detail, covered, pin?.target);
     if (!region || covered) return;
     region.drawBase(ctx, viewport);
     if (detail) return;
@@ -263,7 +271,7 @@ export function mapExplorer(
     region = land;
     pickRoad = land.pickRoad;
     if (planner) {
-      if (pin && !airborne) action("trial").hidden = false;
+      if (pin && !airborne) actions.trial.hidden = false;
       return planner.attach(land);
     }
     const wide = mapCamera(land.bounds, schedule), { x, z } = ground.point(canvas.clientWidth / 2, canvas.clientHeight / 2);
@@ -272,7 +280,7 @@ export function mapExplorer(
     if (camera === ground) camera = wide;
     ground = wide;
     revision++;
-    action("region").hidden = tools.hidden;
+    actions.region.hidden = tools.hidden;
     schedule();
   }
   return {
