@@ -1,0 +1,58 @@
+{
+  "model": "cn-tower.glb",
+  "sha256": "367779022662f3dd06e05289f669237d358caed11d10cb711a6f395c33c0a591",
+  "name": "CN Tower",
+  "anchor": {
+    "latitude": 43.642587288,
+    "longitude": -79.387088117,
+    "crs": "EPSG:4326",
+    "point": "Tower axis at ground level",
+    "altitude": null
+  },
+  "axes": {
+    "x": "east",
+    "y": "up",
+    "z": "south",
+    "units": "metres"
+  },
+  "bakedRotationFromGameDegreesCCW": 5.3945,
+  "boundsMetres": {
+    "min": [
+      -29.068023681640625,
+      -0.1072077676653862,
+      -29.068008422851562
+    ],
+    "max": [
+      29.068023681640625,
+      553.3300170898438,
+      29.068008422851562
+    ]
+  },
+  "sources": {
+    "repository": "https://github.com/rami-maalouf/open-city-streets",
+    "files": [
+      "scene/toronto.json",
+      "scene/cn_tower.py",
+      "deck/cn-tower.js",
+      "deck/surfaces.js"
+    ],
+    "osm": "https://www.openstreetmap.org/way/32742038",
+    "overture": {
+      "theme": "buildings",
+      "type": "building",
+      "id": "f8848705-3eb8-47b3-b30e-52f44e9d1195",
+      "release": "2026-12-16.0",
+      "osmRecord": "w32742038@46"
+    }
+  },
+  "mapped": "Tripod aligned with the six outer corners of the OSM footprint. The model has its own axis and 553.33 m profile.",
+  "modeled": "Tripod, observation decks, entrance canopy, mast, beacons and daytime finishes.",
+  "license": {
+    "model": null,
+    "status": "Local evaluation only. No standalone model license selected.",
+    "mapData": "ODbL-1.0",
+    "mapLicenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "notices": "https://github.com/rami-maalouf/open-city-streets/blob/main/NOTICES.md"
+  }
+}

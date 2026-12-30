@@ -1,7 +1,7 @@
 [data-testid="world"][data-watercraft] {
   & > :is(button, [data-testid="dashboard"]),
   & .road-view > :is(.quick-menu, .places, .atlas, .racing, .city-series, .road-help, .tach, .notice,
-    .transit, .car-radio, .vehicle-choice, .events, .guide, .timing),
+    .transit, .car-radio, .radio-screen, .vehicle-choice, .events, .guide, .timing),
   & .road-view .tools :is(.connect-pad, .look),
   & .helm [hidden] {
     display: none !important;
@@ -71,7 +71,7 @@
   & .pilotage svg {
     width: 34px;
     height: 34px;
-    fill: #89fcdc;
+    fill: var(--mint);
   }
   & .pilotage strong {
     display: block;
@@ -102,13 +102,12 @@
   }
   & .helm :is(.disembark, .cruise[aria-pressed="true"]) {
     color: #082635;
-    background: #86f5d8 !important;
+    background: var(--mint) !important;
   }
   & .harbour-chart {
     width: 186px;
     bottom: 28px;
     left: var(--hud-left);
-    border: 1px solid #c2dafa88;
   }
   & .harbour-chart canvas {
     height: auto;
@@ -119,8 +118,11 @@
     padding: 12px 18px;
   }
   & .helm-guide b {
-    color: #88f8dd;
-    margin: 0 3px 0 14px;
+    font: 600 11px/1.5 system-ui;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #ffffff23;
+    margin: 0 5px 0 14px;
   }
   & .helm-guide b:first-child {
     margin-left: 0;
@@ -213,11 +215,11 @@
     & .boat-stick span {
       display: grid;
       place-items: center;
-      background: #76e3d94d;
+      background: color-mix(in srgb, var(--mint) 30%, transparent);
       width: 50px;
       height: 50px;
       border-radius: 50%;
-      border: 1px solid #8ef9e791;
+      border: 1px solid color-mix(in srgb, var(--mint) 57%, transparent);
     }
     & .boat-stick::before, & .boat-stick::after {
       position: absolute;

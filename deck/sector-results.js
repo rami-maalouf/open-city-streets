@@ -1,16 +1,24 @@
 import { clock } from "./sprint.js";
 import { place } from "./location.js";
+import { progress } from "./progress.js";
+
+function valid(prior, count) {
+  return Array.isArray(prior) && prior.length === count && prior.every(t => Number.isSafeInteger(t) && t > 0);
+}
+
+export function bestSectors(prior, current) {
+  return valid(prior, current.length) ? current.map((time, i) => Math.min(time, prior[i])) : current;
+}
 
 // use gate-to-gate durations from completed attempts only. the ghost and the
 // best collection of sectors can belong to entirely different runs.
 export function sectors(splits, prior) {
   const durations = splits.map((tick, i) => tick - (splits[i - 1] ?? 0));
-  const valid = Array.isArray(prior) && prior.length === durations.length &&
-    prior.every(t => Number.isSafeInteger(t) && t > 0);
+  const compare = valid(prior, durations.length);
   const rows = durations.map((time, i) => ({
     time,
-    best: valid ? Math.min(time, prior[i]) : time,
-    delta: valid ? time - prior[i] : null,
+    best: compare ? Math.min(time, prior[i]) : time,
+    delta: compare ? time - prior[i] : null,
   }));
   let loss = 0, index = -1;
   rows.forEach(({delta}, i) => {
@@ -45,11 +53,11 @@ export function trialResults(ui, retry, leave, poster) {
     const { route, id, name } = race.course;
     const key = [place.key, "sectors-v1", id, route.gates.join(","), car, weather].join("/");
     let prior = memory.get(key);
-    try { prior ??= JSON.parse(localStorage.getItem(key)); } catch {}
+    try { prior ??= JSON.parse(progress.getItem(key)); } catch {}
     const {rows, total, index, loss} = sectors(race.splits, prior);
     const bests = rows.map(row => row.best);
     memory.set(key, bests);
-    try { localStorage.setItem(key, JSON.stringify(bests)); } catch {}
+    try { progress.setItem(key, JSON.stringify(bests), bestSectors); } catch {}
     const label = i => (i === 0 ? "Start" : i) + " → " + (i === rows.length-1 ? "Finish" : i+1);
     el(".trial-caption").textContent = name + (race.record ? " · Personal best" : " · Finished");
     el("h2").textContent = clock(race.elapsed);

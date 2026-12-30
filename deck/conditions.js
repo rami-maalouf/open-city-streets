@@ -60,6 +60,7 @@ export function cityConditions(view, { schedule, signal }) {
   let option = "clear",
     kind = "clear",
     wind = null,
+    windSpeed = null,
     cold = false,
     planes = false,
     pending,
@@ -85,6 +86,7 @@ export function cityConditions(view, { schedule, signal }) {
     const temperature = observation?.temperature_2m;
     cold = next === "snow" || temperature <= 6;
     wind = streetWind(observation);
+    windSpeed = wind && observation.wind_speed_10m;
     view.dataset.weather = kind;
     reading.textContent =
       temperature == null ? title(kind) : Math.round(temperature) + " °C · " + title(kind);
@@ -157,7 +159,7 @@ export function cityConditions(view, { schedule, signal }) {
   }
   function air() {
     airButton.setAttribute("aria-pressed", String(planes));
-    notify(planes ? "Fly to connect" : "Simulated");
+    notify(!planes ? "Simulated" : place.regional ? "Fly to connect" : "Connecting");
     schedule();
   }
   for (const b of buttons)
@@ -212,6 +214,10 @@ export function cityConditions(view, { schedule, signal }) {
     },
     get wind() {
       return wind;
+    },
+    // what the weather station measures, in kilometres per hour, or null.
+    get windSpeed() {
+      return windSpeed;
     },
     get planes() {
       return planes;

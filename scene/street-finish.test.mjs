@@ -3,8 +3,10 @@ import { ShaderLib } from "three";
 import { createLife } from "../deck/life.js";
 import * as T from "../deck/three.js";
 import { citySurfaces } from "../deck/surfaces.js";
-import { kinds, streets, underShoe } from "../deck/street-finish.js";
+import { kinds, regionStreets, streets, underShoe } from "../deck/street-finish.js";
+import { mirrorLook, roadLook } from "../deck/street-look.js";
 import { byCell, roadRows } from "../deck/street-map.js";
+import { cities } from "../deck/street-surface.js";
 import { createWeather } from "../deck/weather.js";
 
 function compile(material) {
@@ -12,6 +14,13 @@ function compile(material) {
   material.onBeforeCompile(shader);
   return shader;
 }
+
+test("two-way streets have one yellow centreline in Toronto and a pair in New York, including in mirrors", () => {
+  for (const look of [roadLook, mirrorLook]) {
+    expect(look(cities["toronto-drive"])).toMatch(/if \(both\) \w+ = stripe\(street\.aside, /);
+    expect(look(cities["midtown-drive"])).toMatch(/if \(both\) \w+ = stripe\(abs\(street\.aside\) - \.11, /);
+  }
+});
 
 test("one shader draws the road and one the pavement, and both keep their coat of snow", () => {
   const scene = new T.Scene();
@@ -86,6 +95,8 @@ test("shop displays move behind fixed frames while the original sign atlas stays
 test("a shoe finds stone on the road, metal on a grate and grass beside the paving", () => {
   const cells = byCell(roadRows([{ points: [[20, 60], [480, 60]], width: 14 }], kinds()));
   const life = createLife(), laying = streets({ has: () => true, roads: (i, j) => cells.get(i + "," + j) ?? [], tracks: () => [] }, life);
+  // another test may have left its streets in the table.
+  regionStreets(null);
   while (laying(250, 60));
   // the paving ends sixteen metres from the middle of the road.
   const shoe = underShoe((x, z) => (Math.abs(z - 60) < 16 ? 0.14 : 0));

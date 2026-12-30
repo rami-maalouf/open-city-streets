@@ -1,0 +1,58 @@
+{
+  "model": "union-station.glb",
+  "sha256": "8a9e7c8ffff89dcc40a6f671471166a68a702899d7a978bc2470a6898e07a08f",
+  "name": "Union Station",
+  "anchor": {
+    "latitude": 43.644735968,
+    "longitude": -79.380510732,
+    "crs": "EPSG:4326",
+    "point": "Centroid of the mapped building at ground level",
+    "altitude": null
+  },
+  "axes": {
+    "x": "east",
+    "y": "up",
+    "z": "south",
+    "units": "metres"
+  },
+  "bakedRotationFromGameDegreesCCW": 0,
+  "boundsMetres": {
+    "min": [
+      -173.0589599609375,
+      0,
+      -110.78070068359375
+    ],
+    "max": [
+      194.8768310546875,
+      23.619998931884766,
+      115.11614990234375
+    ]
+  },
+  "sources": {
+    "repository": "https://github.com/rami-maalouf/open-city-streets",
+    "files": [
+      "scene/toronto.json",
+      "scene/union_station.py",
+      "deck/union-station.js",
+      "deck/surfaces.js"
+    ],
+    "osm": "https://www.openstreetmap.org/way/14744491",
+    "overture": {
+      "theme": "buildings",
+      "type": "building",
+      "id": "6ae45adc-0b3c-466d-8e28-06f908fc466a",
+      "release": "2026-12-16.0",
+      "osmRecord": "w14744491@39"
+    }
+  },
+  "mapped": "OSM building outline, simplified and clipped for street clearance.",
+  "modeled": "Heights, Great Hall exterior, portico, windows, doors, lettering and banners. No interior or tracks.",
+  "license": {
+    "model": null,
+    "status": "Local evaluation only. No standalone model license selected.",
+    "mapData": "ODbL-1.0",
+    "mapLicenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "notices": "https://github.com/rami-maalouf/open-city-streets/blob/main/NOTICES.md"
+  }
+}

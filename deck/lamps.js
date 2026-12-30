@@ -37,6 +37,11 @@ export function lampField() {
       cells.set(cellNumber(x, z), rows);
       this.version++;
     },
+    // a bridge stays in the scene when the streets below it unload.
+    addFixed(rows) {
+      cells.set(rows, rows);
+      this.version++;
+    },
     remove(x, z) {
       if (cells.delete(cellNumber(x, z))) this.version++;
     },

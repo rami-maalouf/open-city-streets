@@ -1,5 +1,5 @@
 import { audioSettings, createRadio } from "./radio.js";
-import { streetAudio } from "./street-audio.js";
+import { playReply, streetAudio } from "./street-audio.js";
 import { airframeAudio } from "./airframe-audio.js";
 import { flightMix } from "./flight-audio.js";
 import { wheelAudio } from "./wheel-audio.js";
@@ -17,6 +17,7 @@ export function createAudio(button, signal) {
   let audio,
     ready,
     master,
+    world,
     output,
     motor,
     exhaust,
@@ -54,6 +55,7 @@ export function createAudio(button, signal) {
     lastShift = -1,
     nextFoot = 0,
     left = false,
+    trodden = 0,
     footing = () => "stone",
     lastHorn = -1;
   const inCar = (p) => p && !p.walking && p.verticalSpeed === undefined && !p.kind;
@@ -85,11 +87,14 @@ export function createAudio(button, signal) {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.12;
     master.connect(limiter).connect(audio.destination);
+    // everything of the game itself. it steps back while another player speaks.
+    world = audio.createGain();
+    world.connect(master);
     output = audio.createGain();
     output.gain.value = 0;
-    output.connect(master);
+    output.connect(world);
     ambience = streetAudio(audio, output, signal);
-    radio.connect(audio, master);
+    radio.connect(audio, world);
     audio.addEventListener("statechange", reflect, { signal });
     const gain = (target = output) => {
       const node = audio.createGain();
@@ -221,6 +226,28 @@ export function createAudio(button, signal) {
     param.linearRampToValueAtTime(level, now + 0.008);
     param.exponentialRampToValueAtTime(0.0001, now + duration);
   }
+  function footfall(ground, now, wet) {
+    left = !left;
+    const { heel, loose, fade, ring } = soles[ground];
+    pulse(shoe, heel * (left ? 0.23 : 0.19), 0.13);
+    pulse(grit, loose * (wet ? 1.7 : 1) * (left ? 0.023 : 0.019), fade);
+    tone(left ? 94 : 87, 0.032 * heel, now, 0.12);
+    for (const hertz of ring) tone(left ? hertz : hertz * 1.06, 0.014, now, 0.16);
+  }
+  // high on the tower there is only the wind, which gets louder for a head that leans into it, and steel under the shoes.
+  function aloft(p, now) {
+    previous = null;
+    const gust = 0.5 + 0.3 * Math.sin(p.time * 0.41) + 0.2 * Math.sin(p.time * 1.13 + 2);
+    engine.gain.setTargetAtTime(0, now, 0.05);
+    tyres.setTargetAtTime(0, now, 0.04);
+    road.setTargetAtTime(0.05 + 0.06 * gust + 0.05 * p.lean, now, 0.35);
+    intake.setTargetAtTime(0.02 + 0.07 * gust * (0.4 + p.lean), now, 0.3);
+    rumble.setTargetAtTime(0.03 + 0.05 * gust, now, 0.4);
+    // a new visit counts its steps from nought again.
+    if (p.steps < trodden) trodden = 0;
+    if (p.steps > trodden) footfall("metal", now);
+    trodden = p.steps;
+  }
   function motion(p, now, speed) {
     if (previous && previous.verticalSpeed === undefined && previous.walking !== p.walking) {
       pulse(shoe, 0.86, 0.18);
@@ -228,13 +255,8 @@ export function createAudio(button, signal) {
       tone(99, 0.09, now + 0.06, 0.24, "triangle");
       tone(380, 0.026, now + 0.06, 0.1);
     } else if (p.walking && speed > 0.35 && now >= nextFoot) {
-      left = !left;
       nextFoot = now + Math.max(0.24, Math.min(0.52, 0.82 / speed));
-      const { heel, loose, fade, ring } = soles[footing(p)];
-      pulse(shoe, heel * (left ? 0.23 : 0.19), 0.13);
-      pulse(grit, loose * (p.sky === "rain" ? 1.7 : 1) * (left ? 0.023 : 0.019), fade);
-      tone(left ? 94 : 87, 0.032 * heel, now, 0.12);
-      for (const hertz of ring) tone(left ? hertz : hertz * 1.06, 0.014, now, 0.16);
+      footfall(footing(p), now, p.sky === "rain");
     } else if (inCar(previous) && previous.gear > 0 && p.gear > 0 && previous.gear !== p.gear && speed > 3) {
       if (p.gear > previous.gear) lastShift = now;
       pulse(shoe, 0.3, 0.11);
@@ -298,6 +320,7 @@ export function createAudio(button, signal) {
     }
     if (!audio || !settings.enabled || paused || document.hidden) return;
     const now = audio.currentTime;
+    if (p.kind === "tower") return aloft(p, now);
     if (p.kind) {
       // reuse the engine and noise bands so leaving the harbour leaves no audio graph behind.
       previous = null;
@@ -423,6 +446,17 @@ export function createAudio(button, signal) {
     source.start(start);
     source.stop(start + duration + 0.02);
   }
+  // the voices of other players join after the sound of the game.
+  function voices() {
+    enable();
+    return audio && { audio, voices: master, game: world.gain };
+  }
+  // safari has one mode for a page that plays, and another for a page that also records.
+  function recording(on) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = on ? "play-and-record" : "playback";
+    } catch {}
+  }
   function countdown(go) {
     if (!settings.enabled || !audio) return;
     tone(go ? 1050 : 525, 0.057, audio.currentTime, go ? 0.55 : 0.18);
@@ -500,6 +534,11 @@ export function createAudio(button, signal) {
     reversing,
     rail,
     street,
+    speak(clip, delay) {
+      if (!settings.enabled || !settings.effects || paused || document.hidden) return;
+      activate();
+      if (audio) return playReply(audio, output, clip, delay);
+    },
     wheels,
     parts,
     // look says what the walker stands on.
@@ -508,6 +547,8 @@ export function createAudio(button, signal) {
     },
     leaveStreet,
     setPaused,
+    voices,
+    recording,
     radio,
     get effectsLevel() {
       return settings.enabled && !paused && audio?.state === "running" ? settings.effects : 0;

@@ -23,10 +23,11 @@ export function drawn(root) {
 }
 
 export async function flightModels() {
-  const [{ createAircraft, prepareAircraft }, { createLiveAir }] = await Promise.all([
+  const [{ createAircraft, prepareAircraft, createTrafficAircraft }, { createLiveAir }] = await Promise.all([
     import("./aircraft.js"), import("./live-air.js"),
   ]);
-  return { createAircraft, prepareAircraft, createLiveAir };
+  const flown = { build: createTrafficAircraft, staged: " · simulated" };
+  return { createAircraft, prepareAircraft, createLiveAir: (...place) => createLiveAir(...place, flown) };
 }
 
 async function toronto(signal) {
@@ -68,6 +69,7 @@ export function torontoAir({ signal, renderer, send, attach, chart, releaseChart
     words: (why) => why === "island"
       ? ["Crossing to Centre Island", "Loading the harbour and islands…"]
       : why === "arrival" ? ["Walking to the runway", "Loading the island airport…"]
+      : why === "tower" ? ["Riding up the CN Tower", "Loading the city and the lake…"]
       : ["Preparing your flight", "Loading Toronto and both airports…"],
     here() {
       keep();
@@ -173,7 +175,7 @@ export function aerialScenery({ signal, pause, scenery, resume, leave }) {
     dialog?.remove();
   }, { once: true });
 
-  // why somebody needs it: "flight", "arrival" of one to watch, "island", "outside" of the district or the "atlas". without a reason the
+  // why somebody needs it: "flight", "arrival" of one to watch, "island", "tower", "outside" of the district or the "atlas". without a reason the
   // player is on the street again, and only the atlas is wanted there.
   return (why) => {
     if (!why) {

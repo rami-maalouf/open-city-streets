@@ -446,6 +446,12 @@ fn inside(p: Vec2) -> bool {
     (north..south).contains(&p.x) && (east..west).contains(&p.y)
 }
 
+// where a plane is and how high, while somebody flies.
+pub(super) fn aloft(w: &World) -> Option<(Vec2, f32)> {
+    let flight = w.resource::<Flight>();
+    flight.active.then_some((flight.position, flight.altitude))
+}
+
 // the parts of the map that the page should send now, on the ground and for a plane.
 pub(super) fn wanted(w: &World) -> [String; 3] {
     let driver = w.resource::<super::Driver>();
@@ -453,19 +459,19 @@ pub(super) fn wanted(w: &World) -> [String; 3] {
     let journey = w.resource::<Journey>();
     // the player goes on while a journey waits.
     let ground = &driver.ground;
-    let [mut streets, mut roofs, mut land] = if flight.active {
+    let [mut streets, mut roofs, mut region] = if flight.active {
         let (p, height) = (flight.position, flight.altitude);
         [
             Vec::new(),
             ground.roofs_ahead(p, height),
-            ground.land_ahead(p, Some(height)),
+            ground.region_ahead(p, Some(height)),
         ]
     } else {
         let p = driver.position;
         [
             ground.streets_ahead(p),
             Vec::new(),
-            ground.land_ahead(p, None),
+            ground.region_ahead(p, None),
         ]
     };
     if let Some(goal) = journey.goal {
@@ -474,9 +480,9 @@ pub(super) fn wanted(w: &World) -> [String; 3] {
         } else {
             streets.extend(ground.streets_ahead(goal));
         }
-        land.extend(ground.land_ahead(goal, journey.aloft.then_some(0.)));
+        region.extend(ground.region_ahead(goal, journey.aloft.then_some(0.)));
     }
-    [streets, roofs, land].map(super::ground::names)
+    [streets, roofs, region].map(super::ground::names)
 }
 
 // whether the map of the place where a journey ends is still missing, and that place.
@@ -533,12 +539,11 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             Flight::spawn(false, base(false))
         }
         ("drive", &[x, z, h, ref layer @ ..]) if !location::REGIONAL => {
-            // the gardiner crosses street-level roads. only an explicit
+            // the expressways cross street-level roads. only an explicit
             // carriageway selection can place the car on its raised deck.
             let highway = match layer {
-                [] | [0.] => 0,
-                [1.] => 1,
-                [2.] => 2,
+                [] => 0,
+                [id] if f32::from(*id as u8) == *id => *id as u8,
                 _ => return false,
             };
             let point = Vec2::new(x, z);
@@ -683,8 +688,8 @@ pub(super) fn tick(
             return true;
         }
         let mut drive = controls.axes(input.stick("yoke"));
-        let throttle_key =
-            u8::from(input.held("throttle_up")) as f32 - u8::from(input.held("throttle_down")) as f32;
+        let throttle_key = u8::from(input.held("throttle_up")) as f32
+            - u8::from(input.held("throttle_down")) as f32;
         if throttle_key != 0. {
             drive.y = throttle_key;
         }
@@ -699,8 +704,8 @@ pub(super) fn tick(
         } else {
             controls.pitch
         };
-        let rudder =
-            u8::from(input.held("rudder_right")) as f32 - u8::from(input.held("rudder_left")) as f32;
+        let rudder = u8::from(input.held("rudder_right")) as f32
+            - u8::from(input.held("rudder_left")) as f32;
         let level = input.held("level") || input.pressed("level");
         let handling = Handling::read(handling_raw);
         let turb = weather_turbulence(weather);
@@ -892,7 +897,10 @@ impl Flight {
     }
 
     fn track_forward(&self) -> Vec2 {
-        Vec2::new(math::sin(self.track_heading), -math::cos(self.track_heading))
+        Vec2::new(
+            math::sin(self.track_heading),
+            -math::cos(self.track_heading),
+        )
     }
 
     fn crash(&mut self) {
@@ -1063,10 +1071,8 @@ impl Flight {
         } else {
             weather_turb * model.turbulence * alt_fade
         };
-        let roll_gust =
-            sample_turbulence(self.flight_time * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turb;
-        let pitch_gust =
-            sample_turbulence(self.flight_time * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turb;
+        let roll_gust = sample_turbulence(self.flight_time * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turb;
+        let pitch_gust = sample_turbulence(self.flight_time * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turb;
 
         // lateral control: 120 Hz substepped AttitudeAxis + coordinated turn + rudder slip.
         let autopilot_bank = if stalled {
@@ -1144,11 +1150,7 @@ impl Flight {
                     -GLIDE + 0.035 * flare
                 };
                 let climb = target_path.min(((CEILING - self.altitude) * 0.003).max(0.));
-                let attitude = if glide {
-                    0.025 + 0.055 * flare
-                } else {
-                    climb
-                };
+                let attitude = if glide { 0.025 + 0.055 * flare } else { climb };
                 let desired_vy = self.speed * math::sin(climb) - if stalled { 3.5 } else { 0. };
                 let vs_lambda = if glide {
                     model.response
@@ -1224,8 +1226,7 @@ impl Flight {
             self.speed += correction.clamp(-model.decel * dt, model.power * dt);
         } else {
             let fraction = self.speed / model.cruise;
-            let drag =
-                0.40 + (model.power - 0.40) * fraction * fraction + (load_factor - 1.) * 1.4;
+            let drag = 0.40 + (model.power - 0.40) * fraction * fraction + (load_factor - 1.) * 1.4;
             let acceleration = model.power * self.throttle
                 - drag
                 - 6.2 * self.vertical / self.speed.max(model.stall * 0.7);

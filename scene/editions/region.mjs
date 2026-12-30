@@ -178,6 +178,7 @@ pub static LAND_START: &[u8] = include_bytes!("land-start.bin");
 #[cfg(not(target_arch = "wasm32"))]
 pub static LAND: &[u8] = include_bytes!("land.bin");
 pub const REGIONAL: bool = true;
+pub const DRIVING_BOUNDS: [f32; 4] = super::airports::BOUNDS;
 pub const FLIGHT: bool = true;
 pub const RUNWAY_PAIRS: &[[u8;2]] = &${JSON.stringify(Object.values(runwayPairs))};
 pub const SCENIC_APPROACHES: &[(u8,f32)] = &[${scenicApproaches.map(([strip, lead]) => `(${strip}, ${fixed(lead)})`).join(", ")}];

@@ -168,7 +168,7 @@ export async function loadWorld(signal, pace) {
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
       // a square of the land as the simulation asks for it.
-      async land(i, j) {
+      async cell(i, j) {
         squares ??= regionGround(data, height, roads.chunks);
         await strips.ready(...squares.needs(j));
         return inText(squares.square(i, j));

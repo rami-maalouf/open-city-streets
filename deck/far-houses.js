@@ -32,15 +32,29 @@ function shell() {
 
 const within = ([low, high], value) => value >= low && value < high;
 
-// the look of a house as a row of the table of buildings. scene/architecture.py has the same rules.
-function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at) {
+function dieAt(x, z) {
   const seed = (Math.imul(Math.round(x), 0x9e3779b1) ^ Math.imul(Math.round(z), 0x85ebca77)) >>> 0;
-  const die = (k) => dice(k, 0, seed) / 2 ** 32, pick = (list, k) => list[Math.floor(die(k) * list.length)];
+  return (k) => dice(k, 0, seed) / 2 ** 32;
+}
+
+function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at) {
+  const die = dieAt(x, z);
   const fits = styles.filter((s) => within(s.high, high) && within(s.wide, long * wide) && within(s.over, ground));
   let left = die(0) * fits.reduce((sum, s) => sum + s.often, 0);
   const style = fits.find((s) => (left -= s.often) < 0) ?? styles[0];
   const slopes = style.roof && high < 22 && wide < 26;
   const climb = slopes ? Math.min(wide * (0.3 + 0.12 * die(1)), high * 0.45) : 0, top = high - climb;
+  spots.set([long, wide, top, style.roof === 1 ? -climb : climb], at * 8 + 4);
+  codes.set(row(style, trades, top, die), at * 4);
+}
+
+// the same four words dress a whole box or a surveyed facade with its own outline.
+export function wallRow(style, trades, x, z, top) {
+  return row(style, trades, top, dieAt(x, z));
+}
+
+function row(style, trades, top, die) {
+  const pick = (list, k) => list[Math.floor(die(k) * list.length)];
   // whole floors fill the height between the foot and the crown.
   const crown = top > 7 ? style.crown : 0.4, room = top - crown;
   let count = Math.max(0, Math.round((room - Math.min(style.ground, room)) / style.floor));
@@ -48,14 +62,13 @@ function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at)
   const fifths = Math.min(63, Math.round(5 * Math.max(2.4, foot)));
   const step = count ? Math.min(255, Math.max(20, Math.floor(((room - fifths / 5) / count - 2) / 0.02))) : 55;
   count = Math.max(0, Math.floor((room - fifths / 5) / (2 + step * 0.02) + 0.02));
-  spots.set([long, wide, top, style.roof === 1 ? -climb : climb], at * 8 + 4);
   const dirt = Math.min(7, Math.max(0, style.dirt + Math.floor(die(2) * 3) - 1));
-  codes.set([
+  return [
     style.style | Math.floor(die(3) * 512) << 7 | pick(style.walls, 4) << 16,
     pick(style.trims, 5) | Math.min(8191, Math.round(top * 10)) << 16 | dirt << 29,
     pick(style.accents, 6) | Math.min(255, count) << 16 | fifths << 26,
     pick(style.roofs, 7) | (trades ? style.shops : style.street) << 16 | step << 20 | Math.floor(die(8) * 8) << 28 | style.ends << 31,
-  ], at * 4);
+  ];
 }
 
 // raise makes the houses of one neighbourhood as one mesh. a row holds x, z, width, depth, height

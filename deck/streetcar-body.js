@@ -489,20 +489,21 @@ export function buildStreetcarBody() {
       }
   }
   function pantograph() {
-    // sprung single-arm collector with two carbon contact bars.
+    // the collector sits on the second section with its elbow towards the cab (-z).
+    const elbow = -5.318, head = -3.691;
     for (const s of [-1, 1]) {
-      box(anthracite, 0.46 * s, 3.731, 3.79, 0.115, 0.19, 0.951);
-      rod(tread, [0.434 * s, 3.779, 3.55], [0.294 * s, 4.596, 5.316], 0.049);
-      rod(metal, [0.339 * s, 3.87, 3.63], [0.266 * s, 4.48, 4.87], 0.021);
-      rod(anthracite, [0.295 * s, 4.591, 5.318], [0.434 * s, 5.447, 3.724], 0.034);
-      rod(metal, [0.286 * s, 4.57, 5.103], [0.434 * s, 5.435, 3.604], 0.018);
-      box(tread, 0.437 * s, 5.474, 3.684, 0.049, 0.077, 0.484);
-      const z = 3.691 + s * 0.196;
+      box(anthracite, 0.46 * s, 3.731, -3.79, 0.115, 0.19, 0.951);
+      rod(tread, [0.434 * s, 3.779, -3.55], [0.294 * s, 4.596, elbow], 0.049);
+      rod(metal, [0.339 * s, 3.87, -3.63], [0.266 * s, 4.48, -4.87], 0.021);
+      rod(anthracite, [0.295 * s, 4.591, elbow], [0.434 * s, 5.447, -3.724], 0.034);
+      rod(metal, [0.286 * s, 4.57, -5.103], [0.434 * s, 5.435, -3.604], 0.018);
+      box(tread, 0.437 * s, 5.474, -3.684, 0.049, 0.077, 0.484);
+      const z = head + s * 0.196;
       box(tread, 0, 5.566, z, 1.45, 0.068, 0.053);
       for (const d of [-1, 1]) rod(metal, [0.724 * d, 5.56, z], [0.943 * d, 5.422, z], 0.02);
     }
-    rod(anthracite, [-0.35, 4.599, 5.318], [0.35, 4.599, 5.318], 0.057);
-    box(metal, 0, 5.435, 3.691, 0.97, 0.042, 0.041);
+    rod(anthracite, [-0.35, 4.599, elbow], [0.35, 4.599, elbow], 0.057);
+    box(metal, 0, 5.435, head, 0.97, 0.042, 0.041);
   }
 
   for (const end of [-1, 1]) nose(end);

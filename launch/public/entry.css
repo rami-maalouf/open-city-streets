@@ -175,19 +175,21 @@ body:has(#licence[open]){overflow:hidden}
 #spawn small{display:block;color:#bdc7df;font-size:12px;font-weight:600}
 #spawn strong{display:block;font-size:17px;line-height:1.2;letter-spacing:-.015em}
 .change-start{margin-left:auto;color:var(--gold);font-size:14px;font-weight:670}
-#spawn:hover,#start-list button:hover{border-color:var(--gold)}
+#spawn:hover{border-color:var(--gold)}
+#start-list button[aria-pressed=false]:hover{background:#29365c;border-color:#8996bd}
 #start-picker{
   color:var(--cream);background:#10152c;padding:0;border:1px solid #ffffff35;border-radius:20px;
-  width:min(810px,94vw);max-width:none;max-height:90svh;overscroll-behavior:contain;
+  width:min(94vw,clamp(760px,104svh,920px));max-width:none;max-height:90svh;overscroll-behavior:contain;
 }
 #start-picker::backdrop{background:#04081bd9}
 #start-picker header{
   display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:1;
   padding:14px 16px 10px 24px;background:#10152c;
 }
-#start-heading{margin:0;font-size:24px;letter-spacing:-.03em;text-align:left}
+#start-heading{margin:0;font-size:24px;letter-spacing:-.03em;text-align:left;text-wrap:balance}
 #start-close{flex:none;width:44px;height:44px;font-size:30px;border-radius:50%;background:#ffffff10}
-#start-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:6px 24px 24px}
+#start-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:6px 24px 12px}
+.start-credit{display:block;width:fit-content;margin:0 auto 14px;font-size:12px;color:#bdc7df;text-underline-offset:3px}
 #start-list button{
   position:relative;overflow:hidden;border:2px solid transparent;border-radius:12px;
   background:#1d2645;display:flex;flex-direction:column;text-align:left;padding-bottom:12px;
@@ -199,16 +201,21 @@ body:has(#licence[open]){overflow:hidden}
   content:"✓";position:absolute;top:8px;right:8px;display:grid;place-items:center;
   width:25px;height:25px;border-radius:50%;background:var(--gold);color:#10152c;font-weight:850;
 }
-#start-list img{width:100%;height:clamp(76px,14svh,140px);object-fit:cover}
+/* share the dialog's 90svh between three rows, allowing for the header, captions and credit. */
+#start-list img{width:100%;aspect-ratio:1.92;max-height:clamp(104px,30svh - 116px,150px);object-fit:cover}
 #start-list strong,#start-list small{padding:0 12px}
 #start-list strong{font-size:16px;margin-top:10px;letter-spacing:-.02em;line-height:1.2}
 #start-list small{color:#cad1e6;margin-top:4px;font-size:13px}
 #start-list button:not(:has(img)){grid-column:1/-1;padding-right:40px}
+@media(min-width:671px) and (max-height:745px){
+  #start-list button{padding-bottom:9px}
+  #start-list strong{margin-top:7px}
+}
 @media(max-width:670px){
   #start-picker header{padding:10px 10px 6px 15px}
   #start-heading{font-size:19px}
   #start-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:6px 12px 12px}
-  #start-list img{height:clamp(68px,20vw,104px)}
+  #start-list img{height:clamp(68px,min(20vw,9svh),104px)}
   #start-list button{padding-bottom:9px}
   #start-list button:first-child:has(img){
     grid-column:1/-1;display:grid;grid-template-columns:39% 1fr;align-items:center;padding:0;
@@ -345,12 +352,26 @@ main:has(#destination:not([hidden])) .support,
 #destination h2{font-size:clamp(34px,3.65vw,54px);margin-bottom:6px;text-wrap:balance}
 #destination p,#notify-detail{font-size:15px;color:#c5c9df;overflow-wrap:anywhere}
 #destination strong{font-weight:680;color:var(--cream)}
-#destination:not([hidden]) ~ nav #drive{
+#member:has(#guest-save:not([hidden]),#destination:not([hidden])) #drive{
   background:var(--gold);color:var(--night);border-color:var(--gold);box-shadow:0 4px 0 #a76527
 }
-#destination:not([hidden]) ~ nav #drive:is(:hover,:focus-visible){background:#ffdd76}
-#destination:not([hidden]) ~ nav #drive :is(svg,small){color:#1c2136}
-#destination:not([hidden]) ~ nav #drive:after{border-color:currentColor}
+#member:has(#guest-save:not([hidden]),#destination:not([hidden])) #drive:is(:hover,:focus-visible){background:#ffdd76}
+#member:has(#guest-save:not([hidden]),#destination:not([hidden])) #drive :is(svg,small){color:#1c2136}
+#member:has(#guest-save:not([hidden]),#destination:not([hidden])) #drive:after{border-color:currentColor}
+#guest-save{margin-top:12px;font-size:14px;color:#c5c9df;text-wrap:pretty}
+#guest-save span{display:block}
+#guest-signin,#play-instead{display:inline-flex;align-items:center;min-height:44px;color:var(--gold);font-weight:700;font-size:16px}
+#play-instead{margin-top:10px}
+#guest-signin:hover,#play-instead:hover{color:var(--cream)}
+@media(max-aspect-ratio:11/10){
+  #member:has(#guest-save:not([hidden])) #destination[hidden] ~ nav{margin-top:clamp(52px,16vw,78px)}
+  #guest-save{text-align:center;text-wrap:balance}
+  #play-instead{display:flex;justify-content:center}
+}
+@media(max-height:565px) and (min-aspect-ratio:11/10){
+  #guest-save{margin-top:4px;font-size:13px}
+  #guest-signin{min-height:34px;font-size:15px}
+}
 #multiplayer-alert{margin-top:20px}
 #notify{
   display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:12px 17px;

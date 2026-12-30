@@ -59,10 +59,11 @@ export function createArena(renderer, size) {
     { key: "uv", name: "uv", type: gl.FLOAT, width: 2, bytes: 8, page: vertexPage },
     { key: "corners", type: gl.UNSIGNED_INT, width: 1, bytes: 4, page: cornerPage },
   ];
+  let years;
   const geometry = new T.BufferGeometry();
   // a buffer belongs to the kind of its first use. leave the renderer's own state alone.
-  gl.bindVertexArray(null);
-  for (const stream of streams) {
+  function reserve(stream) {
+    gl.bindVertexArray(null);
     const target = stream.name ? gl.ARRAY_BUFFER : gl.ELEMENT_ARRAY_BUFFER;
     const count = stream.page * (stream.name ? size.vertexPages : size.cornerPages);
     stream.buffer = gl.createBuffer();
@@ -76,6 +77,7 @@ export function createArena(renderer, size) {
     // the walls of the ordinary buildings read the same bytes as two whole numbers.
     if (stream.name === "uv") geometry.setAttribute("house", new T.GLBufferAttribute(stream.buffer, gl.UNSIGNED_INT, 2, 4, count));
   }
+  streams.forEach(reserve);
   // what a wall looks up about its building. a shader can only find a row in a texture.
   const wide = rowPage * 4, high = Math.ceil(size.rowPages / 4) || 1;
   const buildings = new T.DataTexture(new Uint32Array(wide * high * 4), wide, high, T.RGBAIntegerFormat, T.UnsignedIntType);
@@ -86,6 +88,22 @@ export function createArena(renderer, size) {
   // every mesh knows its own bounds. three.js must not work them out from the buffers.
   geometry.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
 
+  function* move({ key, name, buffer, page, bytes }, pages, data) {
+    const list = name ? pages.vertexPages : pages.cornerPages, array = data[key];
+    if (!list.length) return;
+    const most = Math.floor(slice / (page * bytes)) || 1, each = page * bytes / array.BYTES_PER_ELEMENT;
+    for (let i = 0; i < list.length;) {
+      let n = 1;
+      while (n < most && i + n < list.length && list[i + n] === list[i] + n) n++;
+      const from = i * each, count = Math.min(n * each, array.length - from);
+      // this target takes a buffer of either kind and is not part of a vertex array.
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
+      gl.bufferSubData(gl.COPY_WRITE_BUFFER, list[i] * page * bytes, array, from, count);
+      i += n;
+      yield count * array.BYTES_PER_ELEMENT;
+    }
+  }
+
   return {
     geometry, size, buildings,
     take(need) {
@@ -95,23 +113,28 @@ export function createArena(renderer, size) {
     give(pages) {
       for (const key in pages) ledgers[key].give(pages[key]);
     },
+    // make room for the year of every corner and of every building, for a drive through time. see
+    // deck/past.js. nobody else pays for it.
+    age() {
+      if (years) return years.rows;
+      years = { stream: { key: "corners", name: "birth", type: gl.UNSIGNED_SHORT, width: 2, bytes: 4, page: vertexPage } };
+      years.rows = new T.DataTexture(new Float32Array(wide * high * 4), wide, high, T.RGBAFormat, T.FloatType);
+      years.rows.needsUpdate = true;
+      reserve(years.stream);
+      renderer.resetState();
+      return years.rows;
+    },
+    *date(pages, births) {
+      yield* move(years.stream, pages, births);
+      pages.rowPages.forEach((page, i) => {
+        years.rows.image.data.set(births.rows.subarray(i * rowPage * 4, (i + 1) * rowPage * 4), page * rowPage * 4);
+        years.rows.needsUpdate = true;
+      });
+    },
     // copy one file in small pieces. each step says how many bytes it moved.
     *copy(pages, data) {
-      for (const { key, name, buffer, page, bytes } of streams) {
-        const list = name ? pages.vertexPages : pages.cornerPages, array = data[key];
-        if (!list.length) continue;
-        const most = Math.floor(slice / (page * bytes)) || 1, each = page * bytes / array.BYTES_PER_ELEMENT;
-        for (let i = 0; i < list.length;) {
-          let n = 1;
-          while (n < most && i + n < list.length && list[i + n] === list[i] + n) n++;
-          const from = i * each, count = Math.min(n * each, array.length - from);
-          // this target takes a buffer of either kind and is not part of a vertex array.
-          gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer);
-          gl.bufferSubData(gl.COPY_WRITE_BUFFER, list[i] * page * bytes, array, from, count);
-          i += n;
-          yield count * array.BYTES_PER_ELEMENT;
-        }
-      }
+      for (const stream of streams) yield* move(stream, pages, data);
+      if (data.births) yield* this.date(pages, data.births);
       pages.rowPages.forEach((page, i) => {
         const rows = data.rows.subarray(i * rowPage * 4, (i + 1) * rowPage * 4);
         buildings.image.data.set(rows, page * rowPage * 4);
@@ -122,7 +145,8 @@ export function createArena(renderer, size) {
     dispose() {
       geometry.dispose();
       buildings.dispose();
-      for (const { buffer } of streams) gl.deleteBuffer(buffer);
+      years?.rows.dispose();
+      for (const { buffer } of [...streams, ...(years ? [years.stream] : [])]) gl.deleteBuffer(buffer);
     },
   };
 }

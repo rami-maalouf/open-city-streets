@@ -10,10 +10,9 @@ import { byCell, cellSize, deckOf, numberOf, pointKey, roadRows } from "./street
 import { cell, chunkMap, joinSurvey, key, lotsOf, partsOf, settle, sortChunks, tile } from "./region-survey.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad, shoulders } from "./open-road.js";
+import { isFreeway } from "./street-name.js";
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
-export const isFreeway = (name) =>
-  /^(Trans-Canada Highway|Highway \d|Bow Valley Trail|Stoney Trail|Deerfoot Trail|Crowchild Trail)/.test(name);
 // so far goes a bank of earth out for each metre that it comes down, beside a road that climbs to a bridge.
 const slope = 2.2;
 const fast = ([name, , layer, one]) => !!name && !!one && layer >= 0 && isFreeway(name);
@@ -290,16 +289,24 @@ export function createRoads(scene, data, height, index, maps) {
     }
     return false;
   }
-  // does another road on the ground need this place?
-  function blocked(refs, mine, x, z) {
-    for (let a = 0; a < refs.length; a += 2) {
-      const [, width, layer, , p, up] = data.roads.at(refs[a]), k = refs[a + 1];
-      if (refs[a] === mine || layer) continue;
-      const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1], t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz || 1));
-      // the road that climbs to this bridge is not on the ground.
-      if (up && rise(refs[a], k, t) > 1.5) continue;
-      if (Math.hypot(x - p[k] - t * dx, z - p[k + 1] - t * dz) < width / 2 + (openRoad(data.roads.at(refs[a]), z) ? shoulders[1] : 0) + 3) return true;
-    }
+  // a support on a stacked interchange must clear the roads on every
+  // level below it, including a lane across the edge of this chunk.
+  function blocked(mine, x, z, high) {
+    for (let i = cell(x - 24); i <= cell(x + 24); i++)
+      for (let j = cell(z - 24); j <= cell(z + 24); j++) {
+        const refs = chunks.get(key(i, j))?.refs;
+        if (!refs) continue;
+        for (let a = 0; a < refs.length; a += 2) {
+          const r = refs[a], k = refs[a + 1];
+          if (r === mine) continue;
+          const road = data.roads.at(r), [, width, layer, , p] = road;
+          if (layer < 0) continue;
+          const dx = p[k + 2] - p[k], dz = p[k + 3] - p[k + 1];
+          const t = clamp(((x - p[k]) * dx + (z - p[k + 1]) * dz) / (dx * dx + dz * dz || 1));
+          if (Math.hypot(x - p[k] - t * dx, z - p[k + 1] - t * dz) >= width / 2 + (openRoad(road, z) ? shoulders[1] : 0) + 3) continue;
+          if (rise(r, k, t, x, z) < high - 1.5) return true;
+        }
+      }
     return false;
   }
   regionStreets(index.streetRows, index.neighborhoods?.tracks);
@@ -343,7 +350,7 @@ export function createRoads(scene, data, height, index, maps) {
   surface([], []);
   surface([]);
   // the roads of a chunk grow piece by piece, so that they never hold up a frame.
-  function* ribbons(chunk, trail) {
+  function* ribbons(chunk, trail, rises) {
     const refs = chunk?.refs;
     const points = [],
       shades = [];
@@ -393,8 +400,10 @@ export function createRoads(scene, data, height, index, maps) {
         };
         let run = 0;
         for (const most = slope * (high - 1.5); run < most; run += 1) {
-          const [a, , b] = at(run + 1, 0);
-          if (blocked(refs, r, a, b)) break;
+          if ([-wide, 0, wide].some((q) => {
+            const [a, , b] = at(run + 1, q);
+            return blocked(r, a, b, high);
+          })) break;
         }
         if (run < 2) return;
         const road = edge(t, 0, 0)[1], low = road - 1.5, hem = wide + 0.44;
@@ -433,7 +442,9 @@ export function createRoads(scene, data, height, index, maps) {
       function edge(t, q, y) {
         const a = x + t * dx + q * sx,
           b = z + t * dz + q * sz;
-        return [a, height(a, b) + (trail ? 0 : rise(r, k, clamp(t), a, b)) + y, b];
+        const deck = !trail ? rise(r, k, clamp(t), a, b)
+          : rises ? (1 - t) * rises[k / 2] + t * rises[k / 2 + 1] : 0;
+        return [a, height(a, b) + deck + y, b];
       }
       for (let m = 0; m < count; m++) {
         // a street on rough ground has many pieces, so it does not wait for its end.
@@ -493,8 +504,13 @@ export function createRoads(scene, data, height, index, maps) {
               across(on, -w - left - 0.36, w + right + 0.36, -0.1, wall);
               headslope(on, way, Math.max(w + left, w + right) + 0.36, rise(r, k, on));
             }
-            if (length > 30 && [0.25, 0.5, 0.75].some((at) => t <= at && at < u) && !blocked(refs, r, x + ((t + u) / 2) * dx, z + ((t + u) / 2) * dz))
-              for (const q of [-w * 0.55, w * 0.55]) column((t + u) / 2, q, 0.55);
+            if (length > 30 && [0.25, 0.5, 0.75].some((at) => t <= at && at < u)) {
+              const mid = (t + u) / 2;
+              for (const q of [-w * 0.55, w * 0.55]) {
+                const [a, , b] = edge(mid, q, 0);
+                if (!blocked(r, a, b, rise(r, k, mid))) column(mid, q, 0.55);
+              }
+            }
           }
           if (freeway || layer) continue;
           if (rural) continue;
@@ -561,13 +577,13 @@ export function createRoads(scene, data, height, index, maps) {
     }
     return surface(points, !trail && shades);
   }
-  function onRoute(points) {
+  function onRoute(points, rises) {
     if (route) {
       route.removeFromParent();
       route.geometry.dispose();
       route = null;
     }
-    if (points?.length > 1) route = whole(ribbons(null, points));
+    if (points?.length > 1) route = whole(ribbons(null, points, rises));
   }
   function* houses(chunk) {
     const mesh = raise(chunk.blocks, trades(chunk));

@@ -65,7 +65,7 @@ function streetSigns(renderer) {
     page = document.createElement("canvas");
     page.width = width;
     page.height = height;
-    material = new T.MeshStandardMaterial({ map, color: place.plate });
+    material = new T.MeshStandardMaterial({ map, color: place.signColor });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float slot;")
         .replace("#include <uv_vertex>", `#include <uv_vertex>

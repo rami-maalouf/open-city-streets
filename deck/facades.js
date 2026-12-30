@@ -649,10 +649,17 @@ const uniformsOf = (maps, buildings) => ({
   partReach: { value: reach },
 });
 
-// the same wall on three kinds of houses.
+// the same wall on different kinds of houses.
 const kinds = {
   // a corner of the survey names its house in the table of buildings.
   survey: { attributes: "attribute uvec2 house;", place: wallVertex, choice: () => wallChoice },
+  // an irregular outline in a regional centre. the corners carry their own row
+  // and their place in the wall without a separate building texture.
+  outline: {
+    attributes: "attribute vec4 faceBay; attribute uvec4 row;",
+    place: `uint number = (row.w >> 16u & 15u) << 2u; wallSpot = faceBay; ${wallLook}`,
+    choice: () => wallChoice,
+  },
   // an instance is a whole house beyond the survey, see deck/far-houses.js.
   far: {
     attributes: "attribute vec4 spot, size;\nattribute uvec4 row;" + cellHere, place: farVertex, choice: () => wallChoice,

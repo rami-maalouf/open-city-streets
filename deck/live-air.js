@@ -1,4 +1,3 @@
-import { createTrafficAircraft } from "./aircraft.js";
 import { place } from "./location.js";
 import { hosted, worldBase } from "./hosted.js";
 
@@ -71,14 +70,16 @@ function move({ plane, gear, track: p }, now, dt) {
   if (gear) gear.visible = pos.y < 145;
 }
 
-export function createLiveAir(scene, signal, notify) {
+// build makes an aircraft of a kind, and show hears of every step of it. staged is what the label adds while
+// other aircraft fly in place of the live ones, and away what it says while nobody looks for them.
+export function createLiveAir(scene, signal, notify, { build, show, staged = "", away = "Fly to connect" }) {
   let pending,
     feed,
     next = 0,
     selectAt = 0,
     label,
     retry = 0;
-  let fallback = "Connecting · simulated";
+  let fallback = "Connecting" + staged;
   const visible = new Map();
   function status(text) {
     if (label === text) return;
@@ -101,7 +102,7 @@ export function createLiveAir(scene, signal, notify) {
     const controller = new AbortController();
     pending = controller;
     const timeout = setTimeout(() => controller.abort(), 8000);
-    fallback = "Connecting · simulated";
+    fallback = "Connecting" + staged;
     try {
       const response = await fetch(endpoint, {
         signal: controller.signal,
@@ -113,7 +114,7 @@ export function createLiveAir(scene, signal, notify) {
       if (response.status === 429) {
         const seconds = Number(response.headers.get("Retry-After"));
         retry = Date.now() + Math.max(interval, seconds > 0 ? seconds * 1000 : 300000);
-        fallback = "Limit · simulated";
+        fallback = "Limit" + staged;
         feed = null;
         return;
       }
@@ -122,10 +123,10 @@ export function createLiveAir(scene, signal, notify) {
       if (controller !== pending) return;
       if (!fresh(data, Date.now())) throw Error();
       feed = data;
-      fallback = "No nearby flights · simulated";
+      fallback = "No nearby flights" + staged;
     } catch {
       if (controller !== pending) return;
-      fallback = "Unavailable · simulated";
+      fallback = "Unavailable" + staged;
       feed = null;
     } finally {
       clearTimeout(timeout);
@@ -139,11 +140,12 @@ export function createLiveAir(scene, signal, notify) {
       }
     }
   }
-  return (flight, dt, enabled) => {
+  // the viewer is a flight or an eye.
+  return (viewer, dt, enabled) => {
     if (signal.aborted) return false;
-    if (!enabled || !flight || document.hidden || !endpoint) {
+    if (!enabled || !viewer || document.hidden || !endpoint) {
       if (pending || feed || visible.size) stop();
-      status(enabled ? "Fly to connect" : "Simulated");
+      status(enabled ? away : "Simulated");
       return false;
     }
     const now = Date.now();
@@ -155,7 +157,7 @@ export function createLiveAir(scene, signal, notify) {
     }
     if (now >= selectAt) {
       selectAt = now + 500;
-      const nearest = nearbyFlights(feed, flight, now);
+      const nearest = nearbyFlights(feed, viewer, now);
       for (const [id, { plane }] of visible) {
         if (nearest.some((p) => p.id === id)) continue;
         scene.remove(plane);
@@ -164,7 +166,7 @@ export function createLiveAir(scene, signal, notify) {
       for (const p of nearest) {
         if (visible.has(p.id)) visible.get(p.id).track = p;
         else {
-          const plane = createTrafficAircraft(p.jet);
+          const plane = build(p.jet);
           const entry = { plane, gear: plane.getObjectByName("gear"), track: p };
           move(entry, now, 0);
           scene.add(plane);
@@ -174,13 +176,16 @@ export function createLiveAir(scene, signal, notify) {
       const count = visible.size;
       status(
         count
-          ? count + " flight" + (count === 1 ? "" : "s") + " · " + timestamp.format(feed.at)
+          ? count + " flight" + (count === 1 ? "" : "s") + " · last seen " + timestamp.format(feed.at)
           : fresh(feed, now)
             ? fallback
-            : "Stale · simulated",
+            : "Stale" + staged,
       );
     }
-    for (const entry of visible.values()) move(entry, now, dt);
+    for (const entry of visible.values()) {
+      move(entry, now, dt);
+      show?.(entry.plane);
+    }
     return visible.size > 0;
   };
 }
