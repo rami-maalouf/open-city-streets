@@ -1203,6 +1203,10 @@ function mount(world) {
         : races.navigate(point, name),
       visit,
       weather: () => conditions.kind,
+      raceConditions(preset) {
+        clock.raceHour(preset?.hour);
+        conditions.raceWeather(preset?.weather);
+      },
       resetCamera() {
         roadRig.reset();
         renderer.shadowMap.needsUpdate = true;

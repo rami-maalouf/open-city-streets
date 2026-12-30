@@ -115,11 +115,13 @@ test("all city grids reach the last gate with space between cars, even through n
   expect(courses.length).toBeGreaterThanOrEqual(6);
   for (const tier of Object.values(tiers))
   for (const course of courses)
-    for (const weather of ["clear", "snow"]) {
+    for (const weather of ["clear", "rain", "snow"]) {
       const field = rivalField(course, tier);
       let clearance = Infinity,
         braked = false;
-      for (let t = 0; t <= 60 * 420; t += 6) {
+      // allow for the longer two-lap circuit in snow at the slowest tier.
+      const deadline = Math.max(420, course.route.length / 20);
+      for (let t = 0; t <= 60 * deadline; t += 6) {
         const { rivals } = field.update(course.grid, t, 0, "racing", weather);
         const active = rivals.filter((r) => r.finishTicks === null);
         if (!active.length) break;
@@ -138,7 +140,7 @@ test("all city grids reach the last gate with space between cars, even through n
         expect(car.along).toBeGreaterThanOrEqual(course.route.length - 11);
       }
     }
-  // it drives every race six times, and that takes longer on a busy computer.
+  // drive every race in every weather and tier, even on a busy computer.
 }, 30000);
 
 test("a rear hit moves the other driver, holds both bumpers apart and only reports once", () => {

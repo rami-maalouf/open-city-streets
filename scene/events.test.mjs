@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { career, cityEvents, eventRun } from "../deck/events.js";
 import { finishOrder, objective } from "../deck/event-board.js";
+import { barrierHit, towerBarriers } from "../deck/race-barriers.js";
 import { clock } from "../deck/sprint.js";
 import { conditionsAt } from "../deck/conditions.js";
 import { place } from "../deck/location.js";
@@ -47,7 +48,7 @@ function finish(run, seconds = 60, place = 1) {
 }
 
 test("every event has a distinct road grid facing forward and ordered checkpoints up to the finish", () => {
-  expect(events.filter((c) => c.type === "race")).toHaveLength(7);
+  expect(events.filter((c) => c.type === "race")).toHaveLength(8);
   expect(events.filter((c) => c.type !== "race")).toHaveLength(10);
   expect(new Set(events.map((c) => c.id)).size).toBe(events.length);
   expect(new Set(events.map(({ grid }) => [grid.x, grid.z].join())).size).toBe(events.length);
@@ -171,6 +172,39 @@ test("the Garden Circuit crosses its own start without finishing until lap two",
   expect(run.phase).toBe("racing");
   expect(objective(run, {}, lap + 1)).toContain("Lap 2 / 2");
   expect(finish(run, 140).stars).toBe(3);
+});
+
+test("tower loop runs both lake shore carriageways and times two complete laps", () => {
+  const tower = events.find(c => c.id === "tower");
+  expect(tower.conditions).toEqual({ hour: 23, weather: "rain" });
+  const { route } = tower, lap = route.length / 2;
+  expect(lap).toBeCloseTo(4570, 0);
+  expect(route.at(lap).map(Math.round)).toEqual(route.at(0).map(Math.round));
+  expect(route.gates).toHaveLength(96);
+  const run = launch(tower);
+  for (const m of route.gates.slice(0, 27)) sample(run, Math.round(m * 2), m);
+  // the driver cannot earn the return leg by cutting across the median.
+  sample(run, 5300, 2755);
+  expect(run.passed).toBe(27);
+  expect(distance(route.at(route.gates[27]), [369, 455])).toBeLessThan(1);
+  for (const m of route.gates.slice(27, 48)) sample(run, Math.round(m * 2), m);
+  expect(run.phase).toBe("racing");
+  expect(run.lapTimes).toEqual([9140]);
+  finish(run, 310);
+  expect(run.lapTimes).toEqual([9140, 9460]);
+  expect(launch(tower).lapTimes).toEqual([]);
+});
+
+test("temporary barriers leave both legs open and only react to a closing car", () => {
+  const { route } = events.find(c => c.id === "tower");
+  const barriers = towerBarriers(route);
+  expect(barriers.length).toBeGreaterThan(300);
+  for (const { x, z } of barriers) expect(route.closest([x, z]).d).toBeGreaterThan(5.29);
+  const car = { carHeading: 0, carX: 0, carZ: 2, speed: 8 };
+  const block = { x: 0, z: 0, u: 1, v: 0 };
+  expect(barrierHit(block, car)).toEqual([0, 0, 0, -1, 0, 0]);
+  expect(barrierHit(block, { ...car, speed: -2 })).toBeUndefined();
+  expect(barrierHit(block, { ...car, carX: 3 })).toBeUndefined();
 });
 
 test("race stars follow finishing position, including a single completion star at the back", () => {
@@ -322,7 +356,7 @@ test("career stars unlock the city final, retain the best rated run and persist 
   expect(restored.results.get("queen")).toEqual({ stars: 3, ticks: 3000 });
 });
 
-test("all seventeen events can be completed for 51 stars without farming retries", () => {
+test("all eighteen events can be completed for 54 stars without farming retries", () => {
   const profile = career(events, { getItem: () => null, setItem() {} });
   for (const course of events) {
     expect(profile.locked(course)).toBeFalse();
@@ -336,7 +370,7 @@ test("all seventeen events can be completed for 51 stars without farming retries
     expect(profile.save(run)).toBe(3);
     expect(profile.save(run)).toBe(0);
   }
-  expect(profile.stars()).toBe(51);
+  expect(profile.stars()).toBe(54);
 });
 
 test("a time run finds a photograph only near its place and in its year, and pays for both without a crash", () => {

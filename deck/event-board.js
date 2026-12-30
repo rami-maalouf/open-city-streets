@@ -138,7 +138,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   const facts = (c) =>
     metres(c.route.length) +
     " · " +
-    (c.photos ? c.photos.length + " photographs · " : c.route.gates.length + " gates · ") +
+    (c.laps > 1 ? c.laps + " laps · " : c.photos ? c.photos.length + " photographs · " : c.route.gates.length + " gates · ") +
     (c.type === "race"
       ? tiers[tierOf(c)].name.toUpperCase()
       : c.limit
@@ -380,6 +380,7 @@ export function eventBoard(root, scene, state, profile, controls) {
       result.innerHTML = `<small>${c.name} · ${run.tier ? tiers[run.tier].name + " · " : ""}${clock(elapsed)}</small>
       <h2>${run.reason || (field ? ord[field.place] + " place" : c.success || "Job complete")}</h2>
       ${medal(run.stars)}
+      ${run.lapTimes.length ? "<p>" + run.lapTimes.map((ticks, i) => "Lap " + (i + 1) + " · " + clock(ticks)).join(" / ") + "</p>" : ""}
       ${field && !run.reason ? '<ol class="finish-order">' + finishOrder(field, elapsed, c.route.length).map((d) => "<li" + (d.you ? ' class="player-row"' : "") + "><b>" + d.place + '</b><i style="background:' + d.color + '"></i>' + d.name + "<span>" + d.gap + "</span></li>").join("") + "</ol>" : ""}
       <p>${opened ? "The City Final unlocked" : run.reason ? c.brief : (earned ? "+" + earned + (earned === 1 ? " star · " : " stars · ") : "") + profile.stars() + " / " + events.length * 3 + " career stars"}</p>
       <div><button type="button" class="again">Retry</button><button type="button" class="next-event">City events</button><button type="button" class="leave-event">Drive</button></div>
@@ -424,7 +425,7 @@ export function objective(run, field, along, controls) {
     return (
       (c.laps > 1
         ? "Lap " +
-          Math.min(c.laps, 1 + Math.floor((along * c.laps) / c.route.length)) +
+          Math.min(c.laps, 1 + run.lapTimes.length) +
           " / " +
           c.laps +
           " · "

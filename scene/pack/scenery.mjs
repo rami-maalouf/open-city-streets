@@ -25,6 +25,7 @@ import { budget, roomFor } from "../../deck/scenery.js";
 import { chassis } from "../../deck/vehicle-data.js";
 import { cutGround, gather, joinPieces, shareOut } from "./cells.mjs";
 import { driveCourses } from "./courses.mjs";
+import { openCell } from "./read.mjs";
 import { readCover } from "./cover.mjs";
 import { crowdActivity } from "./crowd.mjs";
 import { encodeCell } from "./encode.mjs";
@@ -190,13 +191,33 @@ function coursesOf(trials, events, eventStops) {
   const length = Math.max(...Object.values(chassis).map(({ halfLength }) => halfLength));
   return { courses: [
     ...trials.map(({ id, stops }) => ({ id: "trial/" + id, stops, stride: strides.trial, length })),
-    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), way: event.way, stride: strides.event })),
+    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), way: event.way, contraflow: event.contraflow, stride: strides.event })),
   ] };
 }
 
 if (import.meta.main) {
   const [city, ...files] = Bun.argv.slice(2), directory = files.pop();
   const map = (name) => Bun.file(join(directory, "..", name + ".json"));
+  // rebuild only the course table when the streets and pavement are unchanged.
+  if (files.length === 1 && files[0] === "--courses") {
+    const indexFile = Bun.file(join(directory, "index.json"));
+    const index = await indexFile.json(), pavement = cityPavement();
+    const { parking } = await Bun.file(join(directory, "planted.json")).json();
+    const district = await map("district").json();
+    if (index.bounds.join() !== district.bounds.join()) throw Error("district changed, repack scenery");
+    for (const file of cityFiles(index)) {
+      if (file.kind !== "base") continue;
+      const { cell, metres } = await openCell(directory, file);
+      pavement.add(file.x, file.z, pavementOf(cell, metres, file.x, file.z));
+    }
+    const { courses } = await townOf(city);
+    const { hash, bytes } = zip(driveCourses(courses, district, { parking, height: (x, z) => pavement.height(x, z) }));
+    index.town.courses = hash;
+    await Bun.write(join(directory, townFile(index, "courses")), bytes);
+    await Bun.write(indexFile, JSON.stringify(index));
+    console.log(courses.length, "courses in", townFile(index, "courses"));
+    process.exit(0);
+  }
   const survey = async (name) => (await map(name).exists() ? (await map(name).json()).sites : []);
   const [district, footways, people, counts, town] = await Promise.all(
     [map("district").json(), map("footways").json(), survey("activity"), survey("traffic"), townOf(city)]);

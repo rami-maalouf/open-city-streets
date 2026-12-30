@@ -3,8 +3,8 @@
 // a car leaves the road only on the outside of a bend that the guide takes at the limit of the tyres, and just behind it.
 // so nearly every street keeps its furniture.
 import { planRacingLine } from "../deck/racing-line.js";
-import { route, streetGraph } from "../deck/route.js";
-import { ownWay, survey } from "./pack/courses.mjs";
+import { route } from "../deck/route.js";
+import { courseSearch, survey } from "./pack/courses.mjs";
 import { townOf } from "./pack/scenery.mjs";
 
 // the guide pulls to the side with up to 11.8 m/s2. nearly all that cars touched on 1,764 drives through toronto, new york and san
@@ -13,11 +13,11 @@ const hard = 10, seconds = 1.7, reach = 7.5;
 
 // each one is the way beside it, and how far it reaches from there: to the left of a driver above zero, to the right below.
 export function runOffs(roads, courses) {
-  const directions = streetGraph(roads);
-  return courses.flatMap(({ id, stops, stride, length, way: own }) => {
-    const way = own ? route(ownWay(own)) : directions(...stops), found = [];
-    if (!way) throw Error("no way through the stops of " + id);
-    const { sample } = planRacingLine(survey(way, { roads }, { stride, length }));
+  const search = courseSearch(roads);
+  return courses.flatMap((course) => {
+    const line = search(course), found = [];
+    if (!line) throw Error("no way through the stops of " + course.id);
+    const way = survey(route(line), { roads }, course), { sample } = planRacingLine(way);
     // how hard the guide pulls to the right here, and below zero to the left.
     const pull = (m) => {
       const { speed, bend } = sample(m), turn = sample(m + 2).heading - sample(m - 2).heading;
