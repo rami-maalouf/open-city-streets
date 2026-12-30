@@ -321,14 +321,19 @@ test("opaque surfaces, glass, prints and glows run one shader, and a number says
   expect(shaders[0].uniforms.way.value).toBe(0);
 });
 
-test("snow and rain lie on a surface without a relief too", () => {
+test("the light of the lamps, snow and rain come to a surface without windows and without a relief too", () => {
   const stone = new T.MeshStandardMaterial(), { meshphysical_vert: vertexShader, meshphysical_frag: fragmentShader } = T.ShaderChunk;
   share([stone]);
   const shader = { uniforms: {}, vertexShader, fragmentShader };
   stone.onBeforeCompile(shader);
-  const [, relief, after] = shader.fragmentShader.match(/if \(traits\.z > 0\.\) \{([^{}]*)\}([^]*)/);
-  expect(relief.trim()).toBe("#include <normal_fragment_maps>");
-  expect(after).toContain("if (snow>.5 || rain>0.)");
+  for (const [trait, chunk, more] of [
+    ["y", "emissivemap_fragment", "poolsAt(localPoint.xz)"],
+    ["z", "normal_fragment_maps", "if (snow>.5 || rain>0.)"],
+  ]) {
+    const [, own, after] = shader.fragmentShader.match(RegExp(`if \\(traits\\.${trait} > 0\\.\\) \\{([^{}]*)\\}([^]*)`));
+    expect(own.trim()).toBe(`#include <${chunk}>`);
+    expect(after).toContain(more);
+  }
 });
 
 // the first take-off gives the light of the sky to all surfaces that do not have it yet, also to a sign that came later.
