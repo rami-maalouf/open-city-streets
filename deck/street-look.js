@@ -274,7 +274,8 @@ export function roadLook(city) {
     float queue = float(street.marks >> 2 & 1) * (1. - smoothstep(0., 26., street.lines.y - street.along));
     float rut = (abs(off) - .82) / .3, bands = exp(-rut * rut) * open, oil = exp(-off * off * 5.7) * open;
     colour *= 1. + ${num(polish)} * bands - (.12 + .25 * queue) * oil * (.5 + wear.g);
-    rough -= ${num(polish)} * 1.4 * bands + .08 * oil;
+    // dry asphalt is never a mirror. more than this looks wet against the light.
+    rough -= ${num(polish)} * .5 * bands + .08 * oil;
 
     // fine cracks open where a section is old and tired.
     float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
