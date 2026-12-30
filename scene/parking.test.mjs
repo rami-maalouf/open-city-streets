@@ -17,17 +17,17 @@ function body() {
 }
 function lot(parking) {
   const scene = new T.Scene(), life = openLife({ district: {}, planted: { parking } });
-  const cars = parkCars(scene, life, [body(), body()]), [one, two, shade, signs] = scene.getObjectByName("parked-cars").children;
+  const cars = parkCars(scene, life, [body(), body()]), [one, far, two, farTwo, shade, signs] = scene.getObjectByName("parked-cars").children;
   const camera = new T.PerspectiveCamera(50, 1.6, 0.1, 2000);
   camera.position.set(0, 2, 0);
   life.work(Infinity);
   const place = new T.Matrix4();
   // where the cars of both bodies stand that the card draws.
-  const shown = () => [one, two].flatMap((mesh) => Array.from({ length: mesh.visible ? mesh.count : 0 }, (_, i) => {
+  const shown = (bodies = [one, far, two, farTwo]) => bodies.flatMap((mesh) => Array.from({ length: mesh.visible ? mesh.count : 0 }, (_, i) => {
     mesh.getMatrixAt(i, place);
     return [place.elements[12], place.elements[14]].map(Math.round).join();
   })).sort();
-  return { cars, life, camera, one, shade, signs, shown };
+  return { cars, life, camera, one, far, two, farTwo, shade, signs, shown };
 }
 
 test("the card gets only the parked cars in view, and nothing new while those stay the same", () => {
@@ -42,6 +42,18 @@ test("the card gets only the parked cars in view, and nothing new while those st
   camera.rotation.y = Math.PI;
   cars.follow(camera);
   expect(shown()).toEqual(["0,25"]);
+});
+
+test("a car in the distance has the simple body, and a full lot shows its nearest cars", () => {
+  const { cars, camera, one, far, two, farTwo, shown } = lot([[0, -20, 0], [6, -30, 0], [3, -100, 0], [0, -900, 0]]);
+  cars.follow(camera);
+  expect([shown([one, two]), shown([far, farTwo])]).toEqual([["0,-20", "6,-30"], ["3,-100"]]);
+  const many = lot(Array.from({ length: 900 }, (_, i) => [((i * 7) % 30) - 15, -12 - i / 3, 0]));
+  many.cars.follow(many.camera);
+  const down = many.shown().map((at) => -at.split(",")[1]);
+  expect(down.length).toBe(420);
+  expect(Math.max(...down)).toBeLessThan(160);
+  expect(many.shown([many.one, many.two]).every((at) => -at.split(",")[1] < 56)).toBe(true);
 });
 
 test("a car that a crash moved is drawn where it came to rest, and so are its discs and its plate", () => {

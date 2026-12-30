@@ -192,6 +192,9 @@ function surfaceKind(node) {
     case "roofing":
     case "roofedge":
     case "hedge":
+    case "earth":
+    case "scrub":
+    case "track":
     case "rim":
     case "concrete":
     case "gutter":

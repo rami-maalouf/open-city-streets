@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { farBodies } from "./far-cars.js";
 import { trafficPaint } from "./wheels.js";
 import { trafficFiles } from "./vehicle-options.js";
 import { mobile } from "./mobile.js";
@@ -48,7 +49,7 @@ function parkedShadow() {
 }
 
 // a picture with some licence plates. every parked car wears one of them.
-const plates = 24, columns = 4;
+const plates = 24, columns = 4, plated = 128;
 function licencePlates() {
   const map = canvasMap(256 * columns, (128 * plates) / columns, (ctx) => {
     for (let i = 0; i < plates; i++) {
@@ -74,19 +75,21 @@ function licencePlates() {
   return new T.MeshStandardMaterial({ map });
 }
 
-// cars that one view can show, and metres from which a body, the shade below it and its plate show.
-const room = 128, range = mobile ? [240, 120, 55] : [Infinity, Infinity, 140];
+// cars that one view can show, and how many of them close by. a full parking lot has more than that.
+const room = mobile ? 160 : 420, close = mobile ? 24 : 64;
+// metres from which a body, the shade below it, its plate and all of its triangles show.
+const range = mobile ? [200, 110, 55, 32] : [480, 240, 140, 55], reach = range.map((most) => most * most);
 const colours = [0xf5f7ff, 0x53687a, 0xffffff, 0x1f2b37, 0xbac2c5, 0xeddfcc, 0x9f2924, 0x163c39, 0x30323b]
   .map((colour) => new T.Color(colour));
 
-// all parked cars in a few draws: the two bodies, the shade below them and their plates. the card
-// gets only the cars in view, and nothing as long as those stay the same.
+// all parked cars in a few draws: the two bodies, the same two for the distance, the shade below them and their
+// plates. the card gets only the cars in view, and nothing as long as those stay the same.
 function carPark(scene, sources) {
   const root = new T.Group();
   // deck/time.js gives the light of the lamps to what has this name.
   root.name = "parked-cars";
   scene.add(root);
-  function crowd(geometry, material) {
+  function crowd(geometry, material, room) {
     // it takes no part in the district's static shadow map, because every car can move.
     const mesh = new T.InstancedMesh(geometry, material, room);
     // a first colour makes room for all of them, and the shader reads them from the start.
@@ -96,22 +99,25 @@ function carPark(scene, sources) {
     root.add(mesh);
     return mesh;
   }
-  const models = sources.slice(0, 2).map((source) => {
-    const mesh = crowd(source.geometry, trafficPaint(source));
-    mesh.receiveShadow = true;
+  const models = sources.slice(0, 2).map((source, i) => {
+    const paint = trafficPaint(source), far = new T.BufferGeometry();
+    Object.assign(far.attributes, source.geometry.attributes);
+    far.setIndex(new T.BufferAttribute(new Uint16Array(Uint8Array.from(atob(farBodies[i]), (c) => c.charCodeAt(0)).buffer), 1));
+    const bodies = [crowd(source.geometry, paint, close), crowd(far, paint, room)];
+    for (const body of bodies) body.receiveShadow = true;
     // the plate of this body, from where the car stands.
     const plate = new T.PlaneGeometry(0.32, 0.16).rotateY(Math.PI);
     plate.translate(...source.parent.getObjectByName("Chassis").userData.plate);
-    return { mesh, plate: plate.attributes };
+    return { bodies, plate: plate.attributes };
   });
-  const shade = crowd(new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2).translate(0, 0.016, 0), parkedShadow());
+  const shade = crowd(new T.PlaneGeometry(3.05, 6.1).rotateX(-Math.PI / 2).translate(0, 0.016, 0), parkedShadow(), room);
   // a plate has only four corners, so all of them are one shape.
   const signs = new T.BufferGeometry(), corners = [["position", 3], ["normal", 3], ["uv", 2]].map(([name, size]) => {
-    const list = new T.BufferAttribute(new Float32Array(room * 4 * size), size);
+    const list = new T.BufferAttribute(new Float32Array(plated * 4 * size), size);
     signs.setAttribute(name, list);
     return list;
   });
-  signs.setIndex(Array.from({ length: room }, (_, i) => [0, 2, 1, 2, 3, 1].map((k) => i * 4 + k)).flat());
+  signs.setIndex(Array.from({ length: plated }, (_, i) => [0, 2, 1, 2, 3, 1].map((k) => i * 4 + k)).flat());
   const licences = new T.Mesh(signs, licencePlates());
   licences.frustumCulled = licences.visible = false;
   root.add(licences);
@@ -126,30 +132,39 @@ function carPark(scene, sources) {
   }
 
   const lens = new T.Matrix4(), view = new T.Frustum(), ball = new T.Sphere(new T.Vector3(), 3.6);
+  const crowds = [shade, ...models.flatMap(({ bodies }) => bodies)];
   // moved says that a car came, left or stands somewhere else.
   return function follow(cars, camera, moved) {
     camera.updateMatrixWorld();
     view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const eye = camera.position, near = [];
     let stale = moved;
     for (const car of cars.values()) {
-      ball.center.setFromMatrixPosition(car.matrix);
-      const away = ball.center.distanceTo(camera.position);
-      const seen = view.intersectsSphere(ball) ? range.filter((most) => away < most).length : 0;
+      const away = (car.x - eye.x) ** 2 + (car.y - eye.y) ** 2 + (car.z - eye.z) ** 2;
+      let seen = 0;
+      if (away < reach[0]) {
+        ball.center.set(car.x, car.y, car.z);
+        if (view.intersectsSphere(ball)) while (away < reach[seen]) seen++;
+      }
       stale ||= seen !== car.seen;
       car.seen = seen;
+      car.away = away;
+      if (seen) near.push(car);
     }
     if (!stale) return;
-    for (const { mesh } of models) mesh.count = 0;
-    let hung = shade.count = 0;
-    for (const car of cars.values()) {
-      const { seen, matrix, model, colour } = car, { mesh, plate } = models[model];
-      if (!seen || mesh.count === room || shade.count === room) continue;
+    // when there are too many, the ones far away stay out.
+    if (near.length > close) near.sort((a, b) => a.away - b.away).splice(room);
+    for (const mesh of crowds) mesh.count = 0;
+    let hung = 0;
+    for (const car of near) {
+      const { seen, matrix, model, colour } = car, { bodies, plate } = models[model];
+      const mesh = bodies[seen > 3 && bodies[0].count < close ? 0 : 1];
       mesh.setColorAt(mesh.count, colour);
       mesh.setMatrixAt(mesh.count++, matrix);
       if (seen > 1) shade.setMatrixAt(shade.count++, matrix);
-      if (seen > 2) hang(car, plate, hung++);
+      if (seen > 2 && hung < plated) hang(car, plate, hung++);
     }
-    for (const mesh of [shade, ...models.map(({ mesh }) => mesh)]) sendCrowd(mesh);
+    crowds.forEach(sendCrowd);
     licences.visible = hung > 0;
     signs.setDrawRange(0, hung * 6);
     for (const list of corners) {
@@ -176,6 +191,7 @@ export function parkCars(scene, life, cars) {
         const [u, v, heading] = moved.get(id) ?? [x, z, -angle];
         // a car in its own bay stands on the road.
         const y = Math.hypot(u - x, v - z) > 0.25 ? groundAt(u, v, 0.25) : 0;
+        Object.assign(car, { x: u, y, z: v });
         car.matrix.makeRotationY(Math.PI - heading).setPosition(u, y + 0.018, v);
         for (let i = 0; i < 3; i++) {
           const d = (i - 1) * 1.27;

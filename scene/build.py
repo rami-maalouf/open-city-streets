@@ -35,7 +35,9 @@ from shapely.ops import substring
 
 # blender brings mathutils along, so this one comes after it.
 import architecture  # isort: skip
+import land  # isort: skip
 import overhead  # isort: skip
+import parking  # isort: skip
 import street_set  # isort: skip
 
 rng = random.Random(647)
@@ -1508,47 +1510,6 @@ def waterfront():
     )
 
 
-def parking_lots():
-    # orient bays to each surveyed lot and leave its access aisles unstriped
-    lots = union_all([Polygon(p).buffer(0) for p in city.data["lots"]])
-    lots = (
-        lots.intersection(city.area)
-        .difference(city.structures)
-        .difference(city.asphalt)
-    )
-    surface("asphalt", lots, 0.006, 5)
-    aisles = MultiLineString(city.data["aisles"]).buffer(3.1, quad_segs=2)
-    for lot in parts(lots):
-        if lot.area < 120:
-            continue
-        perimeter = lot.minimum_rotated_rectangle.exterior.coords
-        a, b, c = [point(p) for p in perimeter[:3]]
-        u, v = b - a, c - b
-        if u.length < v.length:
-            u, v = v, u
-        width, depth = u.length, v.length
-        u, v = u.normalized(), v.normalized()
-        cut = lot.buffer(-0.42).difference(aisles)
-        strips = []
-        rows = max(1, round(depth / 16.8))
-        for row in range(rows):
-            for side in [1, -1]:
-                if side == -1 and depth < 13:
-                    continue
-                t = (
-                    0.75 + row * depth / rows
-                    if side > 0
-                    else (row + 1) * depth / rows - 0.75
-                )
-                for bay in range(1, int(width / 2.67)):
-                    p = a + u * bay * 2.67 + v * t
-                    strips.append([p[:2], (p + v * side * 5.2)[:2]])
-        if strips:
-            for mark in parts(MultiLineString(strips).intersection(cut), LineString):
-                if mark.length > 2.1:
-                    paint(mark, 0, 0.095, "white", 0.022)
-
-
 def waterfront_details():
     green = union_all([Polygon(p).buffer(0) for p in city.data["gardens"]])
     green = (
@@ -1740,7 +1701,6 @@ else:
     eaton_centre()
     sankofa.build(builder, city)
     waterfront()
-    parking_lots()
     waterfront_details()
     harbour.build(builder, city)
     railway()
@@ -1756,11 +1716,18 @@ for base, angle, street, look in signal_sites:
 run_offs = street_set.run_offs(city)
 rig.hang(lambda p: track_clear(p) and not street_set.runs_wide(run_offs, p, 0.3))
 
-for p, angle in city.cars:
-    for d in (-1.27, 0, 1.27):
-        add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
+
+def stand(cars):
+    for p, angle in cars:
+        for d in (-1.27, 0, 1.27):
+            add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
+
+
+stand(city.cars)
 trees = tree_positions() + city.planted
 street_set.dress(city, run_offs)
+stand(parking.lay(sys.modules[__name__], city, trees, run_offs))
+land.lay(sys.modules[__name__], city, trees, run_offs)
 print(f"{len(trees)} trees, {len(city.cars)} parked cars")
 city.report()
 city.write_map()

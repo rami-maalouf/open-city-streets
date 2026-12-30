@@ -79,6 +79,10 @@ bin = 0.6
 [barriers]
 stone = 2.2
 
+# the ground that nobody named, away from walls and ways. see scene/land.py.
+[land]
+rest = "earth"
+
 [lamps]
 # the streets with lamps of their own, see deck/poles.js.
 boulevard = ["Sheikh Mohammed bin Rashid Boulevard", "Burj Khalifa Boulevard"]

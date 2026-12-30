@@ -62,7 +62,7 @@ export async function yearsOfSpots(spots) {
 }
 
 // these lie on the ground, and it stays.
-const flat = /^(asphalt|path|grass|sand|beach|white|yellow|plates|gutter|drain|lake|pond|parking|hedge|seam|granite|slate|wood|street.*|nyroad.*|parasol.*|pennant|boatShadow|skates|nathan.*|amber|lift)$/;
+const flat = /^(asphalt|path|grass|earth|scrub|track|sand|beach|white|yellow|plates|gutter|drain|lake|pond|parking|hedge|seam|granite|slate|wood|street.*|nyroad.*|parasol.*|pennant|boatShadow|skates|nathan.*|amber|lift)$/;
 // but some architects made walls and roofs of these stones.
 const stony = /^(granite|slate|seam|wood)$/;
 // no house from before the war was made of these, so an old neighbour cannot give them its year.

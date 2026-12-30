@@ -18,6 +18,7 @@ import { distilleryMaterials } from "./distillery.js";
 import { squareScreens } from "./square-screens.js";
 import { brickFront, flatRoof, roofTones } from "./building-finish.js";
 import { parkland, yards } from "./ground.js";
+import { lawn, openLand, track } from "./open-land.js";
 import { place } from "./location.js";
 export { randomStream };
 
@@ -435,7 +436,7 @@ export function textures(photographs, signal) {
 }
 
 // flat on the ground, so nothing falls into their shade.
-const flat = new Set(["asphalt", "white", "yellow", "grass", "path", "gutter", "lake", "boatShadow"]);
+const flat = new Set(["asphalt", "white", "yellow", "grass", "earth", "scrub", "track", "path", "gutter", "lake", "boatShadow"]);
 export const castsShadow = (name) => !flat.has(name);
 
 // the look of every surface in the city. a material is made when the first part that
@@ -476,7 +477,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     path: { onBeforeCompile: (shader) => paving(shader) },
     brick: surface("brick", 0xffffff),
     lake: { color: 0x195667, roughness: 0.25, metalness: 0.31, envMapIntensity: 1.3 },
-    grass: { map: maps.grass, color: 0x92ab6f },
+    grass: { map: maps.grass, color: 0x92ab6f, onBeforeCompile: lawn },
     roof: { color: 0xedeff0, roughness: 0.6, metalness: 0.16 },
     steel: { color: 0x9ba3a7, metalness: 0.64, roughness: 0.36 },
     seam: { color: 0x575451 },
@@ -489,6 +490,8 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     cladding: { color: 0x80909b, metalness: 0.63, roughness: 0.48 },
     wood: { map: maps.bark, color: 0xb47d5c },
     hedge: { map: maps.grass, color: 0x759755 },
+    earth: openLand(maps.grass, 0.36),
+    scrub: openLand(maps.grass, 0.56),
     drain: { color: 0x292b29 },
     vent: { color: 0x41474b },
     red: { color: 0xc92e2c },
@@ -517,6 +520,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
   ]) each([key], () => ({ map: windows(key), metalness, roughness, envMapIntensity: 1.15 }));
   const lit = (map, emissiveIntensity, more) =>
     ({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity, ...more });
+  later(["track"], () => ({ track: track(canvasMap, randomStream) }));
   if (citySigns) {
     // the other cities build on these.
     for (const make of [...packs.values()]) make();

@@ -71,6 +71,10 @@ planter = 1.2
 newsbox = 0.25
 bike = 0.15
 
+# the ground that nobody named, away from walls and ways. see scene/land.py.
+[land]
+rest = "grass"
+
 [lamps]
 # the streets with lamps of their own, see deck/poles.js.
 globe = ["8 Avenue SW", "17 Avenue SW", "4 Street SW"]

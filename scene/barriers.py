@@ -9,7 +9,7 @@ import tomllib
 from collections import defaultdict
 
 import numpy as np
-from shapely import LineString, Point, STRtree, clip_by_rect, union_all
+from shapely import LineString, Point, Polygon, STRtree, clip_by_rect, union_all
 
 # the height of each kind when nobody has measured it, and how thick it is, in metres.
 KINDS = {
@@ -55,8 +55,13 @@ def raise_lines(pavement):
     known = json.loads(path.read_text()) if path.exists() else {}
     usual = tomllib.loads((city.tables / "styles.toml").read_text()).get("barriers", {})
     through = STRtree(list(ways_through(city, known.get("gates", []))))
-    count = defaultdict(float)
-    for kind, height, *spots in known.get("lines", []):
+    count, lines = defaultdict(float), known.get("lines", [])
+    # around a building site goes a fence, where the map has nothing.
+    if sites := [Polygon(ring).buffer(-0.5, quad_segs=1) for kind, *ring in known.get("land", []) if kind == "site"]:
+        there = union_all([LineString(spots).buffer(4, quad_segs=1) for _, _, *spots in lines if len(spots) > 1])
+        edge = union_all(sites).boundary.simplify(0.3).difference(there)
+        lines += [["chain", 2, *part.coords] for part in getattr(edge, "geoms", [edge]) if part.length > 6]
+    for kind, height, *spots in lines:
         if kind == "guard" or len(spots) < 2:
             continue
         line = LineString(spots).intersection(city.extent)

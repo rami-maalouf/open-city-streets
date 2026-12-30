@@ -85,6 +85,10 @@ stone = 2.1
 # cables from lamp to lamp and from house to house, see scene/overhead.py.
 tangle = true
 
+# the ground that nobody named, away from walls and ways. see scene/land.py.
+[land]
+rest = "earth"
+
 [lamps]
 # the streets with lamps of their own, see deck/poles.js.
 lantern = ["Avenue de Paris", "Général de Gaulle Avenue", "Paris Avenue"]
