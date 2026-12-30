@@ -46,6 +46,7 @@ const arabic = {
   "Sidon Sea Castle": "قلعة صيدا البحرية",
   "Old Sidon": "صيدا القديمة",
   "Our Lady of Mantara": "سيدة المنطرة",
+  "Kassir Sweets": "حلويات القصير",
   "Temple of Eshmun": "معبد أشمون",
   Tyre: "صور",
 };

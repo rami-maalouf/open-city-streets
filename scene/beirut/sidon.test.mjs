@@ -5,7 +5,7 @@ import { plugin } from "bun";
 // the page has these files in one folder.
 plugin({
   name: "sidon",
-  setup: (build) => build.onLoad({ filter: /beirut\/deck\/sidon(-stone)?\.js$/ }, async ({ path }) => ({
+  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone)?|storefront)\.js$/ }, async ({ path }) => ({
     contents: (await Bun.file(path).text()).replace(/"\.\/(three|time)\.js"/g, (_, name) => JSON.stringify(join(import.meta.dir, "../../deck", name + ".js"))), loader: "js",
   })),
 });
@@ -172,4 +172,16 @@ test("the atlas leads to a street that looks at each place", () => {
     expect(beside([a, b], p, q)).toBeLessThan(1.5);
     expect(Math.abs(Math.cos(heading - Math.atan2(q[0] - p[0], p[1] - q[1])))).toBeGreaterThan(0.99);
   }
+});
+
+test("the shop stands in the wall of its house and looks at the street over a paved yard", () => {
+  const { at: [name, x, z, turn], yard } = town.shop, out = [Math.sin(turn), Math.cos(turn)], before = (v) => [x + out[0] * v, z + out[1] * v];
+  expect(town.places.some(([other, a, b]) => other === name && Math.hypot(a - x, b - z) < 1)).toBe(true);
+  // its house is behind it, and the way to the street is free.
+  const near = town.buildings.filter(([a, b]) => Math.hypot(a - x, b - z) < 60);
+  expect(Math.min(...near.map((one) => reach(before(-1), one)))).toBeLessThan(0);
+  const close = [...near, ...town.walls.filter(([a, b]) => Math.hypot(a - x, b - z) < 60)];
+  for (let v = 1.2; v < 14; v += 0.5) expect(Math.min(...close.map((one) => reach(before(v), one)))).toBeGreaterThan(0.4);
+  for (let v = 1; v < 9; v++) expect(within(before(v), pairs(yard))).toBe(true);
+  expect(Math.min(...streets.map(([a, b, half]) => beside(before(9.5), a, b) - half))).toBeLessThan(1.5);
 });

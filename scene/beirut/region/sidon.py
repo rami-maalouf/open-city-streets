@@ -24,10 +24,10 @@ BOUNDS = [*town.snap(32400, 6840), *town.snap(41760, 14220)]
 CENTRE = (36750, 11850)
 # the old city lies inside this line. its houses are drawn by their outlines, and no car gets in.
 OLD = geo.Polygon([(36440, 12005), (36560, 12005), (36720, 12021), (36790, 12030), (36960, 12062), (37000, 12090), (37000, 12190), (36970, 12235), (36945, 12285), (36965, 12380), (36840, 12392), (36745, 12420), (36690, 12340), (36655, 12270), (36640, 12220), (36490, 12190), (36480, 12130), (36440, 12060)])
-PLACES = {"Sidon Sea Castle": (36296, 12082), "Old Sidon": (36740, 12130), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546)}
-STARTS = {"Sidon Sea Castle": (36410, 11985), "Old Sidon": (36640, 12300), "Our Lady of Mantara": (40650, 11270), "Temple of Eshmun": (34170, 9560)}
+PLACES = {"Sidon Sea Castle": (36296, 12082), "Old Sidon": (36740, 12130), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546), "Kassir Sweets": (37325.8, 11713.8)}
+STARTS = {"Sidon Sea Castle": (36410, 11985), "Old Sidon": (36640, 12300), "Our Lady of Mantara": (40650, 11270), "Temple of Eshmun": (34170, 9560), "Kassir Sweets": (37329, 11768)}
 # where these streets lead the eye.
-FACES = {"Sidon Sea Castle": (36470, 12120), "Old Sidon": (36560, 12230), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546)}
+FACES = {"Sidon Sea Castle": (36470, 12120), "Old Sidon": (36560, 12230), "Our Lady of Mantara": (40623, 11250), "Temple of Eshmun": (34262, 9546), "Kassir Sweets": (37325.8, 11713.8)}
 # the coast is a picture of distances to the shore: its cells, and how far it knows them, in metres.
 CELL, KNOWN = 3, 63
 SEA_WEST, SEA_EAST = 13680, 10260
@@ -37,6 +37,8 @@ CASTLE = {"outline": 975007853, "tower": 661161078, "turret": 661161077, "annex"
 STUBS = [661161079, 661161080, 661161081, 661161082, 1524930115, 1524930116]
 OMARI, OMARI_COURT, LAND_CASTLE, MANTARA = 1447180221, 1447180222, 570195220, 893667482
 PODIUM = 1444561217
+# a shop that everybody knows, the house it is in, and its name as it stands over the door.
+SHOP, SHOP_HOUSE, SHOP_SIGNS = "Kassir Sweets", 935782986, ["Al Kassir", "حلويات القصير"]
 
 
 def inside(x, z, margin=0):
@@ -456,6 +458,22 @@ def edge_of_town(land, ways, open_at):
     return out
 
 
+def storefront(ways, roads):
+    """a shop in the wall of its house: its place and where it looks, the paving before it, and what stops a car."""
+    spot, ring = geo.Point(PLACES[SHOP]), ring_of(ways, SHOP_HOUSE)
+    a, b = min(pairwise(ring.exterior.coords), key=lambda ab: geo.LineString(ab).distance(spot))
+    long = dist(a, b)
+    dx, dz = (b[0] - a[0]) / long, (b[1] - a[1]) / long
+    s = (spot.x - a[0]) * dx + (spot.y - a[1]) * dz
+    x, z = a[0] + dx * s, a[1] + dz * s
+    out = (-dz, dx) if not ring.contains(geo.Point(x - dz, z + dx)) else (dz, -dx)
+    at = lambda u, v: (x + dx * u + out[0] * v, z + dz * u + out[1] * v)
+    yard = geo.Polygon([at(-11, 0), at(11, 0), at(11, 16), at(-11, 16)]).difference(geo.union_all([geo.LineString(r[-1]).buffer(r[1] / 2 + 0.7) for r in roads if r[2] >= 0]))
+    yard = max(pieces(yard, 1), key=lambda part: -part.distance(spot))
+    shop = [SHOP, round(x, 2), round(z, 2), round(atan2(*out), 4)]
+    return shop, flat(yard.exterior.coords[:-1], 1), [*(round(v, 1) for v in at(0, 0.2)), 15, 0.9, 4, round(atan2(dz, dx), 4)]
+
+
 def quays(land, ways, roads, houses, lines, walks):
     """the paved ground along the water and around the old city, in pieces without holes."""
     port = ring_of(ways, 570195176)
@@ -624,6 +642,8 @@ def main():
     walls = [part for row in walls for part in opened(row, free)]
     print(len(walls), "walls")
     shores = edge_of_town(land, ways, open_at)
+    shop, yard, front = storefront(ways, roads)
+    walls.append(front)
     out = {
         "bounds": BOUNDS,
         "places": [[name, *at] for name, at in PLACES.items()],
@@ -643,7 +663,8 @@ def main():
         "ruins": ruins,
         "landCastle": fort_land,
         "edges": shores,
-        "quays": quays(land, ways, roads, houses, shores, walks),
+        "quays": [*quays(land, ways, roads, houses, shores, walks), yard],
+        "shop": {"at": shop, "signs": SHOP_SIGNS, "yard": yard},
         "boats": boats(land, ways),
         "mantara": [*PLACES["Our Lady of Mantara"], area(MANTARA)],
         "lighthouse": [35783.7, 12389.7],

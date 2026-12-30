@@ -2,6 +2,7 @@
 // quays with their boats and our lady of mantara on the hill of maghdouche. all other houses stand in the survey of
 // the region, see scene/beirut/region/sidon.py.
 import { belfry, boat, castle, dome, edge, hall, house, luck, mantara, middle, minaret, pairs, paving, quarry, square, within, kinds } from "./sidon-stone.js";
+import { storefront } from "./storefront.js";
 import * as T from "./three.js";
 import { sunlight } from "./time.js";
 
@@ -237,12 +238,13 @@ export async function sidon({ scene, height, trees }) {
   const [x0, x1, z0, z1] = [Math.min(...box.slice(0, size)), Math.max(...box.slice(0, size)), Math.min(...box.slice(size)), Math.max(...box.slice(size))];
   const beside = (p) => Math.hypot(Math.max(n - p.x, 0, p.x - s), Math.max(e - p.z, 0, p.z - w));
   const port = middle(town.boats.map(([x, z]) => [x, z]));
-  let blocks, stone, ground, floor, fleet;
+  const yard = pairs(town.shop.yard), [, doorX, doorZ] = town.shop.at;
+  let blocks, stone, ground, floor, fleet, shop;
   // a wall in a low sun would throw stripes of shade on itself. its shade starts a little behind it.
   const shade = new T.MeshDepthMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4 });
 
   // no tree, lamp or parked car of the region stands in the lanes, on the castle or where a monument is.
-  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130);
+  const reserved = (x, z) => (x > x0 && x < x1 && z > z0 && z < z1 && within([x, z], old)) || Math.hypot(x - town.mantara[0], z - town.mantara[1]) < 24 || (x > 36250 && x < 36400 && z > 12030 && z < 12130) || Math.hypot(x - doorX, z - doorZ) < 15;
   const mesh = (q, x, z, material, name) => {
     const one = new T.Mesh(geometryOf(q.done()), material);
     one.position.set(x, 0, z);
@@ -266,7 +268,8 @@ export async function sidon({ scene, height, trees }) {
   function leave() {
     for (const block of blocks) if (block.mesh) drop(block.mesh);
     for (const one of [floor, fleet]) if (one) drop(one);
-    blocks = floor = fleet = null;
+    shop?.dispose();
+    blocks = floor = fleet = shop = null;
     trees.clear(town);
     stone.dispose();
     ground.dispose();
@@ -297,6 +300,9 @@ export async function sidon({ scene, height, trees }) {
         const [a, b] = middle(pairs(flat));
         if (a > ax - 30 && a < bx + 30 && b > az - 30 && b < bz + 30) rows.push(a - ax, bz - b, a - ax + 0.1, bz - b, Math.min(48, 14 + 2 * Math.hypot(flat[0] - a, flat[1] - b)), 0);
       }
+      // the yard before the shop is paved to the street.
+      const [f, g] = middle(yard);
+      if (f > ax - 40 && f < bx + 40 && g > az - 40 && g < bz + 40) rows.push(doorX - ax, bz - doorZ, 2 * f - doorX - ax, bz - 2 * g + doorZ, 22, 0);
       const [x, z] = town.mantara;
       if (x > ax - 40 && x < bx + 40 && z > az - 40 && z < bz + 40) rows.push(x - ax, bz - z, x - ax + 0.1, bz - z, 44, 0);
       return rows;
@@ -362,9 +368,14 @@ export async function sidon({ scene, height, trees }) {
         for (const one of town.boats) boat(q, one);
         fleet = mesh(q, ...port, stone, "boats of sidon");
       }
+      // the front of the shop comes with its street.
+      const door = Math.hypot(p.x - doorX, p.z - doorZ);
+      if (!shop && door < 900) scene.add((shop = storefront(town.shop.at, town.shop.signs, height)).group);
+      else if (shop && door > 1300) shop = shop.dispose();
       // the water of a harbour hardly moves.
       if (fleet) fleet.position.y = 0.05 * Math.sin(performance.now() / 900) + 0.02;
       lamps.value = sunlight(hour).lights;
+      shop?.light(lamps.value);
     },
     dispose() {
       if (blocks) leave();

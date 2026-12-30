@@ -56,6 +56,8 @@ Sidon has a survey of the same kind. It covers 9.4 km by 7.4 km, from the temple
 
 The map gives outlines, names and few heights. The storeys of the houses, the height of the castle, the domes and the minarets are estimates. Published heights of the tower of Mantara differ: the model has a shaft of 28 m with the statue on top. The house fronts, colours, domes, boats, rocks and most trees are invented by rule. The models are built in [sidon-stone.js](../deck/sidon-stone.js) from the mapped outlines and from looking at public photographs. No photograph is part of the game.
 
+Kassir Sweets is a real shop on Cheikh Mouharram Aarify Street. Its place comes from its public map listing, and its house from OpenStreetMap. The front in [storefront.js](../deck/storefront.js) is drawn for the game in ordinary letters, from looking at a public photograph of 2025. It contains no logo and no picture of the shop, and it does not imply an endorsement.
+
 Rebuild it after the regional map:
 
 ```sh
