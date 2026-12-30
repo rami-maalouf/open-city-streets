@@ -383,7 +383,11 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
       }
     // a district with streets of its own keeps its houses itself.
     if (roofs) index.neighborhoods?.houses?.(x0, z0 - east, x0 + south, z0, (x, z, ...box) => boxes.push(x - x0, z0 - z, ...box));
-    return { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
+    const own = { strokes: new Float32Array(strokes), roofs: new Float32Array(boxes) };
+    // a river between walls: pieces of its course, in the same six numbers.
+    const banks = index.neighborhoods?.banks?.(x0, z0 - east, x0 + south, z0);
+    if (banks?.length) own.banks = new Float32Array(banks);
+    return own;
   }
   // the parts of the roads that touch a cell of the street map. they reach a little
   // further, so that both sides of a cell know the junction at its edge.

@@ -56,7 +56,7 @@ async function arrival(name, options, press) {
   await press(page, mark, "l");
   await card.waitFor();
   assert.match(await card.innerText(), /PD2458 to Billy Bishop \(YTZ\)\s+Simulated · from Montréal · lands in 1:\d\d/);
-  assert.equal(await mark.isVisible(), false);
+  await mark.waitFor({ state: "hidden", timeout: 5000 });
   await photo("selected");
   const pose = await text("city-pose"), camera = await view.getAttribute("data-camera");
 
@@ -98,14 +98,14 @@ async function arrival(name, options, press) {
   assert.equal(await text("flight"), "");
   assert.equal(await view.getAttribute("data-camera"), camera);
   assert.equal(await view.getAttribute("data-replay"), null);
-  assert.equal(await mark.isVisible(), false);
+  await mark.waitFor({ state: "hidden", timeout: 5000 });
   await onMap(false);
   await photo("back");
 
   // the next one comes five minutes after this one.
   await wait(170);
   await page.waitForTimeout(1500);
-  assert.equal(await mark.isVisible(), false);
+  await mark.waitFor({ state: "hidden", timeout: 5000 });
   await wait(20);
   await mark.waitFor({ timeout: 30000 });
   assert.deepEqual(errors, []);

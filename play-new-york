@@ -35,8 +35,8 @@ if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/city/index
     uv run scene/build.py
     uv run scene/footways.py
   fi
-  bun scene/pack/scenery.mjs nyc "$MIDTOWN_OUTPUT/target/city.glb" "$MIDTOWN_OUTPUT/deck/city"
   bun scene/nyc/stage.mjs
+  bun scene/pack/scenery.mjs nyc "$MIDTOWN_OUTPUT/target/city.glb" "$MIDTOWN_OUTPUT/deck/city"
   (cd "$MIDTOWN_OUTPUT" && bun scene/collisions.mjs && bun exact.mjs web-build)
 fi
 if [[ "$launch" == build ]]; then exit 0; fi

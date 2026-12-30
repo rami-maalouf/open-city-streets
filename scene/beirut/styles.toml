@@ -23,6 +23,18 @@ far = [
   { style = "office", high = [0, 60], wide = [1100, 60000], often = 3 },
   { style = "terrace", high = [36, 400], often = 5 },
   { style = "tower", high = [48, 400], often = 2 },
+  # zahlé: pale limestone and limewash up both sides of the valley, and a red roof on every third house.
+  { style = "bekaa", high = [0, 12], wide = [0, 460], often = 5, near = [5227, -36961, 6600], shops = "shops" },
+  { style = "limewash", high = [0, 12], wide = [0, 460], often = 3, near = [5227, -36961, 6600], shops = "shops" },
+  { style = "valley", high = [0, 40], wide = [0, 1400], often = 9, near = [5227, -36961, 6600], shops = "shops" },
+  { style = "valley", high = [7, 22], wide = [110, 640], often = 5, near = [5227, -36961, 6600], shops = "shops", roof = "hip", roofs = ["b4583c", "a84a32", "c06a48", "96442f"] },
+  { style = "terraces", high = [9, 40], wide = [190, 60000], often = 4, near = [5227, -36961, 6600], shops = "shops" },
+  { style = "office", high = [0, 60], wide = [1000, 60000], often = 4, near = [5227, -36961, 6600], shops = "shops" },
+  # sidon: blocks of flats in cream and buff between the beach and the hills.
+  { style = "limewash", high = [0, 9], wide = [0, 300], often = 2, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "valley", high = [0, 60], wide = [0, 1400], often = 9, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "terraces", high = [9, 60], wide = [190, 60000], often = 7, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "office", high = [0, 60], wide = [1000, 60000], often = 4, near = [36900, 10400, 5400], shops = "shops" },
 ]
 
 # what the flagpoles of the city carry, see deck/flags.js.
@@ -252,3 +264,85 @@ accents = ["7a6f60"]
 roofs = ["918c83"]
 rooftop = []
 dirt = 6
+
+# the styles of zahlé come last, because the packed houses of beirut know theirs by its number.
+[style.bekaa]
+about = "the old houses of zahlé: yellow limestone, three arches in the middle, a tiled roof that stands on top."
+floors = [1, 3]
+years = [1860, 1945]
+bay = 2.9
+floor = 3.3
+ground = 3.4
+top = ["moulding", 0.5]
+front = ["tall"]
+middle = "arches"
+side = "tall"
+coat = "ashlar"
+walls = ["dccba6", "d3bf98", "e2d5b8", "cdb48a", "d8c8a9", "c9b797"]
+trims = ["e4dcca", "d9cfb8"]
+accents = ["4f6d5c", "3f5f6c", "6d4a38", "8b9a88", "cfc8b8"]
+roofs = ["b4583c", "a84a32", "c06a48", "96442f", "ad5236"]
+roof = "hip"
+loft = true
+rooftop = ["dishes"]
+dirt = 3
+
+[style.limewash]
+about = "their neighbours in plaster: white, cream and a faded peach."
+floors = [1, 3]
+years = [1900, 1975]
+bay = 3.1
+floor = 3.2
+ground = 3.4
+top = ["moulding", 0.4]
+front = ["window", "balcony", 0.35]
+side = "window"
+coat = "render"
+walls = ["ebe6da", "e6dcc6", "ddd2ba", "dcbfa8", "e9e2d2", "d8cfc0"]
+trims = ["e6e1d5", "d5cdbd"]
+accents = ["5f4a3a", "4f6d5c", "7d8f98", "9d9786"]
+roofs = ["b4583c", "a84a32", "c06a48", "9f4c36"]
+roof = "hip"
+loft = true
+rooftop = ["dishes"]
+dirt = 3
+
+[style.valley]
+about = "the blocks that climb the slopes: a balcony with an iron railing on each floor, cream render or buff stone, a flat roof with tanks."
+floors = [1, 9]
+years = [1950, 2024]
+bay = 3.3
+floor = 3.2
+ground = 3.6
+top = ["parapet", 0.9]
+front = ["balcony", "window", 0.4]
+side = "service"
+hang = ["cooler", 0.35]
+coat = "render"
+walls = ["e8e1d0", "e2d6bd", "dccba9", "ece8de", "d5c6ac", "dcc0aa", "cfc6b6", "e4dac6"]
+trims = ["e2ddd1", "d3ccbe", "c8bfae"]
+accents = ["5b5a54", "6b4a35", "7d8f98", "4f6d5c", "9d9786"]
+roofs = ["aaa292", "c3bba9", "8f8576", "b7ae9d"]
+loft = true
+rooftop = ["stair", "tanks", "dishes"]
+dirt = 3
+
+[style.terraces]
+about = "larger blocks of flats with a deep loggia for each room."
+floors = [3, 12]
+years = [1960, 2024]
+bay = 3.6
+floor = 3.2
+ground = 3.8
+top = ["parapet", 1.0]
+front = ["loggia", "drawn", 0.25]
+loose = true
+side = "service"
+hang = ["cooler", 0.3]
+coat = "render"
+walls = ["e4dcc8", "dccfb4", "e9e4d8", "d2c3a6", "d9c4b0"]
+trims = ["dfdace", "cfc8b8"]
+accents = ["7f8f7c", "b9ac8a", "9b6b4a", "8c9aa6"]
+roofs = ["a39d92", "b9b1a1", "8f8576"]
+rooftop = ["stair", "tanks", "dishes"]
+dirt = 4

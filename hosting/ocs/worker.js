@@ -1,6 +1,6 @@
 import { cityWaitlist } from "../city-waitlist.js";
 import { navigation } from "../analytics.js";
-import { acceptProfile, gameLink, gameOrigin, hubPlayer } from "../hub-profile.js";
+import { acceptProfile, gameLink, gameOrigin, hubPlayer, placeLink } from "../hub-profile.js";
 
 const repository = "https://github.com/rami-maalouf/open-city-streets";
 const links = new Map([
@@ -71,6 +71,11 @@ export default {
       if (next) {
         if (path !== "/account") navigation(request, env, ctx, "hub", path.slice(1));
         return Response.redirect(gameOrigin(url, env) + "/account/?next=" + encodeURIComponent(next), 302);
+      }
+      const spot = placeLink(path);
+      if (spot) {
+        navigation(request, env, ctx, "hub", path.split("/")[1]);
+        return Response.redirect(gameOrigin(url, env) + spot, 302);
       }
       const response = await serveAsset(request, env, url);
       if (url.pathname === "/index.html" && (response.ok || response.status === 304)) navigation(request, env, ctx, "hub");

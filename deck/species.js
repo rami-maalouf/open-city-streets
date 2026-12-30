@@ -307,7 +307,7 @@ export const species = {
 export const streets = {
   "toronto-drive": { honeyLocust: 26, norwayMaple: 18, elm: 13, oak: 12, linden: 11, silverMaple: 9, ginkgo: 5, spruce: 6 },
   "midtown-drive": { honeyLocust: 32, ginkgo: 15, calleryPear: 13, londonPlane: 14, elm: 11, oak: 9, linden: 6 },
-  "beirut-drive": { ficus: 46, jacaranda: 14, umbrellaPine: 12, fanPalm: 10, eucalyptus: 9, canaryPalm: 9 },
+  "beirut-drive": { ficus: 46, jacaranda: 14, umbrellaPine: 12, fanPalm: 10, eucalyptus: 9, canaryPalm: 9, londonPlane: 0, poplar: 0 },
   "dubai-drive": { datePalm: 44, damas: 18, ghaf: 14, fanPalm: 10, poinciana: 8, ficus: 6 },
   "sf-drive": { londonPlane: 32, ficus: 27, brisbaneBox: 22, ginkgo: 7, canaryPalm: 5, montereyCypress: 4, eucalyptus: 3 },
   "calgary-drive": { elm: 32, ash: 25, spruce: 14, poplar: 10, oak: 6, plum: 6, aspen: 7 },

@@ -431,29 +431,44 @@ struct Land {
     houses: Vec<[f32; 6]>,
 }
 
-// a place on the raster of the land: its square, its step in there, and how far it is into that step. the
-// corner of a step is a whole number, so the way from there loses nothing.
-fn spot(x: f32, z: f32) -> (Cell, usize, [f32; 2]) {
+// finer posts in a surveyed town leave the addresses and size in metres of its squares alone.
+fn detail((i, j): Cell) -> usize {
+    location::DETAIL
+        .iter()
+        .find(|&&[a, b, c, d, _]| i >= a && j >= b && i < c && j < d)
+        .map_or(1, |row| row[4] as usize)
+}
+
+// the square of a place, the first post of its triangle pair, the fractions between posts and the side in steps.
+fn spot(x: f32, z: f32) -> (Cell, usize, [f32; 2], usize) {
     let [north, west, dx, dz] = RASTER;
     let r = (((x - north) / dx) as usize).min(CELLS[0] - 1);
     let c = (((west - z) / dz) as usize).min(CELLS[1] - 1);
+    let cell = ((r / SIDE) as i32, (c / SIDE) as i32);
+    let scale = detail(cell);
+    let side = SIDE * scale;
+    let (dx, dz) = (dx / scale as f32, dz / scale as f32);
+    let r = (((x - north) / dx) as usize).min(CELLS[0] * scale - 1);
+    let c = (((west - z) / dz) as usize).min(CELLS[1] * scale - 1);
     (
-        ((r / SIDE) as i32, (c / SIDE) as i32),
-        r % SIDE * (SIDE + 1) + c % SIDE,
+        cell,
+        r % side * (side + 1) + c % side,
         [
             ((x - (north + r as f32 * dx)) / dx).clamp(0., 1.),
             (((west - c as f32 * dz) - z) / dz).clamp(0., 1.),
         ],
+        side,
     )
 }
 
 impl Land {
     fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
-        const CORNERS: usize = (SIDE + 1) * (SIDE + 1);
+        let scale = detail(cell);
+        let corners = (SIDE * scale + 1).pow(2);
         if bytes.is_empty() {
             return Some(Self {
                 cell,
-                heights: vec![0.; CORNERS],
+                heights: vec![0.; corners],
                 houses: Vec::new(),
             });
         }
@@ -463,10 +478,10 @@ impl Land {
             place: (0, 0),
         };
         let mut height = 0i32;
-        let mut heights = Vec::with_capacity(CORNERS);
-        for _ in 0..CORNERS {
+        let mut heights = Vec::with_capacity(corners);
+        for _ in 0..corners {
             height = height.checked_add(r.number()?)?;
-            heights.push(height as f32 * UNIT);
+            heights.push(height as f32 * (UNIT / scale as f32));
         }
         let houses = r.list(|r| {
             let [x, z] = r.go()?;
@@ -758,16 +773,26 @@ impl Ground {
         if !REGIONAL {
             return 0.;
         }
-        let (cell, at, [a, b]) = spot(x, z);
+        let (cell, at, [a, b], side) = spot(x, z);
         let Some(Land { heights, .. }) = self.land(cell) else {
             return 0.;
         };
-        let height = |r: usize, c: usize| heights[at + r * (SIDE + 1) + c];
-        if a + b <= 1. {
+        let height = |r: usize, c: usize| heights[at + r * (side + 1) + c];
+        let mut ground = if a + b <= 1. {
             (1. - a - b) * height(0, 0) + a * height(1, 0) + b * height(0, 1)
         } else {
             (a + b - 1.) * height(1, 1) + (1. - a) * height(0, 1) + (1. - b) * height(1, 0)
+        };
+        // a narrow walkway, such as the causeway to sidon sea castle, has exact edges between posts.
+        for &[a, b, c, d, half, from, to] in location::DECKS {
+            let (dx, dz, u, v) = (c - a, d - b, x - a, z - b);
+            let length_sq = dx * dx + dz * dz;
+            let (t, off) = ((u * dx + v * dz) / length_sq, u * dz - v * dx);
+            if (0. ..=1.).contains(&t) && off * off <= half * half * length_sq {
+                ground = ground.max(from + (to - from) * t);
+            }
         }
+        ground
     }
 
     // the houses of the land that a car or a wing may touch here: the middle, the width and the depth, the
@@ -1320,6 +1345,23 @@ mod tests {
             assert_eq!(look(&whole, p), paged, "{p}");
         }
         assert!(high > 100, "only {high} places are high");
+    }
+
+    #[test]
+    fn walkways_keep_their_height_when_the_page_brings_the_land_below() {
+        for &[a, b, c, d, _, from, to] in location::DECKS {
+            let (x, z) = ((a + c) / 2., (b + d) / 2.);
+            let cell = spot(x, z).0;
+            PAGE.set(true);
+            let mut ground = Ground::default();
+            let message = piece("region", cell);
+            assert!(message.len() < 60000);
+            ground.receive(&[message]);
+            let y = ground.terrain(x, z);
+            PAGE.set(false);
+            assert!((y - (from + to) / 2.).abs() < 0.01, "{x} {z} at {y}");
+            assert_eq!(Ground::default().terrain(x, z), y);
+        }
     }
 
     // a jet over the houses beyond the district, from the page and from the whole region.

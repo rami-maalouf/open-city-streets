@@ -36,6 +36,7 @@ import { cityLamps } from "./lamps.mjs";
 import { addLevels } from "./levels.mjs";
 import { cutLife, sheet, write, writeLife } from "./life.mjs";
 import { drawMap } from "./map.mjs";
+import { openGround } from "./openings.mjs";
 import { packRoofs, roofField } from "./roofs.mjs";
 import { faceOutward, roofHeights, walls } from "./sides.mjs";
 import { cutWays } from "./ways.mjs";
@@ -81,7 +82,7 @@ export async function packScenery(sources, directory, map = {}) {
       if (mesh.houses) ordinary.push(mesh);
       // scene/architecture.py turns every wall of an ordinary building outward.
       const turned = name === "wall" ? { ...mesh, outward: mesh.indices.length } : mesh;
-      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : turned), cells);
+      shareOut(cutGround(walls.has(name) ? faceOutward(mesh, heights) : openGround(turned, map.openings)), cells);
     }
   }
   for (const life of cutLife({ ...map, planted })) {
@@ -228,7 +229,9 @@ if (import.meta.main) {
   const key = (city === "nyc" ? "midtown" : city) + "-drive";
   // only the survey of toronto saw its trees from the air.
   const cover = city === "toronto" ? await readCover(join(directory, "../../scene/cover.webp"), district.bounds) : undefined;
-  const { kinds, cells, materials, far } = await packScenery(files, directory, { key, district, footways, crowd: crowdActivity(people), counts, cover, ...town });
+  // a road of a region may go down beside the city, see scene/editions/openings.mjs.
+  const openings = city === "toronto" ? [] : await Bun.file(join(directory, "../../scene/openings.json")).json();
+  const { kinds, cells, materials, far } = await packScenery(files, directory, { key, district, footways, crowd: crowdActivity(people), counts, cover, openings, ...town });
   const sum = (rows, k) => rows.reduce((all, row) => all + row[k], 0);
   const total = k => kinds.map((_, i) => cells.reduce((sum, row) => sum + (row[i + 2] ? row[i + 2][k] : 0), 0));
   console.log(cells.length, "cells,", materials.length, "materials,", Math.round(performance.now() - started), "ms");

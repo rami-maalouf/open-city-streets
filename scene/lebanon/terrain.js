@@ -8,6 +8,10 @@ let cells, step, column, span, north, west, bounds;
 // a region has one grid of heights. where its roads lead far away from the city, a coarser one goes on west of the
 // first, with the same heights along the edge that they share. it comes in strips.
 let city, strips = [], beyond;
+// a town in the first grid may have finer posts of its own. along its edge they lie on the ground around it.
+let patches = [];
+// walkways above the ground, as in ground.rs: two ends, half the width, and the height of each end.
+let decks = [];
 const uv = (x, z) => [(west - z) / (column*cells), (x - north) / span];
 const clamp = (x, top) => Math.max(0, Math.min(top, x));
 let street = false;
@@ -28,9 +32,22 @@ const stripAt = (z) => strips[Math.min(beyond.count - 1, Math.floor((z - west) /
 // are the heights of this place here?
 export const charted = (z) => !beyond || z <= west || !!stripAt(z);
 
+// does a box that begins at a place and goes south and east lie in a grid, at least a part of it?
+const within = (g, x, z, south, east) => x + south >= g.north && x <= g.north + g.step * g.rows && z >= g.west - g.column * g.cols && z - east <= g.west;
+
+// what somebody stands on.
 export function terrainHeight(x, z) {
+  let high = groundHeight(x, z);
+  for (const [a, b, c, d, half, from, to] of decks) {
+    const dx = c - a, dz = d - b, long = dx * dx + dz * dz, t = ((x - a) * dx + (z - b) * dz) / long, off = (x - a) * dz - (z - b) * dx;
+    if (t >= 0 && t <= 1 && off * off <= half * half * long) high = Math.max(high, from + (to - from) * t);
+  }
+  return high;
+}
+// the land alone, without what is built above it.
+export function groundHeight(x, z) {
   if (!city) return 0;
-  const grid = (z > west && beyond && stripAt(z)) || city;
+  const grid = patches.find((patch) => within(patch, x, z, 0, 0)) ?? ((z > west && beyond && stripAt(z)) || city);
   const i = clamp((x - grid.north) / grid.step, grid.rows),
     j = clamp((grid.west - z) / grid.column, grid.cols);
   const row = Math.min(grid.rows - 1, Math.floor(i)),
@@ -48,6 +65,13 @@ export function terrainHeight(x, z) {
 // the corners of the physics cells in a square, row by row from its north-western corner. past
 // the edge of the simulation there are none.
 export function corners(x, z, [south, east]) {
+  // a tile that touches the town has the posts of the town. their seams lie on those of the larger cells.
+  const patch = patches.find((one) => within(one, x, z, south, east));
+  if (patch) {
+    const count = Math.round(south / patch.step), out = new Float32Array((count + 1) ** 2);
+    for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = groundHeight(x + r * patch.step, z - c * patch.column);
+    return out;
+  }
   for (const grid of [city, ...strips]) {
     if (!grid) continue;
     const row = Math.round((x - grid.north) / grid.step),
@@ -123,20 +147,35 @@ const lit = (shader) => {
 };
 
 // the heights that everything stands on.
-export async function loadHeights({ grid: { bounds: [n, e, s, w], cells: [rows, cols], metre }, imageBounds, strips: more }) {
-  const data = await asset("world.bin").then((r) => r.arrayBuffer());
+export async function loadHeights({ grid: { bounds: [n, e, s, w], cells: [rows, cols], metre }, imageBounds, strips: more, patches: towns = [], decks: walks = [] }) {
+  const [data, steps] = await Promise.all([
+    asset("world.bin").then((r) => r.arrayBuffer()),
+    Promise.all(towns.map(({ file }) => asset(file).then((r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()))),
+  ]);
   if (data.byteLength !== 2 * (rows + 1) * (cols + 1)) throw new Error("Invalid elevation grid");
   [north, west, cells, span, step, column] = [n, w, rows, s - n, (s - n) / rows, (w - e) / cols];
   bounds = imageBounds;
   city = { north, west, step, column, rows, cols, metre, samples: new Int16Array(data) };
   [strips, beyond, street] = [[], more, false];
+  patches = towns.map((town, k) => unpack(town, new Int16Array(steps[k])));
+  decks = walks;
   return data;
 }
 
-// the heights of one strip. every row begins with a height and goes on with what is added to it.
+// every row begins with a height and goes on with what is added to it.
+function added(steps, cols) {
+  const samples = new Int16Array(steps.length);
+  for (let i = 0, h = 0; i < steps.length; i++) samples[i] = h = i % (cols + 1) ? h + steps[i] : steps[i];
+  return samples;
+}
+function unpack({ bounds: [n, e, s, w], cells: [rows, cols], metre }, steps) {
+  if (steps.length !== (rows + 1) * (cols + 1)) throw new Error("Invalid elevation grid of a town");
+  return { north: n, west: w, step: (s - n) / rows, column: (w - e) / cols, rows, cols, metre, samples: added(steps, cols) };
+}
+
+// the heights of one strip.
 export function addHeights(n, changes) {
-  const { cols } = beyond, samples = new Int16Array(changes.length);
-  for (let i = 0, h = 0; i < changes.length; i++) samples[i] = h = i % (cols + 1) ? h + changes[i] : changes[i];
+  const samples = added(changes, beyond.cols);
   strips[n] = { ...beyond, west: beyond.from + beyond.long * (n + 1), samples };
 }
 

@@ -28,16 +28,32 @@ const flat = 1;
 
 const spread = (a, b, c) => Math.max(a, b, c) - Math.min(a, b, c);
 
+// a corner of a mesh as numbers: its place, its normal and its texture. a mesh that was cut has more corners and other faces.
+export const cornerOf = ({ positions: p, normals, uv }, v) =>
+  [p[v * 3], p[v * 3 + 1], p[v * 3 + 2], normals[v * 4], normals[v * 4 + 1], normals[v * 4 + 2], uv[v * 2], uv[v * 2 + 1]];
+export function withCorners(mesh, added, faces) {
+  const extend = (array, size, from, width) => {
+    const all = new array.constructor(array.length + added.length * size);
+    all.set(array);
+    added.forEach((point, i) => {
+      for (let k = 0; k < width; k++) all[array.length + i * size + k] = point[from + k];
+    });
+    return all;
+  };
+  return {
+    ...mesh, positions: extend(mesh.positions, 3, 0, 3), normals: extend(mesh.normals, 4, 3, 3), uv: extend(mesh.uv, 2, 6, 2),
+    indices: Uint32Array.from(faces),
+  };
+}
+
 // cut every flat triangle where it leaves its cell. a cell then has all of its own ground
 // and nothing that lies under another one.
 export function cutGround(mesh) {
-  const { node, positions: p, normals, uv, indices } = mesh, count = p.length / 3;
+  const { node, positions: p, indices } = mesh, count = p.length / 3;
   // the pattern of a wall is worked out from its corners, so a wall stays whole.
   if (walls.has(node.name) || mesh.houses) return mesh;
   const added = [], faces = [], cuts = new Map();
-  const vertex = v => v < count ? [
-    p[v * 3], p[v * 3 + 1], p[v * 3 + 2], normals[v * 4], normals[v * 4 + 1], normals[v * 4 + 2], uv[v * 2], uv[v * 2 + 1],
-  ] : added[v - count];
+  const vertex = v => v < count ? cornerOf(mesh, v) : added[v - count];
   // two triangles that share an edge must cut it at the very same point.
   function cut(u, v, axis, line) {
     const key = Math.min(u, v) + "," + Math.max(u, v) + "," + axis + "," + line;
@@ -81,19 +97,7 @@ export function cutGround(mesh) {
     }
     for (const loop of loops) for (let k = 2; k < loop.length; k++) faces.push(loop[0], loop[k - 1], loop[k]);
   }
-  if (!added.length) return mesh;
-  const extend = (array, size, from, width) => {
-    const all = new array.constructor(array.length + added.length * size);
-    all.set(array);
-    added.forEach((point, i) => {
-      for (let k = 0; k < width; k++) all[array.length + i * size + k] = point[from + k];
-    });
-    return all;
-  };
-  return {
-    ...mesh, positions: extend(p, 3, 0, 3), normals: extend(normals, 4, 3, 3), uv: extend(uv, 2, 6, 2),
-    indices: Uint32Array.from(faces),
-  };
+  return added.length ? withCorners(mesh, added, faces) : mesh;
 }
 
 // add the triangles of one mesh to the cells they lie in. walls that surely face the

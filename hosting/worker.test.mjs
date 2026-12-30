@@ -51,6 +51,20 @@ test("count play links on both homepages without counting account redirects or m
   ]);
 });
 
+test("a link of the hub to a place opens a solo drive there, for guests too", async () => {
+  const hub = (await import("./ocs/worker.js")).default, ctx = { waitUntil() {} };
+  const open = async (path) => (await hub.fetch(new Request("https://opencitystreets.com" + path), { ...env, ASSETS: { fetch: async () => new Response(null, { status: 404 }) } }, ctx));
+  for (const path of ["/beirut/kassir-sweets", "/beirut/kassir-sweets/", "/beirut/kassir-sweets?utm_source=x"]) {
+    const response = await open(path);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://playthe6ix.com/worlds/beirut/?online=0&start=kassir-sweets");
+  }
+  expect((await open("/london/kassir-sweets")).status).toBe(404);
+  const game = await visit("/worlds/beirut/?online=0&start=kassir-sweets");
+  expect(game.status).toBe(200);
+  expect(await game.text()).toContain('name="six-guest"');
+});
+
 test("every city counts the people who open it from outside, by its own address or a link of the hub", async () => {
   const rows = [], pending = [];
   const state = { ...env, PLAYERS: { prepare: () => ({ bind: (...keys) => ({ run: async () => rows.push(keys.join(" ")) }) }) } };

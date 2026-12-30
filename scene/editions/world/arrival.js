@@ -129,6 +129,13 @@ function straight(outgoing, edge, x, z) {
   return along;
 }
 
+// a link names a place in small letters: "kassir-sweets" is where a drive to kassir sweets begins.
+export function linkedStart(starts, link) {
+  const spell = (name) => name.normalize("NFD").toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replaceAll(/ +/g, "-");
+  const name = Object.keys(starts ?? {}).find((name) => spell(name) === link);
+  return name && starts[name];
+}
+
 export function driveArrival(data, index, place) {
   const { outgoing, blocks } = nearby(data, index, place);
   let best = Infinity,
