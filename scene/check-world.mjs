@@ -98,11 +98,11 @@ try {
   const atlas = page.locator(".atlas canvas");
   await snapshot("map");
   const { road, label } = place.sights.find(site => site.id === "drift");
-  // the map opens on the player. three steps back from there it shows the middle of the city.
+  // the map opens over the car. three steps further out it shows the distillery beside it.
   await page.locator('[data-map="here"]').click();
   for (let i = 0; i < 3; i++) await page.locator('[data-map="out"]').click();
-  const scale = 0.55 / 1.8 ** 3, [x, z] = (await page.getByTestId("city-pose").textContent()).split(",").map(Number);
-  const { width: w, height: h } = await atlas.boundingBox();
+  const [x, z] = (await page.getByTestId("city-pose").textContent()).split(",").map(Number);
+  const { width: w, height: h } = await atlas.boundingBox(), scale = 0.55 / 1.8 ** 3;
   await atlas.click({ position: { x: w / 2 + (z - road.z) * scale, y: h / 2 + (road.x - x) * scale } });
   assert.equal(await page.locator(".map-selection strong").textContent(), label);
   await page.locator('[data-map="route"]').click();
