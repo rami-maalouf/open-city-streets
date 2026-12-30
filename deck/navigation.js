@@ -283,6 +283,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     });
     if (full) for (const [x, z] of spots) take(X(z), Y(x), 4, 4, 4);
     targets.length = 0;
+    const nameless = [];
     for (const [x, z, title, site] of spots) {
       const u = X(z), v = Y(x);
       if (sight) {
@@ -313,14 +314,19 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
         ? [[u, v - 19], [u, v + 26]]
         : [[u, v - 10], [u, v + 17], [u + half + 9, v + 4], [u - half - 9, v + 4], [u, v - 26], [u, v + 33]];
       const spot = around.find(([a, b]) => b - 9 >= high && b + 3 <= low && clear(inside(a), b, half + 3, 11, 4)) ?? (sight && around[0]);
-      // on a small map a place without room for its name waits for a closer look.
-      if (!spot) continue;
       dot();
+      // on a small map a place without room for its name keeps its dot, and the dot answers a tap.
+      if (!spot) {
+        nameless.push({ px: u, py: v + 4, half: 6, x, z, title, site });
+        continue;
+      }
       const px = inside(spot[0]), py = spot[1];
       take(px, py, half + 3, 11, 4);
       targets.push({ px, py, half, x, z, title, site });
       labelAt(title, px, py, "#ffdc97");
     }
+    // a name wins a tap over a dot beside it.
+    targets.push(...nameless);
     if (full && detail && overlaps && (scale > 0.5 || (w > 490 && h > 390))) {
       ctx.font = "500 12px system-ui";
       const visible = (s) => X(s.z) > 30 && X(s.z) < w - 30 && Y(s.x) > 18 && Y(s.x) < h - 18;
@@ -369,6 +375,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
 
     function placePins() {
       pins.length = 0;
+      const discs = [];
       for (const course of (full ? nav.pins : nav.events) || []) {
         const i = nav.events.indexOf(course);
         const { x, z } = course.grid;
@@ -384,17 +391,23 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
         if (!detail || u < 0 || u > w || v < 0 || v > h) continue;
         const radius = w < 500 ? 10 : 13;
         // the nearest free place, so that a pin leaves its start only when another one stands there.
+        // a crowd without a free place keeps its pins on their starts.
         let px = u,
-          py = v;
+          py = v,
+          free = false;
         search: for (let d = 0; d <= 84; d += 7) {
           for (let a = 0; a < 16; a++) {
             const angle = (a * Math.PI) / 8;
             px = u + Math.cos(angle) * d;
             py = v + Math.sin(angle) * d;
             if (px < Math.max(from, radius + 3) || py < Math.max(high, radius + 3) || px > Math.min(to, w - radius - 3) || py > Math.min(low, h - radius - 3)) continue;
-            if (clear(px, py, radius + 2, radius + 2, radius + 2)) break search;
+            if (clear(px, py, radius + 2, radius + 2, radius + 2)) {
+              free = true;
+              break search;
+            }
           }
         }
+        if (!free) [px, py] = [u, v];
         take(px, py, radius + 3, radius + 3, radius + 3);
         pins.push({ px, py, radius, event: course });
         ctx.save();
@@ -408,13 +421,20 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
           ctx.stroke();
           circle(u, v, 3, color);
         }
-        if (selected) circle(px, py, radius + 3, "#fff");
-        circle(px, py, radius, color);
-        ctx.fillStyle = "#092035";
-        ctx.font = "bold " + (w < 500 ? 10 : 12) + "px system-ui";
-        ctx.fillText(String(i + 1).padStart(2, "0"), px, py + 4);
         ctx.restore();
+        discs.push(() => {
+          ctx.save();
+          if (nav.selected && !selected) ctx.globalAlpha = 0.47;
+          if (selected) circle(px, py, radius + 3, "#fff");
+          circle(px, py, radius, color);
+          ctx.fillStyle = "#092035";
+          ctx.font = "bold " + (w < 500 ? 10 : 12) + "px system-ui";
+          ctx.fillText(String(i + 1).padStart(2, "0"), px, py + 4);
+          ctx.restore();
+        });
       }
+      // the numbers come last, so that the start of one race never covers the number of another.
+      for (const disc of discs) disc();
     }
     function circle(x, y, r, color) {
       ctx.fillStyle = color;

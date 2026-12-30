@@ -341,7 +341,7 @@
 }
 .menu-grid button {
   position: relative;
-  flex: 1 1 calc((100% - 32px) / 5);
+  flex: 1 1 calc((100% - 40px) / 6);
   min-width: 0;
   flex-direction: column;
   gap: 9px;
@@ -424,6 +424,9 @@
     font-size: 13px;
     padding: 10px 3px;
     min-height: 74px;
+  }
+  .menu-grid section:first-child button {
+    flex-basis: calc((100% - 24px) / 4);
   }
   .menu-grid section:last-child button {
     flex-basis: calc((100% - 8px) / 2);
@@ -767,8 +770,15 @@
   }
 }
 /* who has driven for a while knows the keys. they come back at the next stop, and the pause menu has all of them. */
-[data-testid="world"][data-quiet][data-knows]:not([data-flight="true"], [data-transit], [data-room]) .road-help {
-  opacity: 0;
+@media not (prefers-contrast: more) {
+  [data-testid="world"][data-quiet][data-knows]:not([data-flight="true"], [data-transit], [data-room]) .road-help {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="world"]:not([data-flight="true"], [data-transit], [data-room]) :is(.quick-menu, .events, .transit, .tools, .car-radio, .road-help, [data-testid="plane"], [data-testid="interact"], [data-testid="restart"]) {
+    transition: none;
+  }
 }
 /* phones and small windows get the same card, and every button is large enough for a thumb. */
 @media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
