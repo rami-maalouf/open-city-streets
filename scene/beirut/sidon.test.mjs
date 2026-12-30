@@ -5,12 +5,13 @@ import { plugin } from "bun";
 // the page has these files in one folder.
 plugin({
   name: "sidon",
-  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone|-quarter)?|storefront|kerbside)\.js$/ }, async ({ path }) => ({
+  setup: (build) => build.onLoad({ filter: /beirut\/deck\/(sidon(-stone|-quarter)?|storefront|kerbside|shopnames)\.js$/ }, async ({ path }) => ({
     contents: (await Bun.file(path).text()).replace(/"\.\/(three|time|wheels|mobile)\.js"/g, (_, name) => JSON.stringify(join(import.meta.dir, "../../deck", name + ".js"))), loader: "js",
   })),
 });
 const { boat, kinds, pairs, paving, quarry, within } = await import("./deck/sidon-stone.js");
-const { block, topOf, words } = await import("./deck/sidon-quarter.js");
+const { block, boards, topOf, wallOf, words } = await import("./deck/sidon-quarter.js");
+const { layout, lines, sheet } = await import("./deck/shopnames.js");
 const { works } = await import("./deck/sidon.js");
 
 const file = (name) => Bun.file(join(import.meta.dir, name));
@@ -187,7 +188,7 @@ test("the shop stands in the wall of its house and looks over the open ground be
   expect(town.places.some(([other, a, b]) => other === name && Math.hypot(a - x, b - z) < 5)).toBe(true);
   // its house is behind all of its front, and a visitor can walk up to it.
   const [, ring] = outlines.find(([one]) => one.name === "33");
-  for (const u of [-7.3, 0, 7.3]) expect(within([before(-0.8)[0] + out[1] * u, before(-0.8)[1] - out[0] * u], ring)).toBe(true);
+  for (const u of [-5.2, 0, 5.2]) expect(within([before(-0.8)[0] + out[1] * u, before(-0.8)[1] - out[0] * u], ring)).toBe(true);
   for (let v = 0.5; v < 8; v++) expect(within(before(v), ring)).toBe(false);
   const close = stops.filter(([a, b]) => Math.hypot(a - x, b - z) < 60);
   for (let v = 1.2; v < 8; v += 0.5) expect(Math.min(...close.map((one) => reach(before(v), one)))).toBeGreaterThan(0.4);
@@ -202,8 +203,8 @@ test("the houses of the measured quarter keep to their outlines, and the wheels 
   for (const [one, ring] of outlines) {
     // each wall has its word, and a word is a part of the wall.
     expect([one.walls.length, one.shops.length]).toEqual([ring.length, ring.length]);
-    for (const [kind, from, to] of one.walls.flatMap(words)) {
-      expect("bwsn").toContain(kind);
+    for (const [kind, from, to] of [...one.walls, ...Object.values(one.front?.floor ?? {}).flatMap(Object.values)].flatMap(words)) {
+      expect("bwsngklp").toContain(kind);
       if (kind !== "n") expect(from >= 0 && to <= 1 && to >= from).toBe(true);
     }
     const heart = ring[0], q = quarry(...heart), grounds = ring.map((p) => height(...p)), top = grounds.reduce((a, b) => a + b) / ring.length + topOf(one);
@@ -213,11 +214,12 @@ test("the houses of the measured quarter keep to their outlines, and the wheels 
     for (let k = 0; k < position.length; k += 3) {
       const p = [position[k] + heart[0], position[k + 2] + heart[1]], y = position[k + 1];
       highest = Math.max(highest, y);
-      if (!within(p, ring)) worst = Math.max(worst, rim(p, ring));
+      // the deck of a podium runs on along the house that it stands against.
+      if (!within(p, ring)) worst = Math.max(worst, rim(p, ring) < 1.8 ? rim(p, ring) : Math.min(...outlines.map(([, other]) => (within(p, other) ? 0 : rim(p, other)))));
       if (y < top - 1) over = Math.min(over, street(p));
     }
-    // balconies and cloths reach over the pavement, never over the street.
-    if (worst > 1.8) throw Error(one.name + " reaches out of its outline: " + worst);
+    // balconies and cloths reach over the pavement, never over the street. a board that hangs across the wall reaches further.
+    if (worst > Math.max(1.8, ...(one.front?.signs ?? []).map((sign) => (sign.blade?.[1] ?? 0) + 0.05))) throw Error(one.name + " reaches out of its outline: " + worst);
     if (over < 0) throw Error(one.name + " hangs over a street: " + over);
     expect(highest - top).toBeLessThan(6);
     const close = stops.filter(([x, z]) => Math.hypot(x - heart[0], z - heart[1]) < 90);
@@ -229,6 +231,34 @@ test("the houses of the measured quarter keep to their outlines, and the wheels 
     for (const box of town.buildings) if (Math.hypot(box[0] - heart[0], box[1] - heart[1]) < 60 && within(box, ring)) throw Error("a box stands in " + one.name);
   }
 }, 30_000);
+
+test("the boards of the shops hang on their own wall, read from the street and have a place of their own on the picture", () => {
+  const all = outlines.flatMap(([one, ring]) => boards(one, height).map((board) => ({ ...board, name: one.name, ring })));
+  expect(all.length).toBeGreaterThan(80);
+  for (const { sign, wide, tall, corners: [a, b, , d], name, ring } of all) {
+    expect(sign.wall).toBeLessThan(ring.length);
+    expect([sign.at].flat().every((t) => t >= 0 && t <= 1)).toBe(true);
+    expect(wide > 0.4 && tall > 0.25).toBe(true);
+    expect(d[1] - a[1]).toBeCloseTo(tall, 6);
+    // a board starts above the heads, and none hangs over a street.
+    expect(sign.y[0]).toBeGreaterThan(1.9);
+    for (const [x, , z] of [a, b]) if (street([x, z]) < 0) throw Error("a board of " + name + " hangs over a street");
+    // the first letter is on the left of somebody who stands before the wall.
+    const { out: [ox, oz] } = wallOf(ring, sign.wall);
+    if (!sign.blade) expect((b[0] - a[0]) * oz - (b[2] - a[2]) * ox).toBeGreaterThan(0);
+    for (const [text, u, v, size] of lines(sign)) expect(text.length > 0 && u > 0 && u < 1 && v > 0 && v < 1 && size < 1).toBe(true);
+  }
+  const { spots, high } = layout(all);
+  expect(high).toBeLessThanOrEqual(2 * sheet);
+  for (const [k, one] of spots.entries()) {
+    expect(one.x >= 0 && one.y >= 0 && one.x + one.w <= sheet && one.y + one.h <= high).toBe(true);
+    for (const other of spots.slice(k + 1)) expect(one.x + one.w <= other.x || other.x + other.w <= one.x || one.y + one.h <= other.y || other.y + other.h <= one.y).toBe(true);
+  }
+  // some that anybody can find on the public map, and no telephone number.
+  const text = all.flatMap(({ sign }) => lines(sign).map(([one]) => one));
+  for (const name of ["RAMZI TEL", "SONAR", "CHAMPION", "\u0645\u062d\u0645\u0635\u0629 \u0648\u0628\u0646 \u0646\u0627\u0647\u062f"]) expect(text).toContain(name);
+  expect(text.some((one) => /\d{4}/.test(one.replaceAll(" ", "")))).toBe(false);
+});
 
 test("the ground, the cars and the trees of the quarter leave the streets and the houses free", () => {
   // a street that leads nowhere is cut straight at its end, and the ground goes on behind it.

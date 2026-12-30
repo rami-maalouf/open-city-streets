@@ -6,7 +6,11 @@ export const square = 256;
 export const kinds = {
   rough: 0, house: 1, blind: 2, roof: 3, paving: 4, wood: 5, smooth: 6, tiles: 7, bronze: 8, dark: 9, rock: 10, white: 11, dome: 12, hall: 13, paint: 14, steel: 15,
   render: 16, glass: 17, slats: 18, solar: 19, coat: 20,
+  // these have a colour of their own instead of a tone, and some a second one. see tint.
+  wall: 21, cloth: 22, plain: 23, shutter: 24, bars: 25, mesh: 26, clad: 27,
 };
+// a colour as one number for the card, with five bits for each part of it.
+export const tint = (hex) => [19, 11, 3].reduce((sum, k) => sum * 32 + ((parseInt(hex.slice(1), 16) >> k) & 31), 0);
 const storey = 3.3;
 
 // the same number for the same place, between nought and one.

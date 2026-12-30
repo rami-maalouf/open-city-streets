@@ -464,11 +464,10 @@ def storefront():
     (ax, az), (bx, bz) = quarter.shop_wall()
     long = dist((ax, az), (bx, bz))
     dx, dz = (bx - ax) / long, (bz - az) / long
-    # the pin of the map lies a little before the wall. the front is 15 m wide and stays on it.
-    s = min(max((PLACES[SHOP][0] - ax) * dx + (PLACES[SHOP][1] - az) * dz, 7.6), long - 7.6)
+    s = long / 2
     x, z = ax + dx * s - dz * 0.16, az + dz * s + dx * 0.16
     shop = [SHOP, round(x, 2), round(z, 2), round(atan2(-dz, dx), 4)]
-    return shop, [round(x - dz * 0.2, 1), round(z + dx * 0.2, 1), 15, 0.9, 4, round(atan2(dz, dx), 4)]
+    return shop, [round(x - dz * 0.2, 1), round(z + dx * 0.2, 1), round(long, 1), 0.9, 4, round(atan2(dz, dx), 4)]
 
 
 def quays(land, ways, roads, houses, lines, walks):

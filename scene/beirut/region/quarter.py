@@ -3,7 +3,11 @@
 every place in the file is in metres from its origin, south and west like all others of the game. a house has its outline
 on the ground, its floors, the tone of its render, and for each wall what a picture shows on it: b for a balcony from one
 part of the wall to another, w for a column of windows, s for the light of a staircase and n for a bare wall. a wall
-without a word was in no picture, and the game gives it a front of its own."""
+without a word was in no picture, and the game gives it a front of its own.
+
+sidon-fronts.json has what the pictures of the street show, by the name of the house: colours, cloths, shutters and the
+boards of the shops. all of it goes to the game as it is, except the floors, the ground floor and the words of the walls,
+which take the place of what the picture from above led to."""
 
 import json
 from itertools import pairwise
@@ -15,11 +19,11 @@ import shapely as geo
 import town
 from town import ROOT
 
-FILE = ROOT / "sidon-quarter.json"
+FILE, FRONTS = ROOT / "sidon-quarter.json", ROOT / "sidon-fronts.json"
 # outlines of the map that the measured houses replace.
 WAYS = {861318551, 861318549, 861318550, 1391761241, 1391804491, 935782987, 834737529, 1549704775, 935782986, 935782988, 861318557, 1333252653, 834737541, 834737540, 935782989, 935782990, 935782985, 834737538, 834737539, 935783002, 935783005, 935783004, 834737537, 1549115337, 1549115338, 1549115339}
 # the block with the shop, and the block that a pin of the map asked for.
-SHOP_HOUSE, PINNED = "33", "41"
+SHOP_HOUSE, PINNED, SHOP_WIDE = "33", "41", 10.7
 GROUND, STOREY, BRIM, ROOM = 4.0, 3.2, 1.0, 3.4
 # the tones of the ground in the order of the paint box of the town, see kinds.coat in scene/beirut/deck/sidon.js.
 TONES = {"asphalt": 0, "road": 0, "slab": 1, "white": 2, "terra": 3, "sand": 4, "line": 5, "grey": 6, "pink": 7, "soil": 8, "grass": 9, "blue": 10, "concrete": 11, "cobble": 12, "grove": 8}
@@ -29,10 +33,17 @@ FRAME = [(228, 852), (228, 592), (300, 572), (470, 572), (494, 600), (503, 640),
 
 
 def load():
-    data = json.loads(FILE.read_text())
+    data, fronts = json.loads(FILE.read_text()), json.loads(FRONTS.read_text())["houses"]
     x0, z0 = data["origin"]
+    if strange := fronts.keys() - {house["name"] for house in data["houses"]}:
+        raise SystemExit(f"a front without a house: {strange}")
     move = lambda ring: [(x + x0, z + z0) for x, z in ring]
     for house in data["houses"]:
+        front = fronts.get(house["name"], {})
+        house["walls"] = house.get("walls", {}) | front.pop("walls", {})
+        if "metres" in front:
+            house.pop("floors", None)
+        house |= {key: front.pop(key) for key in ("floors", "ground", "metres") if key in front} | {"front": front}
         house["ring"] = move(house["ring"])
         house["fittings"] = [(kind, move(ring)) for kind, ring in house.get("fittings", [])]
     data["ground"], data["over"] = ([(kind, move(ring)) for kind, ring in data[key]] for key in ("ground", "over"))
@@ -49,7 +60,7 @@ def top_of(house):
     if "metres" in house:
         return house["metres"]
     n = house["floors"]
-    return (house.get("ground", GROUND) + STOREY * (n - 1) if n > 1 else ROOM) + BRIM
+    return (house.get("ground", GROUND) + house["front"].get("storey", STOREY) * (n - 1) if n > 1 else ROOM) + BRIM
 
 
 def tiles(shape, least=2, size=128):
@@ -102,6 +113,7 @@ def build(roads, others, edges):
         rooms = [round(min(1.45, max(0.4, streets.distance(geo.LineString([a, b])) + 0.4)), 2) for a, b in pairwise([*ring, ring[0]])]
         row = {"name": house["name"], "tone": house["tone"], "roof": TONES[house.get("roof", "white")], "ring": flat(ring), "shops": shops, "walls": fronts, "rooms": rooms}
         row |= {key: house[key] for key in ("floors", "metres", "form", "ground") if key in house}
+        row |= {"front": house["front"]} if house["front"] else {}
         row["fittings"] = [[kind, flat(r)] for kind, r in house["fittings"]]
         houses.append(row)
         high = round(top_of(house), 1)
@@ -189,6 +201,7 @@ def build(roads, others, edges):
 
 
 def shop_wall():
-    """the wall of the shop: the long side of its block towards the garden, from one end to the other."""
-    ring = next(h["ring"] for h in load()["houses"] if h["name"] == SHOP_HOUSE)
-    return ring[5], ring[7]
+    """the wall of the shop on the long side of its block towards the garden: from the roastery next door to the clothes shop."""
+    (a, b), _, (c, d) = next(h["ring"] for h in load()["houses"] if h["name"] == SHOP_HOUSE)[5:8]
+    s = 1 - SHOP_WIDE / dist((a, b), (c, d))
+    return (a + (c - a) * s, b + (d - b) * s), (c, d)

@@ -4,6 +4,7 @@
 import { belfry, boat, castle, dome, edge, hall, house, luck, mantara, middle, minaret, pairs, paving, quarry, square, within, kinds } from "./sidon-stone.js";
 import { kerbside } from "./kerbside.js";
 import { works as quarter } from "./sidon-quarter.js";
+import { signs } from "./shopnames.js";
 import { storefront } from "./storefront.js";
 import * as T from "./three.js";
 import { sunlight } from "./time.js";
@@ -34,6 +35,7 @@ function townMaterial(lamps) {
           return mix(mix(dot2(i), dot2(i + vec2(1., 0.)), f.x), mix(dot2(i + vec2(0., 1.)), dot2(i + 1.), f.x), f.y);
         }
         vec3 lampLight = vec3(0.);
+        vec3 unpack(float n) { return pow(vec3(floor(n / 1024.), floor(mod(n, 1024.) / 32.), mod(n, 32.)) / 31., vec3(2.2)); }
         float shiny = 0., gloss = 0.;
         // blocks of sandstone in courses. from far away only their mean is left.
         vec3 ashlar(vec2 at, float high, float wide, vec3 tint, float worn) {
@@ -150,6 +152,28 @@ function townMaterial(lamps) {
             float hang = step(.8, tone), run = hang > .5 ? at.x * 3.2 : at.y * 14., fine = fwidth(run), stripe = mix(smoothstep(.1, .3, abs(fract(run) - .5)), .75, smoothstep(.3, 1., fine));
             vec3 paint = tone < .2 ? vec3(.58, .55, .48) : tone < .4 ? vec3(.2, .15, .1) : tone < .6 ? vec3(.1, .2, .15) : vec3(.36, .38, .38);
             own = hang > .5 ? mix(vec3(.18, .27, .22), vec3(.62, .58, .47), stripe) * (.84 + .16 * sin(at.x * 21.)) : paint * (.62 + .38 * stripe);
+          } else if (kind > 20.5) {
+            // what somebody has seen from the street has the colour it has there.
+            vec3 hue = unpack(floor(tone + .5)), other = unpack(floor(vWall.z + .5));
+            float fine = max(fwidth(at.x), fwidth(at.y));
+            if (kind < 21.5) {
+              float wash = cloudy(vec2(at.x * 2.3, at.y * .12)) * cloudy(vec2(at.x * .4, at.y * .3 + 7.));
+              own = hue * (.92 + .1 * cloudy(at * .5) + .05 * grit) * (1. - .3 * smoothstep(.3, .75, wash));
+            } else if (kind < 22.5) {
+              // cloth hangs in folds, and the sun has bleached it here and there.
+              float run = at.x * 4.4, stripe = mix(smoothstep(.2, .3, abs(fract(run) - .5)), .5, smoothstep(.3, 1.2, fine * 4.4));
+              own = mix(hue, other, stripe) * (.88 + .14 * sin(at.x * 7. + 3. * cloudy(at * .8))) * (.84 + .24 * cloudy(at * vec2(1.6, .4)));
+            } else if (kind < 23.5) own = hue * (.93 + .1 * cloudy(at * 1.7));
+            else if (kind < 24.5) {
+              float run = at.y * 11.;
+              own = hue * (.7 + .3 * mix(smoothstep(.05, .3, abs(fract(run) - .5)), .7, smoothstep(.3, 1., fine * 11.))) * (.86 + .2 * cloudy(at * .9));
+            } else if (kind < 26.5) {
+              // bars stand before the dark, and in a mesh others lie across them.
+              vec2 pitch = kind < 25.5 ? vec2(.15, .95) : vec2(.13, .13), thin = kind < 25.5 ? vec2(.035, .05) : vec2(.04, .04);
+              vec2 line = 1. - smoothstep(thin * .5, thin * .5 + fine, abs(fract(at / pitch + .5) - .5) * pitch), far = smoothstep(.25, .8, fine / pitch);
+              line = mix(line, thin / pitch, far);
+              own = mix(other * (.6 + .5 * cloudy(at * vec2(1.4, .5))), hue, 1. - (1. - line.x) * (1. - line.y));
+            } else own = 1.12 * ashlar(at, .3, .62, hue, .12);
           } else if (kind > 19.5) {
             // what covers the ground of a quarter and its roofs. each has its own dust, cracks and seams.
             float n = floor(tone * 32. + .5), fine = max(fwidth(at.x), fwidth(at.y)), wide_ = cloudy(at * .17), spots = cloudy(at * .8 + 3.), sharp = 1. - smoothstep(.02, .12, fine);
@@ -179,7 +203,7 @@ function townMaterial(lamps) {
           }
           diffuseColor.rgb = own;
           // lamps at the foot of the old walls, and lanterns over the lanes.
-          float from = vWall.z * (kind < .5 ? .13 + .95 * exp(-max(0., at.y) / 5.) * (.5 + .5 * cos(at.x * .62)) : .55 * exp(-max(0., at.y) / 14.) + .15);
+          float from = kind > 20.5 ? 0. : vWall.z * (kind < .5 ? .13 + .95 * exp(-max(0., at.y) / 5.) * (.5 + .5 * cos(at.x * .62)) : .55 * exp(-max(0., at.y) / 14.) + .15);
           lampLight += own * lamps * from * vec3(1., .66, .27) * 2.2;
           if (kind > .5 && kind < 2.5 && at.y < 7.) {
             vec2 way = vec2(mod(at.x + tone * 30., 11.) - 5.5, at.y - 3.1);
@@ -287,7 +311,7 @@ export async function sidon({ scene, height, trees, cars }) {
   const beside = (p) => Math.hypot(Math.max(n - p.x, 0, p.x - s), Math.max(e - p.z, 0, p.z - w));
   const port = middle(town.boats.map(([x, z]) => [x, z]));
   const [, doorX, doorZ] = town.shop.at, frame = pairs(town.quarter.frame), [frameX, frameZ] = middle(frame);
-  let blocks, stone, ground, floor, fleet, shop, parked;
+  let blocks, stone, ground, floor, fleet, shop, parked, names;
   // a wall in a low sun would throw stripes of shade on itself. its shade starts a little behind it.
   const shade = new T.MeshDepthMaterial({ side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2.5, polygonOffsetUnits: 4 });
 
@@ -318,7 +342,8 @@ export async function sidon({ scene, height, trees, cars }) {
     for (const one of [floor, fleet]) if (one) drop(one);
     shop?.dispose();
     parked?.dispose();
-    blocks = floor = fleet = shop = parked = null;
+    names?.dispose();
+    blocks = floor = fleet = shop = parked = names = null;
     trees.clear(town);
     stone.dispose();
     ground.dispose();
@@ -427,10 +452,13 @@ export async function sidon({ scene, height, trees, cars }) {
       if (!parked && quarterAway < 900) scene.add((parked = kerbside(town.quarter.cars, cars, height)).group);
       else if (parked && quarterAway > 1300) parked = parked.dispose();
       parked?.update(p);
+      if (!names && quarterAway < 900) scene.add((names = signs(town.quarter.houses, height)).mesh);
+      else if (names && quarterAway > 1300) names = names.dispose();
       // the water of a harbour hardly moves.
       if (fleet) fleet.position.y = 0.05 * Math.sin(performance.now() / 900) + 0.02;
       lamps.value = sunlight(hour).lights;
       shop?.light(lamps.value);
+      names?.light(lamps.value);
     },
     dispose() {
       if (blocks) leave();

@@ -2,9 +2,9 @@
 // glass, and the light of the shop behind them. it is drawn here, from looking at pictures of the street.
 import * as T from "./three.js";
 
-const wide = 15, sill = 3.05, high = 4.1, dots = 136;
+const wide = 10.7, sill = 3.05, high = 4.1, dots = 168;
 // the bays between the columns, in metres from the left. the doors are in the middle one.
-const bays = [[0.55, 4.35], [4.9, 10.1], [10.65, 14.45]];
+const bays = [[0.35, 3.1], [3.5, 7.2], [7.6, 10.35]];
 const frame = "#4d5763";
 
 function canvas(tall) {
@@ -39,8 +39,8 @@ function name([latin, arabic], night) {
     pen.fillText(text, 0, away);
     pen.restore();
   };
-  for (const x of [2.45, 12.55]) write(arabic, x, 0.68, "bold %px 'Geeza Pro', 'Noto Naskh Arabic', 'Times New Roman', serif", -4);
-  write(latin, 7.5, 0.82, "italic bold %px Georgia, 'Times New Roman', serif", 2);
+  for (const x of [1.8, 8.9]) write(arabic, x, 0.51, "bold %px 'Geeza Pro', 'Noto Naskh Arabic', 'Times New Roman', serif", -4);
+  write(latin, wide / 2, 0.68, "italic bold %px Georgia, 'Times New Roman', serif", 2);
   return picture(one);
 }
 
@@ -84,9 +84,9 @@ function glass() {
     }
     if (door) {
       // two leaves between two fixed panes, with frosted stripes and long handles.
-      for (const x of [a + 1.2, 7.5, b - 1.2]) box(x - 0.012, 0, 0.024, 2.5, "#5a4c38");
-      for (const x of [a, b - 1.2]) for (let y = 0.12; y < 1; y += 0.17) box(x, y, 1.2, 0.09, "rgba(236,240,240,.72)");
-      for (const x of [7.36, 7.6]) box(x, 0.75, 0.045, 1.05, "#dfe3e6");
+      for (const x of [a + 0.9, wide / 2, b - 0.9]) box(x - 0.012, 0, 0.024, 2.5, "#5a4c38");
+      for (const x of [a, b - 0.9]) for (let y = 0.12; y < 1; y += 0.17) box(x, y, 0.9, 0.09, "rgba(236,240,240,.72)");
+      for (const x of [wide / 2 - 0.14, wide / 2 + 0.1]) box(x, 0.75, 0.045, 1.05, "#dfe3e6");
     } else {
       box(a, 0, w, 0.92, "rgba(168,180,186,.55)");
       box((a + b) / 2 - 0.01, 0, 0.02, 2.5, "#5a4c38");
