@@ -149,14 +149,26 @@ if __name__ == "__main__":
     write(paths(json.loads((ROOT / "scene/toronto.json").read_text())))
 
 
+def approaches(lines, clearance):
+    # both kerbs and walking routes must end before a low ramp. the street
+    # stays open under the rest of the flyover.
+    from shapely import LineString, union_all
+
+    areas = []
+    for line in lines:
+        for end in (line, line[::-1]):
+            approach = list(itertools.takewhile(lambda p: p[2] < clearance, end))
+            path = LineString([(x, -z) for x, z, *_ in approach])
+            areas.append(path.buffer(max(p[3] for p in approach)))
+    return union_all(areas)
+
+
 def build(builder, data):
     from mathutils import Vector
-    from shapely import LineString, union_all
 
     # a continuous ribbon with a crown, concrete parapets and reflective lines.
     lines = paths(data)
     write(lines)
-    merges = []
     up = builder.up
     quad = builder.quad
     for line in lines:
@@ -223,9 +235,4 @@ def build(builder, data):
                 bulb = tip - u * 2.9 + up * 0.66
                 builder.tube("steel", tip, bulb, 0.06, 8)
                 builder.box("rim", bulb, 1.12, 0.39, 0.17, math.atan2(u.y, u.x))
-        # cut the kerb only where the ramp meets the street. keep the
-        # street underneath the rest of the flyover continuous.
-        for end in (line, line[::-1]):
-            approach = list(itertools.takewhile(lambda p: p[2] < 0.5, end))
-            merges.append(LineString([(x, -z) for x, z, *_ in approach]).buffer(3.2))
-    return union_all(merges)
+    return approaches(lines, 0.5)
