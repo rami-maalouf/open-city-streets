@@ -474,7 +474,7 @@ fn full_throttle_cannot_push_through_the_roundhouse_wall() {
     // start on bremner pointing at a known wall, independent of the
     // rotation from a glancing impact with the cars at the normal spawn.
     let mut game = Game::new(Options {
-        grid: "-31,-327,-0.036347".into(),
+        grid: "-37.8,-327,-0.036347".into(),
         ..Options::default()
     })
     .unwrap();
@@ -490,7 +490,7 @@ fn full_throttle_cannot_push_through_the_roundhouse_wall() {
     }
     let stopped = pose(&game);
     assert!(hit_wall && stopped[7].abs() < 0.1, "{stopped:?}");
-    assert!((stopped[0] + 32.55).abs() < 0.15 && (stopped[1] + 369.5).abs() < 0.15);
+    assert!((stopped[0] + 39.8).abs() < 0.15 && (stopped[1] + 369.5).abs() < 0.15, "{stopped:?}");
     game.key_up("KeyW");
     game.hold("KeyS", 1500.);
     let reverse = pose(&game);
