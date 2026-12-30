@@ -1,6 +1,32 @@
 // the ground of a region as the page and the simulation have it: heights at the corners of cells, and two triangles in each.
-// see terrainHeight() in scene/lebanon/terrain.js.
-export function groundOf({ bounds: [north, east, south, west], cells: [rows, cols], metre }, heights) {
+// see groundHeight() in scene/lebanon/terrain.js.
+export function groundOf(grid, heights, patches = []) {
+  const base = surface(grid, heights);
+  if (!patches.length) return base;
+  const towns = patches.map((patch) => {
+    const [n, e, s, w] = patch.bounds;
+    const contains = (x, z) => x >= n && x <= s && z >= e && z <= w;
+    return { ...surface(patch, patch.samples), contains, bounds: patch.bounds };
+  });
+  return {
+    height(x, z) {
+      return (towns.find((town) => town.contains(x, z)) ?? base).height(x, z);
+    },
+    // a bridge across a town must also follow the edges of its finer triangles.
+    edges(x, z, u, v) {
+      const cuts = base.edges(x, z, u, v);
+      for (const town of towns) {
+        const [n, e, s, w] = town.bounds;
+        if (Math.max(x, u) < n || Math.min(x, u) > s || Math.max(z, v) < e || Math.min(z, v) > w) continue;
+        for (const t of town.edges(x, z, u, v))
+          if (town.contains(x + t * (u - x), z + t * (v - z))) cuts.push(t);
+      }
+      return [...new Set(cuts)].sort((a, b) => a - b);
+    },
+  };
+}
+
+function surface({ bounds: [north, east, south, west], cells: [rows, cols], metre }, heights) {
   const place = (x, z) => [((x - north) / (south - north)) * rows, ((west - z) / (west - east)) * cols];
   const within = (n, count) => Math.max(0, Math.min(count, n));
   return {

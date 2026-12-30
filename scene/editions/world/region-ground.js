@@ -22,10 +22,18 @@ export function sideOf(step) {
 
 // chunks are the houses of the survey, see chunkMap and settle. only the houses of the city with a model of their
 // own are not in them. level() is how high the land is at a place.
-export function regionGround({ raster, core, airports, modelled = [] }, level, chunks) {
-  const { north, west, step: [down, across], cells: [rows, cols], side, unit } = raster;
+export function regionGround({ raster, core, airports, modelled = [], walls = [] }, level, chunks) {
+  const { north, west, step: [down, across], cells: [rows, cols], side, unit, detail = [] } = raster;
   const clear = clearOf(core, airports);
-  const others = modelled.filter(([x, z]) => clear(x, z));
+  // walls and buildings with custom models never become ordinary houses on screen.
+  const others = new Map();
+  for (const house of [...modelled, ...walls]) {
+    const [x, z] = house;
+    if (!clear(x, z)) continue;
+    const id = key(cell(x), cell(z));
+    if (!others.has(id)) others.set(id, []);
+    others.get(id).push(house);
+  }
 
   // every house that reaches into a box, in centimetres and always in the same order. it brings the height of its roof.
   function housesIn(x0, z0, x1, z1) {
@@ -37,11 +45,11 @@ export function regionGround({ raster, core, airports, modelled = [] }, level, c
     };
     for (let i = cell(x0 - tile); i <= cell(x1 + tile); i++)
       for (let j = cell(z0 - tile); j <= cell(z1 + tile); j++) {
-        const { houses = [], homes = [] } = chunks.get(key(i, j)) ?? {};
+        const id = key(i, j), { houses = [], homes = [] } = chunks.get(id) ?? {};
         for (let k = 0; k < houses.length; k += 6) take(houses, k);
         for (const home of homes) if (clear(home[0], home[1])) take(home, 0);
+        for (const house of others.get(id) ?? []) take(house, 0);
       }
-    for (const house of others) take(house, 0);
     return found.sort(inOrder);
   }
 
@@ -55,9 +63,12 @@ export function regionGround({ raster, core, airports, modelled = [] }, level, c
       bytes.push(left);
     };
     let last = 0, flat = true;
-    for (let r = i * side; r <= (i + 1) * side; r++)
-      for (let c = j * side; c <= (j + 1) * side; c++) {
-        const height = Math.round(level(north + r * down, west - c * across) / unit);
+    const scale = detail.find(([a, b, c, d]) => i >= a && j >= b && i < c && j < d)?.[4] ?? 1;
+    const steps = side * scale;
+    // in the part of a fine square outside the town, keep fractions of a normal step.
+    for (let r = i * steps; r <= (i + 1) * steps; r++)
+      for (let c = j * steps; c <= (j + 1) * steps; c++) {
+        const height = Math.round(level(north + r * down / scale, west - c * across / scale) * scale / unit);
         put(height - last);
         flat &&= !height;
         last = height;

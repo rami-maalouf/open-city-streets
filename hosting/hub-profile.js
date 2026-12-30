@@ -25,6 +25,12 @@ export function gameLink(path) {
   return worldPages.has(next) ? next : null;
 }
 
+// "/beirut/kassir-sweets" opens the game of that city at that place, without a login on the way.
+export function placeLink(path) {
+  const [, city, spot] = path.match(/^\/([a-z-]+)\/([a-z0-9-]{1,60})$/) ?? [], page = "/worlds/" + city + "/";
+  return worldPages.has(page) ? page + "?online=0&start=" + spot : null;
+}
+
 // a top-level form post works without third-party cookies. keep codes out of urls,
 // browser history, access logs and referrers. only the account origin can post.
 export async function linkProfile(db, hub, sessionId, next) {

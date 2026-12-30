@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pinArrival } from "./world/arrival.js";
+import { linkedStart, pinArrival } from "./world/arrival.js";
 
 // use a fixed nearest segment to exercise lane selection independently of the index.
 function locate(roads, point, r = 0, k = 0, blocks = []) {
@@ -81,4 +81,12 @@ test("distant and invalid pins never teleport to a fallback", () => {
   expect(locate(roads, { x: 50, z: 120.1 })).toBeNull();
   expect(pinArrival({}, { nearest: () => ({ distance: Infinity }) }, { x: 2, z: 1 })).toBeNull();
   expect(pinArrival({}, {}, { x: NaN, z: 1 })).toBeNull();
+});
+
+test("a link finds a place by its name in small letters, and an unknown one leads nowhere", () => {
+  const starts = { "Kassir Sweets": [1, 2, 3], "Our Lady of Zahlé": [4, 5, 6] };
+  expect(linkedStart(starts, "kassir-sweets")).toEqual([1, 2, 3]);
+  expect(linkedStart(starts, "our-lady-of-zahle")).toEqual([4, 5, 6]);
+  for (const link of ["", "constructor", "Kassir Sweets", null]) expect(linkedStart(starts, link)).toBeUndefined();
+  expect(linkedStart(undefined, "kassir-sweets")).toBeUndefined();
 });

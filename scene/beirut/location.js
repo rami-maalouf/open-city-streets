@@ -53,4 +53,6 @@ export const place = {
   rail: false,
   ghosts: false,
   citySigns,
+  // zahlé and sidon lie an hour away. their houses stand where they do, with a river and a harbour.
+  neighborhoods: async (context) => (await import("./towns.js")).towns(context),
 };

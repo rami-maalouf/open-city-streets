@@ -1,5 +1,6 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
+import { groundOf } from "./ground.mjs";
 import { levelOf, rasterOf } from "./raster.mjs";
 import { landOf } from "./region.mjs";
 import { packSurvey } from "./region-survey.mjs";
@@ -94,6 +95,24 @@ for (const city in rasters)
     // a message to the simulation has room for 64 kb.
     expect(longest).toBeLessThan(60000);
   });
+
+test("only the squares around a town get its fine posts, with the same ground for roads, walls and wheels", () => {
+  const base = { bounds: [0, -1440, 1440, 0], cells: [8, 8], metre: 1, samples: new Int16Array(81).fill(10) };
+  const town = { bounds: [180, -540, 540, -180], cells: [32, 32], metre: 0.1, samples: new Int16Array(33 ** 2).fill(100) };
+  town.samples[34] = 147;
+  const raster = rasterOf([base], [town]), level = levelOf([base], [town]), roads = groundOf(base, base.samples, [town]);
+  const wall = [191.25, -191.25, 6, 2, 3, 0.3];
+  const data = { raster, core: [-200, 0, -100, 100], airports: [], roads: [], buildings: [], walls: [wall] };
+  const land = landOf(packSurvey(data), level);
+  expect(raster.detail).toEqual([[0, 0, 1, 1, 16]]);
+  const { heights, houses } = open(land.square(0, 0), 64);
+  const post = heights[17 * 65 + 17] * raster.unit / 16;
+  expect(post).toBeCloseTo(14.7, 6);
+  expect(roads.height(wall[0], wall[1])).toBeCloseTo(post, 6);
+  expect(roads.edges(180, wall[1], 202.5, wall[1])).toContain(0.5);
+  expect(houses).toEqual([[19125, -19125, 600, 200, 1770, 3000]]);
+  expect(open(land.square(0, 1), 4).heights).toEqual(new Array(25).fill(100));
+});
 
 test("the ground has no step where one grid ends and the next one begins", async () => {
   const { grids } = await region("calgary"), [city, valley] = grids.map((grid) => levelOf([grid])), [north, , south, west] = grids[0].bounds;

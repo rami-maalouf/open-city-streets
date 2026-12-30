@@ -227,8 +227,64 @@ async function earth(names) {
   return levels(pixels, scan, Math.log2(scan) + 1);
 }
 
+// some coasts are known better than the satellite saw them: how far a place is from the shore, and how open the
+// sea lies there. a harbour is calm.
+let coasts;
+async function openCoast({ file, at: [north, west], step, cells: [rows, cols], open: [high, wide] }) {
+  const bytes = await inflate(await load(file)),
+    away = bytes.subarray(0, rows * cols),
+    open = bytes.subarray(rows * cols);
+  // a row begins with a number and goes on with what is added to it.
+  for (let k = 0; k < away.length; k++) if (k % cols) away[k] += away[k - 1];
+  const blend = (map, rows, cols, v, u) => {
+    const a = Math.min(rows - 2, v | 0),
+      b = Math.min(cols - 2, u | 0),
+      k = a * cols + b;
+    return mix(mix(map[k], map[k + 1], u - b), mix(map[k + cols], map[k + cols + 1], u - b), v - a);
+  };
+  return {
+    north, west, south: north + (rows - 1) * step, east: west - (cols - 1) * step,
+    away: (x, z) => blend(away, rows, cols, (x - north) / step, (west - z) / step) / 2 - 64,
+    open: (x, z) => blend(open, high, wide, Math.min(high - 1.01, ((x - north) / step) * ((high - 1) / (rows - 1))), Math.min(wide - 1.01, ((west - z) / step) * ((wide - 1) / (cols - 1)))),
+  };
+}
+// the ground that the satellite took for water, and the water that it took for ground.
+const quay = [0.3, 0.27, 0.215],
+  bed = [0.022, 0.05, 0.06];
+function shoreline(level, [x0, z0], size, pixels, cover) {
+  for (const coast of level < 4 ? coasts : []) {
+    if (x0 > coast.south || x0 + size[0] < coast.north || z0 < coast.east || z0 - size[1] > coast.west) continue;
+    const unit = 8 / (11.25 * 2 ** Math.max(0, level));
+    for (let r = 0, q = 0; r < full; r++)
+      for (let c = 0; c < full; c++, q++) {
+        const x = x0 + ((r + 0.5 - rim) / side) * size[0],
+          z = z0 - ((c + 0.5 - rim) / side) * size[1];
+        // it takes over from the satellite within some hundred metres.
+        const known = ramp(Math.min(x - coast.north, coast.south - x, z - coast.east, coast.west - z), 0, 300);
+        if (!known) continue;
+        const away = coast.away(x, z),
+          sign = away < 0 ? -1 : 1,
+          at = plane(3, q),
+          seen = cover[at];
+        // behind the last number that the picture has, the satellite is right again.
+        const near = 128 + away * unit,
+          beyond = sign < 0 ? Math.min(near, seen) : Math.max(near, seen);
+        const shore = mix(near, beyond, ramp(sign * away, 40, 62));
+        cover[at] = mix(seen, shore, known) + 0.5;
+        const wrong = known * (sign > 0 ? ramp(140 - seen, 0, 10) : ramp(seen, 118, 128));
+        if (sign < 0) cover[plane(5, q)] = mix(cover[plane(5, q)], coast.open(x, z), known);
+        if (!wrong) continue;
+        const own = sign > 0 ? quay : bed;
+        for (let p = 0; p < 3; p++) pixels[4 * q + p] = code[(4096 * mix(share[pixels[4 * q + p]], own[p], 0.9 * wrong)) | 0];
+        // neither trees nor grass stand on a quay.
+        cover[plane(0, q)] *= 1 - wrong;
+        if (sign > 0) cover[plane(2, q)] = Math.max(cover[plane(2, q)], 255 * wrong);
+      }
+  }
+}
+
 // a tile of its own level takes its source as it is. a finer one enlarges a part of level nought.
-async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying }) {
+async function paint({ level, i, j, corner, size, nodes, strokes, roofs, banks, flying }) {
   const parts = 2 ** Math.max(0, -level),
     row = i % parts,
     col = j % parts;
@@ -244,6 +300,7 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
   const picture = level < 0 ? enlarge(colour, x, y, { level, parts, i, j }) : new ImageData(colour.slice(), full),
     pixels = picture.data,
     cover = masks.getImageData(0, 0, planes.length * full, full).data;
+  shoreline(level, corner, size, pixels, cover);
   const shape = new Uint8Array(full * full * 4);
   const metres = [size[0] / side, size[1] / side];
   relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, shape);
@@ -257,12 +314,13 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     const near = Array.from({ length: roofs.length / 6 }, (_, k) => roofs.subarray(6 * k, 6 * k + 6)).filter(inside),
       others = houses.map(([r, c, ...rest]) => [(r * parts - row) * size[0], (c * parts - col) * size[1], ...rest]).filter(inside),
       all = [...others, ...near];
-    const marks = mark(flying ? all : near, strokes, size, corner);
+    const marks = mark(flying ? all : near, strokes, size, corner, banks);
     if (paved) pave(pixels, cover, marks);
     crowns = plant({ level, i, j, metres }, pixels, cover, shape, marks);
     // grass is lower than anything else that stands here.
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
+    streets(board, size, banks, "rgb(128 118 98 / .8)");
     build(flying || level > finest ? all : near, strokes, size, colour, { x, y, parts, row, col });
     shelter(strokes, size, shape);
   } else {
@@ -472,6 +530,14 @@ function crown(x, y, radius, tall, tone, pixels, shape, marks) {
 }
 const unroot = (v) => ((v - 128) / 127) * Math.abs((v - 128) / 127);
 
+// the relief between its samples. the posts of a town are closer together than those.
+function sample(h, v, u) {
+  const a = Math.min(relief - 1, Math.floor(v)),
+    b = Math.min(relief - 1, Math.floor(u)),
+    o = (spare + a) * samples + spare + b;
+  return mix(mix(h[o], h[o + 1], u - b), mix(h[o + samples], h[o + samples + 1], u - b), v - a);
+}
+
 // the heights of a tile, twice: as they are drawn from afar, and as the wheels feel them.
 function ground(h, level, parts, row, col, nodes) {
   const out = new Float32Array(posts * posts * 2);
@@ -484,12 +550,7 @@ function ground(h, level, parts, row, col, nodes) {
     for (let c = 0; c < posts; c++, k += 2) {
       const v = ((r / (posts - 1) + row) / parts) * relief,
         u = ((c / (posts - 1) + col) / parts) * relief;
-      const a = Math.min(relief - 1, Math.floor(v)),
-        b = Math.min(relief - 1, Math.floor(u)),
-        s = v - a,
-        t = u - b,
-        o = (spare + a) * samples + spare + b;
-      let y = mix(mix(h[o], h[o + 1], t), mix(h[o + samples], h[o + samples + 1], t), s),
+      let y = sample(h, v, u),
         felt = y;
       if (nodes) {
         const p = (v * cells) / relief,
@@ -499,7 +560,7 @@ function ground(h, level, parts, row, col, nodes) {
           e = p - m,
           f = q - n;
         const node = (d, g) => nodes[(m + d) * wide + n + g];
-        const miss = (d, g) => node(d, g) - h[(spare + ((m + d) * relief) / cells) * samples + spare + ((n + g) * relief) / cells];
+        const miss = (d, g) => node(d, g) - sample(h, ((m + d) * relief) / cells, ((n + g) * relief) / cells);
         felt = planar(e, f, node(0, 0), node(1, 0), node(0, 1), node(1, 1));
         // the true relief passes through the same corners, so a road or a house never hangs in the air.
         y += mix(mix(miss(0, 0), miss(0, 1), f), mix(miss(1, 0), miss(1, 1), f), e);
@@ -552,7 +613,7 @@ function box(c, [south, east, w, d, , angle], style) {
 
 // where nothing can grow: red is the height of a house in decimetres, green a road or a
 // paved place, and blue the ground beside it, where no tree stands.
-function mark(houses, strokes, size, [x, z]) {
+function mark(houses, strokes, size, [x, z], banks) {
   tall.globalCompositeOperation = "source-over";
   tall.fillStyle = "#000";
   tall.fillRect(0, 0, full, full);
@@ -561,6 +622,7 @@ function mark(houses, strokes, size, [x, z]) {
   // a trace of green is grass that somebody mows.
   streets(tall, size, strokes, "#001800", verge, 14);
   streets(tall, size, strokes, "#0f0", verge, 1);
+  streets(tall, size, banks, "#0ff");
   streets(tall, size, runways.flatMap(([a, b, c, d, width]) => [a - x, z - b, c - x, z - d, width, 0]), "#0ff", 200);
   measure(tall, size);
   tall.fillStyle = "#0ff";
@@ -611,7 +673,8 @@ let core, runways, grass, stature, roofing, paved;
 self.onmessage = async ({ data }) => {
   if (data.begin) {
     ({ core, runways, grass, stature, roofing, paved } = data.begin);
-    const buffer = await load("land/far.bin");
+    const [buffer, ...shores] = await Promise.all([load("land/far.bin"), ...(data.begin.coasts ?? []).map(openCoast)]);
+    coasts = shores;
     coarse = unpackFar(buffer);
     self.postMessage({ survey: new Uint8Array(buffer.slice(0, land.length)) });
     return;

@@ -29,6 +29,8 @@ const arabic = {
   "Port Rashid": "ميناء راشد",
   "Jebel Ali": "جبل علي",
   Beirut: "بيروت",
+  Berdawni: "البردوني",
+  "Our Lady of Zahlé": "سيدة زحلة",
   Jounieh: "جونية",
   Byblos: "جبيل",
   Batroun: "البترون",
@@ -42,6 +44,11 @@ const arabic = {
   Hermel: "الهرمل",
   Aley: "عاليه",
   Sidon: "صيدا",
+  "Sidon Sea Castle": "قلعة صيدا البحرية",
+  "Old Sidon": "صيدا القديمة",
+  "Our Lady of Mantara": "سيدة المنطرة",
+  "Kassir Sweets": "حلويات القصير",
+  "Temple of Eshmun": "معبد أشمون",
   Tyre: "صور",
 };
 

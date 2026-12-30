@@ -31,19 +31,31 @@ function shell() {
 }
 
 const within = ([low, high], value) => value >= low && value < high;
+// a town may have styles of its own. nobody else builds with them, and nobody builds there with others.
+const kinds = new Map();
+function stylesAt(styles, x, z) {
+  if (!kinds.has(styles)) {
+    const own = styles.filter((s) => s.near), names = new Set(own.map((s) => s.near.join()));
+    kinds.set(styles, { towns: [...names].map((name) => own.filter((s) => s.near.join() === name)), others: styles.filter((s) => !s.near) });
+  }
+  const { towns, others } = kinds.get(styles);
+  return towns.find(([{ near: [south, west, far] }]) => Math.max(Math.abs(x - south), Math.abs(z - west)) < far) ?? others;
+}
 
 function dieAt(x, z) {
   const seed = (Math.imul(Math.round(x), 0x9e3779b1) ^ Math.imul(Math.round(z), 0x85ebca77)) >>> 0;
   return (k) => dice(k, 0, seed) / 2 ** 32;
 }
 
+// the look of a house as a row of the table of buildings. scene/architecture.py has the same rules.
 function dress(styles, trades, x, z, long, wide, high, ground, spots, codes, at) {
   const die = dieAt(x, z);
-  const fits = styles.filter((s) => within(s.high, high) && within(s.wide, long * wide) && within(s.over, ground));
+  const list = stylesAt(styles, x, z), fits = list.filter((s) => within(s.high, high) && within(s.wide, long * wide) && within(s.over, ground));
   let left = die(0) * fits.reduce((sum, s) => sum + s.often, 0);
-  const style = fits.find((s) => (left -= s.often) < 0) ?? styles[0];
+  const style = fits.find((s) => (left -= s.often) < 0) ?? list[0];
   const slopes = style.roof && high < 22 && wide < 26;
-  const climb = slopes ? Math.min(wide * (0.3 + 0.12 * die(1)), high * 0.45) : 0, top = high - climb;
+  // a roof takes its height from the house, or it stands on top of the walls.
+  const climb = slopes ? Math.min(wide * (0.3 + 0.12 * die(1)), style.loft ? 4.2 : high * 0.45) : 0, top = style.loft ? high : high - climb;
   spots.set([long, wide, top, style.roof === 1 ? -climb : climb], at * 8 + 4);
   codes.set(row(style, trades, top, die), at * 4);
 }
@@ -102,7 +114,7 @@ export function farHouses(maps, height = () => 0) {
       dress(styles, trades(x, z, Math.min(w, d)), x, z, Math.max(w, d), Math.min(w, d), h, ground, spots, codes, i);
       const reach = Math.hypot(w, d) / 2 + 1;
       bounds.expandByPoint(corner.set(x - reach, ground - 9, z - reach));
-      bounds.expandByPoint(corner.set(x + reach, ground + h, z + reach));
+      bounds.expandByPoint(corner.set(x + reach, ground + h + 4.2, z + reach));
     });
     return stand(spots, codes, [...bounds.min, ...bounds.max]);
   }

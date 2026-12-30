@@ -17,6 +17,9 @@ import { cutStrips } from "./strips.mjs";
 import { reach, regionGround } from "./world/region-ground.js";
 import { Roads, chunkMap, joinSurvey, lotsOf, readSurvey, settle, sortChunks, tile } from "./world/region-survey.js";
 
+// towns of the region that were surveyed on their own, house by house, on finer ground.
+const surveyed = { beirut: ["zahle", "sidon"] };
+
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
 function distance(x, z, [, , a, b, c, d]) {
@@ -56,6 +59,17 @@ export async function geography(city, root, source, place) {
   const { bounds, valley, airports } = survey;
   await trueLevels(source, survey.roads);
   const lebanon = city === "beirut";
+  const towns = await Promise.all((surveyed[city] ?? []).map(async (name) => {
+    const [own, posts] = await Promise.all([Bun.file(file(name + ".json.gz")).bytes(), Bun.file(file(name + ".bin")).arrayBuffer()]);
+    return { name, posts: new Int16Array(posts), ...JSON.parse(new TextDecoder().decode(Bun.gunzipSync(own))) };
+  }));
+  for (const town of towns) {
+    // it brings every house within its bounds, so the sample of them goes.
+    const [n, e, s, w] = town.bounds;
+    survey.buildings = survey.buildings.filter(([x, z]) => x < n || x > s || z < e || z > w).concat(town.buildings);
+    survey.places = survey.places.concat(town.places);
+    survey.driveStarts = { ...survey.driveStarts, ...town.driveStarts };
+  }
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
   // the heights of the city are metres. a valley that its roads lead into lies west of them, in larger cells of
@@ -129,9 +143,35 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
-  // the raster of lebanon is too coarse for the highways in its gorges.
-  if (lebanon) evenGround(grids[0], heights, survey.roads, { outside, free: (k) => heights[k] > 0 && !approaches.has(k) });
-  const ground = groundOf(grids[0], heights);
+  const patches = [], decks = towns.flatMap((town) => town.walks ?? []);
+  for (const { name, posts, bounds, cells: [rows, cols], coast, places, driveStarts, buildings, walls, walks, ...own } of towns) {
+    assert.equal(posts.length, (rows + 1) * (cols + 1));
+    // a row begins with a height and goes on with what is added to it.
+    const steps = posts.map((h, k) => (k % (cols + 1) ? h - posts[k - 1] : h));
+    await write(`deck/${name}-ground.bin`, Bun.gzipSync(steps, { level: 9 }));
+    patches.push({ bounds, cells: [rows, cols], metre: 0.1, file: name + "-ground.bin" });
+    // where the sea begins, finer than the satellite saw it.
+    if (coast) {
+      await copyFile(file(name + "-coast.bin.gz"), join(root, `deck/${name}-coast.bin`));
+      (profile.coasts ??= []).push({ ...coast, file: name + "-coast.bin" });
+    }
+    await write(`deck/${name}.json`, JSON.stringify({ bounds, ...own }));
+  }
+  if (patches.length) {
+    Object.assign(profile, { patches, decks });
+    // walls have their own models. only the collision squares need their outlines.
+    survey.walls = towns.flatMap((town) => town.walls);
+  }
+  const detailed = patches.map((patch, k) => ({ ...patch, samples: towns[k].posts }));
+  // leave the posts shared with the towns in place when smoothing the highways of the gorges.
+  if (lebanon) {
+    const free = (k) => {
+      const x = north + Math.floor(k / (cells + 1)) * dx, z = west - (k % (cells + 1)) * dz;
+      return heights[k] > 0 && !approaches.has(k) && !patches.some(({ bounds: [n, e, s, w] }) => x >= n && x <= s && z >= e && z <= w);
+    };
+    evenGround(grids[0], heights, survey.roads, { outside, free });
+  }
+  const ground = groundOf(grids[0], heights, detailed);
   survey.roads = liftRoads(survey.roads, { gap: outside, ground, ...(await famousRoads(source, ground, survey)) });
   // what the page gets at once. the country in the valley comes in strips.
   let own = survey, country = [];
@@ -151,8 +191,16 @@ export async function geography(city, root, source, place) {
   await write("deck/world.bin", heights);
   // the page has these heights in world.bin, so its profile keeps the grid without them.
   grids[0] = { ...grids[0], samples: heights };
-  const raster = rasterOf(grids), level = levelOf(grids);
+  const raster = rasterOf(grids, patches), level = levelOf(grids, detailed);
   // nobody may feel where one grid ends and the next one begins.
+  if (detailed.length) {
+    const plain = levelOf(grids);
+    for (const { bounds: [n, e, s, w], cells: [rows, cols], metre } of detailed) {
+      const check = (x, z) => assert.ok(Math.abs(plain(x, z) - level(x, z)) <= metre / 2 + 1e-6, "a step at the edge of a town at " + [x, z]);
+      for (const x of [n, s]) for (let c = 0; c <= cols; c++) check(x, w - c * (w - e) / cols);
+      for (const z of [e, w]) for (let r = 1; r < rows; r++) check(n + r * (s - n) / rows, z);
+    }
+  }
   if (valley) {
     const [city, country] = grids.map((grid) => levelOf([grid]));
     for (let x = north; x <= south; x += dx / 4) assert.ok(Math.abs(city(x, west) - country(x, west)) < 0.02, "a step in the land at " + x);
@@ -165,7 +213,7 @@ export async function geography(city, root, source, place) {
   await write("deck/region.bin", Bun.gzipSync(packed, { level: 9 }));
   // the page brings the simulation the land around the player. the program itself has only the squares that touch
   // the streets of the city, and the tests know all of them. flat land without a house needs no square.
-  const houses = survey.buildings.concat(lotsOf(survey).flat());
+  const houses = survey.buildings.concat(lotsOf(survey).flat(), survey.walls ?? []);
   assert.ok(houses.every(([, , w, d]) => reach(w, d) < tile), "a house is larger than a chunk");
   const land = landOf(packed, level, country, place.customBuilding),
     squares = [];
@@ -180,7 +228,7 @@ export async function geography(city, root, source, place) {
   await write("scene/openings.json", JSON.stringify(await groundOpenings(page, { roads, core, level })));
   // nothing stands higher than this, and no land is.
   const most = (list, of) => list.reduce((top, one) => Math.max(top, of(one)), 0);
-  const highest = most(grids, ({ samples, metre }) => metre * most(samples, Number)) + most(houses, (house) => house[4]);
+  const highest = most([...grids, ...detailed], ({ samples, metre }) => metre * most(samples, Number)) + most(houses, (house) => house[4]);
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;
@@ -191,6 +239,9 @@ pub const RASTER: [f32;4] = ${floats([raster.north, raster.west, dx, dz])};
 pub const CELLS: [usize;2] = ${JSON.stringify(raster.cells)};
 pub const UNIT: f32 = ${fixed(raster.unit)};
 pub const SIDE: usize = ${raster.side};
+// squares with finer ground, and walkways above them.
+pub const DETAIL: &[[i32;5]] = &${JSON.stringify(raster.detail ?? [])};
+pub const DECKS: &[[f32;7]] = &[${decks.map(floats)}];
 pub const HIGHEST: f32 = ${fixed(highest)};
 #[cfg(any(target_arch = "wasm32", test))]
 pub static LAND_START: &[u8] = include_bytes!("land-start.bin");

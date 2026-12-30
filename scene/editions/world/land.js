@@ -136,6 +136,10 @@ const fragmentShader = `
       }
       return false;
     }
+    #ifdef RIVER
+      uniform sampler2D river;
+      uniform highp vec4 riverAt;
+    #endif
   #endif
   vec4 look(sampler2DArray map) {
     vec4 now = texture(map, vec3(coord.yx, which.x));
@@ -227,6 +231,10 @@ const fragmentShader = `
   void main() {
     #ifdef OPEN
       if (inPit(world.xz)) discard;
+      #ifdef RIVER
+        vec2 uv = (world.zx - riverAt.xy) * riverAt.zw;
+        if (riverAt.z > 0. && all(greaterThanEqual(uv, vec2(0.))) && all(lessThan(uv, vec2(1.))) && texture2D(river, uv).r < .5) discard;
+      #endif
     #endif
     vec4 soil = look(paint), face = look(shape);
     vec3 below = soil.rgb / 1.5, lit = vec3(0.);
@@ -369,8 +377,15 @@ export async function createLand({ scene, renderer, profile, known, streets, ope
     const onBeforeCompile = (shader) => void (shader.doubleSided = false);
     return new T.ShaderMaterial({ vertexShader, fragmentShader, side, onBeforeCompile, ...more, uniforms: { ...uniforms, ...more.uniforms, beyond: { value: beyond } } });
   };
+  // the same sheet also cuts the channel of a river through a surveyed town.
+  const defines = { OPEN: "" };
+  if (profile.patches?.length) {
+    defines.RIVER = "";
+    opening.river = { value: null };
+    opening.riverAt = { value: new T.Vector4() };
+  }
   const material = surface(false, T.FrontSide),
-    opened = surface(false, T.FrontSide, { uniforms: opening, defines: { OPEN: "" } }),
+    opened = surface(false, T.FrontSide, { uniforms: opening, defines }),
     behind = surface(true, T.DoubleSide);
   const quarters = patch(),
     near = sheet(quarters, material),
@@ -498,7 +513,22 @@ export async function createLand({ scene, renderer, profile, known, streets, ope
       opening.wide.value[k] = half;
     });
   }
+  let river;
+  function openRiver(map, at) {
+    if (!opening.river) return;
+    opening.river.value = map;
+    if (map) {
+      const [z, x, across, down] = at;
+      river = [x, z, x + 1 / down, z + 1 / across];
+      opening.riverAt.value.fromArray(at);
+    } else {
+      river = undefined;
+      opening.riverAt.value.set(0, 0, 0, 0);
+    }
+    chosen = -Infinity;
+  }
   const hasHole = (x, z, south, east) =>
+    (river && x + south > river[0] && z > river[1] && x < river[2] && z - east < river[3]) ||
     holes.some(([a, b, c, d, half]) => Math.max(a, c) + half > x && Math.min(a, c) - half < x + south && Math.max(b, d) + half > z - east && Math.min(b, d) - half < z);
 
   const row = new Float32Array(width);
@@ -578,7 +608,7 @@ export async function createLand({ scene, renderer, profile, known, streets, ope
       const corner = grid.corner(0, i >> -level, j >> -level);
       Object.assign(job, { nodes: corners(...corner, grid.size(0)), flying }, streets(x, z, size, level < 0));
     }
-    worker.postMessage(job, [job.nodes, job.strokes, job.roofs].filter(Boolean).map((part) => part.buffer));
+    worker.postMessage(job, [job.nodes, job.strokes, job.roofs, job.banks].filter(Boolean).map((part) => part.buffer));
     return true;
   }
 
@@ -650,7 +680,7 @@ export async function createLand({ scene, renderer, profile, known, streets, ope
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs, paved } });
+    worker.postMessage({ begin: { coasts: profile.coasts, core: profile.core, runways, grass: plants.grass, stature, roofing: roofs, paved } });
   });
 
   // which tiles the picture shows, and which it would like to have.
@@ -724,11 +754,9 @@ export async function createLand({ scene, renderer, profile, known, streets, ope
     growth.dispose();
     group.removeFromParent();
     delete scene.userData.horizon;
-    for (const { mesh } of sheets) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
+    for (const { mesh } of sheets) mesh.geometry.dispose();
+    for (const one of [material, opened, behind]) one.dispose();
     for (const { map } of [paint, shape, ground, earth, hills]) map.dispose();
   }
-  return { group, update, dispose };
+  return { group, update, open: openRiver, dispose };
 }

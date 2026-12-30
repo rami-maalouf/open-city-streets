@@ -103,6 +103,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
+  const linked = new URLSearchParams(location.search).get("start");
   // boat is whatever has taken the picture over from the street: a boat, or the walk around the cn tower.
   // climbing says that the walk is wanted, from the first wait for the far shore until the player is down again.
   let boat, launch, foot, startWalking, callout, climbing = false;
@@ -357,6 +358,8 @@ function mount(world) {
     focus();
     walkers.load();
     if (new URLSearchParams(location.search).get("view") === "tower") launch?.("tower");
+    // a shared link can lead to a place far outside the city.
+    if (place.regional && linked && ensureScenery("link")) regional.visit(linked);
   }
   function draw(timestamp) {
     frame = 0;
@@ -1418,6 +1421,7 @@ function mount(world) {
         pause: curtain,
         resume(why) {
           if (why === "atlas") regional.toggle(true);
+          if (why === "link") regional.visit(linked);
           readPose();
           if (climbing) launch("tower");
         },

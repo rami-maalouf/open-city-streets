@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, mock, test } from "bun:test";
 import { publicPlayer } from "./accounts.js";
-import { acceptProfile, digest, gameLink, gameOrigin, hubOrigin, hubPlayer, linkProfile } from "./hub-profile.js";
+import { acceptProfile, digest, gameLink, gameOrigin, hubOrigin, hubPlayer, linkProfile, placeLink } from "./hub-profile.js";
 import { worldPages } from "./worlds.js";
 
 mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
@@ -130,6 +130,9 @@ test("production handoff origins and game destinations are fixed, local override
   expect(gameLink("/account")).toBe("/cities/");
   expect(gameLink("/toronto")).toBe("/play/");
   for (const path of ["/unknown", "//elsewhere.example", "/dubai?next=/play/", "/../play"]) expect(gameLink(path)).toBeNull();
+  expect(placeLink("/beirut/kassir-sweets")).toBe("/worlds/beirut/?online=0&start=kassir-sweets");
+  for (const path of ["/beirut", "/toronto/union", "/account/link", "/beirut/a/b", "/beirut/A&online=1", "//elsewhere.example/beirut/x", "/beirut/..", "/beirut/" + "a".repeat(61)])
+    expect(placeLink(path)).toBeNull();
 });
 
 test("a profile code works once, rotates into a private cookie and reveals only the live public driver", async () => {
