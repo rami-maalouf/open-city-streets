@@ -205,3 +205,33 @@ test("between gardens the footpath has grass on both sides, and it ends before a
   expect(near).toBeLessThan(2.2 - 0.8);
   expect(far).toBeGreaterThan(2.2 + 0.8);
 });
+
+// the finished map of toronto is in git. after a change of scene/land.py it must be built again, see README.md.
+test("no tree of toronto stands in the footpath between gardens", async () => {
+  const { trees } = await Bun.file(new URL("../deck/city/planted.json", import.meta.url)).json(), [near, far] = cities["toronto-drive"].footpath;
+  const size = 32, cells = new Map(), key = (x, z) => Math.floor(x / size) * 4096 + Math.floor(z / size);
+  for (const { points, width, leafy } of roads)
+    points.slice(1).forEach(([u, v], i) => {
+      const [x, z] = points[i], room = width / 2 + far, piece = { x, z, dx: u - x, dz: v - z, width, leafy };
+      for (let a = Math.floor((Math.min(x, u) - room) / size); a <= Math.floor((Math.max(x, u) + room) / size); a++)
+        for (let b = Math.floor((Math.min(z, v) - room) / size); b <= Math.floor((Math.max(z, v) + room) / size); b++) {
+          const name = key(a * size, b * size);
+          cells.set(name, [...(cells.get(name) ?? []), piece]);
+        }
+    });
+  let beside = 0, inside = 0;
+  for (const [x, z] of trees) {
+    let kerb = Infinity, garden = false;
+    for (const road of cells.get(key(x, z)) ?? []) {
+      const t = Math.min(1, Math.max(0, ((x - road.x) * road.dx + (z - road.z) * road.dz) / (road.dx ** 2 + road.dz ** 2 || 1)));
+      const off = Math.hypot(x - road.x - t * road.dx, z - road.z - t * road.dz) - road.width / 2;
+      if (off < kerb) [kerb, garden] = [off, Boolean(road.leafy)];
+    }
+    if (!garden || kerb > far + 1) continue;
+    beside++;
+    inside += kerb > near + 0.15 && kerb < far - 0.15;
+  }
+  expect(beside).toBeGreaterThan(5000);
+  // a few have a house, a lamp or another corner on both sides.
+  expect(inside).toBeLessThan(beside / 100);
+});

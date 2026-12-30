@@ -13,6 +13,7 @@ from collections import defaultdict
 import numpy as np
 import shapely
 import street_set
+from area import FIRST
 from parking import SEEN
 from shapely import (
     LineString,
@@ -42,6 +43,9 @@ PAVEMENT = 0.151
 APRON = 1.6
 # a wider street has shops and buses, and its pavement stays paved.
 WIDEST = 12
+# so far from the kerb lies the footpath between gardens, see footpath in deck/street-surface.js, and there a trunk can stand
+# beside it. every trunk has this body.
+FOOTPATH, BESIDE, TRUNK = (1.35, 3.25), (0.75, 3.75), 0.22
 
 
 def known(city):
@@ -53,6 +57,7 @@ def lay(b, city, trees, run_offs):
     named = known(city)
     if not named:
         city.leafy = shaded(city)
+        off_the_footpath(city, trees, run_offs)
         return
     rest = tomllib.loads((city.tables / "styles.toml").read_text()).get("land", {}).get("rest")
     walks = union_all([LineString(p).buffer(1.3, quad_segs=1) for p in (*city.data["paths"], *(p for kind, *p in named if kind == "walk")) if len(p) > 1])
@@ -102,6 +107,7 @@ def lay(b, city, trees, run_offs):
             firm += [city.structures, *(line.buffer(width / 2 + BACK + 0.1, quad_segs=2) for i, (_, width, _, line) in enumerate(city.roads) if i in city.leafy)]
         firm = union_all(firm)
         thin_out(b, surface, shape.union(lower).buffer(0), clear, city.walk, firm)
+    off_the_footpath(city, trees, run_offs)
 
 
 def between_gardens(city, share, enough):
@@ -137,6 +143,48 @@ def shaded(city, cell=512, side=96, margin=180, around=9):
         return mean[row.clip(0, high - 1), column.clip(0, wide - 1)]
 
     return between_gardens(city, share, 0.32)
+
+
+def off_the_footpath(city, trees, run_offs):
+    """the lists know a tree to a metre or two, and the footpath between gardens is ours. so a tree in it moves to the grass beside it."""
+    kerb, fences = street_set.Kerbs(city).near, STRtree([line for *_, line in city.barriers])
+    streets, half = STRtree([line for *_, line in city.roads]), [width / 2 for _, width, *_ in city.roads]
+    around, bodies = defaultdict(list), {}
+    for body in (*city.obstacles, *([p["x"], p["z"], 0.2] for p in city.props)):
+        around[body[0] // 4, body[1] // 4].append(body)
+        bodies.setdefault((body[0], body[1]), body)
+
+    def free(x, z, own):
+        p, close = Point(x, -z), (body for i in (-1, 0, 1) for j in (-1, 0, 1) for body in around.get((x // 4 + i, z // 4 + j), ()))
+        if any(body is not own and math.hypot(x - body[0], z - body[1]) < body[2] + (1.4 if body[2] == TRUNK else 0.4) for body in close):
+            return False
+        return not (city.structures.dwithin(p, 0.5) or fences.query(p, predicate="dwithin", distance=0.4).size or street_set.runs_wide(run_offs, p.coords[0], 0.3))
+
+    count, shut = 0, 0
+    for tree, foot, out, far in zip(trees, *kerb([(x, -z) for x, z, *_ in trees])):
+        if not FOOTPATH[0] - 0.2 < far < FOOTPATH[1] + 0.2:
+            continue
+        beside = streets.query(Point(foot), predicate="dwithin", distance=WIDEST)
+        if not len(beside) or min(beside, key=lambda i: streets.geometries[i].distance(Point(foot)) - half[i]) not in city.leafy:
+            continue
+        # the races of the first map know its trees, so there a tree rather moves away from the road.
+        first = not city.midtown and FIRST[0] <= tree[0] <= FIRST[2] and FIRST[1] <= tree[1] <= FIRST[3]
+        own = bodies.get((tree[0], tree[1]))
+        for deep, step in itertools.product(sorted(BESIDE, key=lambda deep: -deep if first else abs(deep - far)), (0, 1.5, -1.5)):
+            x, z = city.local(foot + out * deep + np.array([-out[1], out[0]]) * step)
+            # round a corner the next kerb is nearer.
+            if abs(kerb([(x, -z)])[2][0] - deep) < 0.15 and free(x, z, own):
+                break
+        else:
+            shut += 1
+            continue
+        count += 1
+        tree[:2] = x, z
+        if own:
+            around[own[0] // 4, own[1] // 4].remove(own)
+            own[:2] = x, z
+            around[x // 4, z // 4].append(own)
+    print(count, "trees moved from the footpaths between gardens,", shut, "found no place")
 
 
 def opened(shape, wide):
