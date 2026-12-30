@@ -25,6 +25,16 @@ const same = 2.5, above = 32, beside = 16;
 // the number of the part that a place lies in, or of the nearest one.
 const partAt = (place, count) => Math.max(0, Math.min(count - 1, Math.floor(place)));
 
+// the two pieces of a gta bridge meet on the bisector of their bend. for each metre from the
+// centre, their edges move along the road by the tangent of half the turn, in opposite directions.
+function bridgeBend(p, k) {
+  if (k === 0 || k === p.length - 2) return 0;
+  const ax = p[k] - p[k - 2], az = p[k + 1] - p[k - 1], bx = p[k + 2] - p[k], bz = p[k + 3] - p[k + 1];
+  const dot = ax * bx + az * bz;
+  if (dot <= 0) return 0;
+  return (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) + dot);
+}
+
 // sorted is what a worker found in each chunk, see region-worker.js.
 export function roadIndex(data, height, sorted = sortChunks(data, place.customBuilding)) {
   const {
@@ -539,6 +549,7 @@ export function createRoads(scene, data, height, index, maps, shade) {
       const name = !trail && data.roads.at(r)[0];
       const freeway = !trail && fast(data.roads.at(r)), [count, fine] = trail ? [Math.ceil(length / 10), 1] : index.grain(r, k);
       const open = freeway && openRoad(data.roads.at(r), z), banks = !trail && data.roads.at(r)[6];
+      const before = banks && layer && bridgeBend(p, k), after = banks && layer && bridgeBend(p, k + 2);
       const widens = extra && (extra[0] || extra[1]);
       // a road in the fields has no pavement, only gravel.
       const rural = !freeway && !trail && !!place.openLand?.(z) && !inTown(index, x, z);
@@ -599,8 +610,13 @@ export function createRoads(scene, data, height, index, maps, shade) {
         ring.forEach((a, n) => quad(a, ring[(n + 1) % 4], foot(ring[(n + 1) % 4]), foot(a), pale));
       }
       function edge(t, q, y) {
-        const a = x + t * dx + q * sx,
-          b = z + t * dz + q * sz;
+        // meet even where the asphalt would normally overlap. some survey pieces are only ten centimetres
+        // long. trim less than half from either end on the inside so the strip cannot fold back on itself.
+        let at = t;
+        if (before && t <= 0) at = Math.min(0.45 / count, (q * before) / length);
+        if (after && t >= 1) at = 1 - Math.min(0.45 / count, (q * after) / length);
+        const a = x + at * dx + q * sx,
+          b = z + at * dz + q * sz;
         if (!trail) return [a, index.surface(r, k, clamp(t), a, b) + y, b];
         return [a, height(a, b) + (rises ? (1 - t) * rises[k / 2] + t * rises[k / 2 + 1] : 0) + y, b];
       }
