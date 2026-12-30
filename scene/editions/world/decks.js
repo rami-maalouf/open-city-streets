@@ -361,9 +361,14 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
       const far = hem + 0.22, [left, right] = sides.map((side, n) => side * (among(walls[n], middle) ? hem - 0.08 : far));
       const [here, there] = [t, u].map((t) => inside(t, inTunnel.ceiling));
       quad(at(t, left, clear), at(t, right, clear), at(u, right, clear), at(u, left, clear), here, here, there, there);
-      // the face above the entrance.
-      for (const end of [t, u])
-        if (Math.abs(high(end) - roofed) < 0.05 && over(end, 0) === null) quad(at(end, -far, clear), at(end, far, clear), from(end, far, rim(end, null)), from(end, -far, rim(end, null)), pale);
+      // the face above the entrance, up to the land and a little higher. the tunnel starts where the road is deep enough for a roof, or
+      // at the end of an open road that already lies deeper. a street that passes over the entrance has no wall in its lanes.
+      for (const end of [t, u]) {
+        if (Math.abs(high(end) - roofed) > 0.05 && !((end === 0 || end === 1) && ends[end].all.some((next) => next.layer >= 0))) continue;
+        const place = (s) => (2 * s - 1) * far, top = rim(end, null);
+        for (const [a, b] of spans((s) => over(end, place(s)) === null, Math.ceil(far)))
+          quad(at(end, place(a), clear), at(end, place(b), clear), from(end, place(b), top), from(end, place(a), top), pale);
+      }
     }
     // a street on the ground that crosses the cutting lies on a slab, with a wall at each side of it.
     function bridges() {
