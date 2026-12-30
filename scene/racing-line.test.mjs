@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { makeCourses } from "../deck/routes.js";
 import { planRacingLine, guidance } from "../deck/racing-line.js";
-import { racingGuide } from "../deck/racing-guide.js";
+import { racingGuide, streetGuide } from "../deck/racing-guide.js";
 import { strides } from "../deck/course-file.js";
 import { survey } from "./pack/courses.mjs";
 import * as T from "../deck/three.js";
@@ -58,6 +58,43 @@ test("a fixed marker relaxes as the driver sheds speed", () => {
   expect(easing.strength).toBeLessThan(1);
   expect(guidance(plan, at, speed - 9).strength).toBe(0);
   expect(guidance(plan, at, speed - 9, 70).strength).toBeGreaterThan(0);
+});
+
+test("the street guide follows the route beyond the first turn and lifts arrows above the pavement", () => {
+  const scene = new T.Scene();
+  const city = new T.Group();
+  city.name = "city";
+  city.userData.pavement = { height: () => 1, version: 0 };
+  scene.add(city);
+  const previous = globalThis.document;
+  const ctx = { fillRect() {}, clearRect() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  let draw;
+  try {
+    draw = streetGuide(scene);
+  } finally {
+    globalThis.document = previous;
+  }
+  const [, strip, arrows] = scene.children;
+  draw(route, 0);
+  const { position } = strip.geometry.attributes;
+  const end = strip.geometry.drawRange.count / 6;
+  const centre = i => new T.Vector3().fromBufferAttribute(position, 2 * i)
+    .lerp(new T.Vector3().fromBufferAttribute(position, 2 * i + 1), .5);
+  const far = centre(end);
+  expect(route.closest([far.x, far.z]).along).toBeGreaterThan(250);
+  expect(far.y).toBeGreaterThan(1);
+  const last = new T.Matrix4();
+  arrows.getMatrixAt(arrows.count - 1, last);
+  expect(last.elements[13]).toBeGreaterThan(1);
+  arrows.geometry.computeBoundingBox();
+  expect(arrows.geometry.boundingBox.max.y).toBeGreaterThan(.25);
+  draw(route, route.length - 15);
+  const finish = centre(strip.geometry.drawRange.count / 6);
+  const [x, z] = route.at(route.length);
+  expect(Math.hypot(finish.x - x, finish.z - z)).toBeLessThan(.01);
+  draw(null);
+  expect(strip.visible || arrows.visible).toBe(false);
 });
 
 test("only the nose of each braking tile rises and corners mode hides long straights", () => {

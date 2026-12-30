@@ -2,7 +2,7 @@
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tierFor } from "../deck/rival-drivers.js";
+import { tierFor, tiers } from "../deck/rival-drivers.js";
 import { packedCourses } from "./packed.mjs";
 
 const { events } = await packedCourses();
@@ -41,15 +41,16 @@ async function openMap() {
   assert.equal(await page.locator(".atlas").getAttribute("aria-expanded"), "true");
 }
 
-async function start(course) {
+async function start(course, tier) {
   await panel.locator('[data-event="' + course.id + '"]').click();
   assert.equal(await panel.locator(".series-detail h2").textContent(), course.name);
   if (course.type === "race") assert.equal(await panel.locator(".lineup b").count(), 3);
+  if (tier) await panel.locator('[data-tier="' + tier + '"]').click();
   await shot(course.id);
   await panel.locator(".play-event").click();
   await page.locator('.timing[data-phase="ready"]').waitFor({ timeout: 6500 });
   // a race names the rival tier beside the course. a job has no rivals.
-  const title = course.type === "race" ? course.name + " · " + tierFor(course).name : course.name;
+  const title = course.type === "race" ? course.name + " · " + (tier ? tiers[tier] : tierFor(course)).name : course.name;
   assert.equal(await timer.locator(".course-title").textContent(), title);
   assert.equal(await panel.isVisible(), false);
 }
@@ -209,12 +210,59 @@ try {
   await page.locator('.time-presets [aria-label="Day"]').click();
   await page.locator(".time-close").click();
   await openMap();
-  await start(events.find(c => c.id === "tower"));
+  const tower = events.find(c => c.id === "tower");
+  await start(tower, "pro");
   assert.equal(await page.locator(".daylight span").textContent(), "23:00");
   assert.equal(await page.getByTestId("road-weather").inputValue(), "rain");
   await page.locator(".lights-out").filter({ hasText: /^2$/ }).waitFor({ timeout: 2500 });
   await shot("tower-grid");
+  await page.locator('.timing[data-phase="racing"]').waitFor({ timeout: 4500 });
+  const call = timer.locator(".turn-call");
+  const { route } = tower;
+  async function placeCar(m, rotation = 0) {
+    const point = [...route.at(m), route.heading(m) + rotation];
+    await page.getByTestId("race-grid").evaluate((el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, point.join(","));
+    await page.waitForFunction(([x, z]) => {
+      const [a, b] = document.querySelector("[data-testid=city-pose]").textContent.split(",").map(Number);
+      return Math.hypot(a - x, b - z) < .3;
+    }, point, { timeout: 3000 });
+  }
+  await placeCar(route.gates[0]);
+  await placeCar(route.gates[1]);
+  await placeCar(229);
+  await call.filter({ hasText: /Left\s*71 m/ }).waitFor({ timeout: 3000 });
+  await shot("tower-left");
+  await placeCar(route.gates[2]);
+  await placeCar(365);
+  await call.filter({ hasText: /Right\s*87 m/ }).waitFor({ timeout: 3000 });
+  await shot("tower-right");
+  await placeCar(350, Math.PI);
+  await call.filter({ hasText: "Turn around" }).waitFor({ timeout: 3000 });
+  const readTime = () => timer.locator("strong").evaluate(el => {
+    const [minutes, seconds] = el.textContent.split(":").map(Number);
+    return minutes * 60 + seconds;
+  });
+  const time = await readTime();
   await page.keyboard.press("r");
+  const checkpoint = route.gates[2];
+  await page.waitForFunction(([x, z, h]) => {
+    const [a, b, yaw] = document.querySelector("[data-testid=city-pose]").textContent.split(",").map(Number);
+    return Math.hypot(a - x, b - z) < .3 && Math.cos(yaw - h) > .999;
+  }, [...route.at(checkpoint), route.heading(checkpoint)], { timeout: 3000 });
+  assert.equal(await page.locator(".event-picker").isVisible(), false);
+  assert.match(await timer.locator("small").textContent(), /3 \/ 96 gates/);
+  assert.ok(await readTime() >= time && time > 0);
+  assert.equal(await page.locator(".standings > div").count(), 4);
+  await page.keyboard.press("Shift+r");
+  await page.locator('.timing[data-phase="ready"]').waitFor({ timeout: 4000 });
+  assert.equal(await timer.locator("strong").textContent(), "0:00.00");
+  assert.equal(await timer.locator(".course-title").textContent(), tower.name + " · Pro");
+  assert.equal(await page.getByTestId("road-weather").inputValue(), "rain");
+  assert.equal(await call.isVisible(), false);
+  await page.locator(".road-view .events").click();
   await page.locator(".event-picker .cruise").click();
   await timer.waitFor({ state: "hidden" });
   assert.equal(await page.locator(".daylight span").textContent(), "15:00");

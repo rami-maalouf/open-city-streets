@@ -6,6 +6,8 @@ const icons = {
   close: "M6 6l12 12M6 18 18 6",
   map: "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16",
   races: "M4 21V4c6-5 10 5 16 0v10c-6 5-10-5-16 0M4 9c6-5 10 5 16 0M9 3v10m6-8v10",
+  recover: "M12 3 3 21l9-5 9 5z",
+  restart: "M4 11a8 8 0 1 1 2 7M4 4v7h7",
   garage: "M2 11V7l10-5 10 5v4M4 18v3m16-3v3M3 18v-4l2-2 2-4h10l2 4 2 2v4zM5 12h14M6 15h2m8 0h2",
   fly: "M10 9l1-6q1-2 2 0l1 6 8 5v2l-8-2v4l2 2v2l-4-1-4 1v-2l2-2v-4l-8 2v-2z",
   ski: "M3 12h6l3-4h4l5 3-5 5H7zM10 5h3l1 3M2 20q2-2 5 0t5 0 5 0 5 0",
@@ -27,7 +29,7 @@ function icon(name) {
   return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
 }
 
-export function quickMenu(world, view, { signal, focus, change, ready, online, dismissPanels, launch, past }) {
+export function quickMenu(world, view, { signal, focus, change, ready, online, raceActions, dismissPanels, launch, past }) {
   const trigger = document.createElement("button");
   trigger.className = "quick-menu";
   trigger.type = "button";
@@ -107,7 +109,12 @@ export function quickMenu(world, view, { signal, focus, change, ready, online, d
     }
     section("Drive");
     item("map", place.regionMap && world.dataset.flight !== "true" ? "GTA map" : "City map", ".atlas", "M");
-    item("races", "Races", ".events", "R");
+    const raceKey = raceActions();
+    item("races", "Races", ".events", raceKey ? "" : "R");
+    if (raceKey) {
+      item("recover", "Recover", () => raceKey(false), "R");
+      item("restart", "Restart race", () => raceKey(true), "Shift R");
+    }
     const racing = !view.querySelector(".timing").hidden;
     if (!walking) item("garage", "Garage", ".vehicle-choice", "V", racing ? "After race" : "Stop to open");
     if (!walking) item("radio", "Radio", ".fm-toggle", place.regional ? "Shift O" : "O");
