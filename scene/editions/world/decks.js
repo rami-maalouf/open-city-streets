@@ -33,6 +33,12 @@ const night = 1.1;
 // how wide a kerb is, how thick the wall beside it, and how far it is from one row of columns to the next. a high bridge has
 // half as many, and they are stronger.
 const kerb = 0.68, thick = 0.36, bay = 32, tall = 14;
+// the beams below a deck are so deep. where a road passes close below, they leave so much room for a car, but the deck keeps the
+// last number. a row of columns has a beam that needs even more.
+const beams = 1.5, headroom = 2.2, shallow = 0.45, low = 4.6;
+// two roads that leave the end of another one turn away from it by up to so much, in metres for each metre from its middle. on a
+// bridge the edge of a road moves by one metre in so many.
+const gore = 0.25, taper = 6;
 const sides = [-1, 1];
 
 // does this piece of a road leave the ground? the country has roads on banks of earth, and these are not meant.
@@ -62,12 +68,12 @@ const cut = (list, t, u) => list.map(([a, b]) => [Math.max(a, t), Math.min(b, u)
 const between = (list) => [0, ...list.flat(), 1].flatMap((a, n, all) => (n % 2 || a >= all[n + 1] ? [] : [[a, all[n + 1]]]));
 
 // the wall beside a deck. band draws a strip along it: from so far outwards and so high, to so far outwards and so high.
-export function parapet(band, beam) {
+export function parapet(band, beam, deep = beams) {
   band(0, 0.12, 0.1, 0.96, wall, pale);
   band(0.1, 0.96, thick, 0.96, pale);
   band(thick, 0.96, thick, beam ? -0.3 : -0.1, pale);
   band(0.2, 1.2, 0.26, 1.27, steel);
-  if (beam) band(0.2, -0.3, 0.2, -1.5, underside);
+  if (beam) band(0.2, -0.3, 0.2, -deep, underside);
 }
 
 export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, roads, height) {
@@ -118,19 +124,40 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
     const bend = (next, on) => ((last ? 1 : -1) * on * (u * next.v - v * next.u)) / (1 + straight(next, on));
     if (last ? k + 4 < p.length : k > 0) {
       const next = piece(r, last ? k + 2 : k - 2);
-      return { bend: next.off ? bend(next, 1) : 0, own: true };
+      return { bend: next.off ? bend(next, 1) : 0, own: true, all: [] };
     }
-    const here = pointKey(p[last ? k + 2 : k], p[last ? k + 3 : k + 1]);
-    let best = 0.7, found = { bend: 0 };
+    const here = pointKey(p[last ? k + 2 : k], p[last ? k + 3 : k + 1]), all = [];
+    let best = 0.7, found = { bend: 0, all };
     for (const next of near)
       for (const [end, at, on] of [[next.k === 0, 0, 1], [next.k === next.p.length - 4, 1, -1]]) {
-        const way = last ? on : -on;
-        if (!end || !next.off || pointKey(next.p[next.k + 2 * at], next.p[next.k + 2 * at + 1]) !== here || straight(next, way) <= best) continue;
+        const way = last ? on : -on, now = straight(next, way);
+        if (!end || !next.off || now <= 0.7 || pointKey(next.p[next.k + 2 * at], next.p[next.k + 2 * at + 1]) !== here) continue;
         if (Math.abs(next.high(at) - high(+last)) > same) continue;
-        best = straight(next, way);
-        found = { bend: bend(next, way), next };
+        all.push(next);
+        if (now <= best) continue;
+        best = now;
+        found = { bend: bend(next, way), next, all };
       }
     return found;
+  }
+  // where a road on a bridge is narrower than the one before it, its edge comes in slowly. this says how much further out it
+  // starts, at both ends of the road and there on both sides.
+  let flared = { r: -1 };
+  function flaresOf(r) {
+    if (flared.r === r) return flared.list;
+    const last = roads.at(r)[4].length - 4;
+    flared = { r, list: [0, 1].map((end) => {
+      const one = piece(r, end * last), { x, z, u, v, length, hem, high, top } = one;
+      if (high(end) <= step) return [0, 0];
+      const near = around(one), more = Math.max(0, ...onward(one, !!end, near).all.map((next) => next.hem - hem));
+      // another road that leaves the same place may cover it there.
+      const s = end ? length - Math.min(2.5, length / 2) : Math.min(2.5, length / 2);
+      return sides.map((side) => {
+        const [a, b] = [x + s * u - side * (hem + 0.3) * v, z + s * v + side * (hem + 0.3) * u];
+        return more > same && nearest(near, a, b, top(s / length, a, b), 0, -same, same) === null ? more : 0;
+      });
+    }) };
+    return flared.list;
   }
   // where the ground is open above a road, as parts of a piece. between two of its points a road has one slope.
   const openings = ({ layer, high, length }) => spans((t) => high(t) < sunk && (layer >= 0 || high(t) > roofed), Math.ceil(length / 4));
@@ -180,7 +207,30 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
       const [a, b] = spot(t, q);
       return nearest(near, a, b, top(t, a, b), beside, ...limits);
     };
+    // how far the edge of the road is from its middle, on one of its sides.
+    const flares = flaresOf(r), whole = lengthsOf(r).at(-1), flaring = flares.flat().some((more) => more > 0);
+    const edge = (t, n) => {
+      if (!flaring) return hem;
+      const s = start + t * length;
+      return hem + Math.max(0, flares[0][n] - s / taper, flares[1][n] - (whole - s) / taper);
+    };
+    // a strip along that edge.
+    const rail = (t, u, n) => (q, y, s, top, ...tones) =>
+      quad(at(t, sides[n] * (edge(t, n) + q), y), at(t, sides[n] * (edge(t, n) + s), top), at(u, sides[n] * (edge(u, n) + s), top), at(u, sides[n] * (edge(u, n) + q), y), ...tones);
     const under = (t, q, beside = 1) => other(t, q, beside, -Infinity, -room) !== null;
+    // the roads that pass close below this one, and how much room there is between two places. few pieces have any.
+    const tight = near.filter((one) => Math.min(high(0), high(1)) - Math.max(one.high(0), one.high(1)) < low + 1 && Math.max(high(0), high(1)) - Math.min(one.high(0), one.high(1)) > same);
+    function space(t, u) {
+      let least = Infinity;
+      if (!tight.length || high((t + u) / 2) < same) return least;
+      const count = Math.ceil(((u - t) * length) / 3) || 1;
+      for (let n = 0; n <= count; n++)
+        for (const q of [-hem, 0, hem]) {
+          const on = t + ((u - t) * n) / count, [a, b] = spot(on, q), more = nearest(tight, a, b, top(on, a, b), 1, -low, -same);
+          if (more !== null) least = Math.min(least, -more);
+        }
+      return least;
+    }
     // how high above the ground another road passes over this one.
     const over = (t, q) => {
       const more = other(t, q, 0.02, room, Infinity), [a, b] = spot(t, q);
@@ -203,18 +253,20 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
     for (const list of [off, bare, cutting, crossed[0], crossed[2]]) for (const part of list) part.forEach((t) => stops.add(t));
     const [first, last] = [high(0), high(1)];
     if (first * last < 0) stops.add(first / (first - last));
+    if (flaring) for (const n of [0, 1]) for (const s of [flares[0][n] * taper, whole - flares[1][n] * taper]) if (s > start && s < start + length) stops.add((s - start) / length);
     const line = [...stops].sort((a, b) => a - b), among = (list, t) => list.some(([a, b]) => a <= t && t <= b);
     let filled = null;
     for (let n = 1; n < line.length; n++) {
       if (n % 6 === 5) yield;
       const [t, u] = [line[n - 1], line[n]], middle = (t + u) / 2;
       if ((u - t) * length < 0.01 || gap(...spot(middle, 0)) < -1) continue;
-      const flat = strip(t, u, 1, 0), [here, there] = [t, u].map((t) => deckOf(layer) / 2 + inTunnel.road(dark(t)));
-      const paved = (green, ...edges) => flat(...edges, [0, green, here], [0, green, here], [0, green, there], [0, green, there]);
-      paved(0, kerb - hem, 0.12, hem - kerb, 0.12);
-      paved(1, -hem, 0.13, kerb - hem, 0.12);
-      paved(1, hem - kerb, 0.12, hem, 0.13);
-      if (high(middle) > 0) deck(t, u, among(bare, middle), flat);
+      const [here, there] = [t, u].map((t) => deckOf(layer) / 2 + inTunnel.road(dark(t)));
+      const paved = (green, from, y, to, top) => quad(at(t, from(t), y), at(t, to(t), top), at(u, to(u), top), at(u, from(u), y), [0, green, here], [0, green, here], [0, green, there], [0, green, there]);
+      const [left, right] = [(t) => -edge(t, 0), (t) => edge(t, 1)], [lane, lane_] = [(t) => kerb + left(t), (t) => right(t) - kerb];
+      paved(0, lane, 0.12, lane_, 0.12);
+      paved(1, left, 0.13, lane, 0.12);
+      paved(1, lane_, 0.12, right, 0.13);
+      if (high(middle) > 0) deck(t, u, among(bare, middle));
       else trench(t, u, middle);
     }
     for (const end of [0, 1]) close(end);
@@ -227,46 +279,48 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
     });
 
     // one flat stretch above the ground, on columns or on earth.
-    function deck(t, u, open, flat) {
-      const far = hem + thick;
+    function deck(t, u, open) {
+      const far = (t, n) => edge(t, n) + thick, deep = open ? Math.max(shallow, Math.min(beams, space(t, u) - headroom)) : 0;
       sides.forEach((side, n) => {
         for (const [a, b] of cut(walls[n], t, u)) {
-          parapet(strip(a, b, side, hem), open);
-          for (const end of [a, b]) if (end > 0 && end < 1 && walls[n].flat().includes(end)) cap(end, side);
+          parapet(rail(a, b, n), open, deep);
+          for (const end of [a, b]) if (end > 0 && end < 1 && walls[n].flat().includes(end)) cap(end, n);
         }
         // beside another road only the edge of this one shows, where the two are not equally high.
-        for (const [a, b] of cut(between(outline[n]), t, u)) strip(a, b, side, hem)(0, 0.1, 0, open ? -1.5 : -same, underside);
+        for (const [a, b] of cut(between(outline[n]), t, u)) strip(a, b, side, hem)(0, 0.1, 0, open ? -deep : -same, underside);
         if (open) return;
         for (const [a, b] of cut(outline[n], t, u)) {
-          strip(a, b, side, hem)(0, 0.1, thick, 0.1, pale);
-          quad(at(a, side * far, 0.1), at(b, side * far, 0.1), foot(b, side * far), foot(a, side * far), wall);
+          rail(a, b, n)(0, 0.1, thick, 0.1, pale);
+          const [out, out_] = [side * far(a, n), side * far(b, n)];
+          quad(at(a, out, 0.1), at(b, out_, 0.1), foot(b, out_), foot(a, out), wall);
         }
       });
       // the earth ends behind a wall where the way below the road begins.
-      const face = (t) => quad(at(t, -far, -0.1), at(t, far, -0.1), foot(t, far), foot(t, -far), wall);
+      const face = (t) => quad(at(t, -far(t, 0), -0.1), at(t, far(t, 1), -0.1), foot(t, far(t, 1)), foot(t, -far(t, 0)), wall);
       if (filled !== null && filled !== !open) face(t);
       if (!open) for (const end of [t, u]) if ((end === 0 || end === 1) && high(end) > room - 0.05) face(end);
       filled = !open;
       if (!open) return;
-      flat(-far, -0.4, far, -0.4, underside);
+      quad(at(t, -far(t, 0), -0.4), at(t, far(t, 1), -0.4), at(u, far(u, 1), -0.4), at(u, -far(u, 0), -0.4), underside);
       // girders carry the road. somebody who drives below it sees them.
       const inner = 2 * hem - 1.6, girders = Math.max(1, Math.round(inner / 2.8) - 1);
-      for (let n = 1; n <= girders; n++) {
+      for (let n = 1; n <= girders && deep > shallow; n++) {
         const q = (n / (girders + 1) - 0.5) * inner, girder = strip(t, u, 1, q);
-        girder(-0.22, -0.4, -0.22, -1.5, underside);
-        girder(-0.22, -1.5, 0.22, -1.5, underside);
-        girder(0.22, -1.5, 0.22, -0.4, underside);
+        girder(-0.22, -0.4, -0.22, -deep, underside);
+        girder(-0.22, -deep, 0.22, -deep, underside);
+        girder(0.22, -deep, 0.22, -0.4, underside);
       }
       const apart = high((t + u) / 2) > tall ? 2 * bay : bay, on = ((Math.ceil((start + t * length) / apart - 0.5) + 0.5) * apart - start) / length;
-      if (on >= u || high(on) < room) return;
+      if (on >= u || high(on) < room || space(on, on) < low) return;
       // a row of columns stands below the deck. where a road runs there, it stands beside that road, and a longer beam carries
       // the deck.
       const rows = [width > 9 ? [-0.275 * width, 0.275 * width] : [0], [-hem - 1, hem + 1], [0]], row = rows.find((row) => row.every((q) => !under(on, q, 1.2)));
       if (row) columns(on, row);
     }
     // the end of a wall.
-    function cap(t, side) {
-      quad(at(t, side * hem, 0.12), at(t, side * (hem + 0.1), 0.96), at(t, side * (hem + thick), 0.96), at(t, side * (hem + thick), -0.5), pale);
+    function cap(t, n) {
+      const [out, side] = [edge(t, n), sides[n]];
+      quad(at(t, side * out, 0.12), at(t, side * (out + 0.1), 0.96), at(t, side * (out + thick), 0.96), at(t, side * (out + thick), -0.5), pale);
     }
     function columns(on, row) {
       const box = (left, right, half, top, bottom) => {
@@ -280,12 +334,14 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
       if (beam) box(-half, half, strong + 0.2, -1.45, -2.4);
       for (const q of row) box(q - strong, q + strong, strong, beam ? -2.3 : -1.45);
     }
-    // one stretch below the ground. where it is open, its walls end a little above the streets around it, or below the road that
-    // passes over it.
+    // how high the wall of a cutting is above the streets around it. below a road that passes over it, it ends in the deck of that one.
+    function rim(t, passes) {
+      return Math.min(0.95, -1.5 * high(t), passes === null ? Infinity : passes < same ? -0.02 : passes - shallow);
+    }
+    // one stretch below the ground.
     function trench(t, u, middle) {
       if (high(middle) > sunk) return;
       const deep = layer < 0 && high(middle) < roofed;
-      const rim = (t, passes) => Math.min(0.95, -1.5 * high(t), passes === null ? Infinity : passes < same ? -0.02 : passes - 1.55);
       sides.forEach((side, n) => {
         const q = side * (hem - 0.08), back = side * (hem + 0.22);
         for (const [a, b] of cut(walls[n], t, u)) {
@@ -293,7 +349,7 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
             quad(at(a, q, 0.1), at(a, q, clear), at(b, q, clear), at(b, q, 0.1), inside(a, 0.1), inside(a, clear), inside(b, clear), inside(b, 0.1));
             continue;
           }
-          const passes = over((a + b) / 2, side * hem), [top, end] = [a, b].map((t) => rim(t, passes) - high(t));
+          const passes = over((a + b) / 2, side * hem), [top, end] = [a, b].map((t) => rim(t, passes === null ? null : (over(t, side * hem) ?? passes)) - high(t));
           quad(at(a, q, 0.1), at(a, q, top), at(b, q, end), at(b, q, 0.1), wall, pale);
           if (passes !== null && passes < same) continue;
           quad(at(a, q, top), at(a, back, top), at(b, back, end), at(b, q, end), pale);
@@ -317,6 +373,8 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
         if (passes === null || passes > same) return;
         const [one, two] = even ? [left[n], right[n]] : [part, part];
         quad(from(one[0], -far, -slab), from(one[1], -far, -slab), from(two[1], far, -slab), from(two[0], far, -slab), underside);
+        // a street that runs along the cutting needs no wall across it.
+        if (!even) return;
         for (const [end, way] of [[0, 1], [1, -1]]) {
           // it goes on above the next piece of this road.
           if (one[end] === end || two[end] === end) continue;
@@ -328,19 +386,26 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
         }
       });
     }
-    // where the next way is narrower than this one, a wall closes the rest of the end.
+    // where the next way in a cutting is narrower than this one, a wall closes the rest of the end.
     function close(end) {
       if (ends[end].own || (high(end) < step && high(end) > sunk) || gap(...spot(end, 0)) < 0) return;
       const way = end ? 1 : -1, place = (s) => (2 * s - 1) * hem;
+      // two roads that go on here leave a gap between them, and the road reaches so far into it.
+      if (ends[end].all.length > 1) quad(at(end, -hem, 0.1), at(end, hem, 0.1), at(end, hem, 0.1, way * gore * hem), at(end, -hem, 0.1, way * gore * hem), [0, 0, deckOf(layer) / 2 + inTunnel.road(dark(end))]);
+      // on a bridge the edge of the next one comes in slowly.
+      if (ends[end].all.length && high(end) > step) return;
       const free = spans((s) => {
-        const [a, b] = spot(end, place(s), 0.2 * way);
-        return nearest(near, a, b, top(end, a, b), 0, -same, same) === null;
+        const q = place(s);
+        return [0.2, 0.2 + gore * Math.abs(q)].every((on) => {
+          const [a, b] = spot(end, q, on * way);
+          return nearest(near, a, b, top(end, a, b), 0, -same, same) === null;
+        });
       }, Math.ceil(4 * hem));
       // nothing goes on here.
       if (free.length === 1 && free[0][0] === 0 && free[0][1] === 1) return;
       for (const [a, b] of free) {
         if ((b - a) * 2 * hem < 0.3) continue;
-        const [left, right] = [place(a) - (a === 0 ? thick : 0), place(b) + (b === 1 ? thick : 0)], top = layer < 0 && high(end) < roofed ? clear : Math.min(0.95, -1.5 * high(end)) - high(end);
+        const [left, right] = [place(a) - (a === 0 ? thick : 0), place(b) + (b === 1 ? thick : 0)], top = layer < 0 && high(end) < roofed ? clear : rim(end, high(end) < 0 ? over(end, (place(a) + place(b)) / 2) : null) - high(end);
         if (high(end) > 0) parapet((q, y, s, top, tone, other) => quad(at(end, left, y, way * q), at(end, left, top, way * s), at(end, right, top, way * s), at(end, right, y, way * q), tone, other), high(end) > room);
         else if (top === clear) quad(at(end, left, 0.1), at(end, right, 0.1), at(end, right, top), at(end, left, top), inside(end, 0.1), inside(end, 0.1), inside(end, top), inside(end, top));
         else quad(at(end, left, 0.1), at(end, right, 0.1), at(end, right, top), at(end, left, top), wall);

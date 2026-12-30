@@ -7,7 +7,7 @@ import { createGrowth, whole } from "./pace.js";
 import { depth, pavementPlan, pavements, topAt } from "./pavements.js";
 import { kinds, regionRoad, regionStreets } from "./street-finish.js";
 import { byCell, cellSize, deckOf, extraWidth, numberOf, pointKey, roadRows } from "./street-map.js";
-import { cell, chunkMap, joinSurvey, key, lotsOf, partsOf, settle, sortChunks, tile } from "./region-survey.js";
+import { cell, chunkMap, joinSurvey, key, levelAt, lotsOf, partsOf, settle, sortChunks, tile } from "./region-survey.js";
 import { createDecks, lifted, parapet, roofed, tones } from "./decks.js";
 import { inTown } from "./lamp-layout.js";
 import { openRoad, shoulders } from "./open-road.js";
@@ -17,9 +17,6 @@ const clamp = (v) => Math.max(0, Math.min(1, v));
 // so far goes a bank of earth out for each metre that it comes down, beside a road that climbs to a bridge.
 const slope = 2.2;
 const fast = ([name, , layer, one]) => !!name && !!one && layer >= 0 && isFreeway(name);
-// a street leans with the hillside that it runs on, and so does a road that is up to so many metres from the ground. from the
-// second number on it is level from one side to the other: a bridge high above a valley, and a tunnel behind its mouth.
-const leaning = { bridge: [7, 11], tunnel: [2.5, 6] };
 // where the slope of a road changes, it bends slowly: over so many metres to both sides, and so far at most from its corner.
 const bending = 25, corner = 0.5;
 // a car keeps to its level. a road that lies so much higher or lower than the last one is another deck. to a car that asks for
@@ -174,7 +171,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
   function surface(r, k, t, a, b) {
     const deck = index.highways?.rise?.(r, k, t, a, b), high = deck ?? rise(r, k, t), ground = height(a, b);
     if (deck != null || !high) return ground + high;
-    const [, , layer, , p] = roads.at(r), [from, to] = layer < 0 ? leaning.tunnel : leaning.bridge, share = clamp((Math.abs(high) - from) / (to - from));
+    const share = levelAt(high), p = share && roads.at(r)[4];
     if (!share) return ground + high;
     return ground + share * (height(p[k] + t * (p[k + 2] - p[k]), p[k + 1] + t * (p[k + 3] - p[k + 1])) - ground) + high;
   }
