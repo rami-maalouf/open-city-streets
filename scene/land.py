@@ -168,7 +168,7 @@ def off_the_footpath(city, trees, run_offs):
         if not len(beside) or min(beside, key=lambda i: streets.geometries[i].distance(Point(foot)) - half[i]) not in city.leafy:
             continue
         # the races of the first map know its trees, so there a tree rather moves away from the road.
-        first = not city.midtown and FIRST[0] <= tree[0] <= FIRST[2] and FIRST[1] <= tree[1] <= FIRST[3]
+        first = not city.midtown and FIRST[0] <= tree[0] <= FIRST[2] and FIRST[1] <= -tree[1] <= FIRST[3]
         own = bodies.get((tree[0], tree[1]))
         for deep, step in itertools.product(sorted(BESIDE, key=lambda deep: -deep if first else abs(deep - far)), (0, 1.5, -1.5)):
             x, z = city.local(foot + out * deep + np.array([-out[1], out[0]]) * step)

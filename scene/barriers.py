@@ -20,17 +20,18 @@ KINDS = {
 BACK = 4.7
 
 
-def ways_through(city, gates):
+def ways_through(city, known):
     """whatever leads through a fence, each with the room that it needs."""
     data = city.data
     for line in [*data["paths"], *data.get("trails", [])]:
         if len(line) > 1:
             yield LineString(line).buffer(1.5, quad_segs=1)
-    for line in data.get("aisles", []):
-        yield LineString(line).buffer(3.2, quad_segs=1)
+    for line in data.get("aisles") or known.get("aisles", []):
+        if len(line) > 1:
+            yield LineString(line).buffer(3.2, quad_segs=1)
     for _, line in data.get("rails", []):
         yield LineString(line).buffer(2.4, quad_segs=1)
-    for gate in gates:
+    for gate in known.get("gates", []):
         yield Point(gate).buffer(2.6, quad_segs=2)
 
 
@@ -54,7 +55,7 @@ def raise_lines(pavement):
     path = city.tables / "street.json"
     known = json.loads(path.read_text()) if path.exists() else {}
     usual = tomllib.loads((city.tables / "styles.toml").read_text()).get("barriers", {})
-    through = STRtree(list(ways_through(city, known.get("gates", []))))
+    through = STRtree(list(ways_through(city, known)))
     count, lines = defaultdict(float), known.get("lines", [])
     # around a building site goes a fence, where the map has nothing.
     if sites := [Polygon(ring).buffer(-0.5, quad_segs=1) for kind, *ring in known.get("land", []) if kind == "site"]:

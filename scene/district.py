@@ -346,6 +346,9 @@ def tree(p, kind, height):
 
 def prop(kind, p, angle, side=1, look=None, sign=None):
     """look is one of the designs in deck/poles.js, or for a small thing the place where it stands: a park."""
+    # the parks and the pavements go on beyond the edge of the city, and there nobody can run into a bench.
+    if not area.contains(Point(p[0], p[1])):
+        return
     x, z = local(p)
     props.append(
         {

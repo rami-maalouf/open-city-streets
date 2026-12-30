@@ -207,6 +207,13 @@ test("between gardens the footpath has grass on both sides, and it ends before a
 });
 
 // the finished map of toronto is in git. after a change of scene/land.py it must be built again, see README.md.
+test("nothing stands outside of toronto, where the simulation would not find it", async () => {
+  const { bounds: [north, east, south, west], props, obstacles } = await Bun.file(new URL("../deck/district.json", import.meta.url)).json();
+  const outside = (x, z) => x < north || x > south || z < east || z > west;
+  expect(props.filter(({ x, z }) => outside(x, z))).toEqual([]);
+  expect(obstacles.filter(([x, z]) => outside(x, z))).toEqual([]);
+});
+
 test("no tree of toronto stands in the footpath between gardens", async () => {
   const { trees } = await Bun.file(new URL("../deck/city/planted.json", import.meta.url)).json(), [near, far] = cities["toronto-drive"].footpath;
   const size = 32, cells = new Map(), key = (x, z) => Math.floor(x / size) * 4096 + Math.floor(z / size);
