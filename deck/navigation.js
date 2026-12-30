@@ -40,7 +40,8 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
   function street(pose) {
     if (place.regionMap && pose.street && (pose.x < north || pose.x > south || pose.z < east || pose.z > west))
       return pose.street;
-    if (pose.carriageway && !place.regional) return approaches[pose.carriageway - 1].name;
+    if (pose.carriageway && !place.regional)
+      return place.regionMap?.directions[pose.carriageway - 1] ?? approaches[pose.carriageway - 1].name;
     const { x: px, z: pz } = pose;
     let best = beside ** 2,
       label = place.district;
@@ -202,6 +203,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     if (detail && overlaps) {
       if (full) town.paint(ctx, viewport);
       else around(viewport, pose);
+      place.regionMap?.drawExpressways(ctx, viewport);
       if (!place.regionMap && beyond) {
         ctx.strokeStyle = "#eebd80";
         ctx.lineWidth = 1.5;

@@ -8,6 +8,8 @@ The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named
 
 The game uses metres south and west of the Toronto origin (43.6407061, -79.3915229). [coordinates.py](coordinates.py) holds the limits, in north, east, south, west order. [roads.py](roads.py) clips Ontario roads to the outside of the detailed district. Intersections keep their shared points, including 149 connections at the district boundary. [bridges.py](bridges.py) grades the approaches to mapped road and rail crossings and gives connecting ways the same elevation at each junction. A route starting between vertices follows that road and its permitted direction, even when a ramp crosses overhead.
 
+[through.py](through.py) follows the mapped Gardiner and Don Valley Parkway carriageways across the district. The route planner, road mesh, traffic and driving physics use the same four directional paths. The heights and widths are gameplay approximations. The Gardiner through lanes pass above the original Lake Shore ramps so local drives keep their entrances and exits. The parkway rises at four crossings to clear the existing flat streets. The ramps and through lanes are separate within the district.
+
 The [map planner](../../deck/gta/planner.js) starts with the regional bounds and all destinations. The overview and driving survey load in the background on the first map open. If the survey is unavailable, you can still use the city map and retry without losing your destination. [The game](../../deck/city.js) also requests the survey within 255 m of a district edge. A worker reads [region.bin](../../deck/gta/region.bin), indexes the road segments and locates each 560 m square in the pre-sorted building data. Closer views request [parks.bin](../../deck/gta/parks.bin) separately for parks, woods, rivers and water bodies. The map retries this optional layer on the next open if a request fails. The renderer builds nearby scenery as the player moves. The full land texture stays off phones, which use the smaller chart. [The simulation](../../logic/src/ground.rs) asks for individual 512 m cells. [ground.js](../../deck/gta/ground.js) uses the same building outlines, shorelines and streets to supply those cells. Each ends with 25 signed little-endian decimetre heights sampled every 128 m. The downtown and regional surveys can share a cell along the boundary.
 
 Both campuses and 38 local centres use mapped outlines, paths and courtyards. Each local centre covers a square about a kilometre across. On the map, schools, civic buildings and transit landmarks stand out from the residential blocks. In the street, sign panels follow the directions and names of the roads at each junction. The surrounding neighbourhoods use a sample of the building stock with simplified outlines. The packer keeps the larger building where two blocks overlap and checks the trees and sign panels against the resulting walls. Building heights with no survey value, shop fronts, sign placements, trees, bridge heights and road widths are approximations. The graph preserves one-way roads but omits live closures and some access and turn restrictions. This map is for play.
@@ -30,6 +32,7 @@ uv run scene/gta/centres.py target/gta "$ontario"
 uv run scene/gta/buildings.py target/gta
 uv run scene/gta/terrain.py target/gta
 uv run scene/gta/parks.py target/gta
+uv run scene/gta/through.py target/gta
 uv run scene/gta/bridges.py target/gta
 uv run scene/gta/roadside.py target/gta
 bun scene/gta/pack.mjs
@@ -51,7 +54,7 @@ Run `bun scene/gta/overview.mjs` after changing roads, land cover or map colours
 
 Run `bun scene/gta/vendor.mjs` after changing the survey, shared renderer, campus or highway code. This generates `directory.js`, `shared.js`, `region-worker.js` and `atlas.css` under `deck/gta`. The freshness test compares them to a new in-memory build. Changes to the regional limits also need [the driving bounds](../../logic/src/location.rs) and [the multiplayer bounds](../../hosting/neighborhood.js).
 
-Serve the built game locally and run `SHOTS=target/gta/qa bun scene/gta/check.mjs 8765`. The check visits every destination, drives through a stacked interchange, walks at Waterloo and through University Hall, crosses the old Yonge Street boundary both ways and tests touch controls and download recovery. Run `bun scene/check-map.mjs 8765` for the original downtown pin controls.
+Serve the built game locally and run `SHOTS=target/gta/qa bun scene/gta/check.mjs 8765`. The check visits every destination, drives through a stacked interchange, walks at Waterloo and through University Hall, checks both ends of every expressway crossing, crosses the old Yonge Street boundary both ways and tests touch controls and download recovery. Run `bun scene/check-map.mjs 8765` for the original downtown pin controls.
 
 ## Sources and licences
 

@@ -13,6 +13,8 @@ from math import ceil, dist
 from pathlib import Path
 
 from shapely import LineString, STRtree
+from through import DECK as GARDINER_HEIGHT
+from through import GARDINER, blend
 
 # centimetres between levels, and the mean climb per metre of approach.
 DECK, GRADE = 680, 4
@@ -83,28 +85,55 @@ def build(cache):
                 crest[q] = high
                 heapq.heappush(heap, (-high, q))
 
+    # the gardiner continues across the old city limit on an elevated deck.
+    # measure along the lanes, including any joining ramps, not across parallel
+    # streets. the western approach runs nearly tangent to the boundary.
+    approach = {}
+    for road in roads:
+        if road[0] == GARDINER:
+            for p in (tuple(road[4][:2]), tuple(road[4][-2:])):
+                if not gap(p):
+                    approach[p] = 0
+    heap = [(0, p) for p in approach]
+    heapq.heapify(heap)
+    while heap:
+        along, p = heapq.heappop(heap)
+        if along > approach[p]:
+            continue
+        for q, cost in links.get(p, ()):
+            metres = along + cost / GRADE
+            if metres < approach.get(q, 330):
+                approach[q] = metres
+                heapq.heappush(heap, (metres, q))
+
+    def altitude(p, cm, along):
+        deck = round(GARDINER_HEIGHT * 100 * blend(1 - along / 330))
+        return max(deck, curve(min(cm, gap(p) * GRADE)))
+
     adjusted = []
     for i, road in enumerate(roads):
         if road[2] < 0:
             continue
         path = points(road)
-        if i not in floors and not any(p in crest for p in path):
+        if i not in floors and not any(p in crest or p in approach for p in path):
             continue
         line, rises = [], []
         for a, b in pairwise(path):
             length = dist(a, b)
             start, end = crest.get(a, 0), crest.get(b, 0)
             base = floors.get(i, 0)
-            parts = max(1, ceil(length / STEP)) if start > base or end > base else 1
+            slope = start > base or end > base or a in approach or b in approach
+            parts = max(1, ceil(length / STEP)) if slope else 1
             for j in range(parts):
                 t = j / parts
                 p = a if j == 0 else tuple(round(u + t * (v - u), 1) for u, v in zip(a, b))
                 high = max(base, start - t * length * GRADE, end - (1 - t) * length * GRADE)
                 line.extend(p)
-                rises.append(curve(min(high, gap(p) * GRADE)))
+                along = min(approach.get(a, 330) + t * length, approach.get(b, 330) + (1 - t) * length)
+                rises.append(altitude(p, high, along))
         p = path[-1]
         line.extend(p)
-        rises.append(curve(min(crest.get(p, 0), gap(p) * GRADE)))
+        rises.append(altitude(p, crest.get(p, 0), approach.get(p, 330)))
         adjusted.append([i, line, rises])
     print("overpasses, graded roads", sum(bool(h) for h in floors.values()), len(adjusted))
     (cache / "bridges.json").write_text(json.dumps(adjusted, separators=(",", ":")))

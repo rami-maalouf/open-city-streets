@@ -72,7 +72,7 @@ const painted = (page) =>
 export async function dropPin(page, road, regional) {
   const open = page.locator(regional ? ".journey[open]" : '.atlas[aria-expanded="true"]');
   const control = (name) =>
-    page.locator(regional ? '.journey [data-do="' + name + '"]' : '.map-tools [data-map="' + name + '"]');
+    page.locator(regional ? '.journey [data-do="' + name + '"]' : '[data-map="' + name + '"]');
   const map = open.locator("canvas");
   await page.getByTestId("world").focus();
   await page.keyboard.press(regional ? "o" : "m");

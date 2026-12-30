@@ -144,7 +144,7 @@ export function createTraffic(scene, life, cars, services, broken) {
   let fleet = [];
   const streetCapacity = 32;
   const elevatedCapacity = place.key === "toronto-drive" ? 32 : 0;
-  const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity);
+  const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity, place.regionMap?.lanes);
   // with room for a car that broke down and the truck that comes for it.
   const capacity = streetCapacity + elevatedCapacity + 2;
   const flow = trafficFlow(life, { capacity: streetCapacity, services, broken });

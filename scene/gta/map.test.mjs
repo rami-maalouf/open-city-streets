@@ -4,6 +4,9 @@ import { cellOf, cellSize } from "../../deck/cells.js";
 import { cells, groundPlan } from "../../deck/gta/ground.js";
 import { driveArrival, pinArrival, roadIndex, roadNetwork, Roads } from "../../deck/gta/shared.js";
 import { readTerrain } from "../../deck/gta/terrain.js";
+import { through } from "../../deck/gta/through.js";
+import { roadArrival } from "../../deck/road-arrival.js";
+import { carriageways } from "../../deck/carriageways.js";
 import { city, district } from "../../hosting/neighborhood.js";
 import { readSurvey, sortChunks } from "../editions/world/region-survey.js";
 import { bundle } from "./vendor.mjs";
@@ -315,6 +318,64 @@ test("approach grades join at the same height and highway signs identify the rou
   }
   expect(signs.some((s) => s[3] === "exit" && s.includes("Aberdeen Avenue"))).toBe(true);
 });
+
+test("outside shoulders meet the approaches and the barriers taper smoothly", () => {
+  for (const { label, points, ends } of through) {
+    for (const i of [0, -1]) {
+      const [x, z, , left, right] = points.at(i);
+      const [u, v] = points.at(i === 0 ? 1 : -2);
+      const approach = index.nearest(x + 3 * (x - u), z + 3 * (z - v));
+      // allow for the wide two-lane approaches. the regional barrier is
+      // set back 13 cm from the outer edge of the paved shoulder.
+      const outsideLane = (ends.at(i) - 1) * 1.75;
+      expect(left - outsideLane, label).toBeGreaterThan(1.3);
+      expect(right, label).toBeCloseTo(approach.width / 2 + 2.13, 2);
+    }
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (const side of [3, 4]) {
+        if (b[side] < 3.5 || Math.abs(b[side] - a[side]) > 0.01 + 0.045 * length)
+          throw Error(label + " abrupt barrier at " + i);
+      }
+    }
+  }
+});
+
+test("both directions of the gardiner and parkway cross downtown without leaving their decks", async () => {
+  const find = await roadNetwork(roads, new AbortController().signal, index.nearest);
+  const lanes = [...carriageways, ...through.map(({ points }) => points)];
+  const directions = ["Gardiner E", "Gardiner W", ...through.map(({ label }) => label)];
+  expect(through.map((road) => road.label)).toEqual(["Gardiner E", "Gardiner W", "DVP N", "DVP S"]);
+  expect(new Set(data.throughRoads).size).toBe(through.length);
+  for (const [i, { name, label, points }] of through.entries()) {
+    const road = roads.at(data.throughRoads[i]);
+    expect(road[0]).toBe(name);
+    expect(Array.from(road[4])).toEqual(points.flatMap(([x, z]) => [x, z]));
+    // start and finish on the regional sides. a route on a parallel street
+    // can still reach the destination, so check the actual vertices too.
+    const beyond = (a, b) => {
+      const x = a[0] + 3 * (a[0] - b[0]), z = a[1] + 3 * (a[1] - b[1]);
+      const hit = index.nearest(x, z);
+      expect(hit.name, label).toBe(name);
+      expect(index.gap(hit.x, hit.z), label).toBeGreaterThan(0);
+      return { x: hit.x, z: hit.z, heading: hit.heading };
+    };
+    const from = beyond(points[0], points[1]), to = beyond(points.at(-1), points.at(-2));
+    const route = await find(from, to, () => false);
+    const at = route.points.findIndex(([x, z]) => x === points[0][0] && z === points[0][1]);
+    expect(at, label).toBeGreaterThan(0);
+    for (const [j, [x, z, y]] of points.entries()) {
+      const node = route.points[at + j];
+      if (node?.[0] !== x || node?.[1] !== z || Math.abs(route.rises[at + j] + 0.12 - y) > 0.01)
+        throw Error(label + " leaves the deck at " + [x, z]);
+    }
+    const [x, z] = points[Math.floor(points.length / 6)];
+    const arrival = roadArrival({ x, z }, null, data.core, lanes, directions);
+    expect(arrival.highway, label).toBe(i + 3);
+    expect(arrival.name).toBe(label);
+  }
+}, 10000);
 
 test("the 403 route begins between vertices on the lower deck, not on the ramp above", async () => {
   const find = await roadNetwork(roads, new AbortController().signal, index.nearest);

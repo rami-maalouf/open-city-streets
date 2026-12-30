@@ -2,7 +2,18 @@ use super::*;
 
 #[path = "carriageways.rs"]
 mod data;
-use data::LANES;
+#[path = "through.rs"]
+mod through;
+
+// the first two numbers also identify the lake shore ramps in saved drives.
+const LANES: [&[[f32; 4]]; 6] = [
+    data::LANES[0],
+    data::LANES[1],
+    through::LANES[0],
+    through::LANES[1],
+    through::LANES[2],
+    through::LANES[3],
+];
 
 struct Surface {
     height: f32,
@@ -16,13 +27,27 @@ fn point(row: [f32; 4]) -> Vec2 {
     Vec2::new(row[0], row[1])
 }
 
-// both carriageways progress monotonically along z. sample the closest of
-// neighbouring segments so the cross-section still follows the rail on bends.
-fn surface(lane: &[[f32; 4]], p: Vec2) -> Surface {
-    let increasing = lane[1][1] > lane[0][1];
-    let index = lane.partition_point(|r| (r[1] < p.y) == increasing);
-    let start = index.saturating_sub(3).min(lane.len() - 2);
-    let end = (index + 3).min(lane.len());
+// the older exit ramps are symmetric. a through road can have a wider
+// shoulder on the right than at the median, especially at a merge.
+fn edge_width(index: usize, row: usize, side: f32) -> f32 {
+    if index >= data::LANES.len() && side > 0. {
+        through::RIGHT[index - data::LANES.len()][row]
+    } else {
+        LANES[index][row][3]
+    }
+}
+
+// the gardiner progresses along z and the parkway along x. find the nearest
+// segment around the crossing so the cross-section follows the rail on bends.
+fn surface(highway: u8, p: Vec2) -> Surface {
+    let road = highway as usize - 1;
+    let lane = LANES[road];
+    let span = point(lane[lane.len() - 1]) - point(lane[0]);
+    let axis = usize::from(span.y.abs() > span.x.abs());
+    let increasing = lane[1][axis] > lane[0][axis];
+    let index = lane.partition_point(|r| (r[axis] < p[axis]) == increasing);
+    let start = index.saturating_sub(5).min(lane.len() - 2);
+    let end = (index + 5).min(lane.len());
     let mut distance = f32::MAX;
     let mut best = (start, 0.);
     for i in start..end - 1 {
@@ -39,17 +64,25 @@ fn surface(lane: &[[f32; 4]], p: Vec2) -> Surface {
     let (a, b) = (lane[i], lane[i + 1]);
     let direction = point(b) - point(a);
     let tangent = direction.normalize();
+    let side = (p - point(a)).dot(right(tangent));
+    let near = edge_width(road, i, side);
+    let far = edge_width(road, i + 1, side);
     Surface {
         height: a[2] + (b[2] - a[2]) * t,
         grade: (b[2] - a[2]) / direction.length(),
-        side: (p - point(a)).dot(right(tangent)),
-        limit: a[3] + (b[3] - a[3]) * t - 0.22,
+        side,
+        limit: near + (far - near) * t - 0.22,
         tangent,
     }
 }
 
 pub(super) fn can_arrive(p: Vec2, heading: f32, highway: u8) -> bool {
-    let lane = LANES[highway as usize - 1];
+    if highway == 0 || !in_district(p) {
+        return false;
+    }
+    let Some(&lane) = LANES.get(highway as usize - 1) else {
+        return false;
+    };
     let start = point(lane[0]);
     let last = lane.len() - 1;
     let end = point(lane[last]);
@@ -59,7 +92,7 @@ pub(super) fn can_arrive(p: Vec2, heading: f32, highway: u8) -> bool {
     {
         return false;
     }
-    let deck = surface(lane, p);
+    let deck = surface(highway, p);
     let facing = forward(heading);
     let extent = CAR_RADIUS + AXLE * right(deck.tangent).dot(facing).abs();
     facing.dot(deck.tangent) > 0.65 && deck.side.abs() + extent <= deck.limit
@@ -70,7 +103,7 @@ impl Driver {
         if self.highway == 0 {
             return String::new();
         }
-        let deck = surface(LANES[self.highway as usize - 1], self.position);
+        let deck = surface(self.highway, self.position);
         let pitch = math::atan2(deck.grade * self.forward().dot(deck.tangent), 1.);
         format!("{},{:.3},{:.5}", self.highway, deck.height, pitch)
     }
@@ -83,14 +116,22 @@ impl Driver {
         // beneath an overpass or entering a race beneath it never changes level.
         if self.highway == 0 {
             for (index, lane) in LANES.iter().enumerate() {
+                let through = index >= data::LANES.len();
+                // at an oblique crossing each lane meets the district line
+                // at a different station. switch where the regional road ends.
+                if through && (in_district(last) || !in_district(self.position)) {
+                    continue;
+                }
                 let mouth = point(lane[0]);
-                if self.position.distance_squared(mouth) > 16. {
+                if self.position.distance_squared(mouth) > (if through { 42. * 42. } else { 16. }) {
                     continue;
                 }
                 let axis = (point(lane[1]) - mouth).normalize();
-                if (last - mouth).dot(axis) <= 0.
-                    && (self.position - mouth).dot(axis) > 0.
-                    && (self.position - mouth).dot(right(axis)).abs() < lane[0][3] - 0.55
+                let entered =
+                    (last - mouth).dot(axis) <= 0. && (self.position - mouth).dot(axis) > 0.;
+                let side = (self.position - mouth).dot(right(axis));
+                if (through || entered)
+                    && side.abs() < edge_width(index, 0, side) - 0.55
                     && self.forward().dot(axis) > 0.65
                 {
                     self.highway = (index + 1) as u8;
@@ -105,13 +146,17 @@ impl Driver {
         let start = point(lane[0]);
         let n = lane.len() - 1;
         let end = point(lane[n]);
-        if (self.position - start).dot(point(lane[1]) - start) < 0.
-            || (self.position - end).dot(end - point(lane[n - 1])) > 0.
-        {
+        let left = if self.highway as usize > data::LANES.len() {
+            !in_district(self.position)
+        } else {
+            (self.position - start).dot(point(lane[1]) - start) < 0.
+                || (self.position - end).dot(end - point(lane[n - 1])) > 0.
+        };
+        if left {
             self.highway = 0;
             return false;
         }
-        let deck = surface(lane, self.position);
+        let deck = surface(self.highway, self.position);
         let normal = right(deck.tangent) * deck.side.signum();
         let extent = CAR_RADIUS + AXLE * normal.dot(self.forward()).abs();
         let penetration = deck.side.abs() + extent - deck.limit;
@@ -166,7 +211,7 @@ mod tests {
                 }
                 assert_eq!(car.highway, id);
                 joined = true;
-                let road = surface(lane, car.position);
+                let road = surface(id, car.position);
                 peak = peak.max(road.height);
                 assert!(road.side.abs() + CAR_RADIUS < road.limit + 0.09);
                 assert!(!car.walking);
@@ -179,6 +224,49 @@ mod tests {
             assert_eq!(car.highway, 0, "stalled at {:?}", car.position);
             assert!(car.position.distance(point(*lane.last().unwrap())) < 4.);
             assert!(car.highway_pose().is_empty());
+        }
+    }
+
+    #[test]
+    fn each_through_lane_carries_a_driver_between_the_two_regional_roads() {
+        if super::super::super::location::REGIONAL {
+            return;
+        }
+        assert!(!can_arrive(Vec2::ZERO, 0., 0));
+        assert!(!can_arrive(Vec2::ZERO, 0., u8::MAX));
+        for (n, lane) in through::LANES.iter().enumerate() {
+            let id = (data::LANES.len() + n + 1) as u8;
+            for offset in [-2.4, 0., 2.4] {
+                let mut car = Driver::default();
+                let mut last = point(lane[0]) - (point(lane[1]) - point(lane[0])).normalize() * 32.;
+                let mut joined = false;
+                for (i, pair) in lane.windows(2).enumerate() {
+                    let a = point(pair[0]);
+                    let axis = (point(pair[1]) - a).normalize();
+                    car.heading = math::atan2(axis.x, -axis.y);
+                    if i > 0 && i < lane.len() - 2 {
+                        assert!(can_arrive(a, car.heading, id), "lane {id} at {a:?}");
+                    }
+                    for step in 0..10 {
+                        let p =
+                            a + (point(pair[1]) - a) * (step as f32 / 10.) + right(axis) * offset;
+                        car.position = p;
+                        let on = car.on_highway(last, DT);
+                        assert_eq!(on, in_district(p), "lane {id} at {p:?} offset {offset}");
+                        if on {
+                            joined = true;
+                            assert_eq!(car.highway, id);
+                            assert!(p.distance(car.position) < 0.05);
+                        }
+                        last = p;
+                    }
+                }
+                assert!(joined);
+                let end = point(lane[lane.len() - 1]);
+                car.position = end + (end - point(lane[lane.len() - 2])).normalize() * 32.;
+                assert!(!car.on_highway(last, DT));
+                assert_eq!(car.highway, 0);
+            }
         }
     }
 

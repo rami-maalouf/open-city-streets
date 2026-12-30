@@ -1,5 +1,8 @@
 import { directory } from "./directory.js";
 import { chartLabels, chartMarks, destinations, drawDestinations } from "./chart.js";
+import { carriageways } from "../carriageways.js";
+import { through } from "./through.js";
+import { buildExpressways, drawExpressways } from "./expressways.js";
 
 const places = directory.places.map(([name, x, z]) => ({ name, x, z }));
 const byName = new Map(places.map((p) => [p.name, p]));
@@ -7,6 +10,10 @@ const { bounds, shortcuts, placeViews, placeNotes, overviewLabels, credit } = di
 
 export const gtaMap = {
   bounds,
+  lanes: [...carriageways, ...through.map((road) => road.points)],
+  directions: ["Gardiner E", "Gardiner W", ...through.map((road) => road.label)],
+  buildExpressways,
+  drawExpressways,
   load: (options) => import("./map.js").then(({ load }) => load(options)),
   planner,
 };
@@ -51,11 +58,16 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
     buttons.append(button);
   }
 
-  let selected, access, region, loading, overview, landscape, hits = [], marks = [];
+  let selected, access, region, loading, overview, landscape, pendingZoom, hits = [], marks = [];
   function actions() {
     access = selected && region?.access(selected);
     for (const b of section.querySelectorAll(".trip-actions button"))
       b.disabled = !access || !available() || (b.dataset.do === "trial" && position().walking);
+  }
+  function focusPlace({ name, x, z }) {
+    const area = placeViews[name];
+    if (area) camera.fit(area);
+    else camera.center(x, z, 0.26);
   }
   function choose(point) {
     if (point) {
@@ -63,15 +75,19 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
       select(null);
     }
     selected = point;
+    pendingZoom = undefined;
     choice.value = point?.name ?? "";
     for (const b of buttons.children) b.setAttribute("aria-pressed", String(b.dataset.place === point?.name));
     panel.toggleAttribute("data-destination", !!point);
     details.hidden = !point;
     if (point) {
       const { name, x, z } = point, p = position();
-      const area = placeViews[name];
-      if (area) camera.fit(area);
-      else camera.center(x, z, 0.26);
+      // keep the overview legible until there are streets to zoom into.
+      if (region) focusPlace(point);
+      else {
+        camera.fit();
+        pendingZoom = camera.revision;
+      }
       details.querySelector("strong").textContent = name;
       details.querySelector("small").textContent = distance(Math.hypot(x - p.x, z - p.z)) + " away";
       const hint = placeNotes[name];
@@ -88,6 +104,10 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
   function reset() {
     if (selected) choose(null);
   }
+  function showPin(card) {
+    panel.toggleAttribute("data-destination", !!card || !!selected);
+    if (card && card.parentElement !== section) section.append(card);
+  }
   function report(text, active) {
     guide.hidden = !active;
     guide.querySelector("span").textContent = text;
@@ -95,6 +115,9 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
   function attach(map) {
     region = map;
     status.hidden = true;
+    // a pan, pinch or explicit fit made during the download takes priority.
+    if (selected && pendingZoom === camera.revision) focusPlace(selected);
+    pendingZoom = undefined;
     actions();
     repaint();
   }
@@ -134,13 +157,20 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
     if (op === "route" || op === "trial") route(access, selected.name, op === "trial");
   }, { signal });
 
-  function base(ctx, viewport, detail, covered) {
+  function base(ctx, viewport, detail, covered, waypoint) {
     const { X, Y, scale } = viewport;
     const active = selected ?? byName.get(region?.route()?.name);
     const player = position(), px = X(player.z);
-    hits = destinations(ctx, viewport, places, active, player, overviewLabels, detail);
-    const pins = [...hits, { start: px - 15, end: px + 15, y: Y(player.x) }];
+    const pins = [];
+    // a dropped pin rises 32 pixels above its point. reserve both rows
+    // for the town names, street labels and highway signs.
+    if (waypoint) {
+      const x = X(waypoint.z), y = Y(waypoint.x);
+      for (const offset of [8, 24]) pins.push({ start: x - 15, end: x + 15, y: y - offset });
+    }
     const layer = { ...viewport, pins, district: detail && region?.core };
+    hits = destinations(ctx, layer, places, active, player, overviewLabels, detail);
+    pins.push(...hits, { start: px - 15, end: px + 15, y: Y(player.x) });
     marks = chartMarks(ctx, layer, region?.shields);
     pins.push(...marks);
     if (!covered) {
@@ -166,7 +196,7 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
     return !!hit;
   }
   return {
-    attach, prepare, report, base, pick, reset,
+    attach, prepare, report, base, pick, reset, showPin,
     paint(ctx, viewport) {
       chartLabels(ctx, marks);
       drawDestinations(ctx, viewport, hits, credit);
