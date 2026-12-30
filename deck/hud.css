@@ -465,7 +465,7 @@
     gap: 6px;
   }
   .menu-grid button {
-    flex-basis: calc((100% - 24px) / 5);
+    flex-basis: calc((100% - 30px) / 6);
     min-height: 56px;
     padding: 6px 4px;
     font-size: 13px;
