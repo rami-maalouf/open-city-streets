@@ -340,7 +340,7 @@ export function createGear() {
       const end = spot.copy(clip).addScaledVector(swing, -0.105).clone();
       middle.lerpVectors(end, chest, 0.5).addScaledVector(out, 0.11 * loose).addScaledVector(up, -0.06 * loose);
       lanyard.userData.lay(bow(end, middle, chest), 0.28);
-      if (seen) follow(body, body.matrixWorld, centre, box, p.speed > 0.05);
+      if (seen) follow(body, body.matrixWorld, centre, box);
     },
     dispose() {
       group.removeFromParent();
