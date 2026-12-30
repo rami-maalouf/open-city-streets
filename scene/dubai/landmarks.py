@@ -23,6 +23,19 @@ PODIUMS = {
     723558400: 19,
 }
 
+# the tub of a palm from its foot to the middle: height, radius and what follows. a line of
+# light runs below the rim, and low plants cover the earth.
+TUB = [
+    (0, 0.64, "bronze"),
+    (0.42, 0.69, "goldlight"),
+    (0.45, 0.7, "bronze"),
+    (0.52, 0.7, "bronze"),
+    (0.52, 0.61, "bronze"),
+    (0.45, 0.6, "hedge"),
+    (0.6, 0.5, "hedge"),
+    (0.64, 0.24, ""),
+]
+
 
 def custom_ids(data):
     return {BURJ, MALL, OPERA, *PODIUMS}
@@ -207,8 +220,6 @@ def palms(b, city):
                 ):
                     continue
                 occupied.append(centre)
-                city.add_obstacle(xy, 0.26)
-                p = b.point(xy, 0.12)
+                city.add_obstacle(xy, 0.7)
                 city.tree(xy, "datePalm", 10.4 + math.sin(step) * 1.3)
-                b.tube("bronze", p, p + b.up * 0.51, 0.49)
-                b.tube("goldlight", p + b.up * 0.48, p + b.up * 0.53, 0.5)
+                b.revolved(b.point(xy, 0.12), TUB, 10)
