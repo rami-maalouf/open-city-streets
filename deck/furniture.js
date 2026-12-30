@@ -396,12 +396,22 @@ const bin = {
     k.box(0.56, 0.05, 0.56, 0, 0, 0, iron);
   },
   calgary(k) { k.drum(0.29, 0.31, 0.86, 0, 0.05, 0, 0xffffff, { label: "slots", sides: 14 }); k.drum(0.33, 0.33, 0.05, 0, 0.88, 0, iron, { sides: 14 }); k.dome(0.31, 0.2, 0, 0.93, 0, iron, { shine: 0.2 }); k.drum(0.3, 0.3, 0.05, 0, 0, 0, iron); },
-  // the green container of the street corner, with the bags that did not fit.
+  // the green container of the street corner, with the bags that did not fit. a lorry lifts it by its
+  // two pins, so the body is narrow at the foot and has ribs.
   beirut(k) {
-    k.box(1.3, 0.9, 0.95, 0, 0.2, 0, 0x2f6a45, { shine: 0.08 }); k.box(1.4, 0.07, 1.04, 0, 1.08, 0, 0x2a5c3d); k.drum(0.42, 0.42, 1.28, 0, 1.06, -0.08, 0x2f6a45, { lie: "a", sides: 14 });
-    for (const a of [-0.55, 0.55]) for (const o of [-0.36, 0.36]) k.drum(0.09, 0.09, 0.06, a, 0.09, o, rubber, { lie: "a", sides: 8 });
-    if (k.fine) for (const y of [0.45, 0.75]) k.box(1.34, 0.04, 0.99, 0, y, 0, 0x2a5c3d);
-    for (const [a, o, r] of [[0.86, 0.1, 0.27], [0.95, -0.32, 0.22], [-0.85, 0.3, 0.24]]) k.dome(r, r * 1.35, a, 0, o, 0x1a1b1f, { shine: 0.25 });
+    const green = 0x2f6a45, dark = 0x234c33;
+    k.box(1.14, 0.34, 0.8, 0, 0.2, 0, green, { shine: 0.08 }); k.box(1.28, 0.6, 0.95, 0, 0.5, 0, green, { shine: 0.08 });
+    k.box(1.4, 0.08, 1.05, 0, 1.06, 0, dark);
+    k.drum(0.55, 0.55, 1.34, 0, 0.84, 0, green, { lie: "a", sides: 20, part: [0.67 * Math.PI, 0.66 * Math.PI], shine: 0.1 });
+    k.box(1.0, 0.2, 0.05, 0, 1.13, -0.4, 0x0f1311, { tilt: -0.7 });
+    for (const a of [-0.7, 0.7]) k.drum(0.045, 0.045, 0.12, a, 0.96, 0, zinc, { lie: "a", sides: 8, shine: 0.5 });
+    for (const a of [-0.46, 0.46]) for (const o of [-0.3, 0.3]) { k.drum(0.09, 0.09, 0.05, a, 0.09, o, rubber, { lie: "a", sides: 10 }); k.box(0.08, 0.1, 0.1, a, 0.12, o, zinc); }
+    if (k.fine) { for (const a of [-0.48, -0.16, 0.16, 0.48]) for (const o of [-0.485, 0.485]) k.box(0.05, 0.56, 0.03, a, 0.5, o, dark); for (const a of [-0.3, 0.3]) k.bar([a, 1.16, -0.52], [a, 1.3, -0.4], 0.016, zinc); }
+    for (const [a, o, r, colour] of [[0.9, 0.08, 0.25, 0x1d1e22], [0.98, -0.28, 0.2, 0xb8bbb6], [-0.88, 0.22, 0.24, 0x26406b]]) {
+      const skin = { shine: 0.25, sides: 9 };
+      k.drum(0.8 * r, r, 0.4 * r, a, 0, o, colour, skin); k.dome(r, 0.7 * r, a, 0.4 * r, o, colour, skin); k.dome(0.6 * r, 0.6 * r, a + 0.35 * r, 0.62 * r, o - 0.3 * r, colour, skin);
+      k.drum(0.4 * r, 0.09 * r, 0.24 * r, a, 1.02 * r, o, colour, { ...skin, lean: 0.3 }); if (k.fine) k.drum(0.07 * r, 0.26 * r, 0.16 * r, a, 1.22 * r, o + 0.05, colour, { ...skin, sides: 5, lean: 0.5 });
+    }
   },
   dubai(k) { for (const [a, lid] of [[-0.29, 0x2f6fae], [0.29, 0x5c6468]]) { k.box(0.5, 0.88, 0.5, a, 0.08, 0, zinc, { shine: 0.8 }); k.box(0.54, 0.07, 0.54, a, 0.96, 0, lid); k.box(0.3, 0.12, 0.02, a, 0.78, 0.25, 0x0f1112); } k.box(1.04, 0.08, 0.44, 0, 0, 0, iron); },
 };
