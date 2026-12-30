@@ -50,9 +50,9 @@ def coast(data, roadway):
     return water.difference(roadway.buffer(1.6))
 
 
-def trees(city, plant):
+def trees(city, plant, streets):
     # fill in park and streetscape gaps outside the theatre district.
-    for _, width, _, line in city.roads:
+    for _, width, _, line in city.roads if streets else ():
         for side in (-1, 1):
             for s in range(23, int(line.length) - 12, 31):
                 p, _ = city.pose(line, s, side * (width / 2 + 1.6))

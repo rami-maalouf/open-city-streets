@@ -43,7 +43,7 @@ def main_streets(roads):
     return [name for name, _ in lengths.most_common(72)]
 
 
-def trees(city, plant):
+def trees(city, plant, streets):
     rng = random.Random(33)
     for park in city.parts(city.parks):
         x1, y1, x2, y2 = park.bounds
@@ -51,7 +51,7 @@ def trees(city, plant):
             p = rng.uniform(x1, x2), rng.uniform(y1, y2)
             if park.contains(Point(p)) and not city.paths.dwithin(Point(p), 0.6):
                 plant(p, 6.5)
-    for _, width, _, line in city.roads:
+    for _, width, _, line in city.roads if streets else ():
         if width < 7:
             continue
         for s in range(19, int(line.length) - 10, 33):

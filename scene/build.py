@@ -1628,7 +1628,7 @@ def gardiner():
 
 def tree_positions():
     # use mapped trees first, then fill the gaps along the signature promenade. the page
-    # chooses their kind and height.
+    # chooses the kind and the height of a tree when no list knows them.
     trees = []
     keep_clear = city.obstacles.copy()
     keep_clear.extend((p["x"], p["z"], 0.2) for p in city.props)
@@ -1654,23 +1654,33 @@ def tree_positions():
         trees.append([x, z, *looks])
         add_obstacle(p, 0.22)
 
-    for p in city.data["trees"]:
-        if city.midtown and math.hypot(*p) < 150:
-            continue
-        # around the first map the lists of the city know more trees than this one.
-        if not city.midtown and p[0] < FIRST[0]:
-            continue
-        plant(p, 3.8)
+    path = city.tables / "trees.json"
+    listed = json.loads(path.read_text()) if path.exists() else {"kinds": [], "trees": []}
+    known = [((x, y), listed["kinds"][kind], height) for x, y, kind, height in listed["trees"]]
     if city.midtown:
-        city.layout.trees(city, plant)
+        edges = zip(*street_set.Kerbs(city).near([p for p, *_ in known])) if known else ()
+        for (p, *look), (foot, out, far) in zip(known, edges):
+            # a street of the game can be wider than the real one, and then a tree moves back onto its pavement.
+            if -3.5 < far < 0.55:
+                p = tuple(foot + out * 0.9)
+            if not street_set.runs_wide(run_offs, p, 0.3):
+                plant(p, 2.4, *look)
+        for p in city.data["trees"] if not known else ():
+            if math.hypot(*p) >= 150:
+                plant(p, 3.8)
+        # a city with a list has no other trees along its streets.
+        city.layout.trees(city, plant, streets=not known)
         return trees
+    for p in city.data["trees"]:
+        # around the first map the lists of the city know more trees than this one.
+        if p[0] >= FIRST[0]:
+            plant(p, 3.8)
     distillery.trees(plant)
     destinations.trees(plant)
     for s in range(156, 567, 9):
         plant(at(s, 9.1), 5)
-    listed = json.loads((ROOT / "scene/trees.json").read_text())
-    for x, y, kind, height in listed["trees"]:
-        plant((x, y), 2.4, listed["kinds"][kind], height)
+    for p, *look in known:
+        plant(p, 2.4, *look)
     return trees
 
 

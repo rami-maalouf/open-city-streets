@@ -54,17 +54,38 @@ def runs_wide(run_offs, p, room):
     return run_offs.query(points(p), predicate="dwithin", distance=room).size > 0
 
 
-class Pavement:
-    """the kerbs of a map, and what stands beside them already."""
+class Kerbs:
+    """the edges of all streets of a map."""
 
-    def __init__(self, city, run_offs):
-        self.city, self.run_offs = city, run_offs
+    def __init__(self, city):
+        self.asphalt = city.asphalt
         lines = [np.asarray(ring.coords) for part in city.parts(city.asphalt) for ring in (part.exterior, *part.interiors)]
         self.a = np.concatenate([line[:-1] for line in lines])
         self.b = np.concatenate([line[1:] for line in lines])
         keep = np.hypot(*(self.b - self.a).T) > 0.05
         self.a, self.b = self.a[keep], self.b[keep]
-        self.kerbs = STRtree(linestrings(np.stack([self.a, self.b], 1)))
+        self.tree = STRtree(linestrings(np.stack([self.a, self.b], 1)))
+
+    def near(self, spots):
+        """the closest kerb of many places at once: a point of it, the way from there to the houses, and how far. in the road that is below nought."""
+        spots = np.asarray(spots, float).reshape(-1, 2)
+        near = self.tree.nearest(points(spots))
+        a, way = self.a[near], self.b[near] - self.a[near]
+        t = np.clip(np.sum((spots - a) * way, 1) / np.sum(way * way, 1), 0, 1)
+        foot = a + way * t[:, None]
+        out = np.stack([-way[:, 1], way[:, 0]], 1) / np.hypot(*way.T)[:, None]
+        # the road lies on one side of its edge.
+        probe = foot + out * 0.3
+        out[contains_xy(self.asphalt, *probe.T)] *= -1
+        return foot, out, np.sum((spots - foot) * out, 1)
+
+
+class Pavement:
+    """what stands beside the kerbs of a map already."""
+
+    def __init__(self, city, run_offs):
+        self.city, self.run_offs = city, run_offs
+        self.kerb = Kerbs(city).near
         self.crossings = STRtree([zebra(*stripe) for stripe in stripes()])
         self.taken = defaultdict(list)
         self.fences = STRtree([])
@@ -79,19 +100,6 @@ class Pavement:
 
     def take(self, x, y, room):
         self.taken[int(x // 4), int(y // 4)].append((x, y, room))
-
-    def kerb(self, spots):
-        # the closest kerb of many places at once: how far, and the way from it to the houses.
-        spots = np.asarray(spots, float).reshape(-1, 2)
-        near = self.kerbs.nearest(points(spots))
-        a, way = self.a[near], self.b[near] - self.a[near]
-        t = np.clip(np.sum((spots - a) * way, 1) / np.sum(way * way, 1), 0, 1)
-        foot = a + way * t[:, None]
-        out = np.stack([-way[:, 1], way[:, 0]], 1) / np.hypot(*way.T)[:, None]
-        # the road lies on one side of its edge.
-        probe = foot + out * 0.3
-        out[contains_xy(self.city.asphalt, *probe.T)] *= -1
-        return foot, out, np.sum((spots - foot) * out, 1)
 
     def clear(self, x, y, room, apart=0.25):
         """nothing else stands here."""

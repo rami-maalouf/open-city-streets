@@ -72,8 +72,8 @@ def parts(`,
   await copy(source("deck/facades.json"), "scene/geography/facades.json");
   await copy(source(city + ".json"), "scene/survey.json");
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
-  // a large landmark has a file of its own.
-  for (const file of ["landmarks.py", "raouche.py"])
+  // a large landmark has a file of its own, and some cities have a list of their trees.
+  for (const file of ["landmarks.py", "raouche.py", "trees.json"])
     if (await Bun.file(source(file)).exists()) await copy(source(file), "scene/geography/" + file);
 }
 
