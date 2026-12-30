@@ -610,11 +610,11 @@ export function createRoads(scene, data, height, index, maps, shade) {
         ring.forEach((a, n) => quad(a, ring[(n + 1) % 4], foot(ring[(n + 1) % 4]), foot(a), pale));
       }
       function edge(t, q, y) {
-        // meet even where the asphalt would normally overlap. some survey pieces are only ten centimetres
-        // long. trim less than half from either end on the inside so the strip cannot fold back on itself.
+        // keep the small overlap of the asphalt where neighbouring strips have different subdivisions.
+        // trim less than half from either end on the inside so a short strip cannot fold back on itself.
         let at = t;
-        if (before && t <= 0) at = Math.min(0.45 / count, (q * before) / length);
-        if (after && t >= 1) at = 1 - Math.min(0.45 / count, (q * after) / length);
+        if (before && t <= 0) at += Math.min(0.45 / count, (q * before) / length);
+        if (after && t >= 1) at -= Math.min(0.45 / count, (q * after) / length);
         const a = x + at * dx + q * sx,
           b = z + at * dz + q * sz;
         if (!trail) return [a, index.surface(r, k, clamp(t), a, b) + y, b];
