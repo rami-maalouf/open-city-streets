@@ -91,7 +91,7 @@ def lay(b, city, trees, run_offs):
         full, painted = rng.uniform(0.3, 0.75), set()
         for middle, into in bays(lot, ways, walks.intersection(lot.envelope)):
             room = LineString([middle - into * 1.6, middle + into * 1.6])
-            if things.query(room, predicate="dwithin", distance=1.4).size or cars.query(room, predicate="dwithin", distance=1.9).size:
+            if things.query(room, predicate="dwithin", distance=1.4).size or cars.query(room, predicate="dwithin", distance=2.15).size:
                 continue
             count += 1
             side = np.array([into[1], -into[0]]) * WIDE / 2
@@ -99,7 +99,7 @@ def lay(b, city, trees, run_offs):
                 key = tuple(np.round(edge / 0.4).astype(int))
                 if key not in painted:
                     painted.add(key)
-                    b.paint(LineString([edge - into * DEEP / 2, edge + into * DEEP / 2]), 0, 0.1, "white", 0.02)
+                    b.paint(LineString([edge - into * DEEP / 2, edge + into * DEEP / 2]), 0, 0.12, "white", 0.02)
             if rng.random() > full or not streets.query(Point(middle), predicate="dwithin", distance=SEEN).size or street_set.runs_wide(run_offs, tuple(middle), 2.6):
                 continue
             # most drive in forwards, and nobody stands quite straight.
