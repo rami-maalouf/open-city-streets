@@ -71,6 +71,13 @@ def bays(lot, ways, walks):
     return found
 
 
+def line(b, start, end, half=0.17):
+    """one line beside a bay, in a strip that knows how far its middle is. see roadPaint in deck/street-finish.js."""
+    u = (end - start) / math.dist(start, end) * half
+    side = np.array([u[1], -u[0]])
+    b.quad("white", *(b.point(p, 0.02) for p in (start - side, start + side, end + side, end - side)), uv=[(0, 8 - half), (0, 8 + half), (1, 8 + half), (1, 8 - half)])
+
+
 def lay(b, city, trees, run_offs):
     """draw all lots. the cars in them come after those of the streets, so that a saved drive finds each car again."""
     lots, aisles = ground(city)
@@ -99,7 +106,7 @@ def lay(b, city, trees, run_offs):
                 key = tuple(np.round(edge / 0.4).astype(int))
                 if key not in painted:
                     painted.add(key)
-                    b.paint(LineString([edge - into * DEEP / 2, edge + into * DEEP / 2]), 0, 0.12, "white", 0.02)
+                    line(b, edge - into * DEEP / 2, edge + into * DEEP / 2)
             if rng.random() > full or not streets.query(Point(middle), predicate="dwithin", distance=SEEN).size or street_set.runs_wide(run_offs, tuple(middle), 2.6):
                 continue
             # most drive in forwards, and nobody stands quite straight.

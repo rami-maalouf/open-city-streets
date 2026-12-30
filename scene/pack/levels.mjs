@@ -15,7 +15,7 @@ await MeshoptSimplifier.ready;
 const errors = [0.6, 1.5, 4];
 // streets, roofs and ordinary buildings make up nearly all of a distant view. a
 // landmark is known by its thin parts, so it always keeps them.
-const ground = new Set(["asphalt", "concrete", "earth", "grass", "gutter", "path", "scrub", "track"]);
+const ground = new Set(["asphalt", "concrete", "earth", "grass", "gutter", "path", "scrub", "track", "verge"]);
 const roofs = new Set(["rooftop", "stone"]);
 // a kerb, a lawn and the road lie within centimetres of each other. keep them
 // apart by treating every height below one metre as twenty times taller.

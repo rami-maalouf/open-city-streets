@@ -332,6 +332,7 @@ function cityLights(scene, renderer, city) {
     "earth",
     "scrub",
     "track",
+    "verge",
     "concrete",
     "hedge",
     "entryglass",

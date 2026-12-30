@@ -9,7 +9,7 @@ import tomllib
 from collections import defaultdict
 
 import numpy as np
-from shapely import LineString, Point, Polygon, STRtree, clip_by_rect, union_all
+from shapely import LineString, MultiLineString, Point, Polygon, STRtree, clip_by_rect, get_parts, line_merge, union_all
 
 # the height of each kind when nobody has measured it, and how thick it is, in metres.
 KINDS = {
@@ -61,6 +61,12 @@ def raise_lines(pavement):
         there = union_all([LineString(spots).buffer(4, quad_segs=1) for _, _, *spots in lines if len(spots) > 1])
         edge = union_all(sites).boundary.simplify(0.3).difference(there)
         lines += [["chain", 2, *part.coords] for part in getattr(edge, "geoms", [edge]) if part.length > 6]
+    # and where a railway comes to a street, nobody walks in.
+    if tracks := [LineString(spots).buffer(4.5, cap_style="flat") for kind, *spots in known.get("land", []) if kind == "rail" and len(spots) > 1]:
+        there = union_all([LineString(spots).buffer(3, quad_segs=1) for _, _, *spots in lines if len(spots) > 1])
+        edge = city.asphalt.buffer(BACK + 0.2, quad_segs=2).boundary.intersection(union_all(tracks)).difference(there)
+        ends = line_merge(MultiLineString([part for part in get_parts(edge) if part.geom_type == "LineString"]))
+        lines += [["chain", 1.8, *part.coords] for part in get_parts(ends) if part.length > 2]
     for kind, height, *spots in lines:
         if kind == "guard" or len(spots) < 2:
             continue

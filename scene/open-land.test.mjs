@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { openLand } from "../deck/open-land.js";
+import { openLand, verge } from "../deck/open-land.js";
 import { castsShadow } from "../deck/surfaces.js";
 import * as T from "../deck/three.js";
 
@@ -19,9 +19,17 @@ test("earth and scrub run one shader, and only a number says how much grows", ()
   for (const part of ["streetScans", "streetNoise", "turf"]) expect(earth.fragmentShader).toContain(part);
 });
 
+test("the strip around a ground has the look of each ground that scene/land.py sends", async () => {
+  const { fragmentShader } = compiled(verge(new T.Texture(), 0x92ab6f));
+  expect(fragmentShader).not.toMatch(/undefined|NaN/);
+  for (const part of ["discard", "tended(turf, at)", "vMapUv.y"]) expect(fragmentShader).toContain(part);
+  const source = await Bun.file(new URL("land.py", import.meta.url)).text();
+  expect(source).toContain('VERGES = {"earth": 0, "scrub": 1, "grass": 2, "ballast": 3}');
+});
+
 test("the ground that scene/land.py lays throws no shade on itself", async () => {
   const source = await Bun.file(new URL("land.py", import.meta.url)).text();
   const kinds = new Set([...source.match(/^KINDS = (.*)$/m)[1].matchAll(/: "(\w+)"/g)].map(([, name]) => name));
   expect([...kinds].sort()).toEqual(["earth", "grass", "scrub"]);
-  for (const name of [...kinds, "track"]) expect(castsShadow(name)).toBe(false);
+  for (const name of [...kinds, "track", "verge"]) expect(castsShadow(name)).toBe(false);
 });

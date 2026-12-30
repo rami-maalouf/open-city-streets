@@ -18,7 +18,7 @@ import { distilleryMaterials } from "./distillery.js";
 import { squareScreens } from "./square-screens.js";
 import { brickFront, flatRoof, roofTones } from "./building-finish.js";
 import { parkland, yards } from "./ground.js";
-import { lawn, openLand, track } from "./open-land.js";
+import { lawn, openLand, track, verge } from "./open-land.js";
 import { place } from "./location.js";
 export { randomStream };
 
@@ -436,7 +436,7 @@ export function textures(photographs, signal) {
 }
 
 // flat on the ground, so nothing falls into their shade.
-const flat = new Set(["asphalt", "white", "yellow", "grass", "earth", "scrub", "track", "path", "gutter", "lake", "boatShadow"]);
+const flat = new Set(["asphalt", "white", "yellow", "grass", "earth", "scrub", "track", "verge", "path", "gutter", "lake", "boatShadow"]);
 export const castsShadow = (name) => !flat.has(name);
 
 // the look of every surface in the city. a material is made when the first part that
@@ -492,6 +492,7 @@ export function citySurfaces(maps, citySigns, sign, buildings, streets) {
     hedge: { map: maps.grass, color: 0x759755 },
     earth: openLand(maps.grass, 0.36),
     scrub: openLand(maps.grass, 0.56),
+    verge: verge(maps.grass, 0x92ab6f),
     drain: { color: 0x292b29 },
     vent: { color: 0x41474b },
     red: { color: 0xc92e2c },

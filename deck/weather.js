@@ -195,6 +195,7 @@ function surfaceKind(node) {
     case "earth":
     case "scrub":
     case "track":
+    case "verge":
     case "rim":
     case "concrete":
     case "gutter":

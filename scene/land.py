@@ -10,6 +10,7 @@ import random
 import tomllib
 
 import numpy as np
+import shapely
 import street_set
 from parking import SEEN
 from shapely import (
@@ -29,6 +30,13 @@ BACK = 4.85
 # ground that nobody named starts this far from a wall and from a way, and it is nowhere narrower than this.
 # nobody leaves dry earth beside a garden, so that stays further away from one.
 APART, WIDE, TENDED = 3.5, 10, 24
+# no ground ends in a line. so many metres inside and outside of its edge it thins out, see verge in deck/open-land.js.
+INSIDE, OUTSIDE = 1.1, 0.35
+# the pavement lies higher than the land behind it. the strip rises to it and goes on over its stones.
+PAVEMENT = 0.151
+VERGES = {"earth": 0, "scrub": 1, "grass": 2, "ballast": 3}
+# dry earth leaves this much paving in front of a wall.
+APRON = 1.6
 
 
 def known(city):
@@ -45,32 +53,78 @@ def lay(b, city, trees, run_offs):
     plazas = union_all([Polygon(p).buffer(0) for p in city.data.get("plazas", [])])
     kept = union_all([city.asphalt.buffer(BACK, quad_segs=2), city.structures, city.lake.buffer(0.6, quad_segs=1), city.parks, city.lots, plazas, walks])
     free, count = city.extent.difference(kept), {}
+    # what thins out may lie on a pavement, but not on a road or in a wall.
+    clear = city.extent.difference(union_all([city.asphalt.buffer(BACK - 1, quad_segs=2), city.structures, city.lake, city.lots]))
     tracks = MultiLineString([p for kind, *p in named if kind == "rail"]).intersection(free)
     for i, line in enumerate(line for line in get_parts(tracks) if line.length > 3):
         # two tracks that join never lie at one height.
-        track(b, line.simplify(0.1), 0.02 + 0.004 * (i % 7))
+        track(b, line.simplify(0.1), 0.022 + 0.004 * (i % 7))
+    if tracks.length:
+        thin_out(b, "ballast", tracks.buffer(2.7, cap_style="flat").intersection(free), clear, city.walk, 0.018, 0)
     for kind, surface in KINDS.items():
         # an empty union is no area, and nothing can cut it.
         shape = union_all([Polygon(p).buffer(0) for what, *p in named if what == kind]).buffer(0).intersection(free).buffer(0)
         free = free.difference(shape).buffer(0)
-        count[kind] = draw(b, surface, shape, 1.2)
+        if surface in ("earth", "scrub"):
+            shape = shape.difference(city.structures.buffer(APRON, quad_segs=1))
+        count[kind] = draw(b, surface, shape, 1.2, clear, city.walk)
         if kind == "site":
             build(b, city, shape, trees, run_offs)
     if rest:
         near = union_all([shape.buffer(APART, quad_segs=1) for shape in (city.structures, walks, plazas)])
         if rest != "grass":
             near = near.union(city.parks.buffer(TENDED, quad_segs=2))
-        count["rest"] = draw(b, rest, free.difference(near), WIDE)
+        count["rest"] = draw(b, rest, free.difference(near), WIDE, clear, city.walk)
     print("open land in hectares:", {kind: round(area / 1e4, 1) for kind, area in count.items() if area})
 
 
-def draw(b, surface, shape, wide):
+def draw(b, surface, shape, wide, clear, walk):
     """one kind of ground, without the strips that are too narrow for it."""
     shape = shape.buffer(-wide / 2, join_style="mitre").buffer(wide / 2, join_style="mitre", mitre_limit=2).intersection(shape).simplify(0.2)
-    if surface:
-        b.surface(surface, shape, 0.006, 5)
-        return shape.area
-    return 0
+    if not surface:
+        return 0
+    thin_out(b, surface, shape, clear, walk, 0.01 + 0.004 * VERGES[surface])
+    return shape.area
+
+
+def thin_out(b, surface, shape, clear, walk, height, outside=OUTSIDE):
+    """the middle of a ground, and around it two strips that know how far it is to the end of it."""
+    kind = VERGES[surface]
+    for part in get_parts(shape):
+        if part.geom_type != "Polygon":
+            continue
+        # a narrow piece needs a narrow strip, or nothing would be left of it.
+        inside = next((w for w in (INSIDE, 0.6) if part.buffer(-w).buffer(w + 0.1).area > 0.9 * part.area), 0.3)
+        core = part.buffer(-inside, join_style="mitre", mitre_limit=2)
+        if core.is_empty:
+            continue
+        if surface == "ballast":
+            strip(b, core, kind, height, walk, lambda spots: np.ones(len(spots)))
+        else:
+            b.surface(surface, core, 0.006, 5)
+        # one at the core, nought where the last of it lies, and this at the edge between the two strips.
+        edge = outside / (inside + outside)
+        strip(b, part.difference(core).intersection(clear), kind, height, walk, lambda spots: np.where(shapely.distance(core, spots) < 1e-6, 1, edge))
+        if outside:
+            around = part.buffer(outside, join_style="mitre", mitre_limit=2).difference(part).intersection(clear)
+            strip(b, around, kind, height, walk, lambda spots: edge * np.maximum(1 - shapely.distance(part, spots) / outside, 0))
+
+
+def strip(b, shape, kind, height, walk, deep):
+    if shape.is_empty:
+        return
+    x0, y0, x1, y1 = shape.bounds
+    near = shapely.clip_by_rect(walk, x0 - 1, y0 - 1, x1 + 1, y1 + 1)
+    shapely.prepare(near)
+    corners = np.array(list(b.triangles(shape))).reshape(-1, 2)
+    spots = shapely.points(corners)
+    shares, high = deep(spots), np.where(shapely.dwithin(near, spots, 0.12), PAVEMENT, height)
+    # it leaves the middle at the height of the middle.
+    if kind != VERGES["ballast"]:
+        high = np.where(shares == 1, 0.006, high)
+    for i in range(0, len(corners), 3):
+        three = slice(i, i + 3)
+        b.batches["verge"].append((tuple(b.point(p, h) for p, h in zip(corners[three], high[three])), [(kind, share) for share in shares[three]]))
 
 
 def track(b, line, height, wide=3.4, long=2.6):
