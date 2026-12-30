@@ -96,6 +96,8 @@ const near = {
     void main() {
       int kind = int(build.w);
       float leaf = step(.4, face.w), far = distance(eye, place.xyz);
+      // the picture has taken over here, and every pixel of the model would be thrown away.
+      if (far >= near) { gl_Position = vec4(0., 0., 2., 1.); return; }
       vec3 world = standing(clamp(${range.full.toFixed(1)} / far, .1, 1.));
       gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
       at = vec3(uv, build.w);

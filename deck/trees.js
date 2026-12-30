@@ -26,7 +26,7 @@ function grow(kinds, signal) {
     worker.postMessage({ kinds, tiles });
   }).finally(close);
 }
-function geometryOf({ parts, corners }, index) {
+function geometryOf({ parts, index, corners }) {
   const geometry = new T.BufferGeometry().setIndex(new T.BufferAttribute(index, 1));
   for (const [name, list] of Object.entries(parts)) geometry.setAttribute(name, new T.BufferAttribute(list, list.length / corners, name !== "position"));
   return geometry;
@@ -35,9 +35,9 @@ function geometryOf({ parts, corners }, index) {
 // eight numbers for each tree: its place and direction, then its size, its green and its kind.
 const width = 8;
 // one mesh for many trees of a shape.
-function crowd(geometry, material, room, corners = Infinity) {
+function crowd(geometry, material, room, corners = Infinity, index = geometry.index) {
   const own = new T.InstancedBufferGeometry(), data = new T.InstancedInterleavedBuffer(new Float32Array(room * width), width);
-  own.setIndex(geometry.index);
+  own.setIndex(index);
   for (const [name, attribute] of Object.entries(geometry.attributes)) own.setAttribute(name, attribute);
   data.setUsage(T.DynamicDrawUsage);
   own.setAttribute("place", new T.InterleavedBufferAttribute(data, 4, 0));
@@ -69,10 +69,12 @@ export async function growTrees(renderer, signal, prepare) {
   const grown = (await grow(kinds, signal)).map((tree) => {
     const { ends, endsNew, index, indexNew, wide, high } = tree;
     // how many corners of each list a tree needs when only this share of its leaves shows.
-    const part = (share) => ends[Math.ceil(share * 1.06 * ends.length)] ?? index.length;
-    const whole = (share) => endsNew[Math.ceil(share * 1.06 * endsNew.length)] ?? indexNew.length;
+    // the rank of a spray is a byte, so it can be half a step too low.
+    const first = (share) => Math.ceil((share * 1.06 + 0.5 / 255) * ends.length);
+    const part = (share) => ends[first(share)] ?? index.length;
+    const whole = (share) => endsNew[first(share)] ?? indexNew.length;
     return {
-      geometry: geometryOf(tree, index), geometryNew: geometryOf(tree, indexNew),
+      geometry: geometryOf(tree), woodFirst: new T.BufferAttribute(indexNew, 1), sheds: ends.length > 0,
       wide, high, part, whole, shade: part(shadowShare),
     };
   });
@@ -137,34 +139,23 @@ export function plantTrees(parent, life, { grown, materials }) {
     return level;
   };
   let main, dirty = true;
-  // a mirror shows the cards alone.
-  // a model stays a model this far, however few trees there are around: past it the
-  // pictures take over, as they do in a wood, and they fade in over its last metres.
-  const reach = range.split * 1.4;
-  // the distances from which a band of models draws fewer sprays: it draws those that
-  // stay at its nearest edge, in the list with all the wood first while it is close (so
-  // the twigs stay), and in the far list, without the twigs, past the split.
-  const starts = [0];
-  for (let at = range.full * 1.3; at < range.split; at *= 1.3) starts.push(at);
-  starts.push(range.split);
-  for (let at = range.split * 1.3; at < reach; at *= 1.3) starts.push(at);
-  // gather runs again after the player has moved this far, so every band keeps the
-  // sprays that a tree at its nearest edge will need before the next gather.
+  // gather runs again after the camera has moved this far, so a band also has the sprays
+  // that its nearest tree needs until then.
   const spare = 3;
-  const models = grown.map(({ geometry, geometryNew, part, whole }) =>
-    starts.map((start) => {
-      const share = kept(Math.max(0, start - spare));
-      return {
-        start,
-        crowd: add(
-          start < range.split ? geometryNew : geometry, materials.near,
-          start < range.split ? most.full : most.part,
-          start < range.split ? whole(share) : part(share),
-        ),
-      };
+  // a band draws only the sprays that the shader leaves at its nearest edge. up to the split
+  // it has all the wood. a palm keeps every frond, so it needs one band.
+  const starts = [0, range.full * 1.6, range.split, range.split * 1.6];
+  const models = grown.map(({ geometry, woodFirst, sheds, part, whole }) =>
+    (sheds ? starts : [0]).map((start) => {
+      const share = kept(Math.max(0, start - spare)), close = start < range.split;
+      return { start, crowd: add(geometry, materials.near, sheds && close ? most.full : most.part, close ? whole(share) : part(share), close ? woodFirst : geometry.index) };
     }),
   );
   const near = models.flatMap((bands) => bands.map(({ crowd }) => crowd));
+  // the trees come after everything solid, and the nearest of them first. so no pixel of a
+  // leaf is worked out that a car, a wall or a closer tree hides.
+  for (const bands of models) bands.forEach(({ crowd }, i) => (crowd.mesh.renderOrder = 0.1 + i / 10));
+  // a mirror shows the cards alone.
   for (const level of near) level.mesh.onBeforeRender = (renderer, scene, camera) => level.show(camera === main);
   const shades = grown.map(({ geometry, shade }) => {
     const level = add(geometry, materials.near, most.shade, shade), { mesh } = level;
@@ -181,6 +172,7 @@ export function plantTrees(parent, life, { grown, materials }) {
     for (const level of shades) level.mesh.visible = renderer.shadowMap.needsUpdate && level.count > 0;
   };
   const cards = add(new T.PlaneGeometry(2, 2), materials.far, most.far);
+  cards.mesh.renderOrder = 0.9;
   cards.mesh.onBeforeRender = (renderer, scene, camera) => {
     uniforms.from.value = camera === main ? uniforms.near.value : 0;
     materials.far.uniformsNeedUpdate = true;
@@ -203,18 +195,19 @@ export function plantTrees(parent, life, { grown, materials }) {
     // in a wood the pictures take over earlier.
     let edge = 0;
     for (let count = 0; edge < range.far && (count += crowds[edge]) <= most.part; ) edge++;
-    uniforms.near.value = Math.min(edge, uniforms.near.value + 1, reach);
+    uniforms.near.value = Math.min(edge, uniforms.near.value + 1);
     each((list, i, far) => {
       const kind = list[i + 7];
       if (far < shaded) shades[kind].put(list, i);
-      if (far >= Math.max(range.split, Math.min(edge, reach) + spare)) return;
+      if (far >= uniforms.near.value + spare) return;
       const { wide, high } = grown[kind], half = (high * list[i + 5]) / 2;
       // the camera may still turn a little before the frame is drawn.
       const ball = new T.Sphere(new T.Vector3(list[i], list[i + 1] + half, list[i + 2]), Math.hypot(wide * list[i + 4], half) + 1 + 0.06 * far);
       let band = models[kind][0];
       for (const one of models[kind]) if (far >= one.start) band = one;
-      close.push({ list, i, ball, seen: false, level: band.crowd });
+      close.push({ list, i, far, ball, seen: false, level: band.crowd });
     });
+    close.sort((a, b) => a.far - b.far);
     for (const level of near) level.stale = true;
     for (const level of shades) level.send();
   }
