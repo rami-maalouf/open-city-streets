@@ -131,7 +131,7 @@
   display: none !important;
 }
 @media (hover: hover) {
-  [data-testid="world"] button:hover {
+  [data-testid="world"] button:not(.atlas[aria-expanded="true"]):hover {
     background: #19324af5 !important;
   }
 }
@@ -190,6 +190,8 @@
   text-align: left;
   outline: 1px solid #ffffff21;
   outline-offset: -1px;
+  /* keep exact's default button press dim off the map when opening or dragging. */
+  --exact-dims: 0 !important;
 }
 .atlas canvas {
   height: calc(100% - 38px);
@@ -218,6 +220,7 @@
   transform: translate(-50%, -50%);
   z-index: 2;
   opacity: 1;
+  --exact-hover-wash: none;
   width: min(84vw, 94vh, 960px);
   height: min(calc(62vw + 38px), calc(70vh + 38px), 750px);
   box-shadow: 0 0 0 200vmax #06101c85;
