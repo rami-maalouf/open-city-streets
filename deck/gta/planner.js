@@ -1,5 +1,5 @@
 import { directory } from "./directory.js";
-import { chartLabels, destinations, drawDestinations } from "./chart.js";
+import { chartLabels, chartMarks, destinations, drawDestinations } from "./chart.js";
 
 const places = directory.places.map(([name, x, z]) => ({ name, x, z }));
 const byName = new Map(places.map((p) => [p.name, p]));
@@ -51,7 +51,7 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
     buttons.append(button);
   }
 
-  let selected, access, region, loading, overview, hits = [];
+  let selected, access, region, loading, overview, landscape, hits = [], marks = [];
   function actions() {
     access = selected && region?.access(selected);
     for (const b of section.querySelectorAll(".trip-actions button"))
@@ -99,6 +99,7 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
     repaint();
   }
   function prepare() {
+    if (landscape === false) landscape = null;
     if (!overview) {
       overview = new Image();
       overview.onload = repaint;
@@ -136,10 +137,17 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
   function base(ctx, viewport, detail, covered) {
     const { X, Y, scale } = viewport;
     const active = selected ?? byName.get(region?.route()?.name);
-    hits = destinations(ctx, viewport, places, active, position(), overviewLabels, detail);
-    const layer = { ...viewport, pins: hits };
+    const player = position(), px = X(player.z);
+    hits = destinations(ctx, viewport, places, active, player, overviewLabels, detail);
+    const pins = [...hits, { start: px - 15, end: px + 15, y: Y(player.x) }];
+    const layer = { ...viewport, pins, district: detail && region?.core };
+    marks = chartMarks(ctx, layer, region?.shields);
+    pins.push(...marks);
     if (!covered) {
-      const opacity = region ? Math.min(1, Math.max(0, (0.022 - scale) / 0.008)) : 1;
+      // optional finer outlines never hold up travel. retry on the next open.
+      if (region && scale >= 0.017 && landscape == null)
+        landscape = region.parks().then(repaint).catch(() => { landscape = false; });
+      const opacity = region ? Math.min(1, Math.max(0, (0.018 - scale) / 0.004)) : 1;
       if (!overview?.naturalWidth || opacity < 1) region?.drawBase(ctx, layer);
       if (overview?.naturalWidth && opacity > 0) {
         const [n, e, s, w] = bounds;
@@ -150,6 +158,7 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
         ctx.restore();
       }
     }
+    return pins;
   }
   function pick(u, v) {
     const hit = hits.find(({ start, end, y }) => start - 4 < u && u < end + 4 && Math.abs(y - v) < 13);
@@ -159,7 +168,7 @@ function planner(view, { camera, signal, position, available, loadRegion, route,
   return {
     attach, prepare, report, base, pick, reset,
     paint(ctx, viewport) {
-      chartLabels(ctx, { ...viewport, pins: hits });
+      chartLabels(ctx, marks);
       drawDestinations(ctx, viewport, hits, credit);
     },
     get selected() { return selected; },

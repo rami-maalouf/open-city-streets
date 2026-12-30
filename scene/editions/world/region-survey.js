@@ -99,16 +99,16 @@ export const lotsOf = ({ hills, eastBay, campus }) => [hills?.homes, eastBay?.lo
 
 // find what lies in each chunk. a chunk also lists a piece of road that only passes through. nobody needs
 // the houses of the district, on an airfield, or with a model of their own.
-export function sortChunks({ roads, buildings, airports, core, ...rest }, custom) {
+export function sortChunks({ roads, buildings, sortedHouses, airports, core, ...rest }, custom) {
   const [north, east, south, west] = core;
   const chunks = new Map();
   function add(i, j) {
     const id = key(i, j);
-    if (!chunks.has(id)) chunks.set(id, { refs: [], houses: [] });
+    if (!chunks.has(id)) chunks.set(id, { refs: [], houses: sortedHouses ? 0 : [] });
     return chunks.get(id);
   }
-  for (const [r, [, , , , p]] of roads.entries()) {
-    for (let k = 0; k < p.length - 2; k += 2) {
+  function street(r, p, from, to) {
+    for (let k = from; k < to - 2; k += 2) {
       const x = p[k],
         z = p[k + 1],
         u = p[k + 2],
@@ -120,10 +120,16 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
         const t = a / steps,
           i = cell(x + t * (u - x)),
           j = cell(z + t * (v - z));
-        if (prev !== key(i, j)) add(i, j).refs.push(r, k);
+        if (prev !== key(i, j)) add(i, j).refs.push(r, k - from);
         prev = key(i, j);
       }
     }
+  }
+  if (sortedHouses) {
+    const { points, first } = roads.columns;
+    for (let r = 0; r < roads.length; r++) street(r, points, 2 * first[r], 2 * first[r + 1]);
+  } else {
+    for (const [r, [, , , , p]] of roads.entries()) street(r, p, 0, p.length);
   }
   const runways = airports.flatMap((site) => site.runways);
   function airside(x, z) {
@@ -136,7 +142,12 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
     return false;
   }
   for (const lots of lotsOf(rest)) for (const [x, z] of lots) add(cell(x), cell(z));
-  for (const house of buildings) {
+  if (sortedHouses) {
+    // packsurvey already filtered and sorted the houses in chunk order.
+    // keep the final buffer intact instead of rebuilding a list per house.
+    for (let k = 0; k < sortedHouses.length; k += 6)
+      add(cell(sortedHouses[k]), cell(sortedHouses[k + 1])).houses++;
+  } else for (const house of buildings) {
     const [x, z] = house;
     if (Math.max(north - x, east - z, x - south, z - west) > 5 && !airside(x, z) && !custom?.(house))
       add(cell(x), cell(z)).houses.push(...house);
@@ -150,8 +161,13 @@ export function sortChunks({ roads, buildings, airports, core, ...rest }, custom
     list.forEach((chunk, n) => all.set(chunk[name], first[n] * width));
     return [all, first];
   }
-  const [refs, firstRef] = flat("refs", 2, Uint32Array),
-    [houses, firstHouse] = flat("houses", 6, Float64Array);
+  const [refs, firstRef] = flat("refs", 2, Uint32Array);
+  if (sortedHouses) {
+    const firstHouse = new Uint32Array(list.length + 1);
+    list.forEach((chunk, n) => (firstHouse[n + 1] = firstHouse[n] + chunk.houses));
+    return { ids, refs, firstRef, houses: sortedHouses, firstHouse };
+  }
+  const [houses, firstHouse] = flat("houses", 6, Float64Array);
   return { ids, refs, firstRef, houses, firstHouse };
 }
 
@@ -176,7 +192,7 @@ const signed = (n) => (n % 2 ? -(n + 1) / 2 : n / 2);
 
 // a file is a table of contents, the lengths of its streams, and the streams. everything is whole numbers,
 // most of them the way from the one before: places in decimetres, an angle in ten thousandths.
-export function readSurvey(bytes) {
+export function readSurvey(bytes, { indexed = false } = {}) {
   if (text.decode(bytes.subarray(0, 4)) !== "RGN1") throw Error("not a survey");
   const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
   const { roads, points: many, houses, names, kinds, sizes, rest } = JSON.parse(text.decode(bytes.subarray(8, 8 + size)));
@@ -218,14 +234,27 @@ export function readSurvey(bytes) {
     }
     first[r + 1] = k / 2;
   }
-  const buildings = [];
-  const last = [0, 0];
-  for (let n = 0; n < houses; n++) {
-    const house = Array.from({ length: 6 }, () => signed(next.houses()));
-    for (const side of [0, 1]) house[side] = last[side] += house[side];
-    buildings.push(house.map((value, part) => value / (part < 5 ? 10 : 1e4)));
+  const columns = { names, kinds, name, kind, first, points };
+  const sortedHouses = new Float64Array(houses * 6);
+  let x = 0, z = 0;
+  for (let i = 0; i < sortedHouses.length; i += 6) {
+    sortedHouses[i] = (x += signed(next.houses())) / 10;
+    sortedHouses[i + 1] = (z += signed(next.houses())) / 10;
+    sortedHouses[i + 2] = signed(next.houses()) / 10;
+    sortedHouses[i + 3] = signed(next.houses()) / 10;
+    sortedHouses[i + 4] = signed(next.houses()) / 10;
+    sortedHouses[i + 5] = signed(next.houses()) / 1e4;
   }
-  return { columns: { names, kinds, name, kind, first, points }, buildings, rest };
+  if (indexed) {
+    // the rest of the scenery is decoded once, on the receiving side.
+    const layout = {};
+    for (const [key, text] of rest)
+      if (["airports", "core", "hills", "eastBay", "campus"].includes(key)) layout[key] = JSON.parse(text);
+    const chunks = sortChunks({ ...layout, roads: new Roads(columns), sortedHouses });
+    return { columns, chunks, rest };
+  }
+  const buildings = Array.from({ length: houses }, (_, n) => Array.from(sortedHouses.subarray(6 * n, 6 * n + 6)));
+  return { columns, buildings, rest };
 }
 
 // a piece of a road is flat, but the ground has edges, and the wheels feel them. so where one lies below a road,

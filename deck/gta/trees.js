@@ -1,15 +1,16 @@
 import { randomStream } from "../random.js";
 import { obstructions, cell, key, tile } from "./shared.js";
 
-// own the same 3 x 3 neighbourhood as the nearby road survey. campuses
-// and downtown supply their own groves, including individual street trees.
+// the detailed sites supply their own groves, including street trees.
 export function regionalTrees(groves, data, roads, height, cover) {
   const live = new Set();
-  const sites = data.campuses.map(({ grid }) => grid);
+  const sites = [...data.campuses, ...(data.centres ?? [])].map(({ grid }) => grid);
   function grow(i, j) {
     const id = key(i, j),
       random = randomStream(id);
     const list = [];
+    const nearby = sites.filter(([n, e, s, w]) =>
+      n - 3 < (i + 1) * tile && s + 3 > i * tile && e - 3 < (j + 1) * tile && w + 3 > j * tile);
     let blocked;
     for (let a = 0; a < tile; a += 16) {
       for (let b = 0; b < tile; b += 16) {
@@ -17,7 +18,7 @@ export function regionalTrees(groves, data, roads, height, cover) {
         const z = j * tile + b + 2 + 12 * random();
         const tall = 6.5 + random() * 9;
         if (100 * random() >= cover(x, z) || roads.gap(x, z) < 7) continue;
-        if (sites.some(([n, e, s, w]) => n - 3 < x && x < s + 3 && e - 3 < z && z < w + 3)) continue;
+        if (nearby.some(([n, e, s, w]) => n - 3 < x && x < s + 3 && e - 3 < z && z < w + 3)) continue;
         blocked ??= obstructions(roads, data, { i, j }, 3.4);
         if (!blocked(x, z)) list.push([x, height(x, z) - 0.35, z, null, tall]);
       }

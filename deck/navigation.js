@@ -197,8 +197,8 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     const viewport = { X, Y, scale, w, h, dpr };
     const overlaps = left < w && top < h && X(east) > 0 && Y(south) > 0;
     const beyond = left >= -1 || top >= -1 || X(east) <= w + 1 || Y(south) <= h + 1;
-    if (explorer) explorer.base(ctx, viewport, detail);
-    else if (place.regionMap && beyond) draw.explorer?.mini(ctx, { ...viewport, mini: true });
+    const reserved = explorer?.base(ctx, viewport, detail) ?? [];
+    if (!explorer && place.regionMap && beyond) draw.explorer?.mini(ctx, { ...viewport, mini: true });
     if (detail && overlaps) {
       if (full) town.paint(ctx, viewport);
       else around(viewport, pose);
@@ -270,7 +270,11 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       !taken.some(([l, t, r, b]) => u + half > l && u - half < r && v + down > t && v - up < b);
     if (full) {
       take(X(pose.z), Y(pose.x), 15, 15, 15);
-      if (explorer) take(w - 30, 92, 34, 92, 92);
+      if (explorer) {
+        if (h < 275) take(w - 83, 30, 83, 30, 33);
+        else take(w - 32, 96, 32, 96, 96);
+      }
+      for (const { start, end, y } of reserved) take((start + end) / 2, y, (end - start) / 2, 11, 11);
       if (nav.goal && detail && nav.route) take(X(nav.goal[1]), Y(nav.goal[0]), 8, 8, 8);
     }
     // names and pins stay on the drawn land.
@@ -420,6 +424,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
           ctx.lineWidth = 1.5;
           ctx.stroke();
           circle(u, v, 3, color);
+          take(u, v, 4, 4, 4);
         }
         ctx.restore();
         discs.push(() => {

@@ -118,8 +118,9 @@ function paint(c, data, chart) {
     for (let i = 0; i < line.length; i += 2) c.lineTo(-line[i + 1], line[i]);
     c.stroke();
   }
-  for (const [, , , , base, volumes] of data.buildings) {
+  for (const [, , , kind, base, volumes] of data.buildings) {
     if (base && !chart) continue;
+    const ordinary = data.landmarks && !data.landmarks.has(kind);
     for (const [, rings] of volumes) {
       if (!chart) {
         c.save();
@@ -128,10 +129,10 @@ function paint(c, data, chart) {
         c.globalCompositeOperation = "source-atop";
         c.translate(2.2, 1.5);
       }
-      polygon(c, rings, chart ? (base ? "#738691" : "#b49c78") : "#24252258");
+      polygon(c, rings, chart ? (base ? "#738691" : ordinary ? "#354b5d" : "#b49c78") : "#24252258");
       if (chart) {
         c.lineWidth = 0.9;
-        c.strokeStyle = "#665d51";
+        c.strokeStyle = ordinary ? "#26394d" : "#665d51";
         c.stroke();
       } else c.restore();
     }
@@ -141,21 +142,23 @@ function paint(c, data, chart) {
 export function atlas(data) {
   const { north, west, width, depth } = extent(data);
   return (c, x, z, w, h, scale, labels) => {
-    if (scale < 0.16 || x > north + depth || z < west - width || x + h < north || z - w > west) return;
+    if (scale < (data.mapFade ? 0.11 : 0.16) || x > north + depth || z < west - width || x + h < north || z - w > west) return;
     c.save();
     c.setTransform(scale, 0, 0, scale, z * scale, -x * scale);
     paint(c, data, true);
     c.restore();
-    if (scale < 0.5) return;
-    for (const [name, a, b] of data.buildings) {
+    if (scale < (data.landmarks ? 0.28 : 0.5)) return;
+    for (const [name, a, b, kind] of data.buildings) {
       if (!name || data.stops.includes(name)) continue;
+      const landmark = data.landmarks?.has(kind);
+      if (data.landmarks && !landmark && (scale < 0.5 || name.length < 3)) continue;
       labels.push({
         name,
         x: a,
         z: b,
         angle: 0,
-        length: 220,
-        priority: /Library|MacKimmie|Commons|Social Sciences/.test(name) ? 5800 : 5000,
+        length: landmark ? 440 : 220,
+        priority: landmark ? 5700 : /Library|MacKimmie|Commons|Social Sciences/.test(name) ? 5800 : 5000,
       });
     }
     for (const [name, a, b] of data.labels ?? [
@@ -163,7 +166,7 @@ export function atlas(data) {
       ["Swann Mall", -3434, 4467],
       ["Varsity Courts", -3747, 5470],
     ]) {
-      labels.push({ name, x: a, z: b, angle: 0, length: 180, priority: 6000 });
+      labels.push({ name, x: a, z: b, angle: 0, length: data.landmarks ? 440 : 180, priority: 6000 });
     }
   };
 }
@@ -201,7 +204,7 @@ export function ground(data, height, grass) {
       `
       #include <map_fragment>
       vec2 metres = vMapUv * vec2(${width}.,${depth}.);
-      ${grass ? `float grassCover = smoothstep(.015,.065,diffuseColor.g - diffuseColor.r);
+      ${grass ? `float grassCover = smoothstep(-.045,.09,diffuseColor.g - diffuseColor.r);
       vec3 blades = texture2D(lawn, metres * .21).rgb;
       diffuseColor.rgb *= mix(vec3(1.),clamp(blades * vec3(.75,.88,.6) + .19,.22,.92),grassCover);` : ""}
       float grain = fract(52.982 * fract(dot(floor(metres*19.),vec2(.06711,.00584))));

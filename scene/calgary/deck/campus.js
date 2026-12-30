@@ -125,13 +125,15 @@ function ovalRoof(solid, y) {
   }
 }
 
-function buildings(group, data, height, decorate) {
+function buildings(group, data, height, decorate, fronts) {
   const solid = batch(),
     walls = new Map();
+  function surface(key) {
+    if (!walls.has(key)) walls.set(key, batch());
+    return walls.get(key);
+  }
   for (const [name, x, z, kind, base, volumes, finish] of data.buildings) {
     const key = finish ?? materialFor(name, kind, base);
-    if (!walls.has(key)) walls.set(key, batch());
-    const wall = walls.get(key);
     const floor = height(x, z),
       oval = name === "Olympic Oval";
     for (const [h, rings] of volumes) {
@@ -148,6 +150,8 @@ function buildings(group, data, height, decorate) {
           solid.vertex([points[i].x, roof, points[i].y], 0, 0, oval ? 0xcbd2d0 : 0x918f88);
         if (base) for (const i of tri) solid.vertex([points[i].x, floor + base, points[i].y], 0, 0, 0x797675);
       }
+      if (fronts?.add({ name, x, z, kind, finish: key, base, floor, roof, contours, solid, surface })) continue;
+      const wall = surface(key);
       for (const ring of contours) {
         for (let j = 0; j < ring.length; j++) {
           const a = ring[j],
@@ -176,6 +180,7 @@ function buildings(group, data, height, decorate) {
     }
   }
   const lights = [];
+  fronts?.finish(group);
   decorate(group, solid, height, data);
   group.add(solid.finish(new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide })));
   for (const [style, mesh] of walls) {
@@ -219,7 +224,7 @@ function trees(group, data, height) {
   group.add(trunk, crowns);
 }
 
-export function campus({ scene, data: { campus: data }, height, decorate = wayfinding, grove, grass }) {
+export function campus({ scene, data: { campus: data }, height, decorate = wayfinding, grove, grass, fronts }) {
   const center = data.grid
     ? [(data.grid[0] + data.grid[2]) / 2, (data.grid[1] + data.grid[3]) / 2]
     : [-3450, 4850];
@@ -250,7 +255,7 @@ export function campus({ scene, data: { campus: data }, height, decorate = wayfi
       if (!group) {
         group = new T.Group();
         group.add(ground(data, height, grass));
-        lights = buildings(group, data, height, decorate);
+        lights = buildings(group, data, height, decorate, fronts?.());
         if (grove) {
           grove.plant(data, data.trees.map(([x, z], i) => [x, height(x, z) - 0.2, z, null, 7.4 + ((i * 7) % 13) * 0.51]));
         } else trees(group, data, height);

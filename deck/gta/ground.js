@@ -10,7 +10,7 @@ function outline(line) {
 }
 
 const cm = (value) => Math.round(value * 100) / 100;
-function footprint(x, z, w, d, angle) {
+export function footprint(x, z, w, d, angle) {
   const c = Math.cos(angle),
     s = Math.sin(angle);
   return [
@@ -24,20 +24,25 @@ function footprint(x, z, w, d, angle) {
 export function groundPlan(data, index) {
   // the detailed buildings keep their own footprints and open courtyards.
   const walls = new Map();
-  for (const campus of data.campuses) {
-    for (const ring of campus.walls) {
-      const face = outline(ring);
-      const xs = face.map(([x]) => x),
-        zs = face.map(([, z]) => z);
-      const low = (v) => Math.floor((Math.min(...v) - 5) / cellSize);
-      const high = (v) => Math.floor((Math.max(...v) + 5) / cellSize);
-      for (let i = low(xs); i <= high(xs); i++)
-        for (let j = low(zs); j <= high(zs); j++) {
-          const id = key(i, j);
-          if (!walls.has(id)) walls.set(id, []);
-          walls.get(id).push(face);
-        }
-    }
+  function wall(ring) {
+    const face = outline(ring);
+    const xs = face.map(([x]) => x),
+      zs = face.map(([, z]) => z);
+    const low = (v) => Math.floor((Math.min(...v) - 5) / cellSize);
+    const high = (v) => Math.floor((Math.max(...v) + 5) / cellSize);
+    for (let i = low(xs); i <= high(xs); i++)
+      for (let j = low(zs); j <= high(zs); j++) {
+        const id = key(i, j);
+        if (!walls.has(id)) walls.set(id, []);
+        walls.get(id).push(face);
+      }
+  }
+  for (const campus of data.campuses) campus.walls.forEach(wall);
+  for (const centre of data.centres ?? []) {
+    // only courtyards need separate triangulated collision faces.
+    centre.walls.forEach(wall);
+    for (const [, , , , , volumes] of centre.buildings)
+      for (const [, rings] of volumes) if (rings.length === 1) wall(rings[0]);
   }
   return (i, j) => {
     const x = i * cellSize,
