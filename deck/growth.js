@@ -289,7 +289,9 @@ function card(mesh, { at, out, face, size, dead, lit: share = 1 }, tile, lit, { 
 
 // one mesh for the whole tree. the stem and the limbs come first, then the sprays in a
 // random order, then the branches: a far tree draws only the beginning of the list. ends
-// tells where each spray starts in it. a palm has too few fronds to leave any out.
+// tells where each spray starts in it. a palm has too few fronds to leave any out. the
+// same list again with every branch before the sprays (indexNew, endsNew) lets a close
+// tree stop among its sprays and still carry all of its wood.
 export function grow(kind, tiles, random) {
   const mesh = { vertices: [], index: [], ends: [], wide: 0, high: 0 };
   mesh.vertex = (vertex) => {
@@ -306,10 +308,14 @@ export function grow(kind, tiles, random) {
   }
   const tubes = { flare: kind.trunk.flare, sides: [10, 6, 4] };
   for (const w of wood) if (w.level < 2) bark(mesh, w, tiles.bark, lit, tubes);
+  const limbs = mesh.index.length;
   sprays.forEach((spray, i) => {
     if (!fixed) mesh.ends.push(mesh.index.length);
     card(mesh, spray, tiles.sprays[i % tiles.sprays.length], lit, kind.leaves, { rank: fixed ? 0 : i / sprays.length, fixed }, random);
   });
+  const leaves = mesh.index.length;
   for (const w of wood) if (w.level === 2) bark(mesh, w, tiles.bark, lit, tubes);
+  mesh.indexNew = [...mesh.index.slice(0, limbs), ...mesh.index.slice(leaves), ...mesh.index.slice(limbs, leaves)];
+  mesh.endsNew = mesh.ends.map((end) => end + mesh.index.length - leaves);
   return mesh;
 }
