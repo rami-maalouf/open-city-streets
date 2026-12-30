@@ -42,6 +42,7 @@ export const place = {
   tower: [1053, 17, 443],
   towerName: "Empire State",
   taxis: true,
+  steam: true,
   flight: true,
   regional: true,
   utcOffset: -4,

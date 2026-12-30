@@ -26,6 +26,7 @@ import { drivingResolution } from "./driving-resolution.js";
 import { navigation } from "./navigation.js";
 import { raiseBarriers } from "./barriers.js";
 import { hangWires } from "./wires.js";
+import { raiseSteam } from "./steam.js";
 import { createProps } from "./props.js";
 import { openGround, streetClearance, surfaceHeight } from "./spatial.js";
 import { hidePicture } from "./hidden-picture.js";
@@ -103,7 +104,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking, callout;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, barriers, wires, detail, races, props, parking, parked, city, town, laying, nursery;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, barriers, wires, steam, detail, races, props, parking, parked, city, town, laying, nursery;
   let supply;
   let broken = "",
     lastBroken,
@@ -454,6 +455,7 @@ function mount(world) {
     barriers.follow(camera.position);
     const flying = props.update(driver, dt, camera);
     wires.follow(camera.position);
+    steam?.follow(camera.position);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
     if (view.dataset.flying !== String(props.active)) view.dataset.flying = String(props.active);
@@ -1051,11 +1053,12 @@ function mount(world) {
     parking = parkCars(scene, life, cars);
     props = createProps(scene, life, renderer);
     wires = hangWires(scene, life, props.broken);
+    steam = place.steam && raiseSteam(scene, city.ways, life, props.broken);
     // one of everything that a street brings later. the lights, the weather and the shaders
     // are ready for it then.
     const samples = new T.Group();
     samples.visible = false;
-    scene.add(samples.add(props.samples(city.furniture), barriers.sample(), wires.sample()));
+    scene.add(samples.add(props.samples(city.furniture), barriers.sample(), wires.sample(), ...(steam ? [steam.sample()] : [])));
     races = createRaces(view, scene, cars[0], { routes, directions }, {
       eye: camera.position,
       bay: parking.bay,

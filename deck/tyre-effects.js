@@ -8,7 +8,7 @@ const clamp = n => Math.min(1, Math.max(0, n));
 
 // one picture of smoke, which every puff turns and stretches: small clouds that fade out towards
 // the rim, so that no puff shows its outline.
-function haze(ctx, size) {
+export function haze(ctx, size) {
   const random = randomStream(905), middle = size / 2;
   for (let i = 0; i < 90; i++) {
     const r = (i < 12 ? 0.24 : 0.07 + random() * 0.13) * size;

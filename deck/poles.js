@@ -221,6 +221,13 @@ const designs = {
           k.trim([[-1.04, 5.29, 0.23], [-1.04, 5.08, 0.22], [-1.04, 4.88, 0.07]], glass, 10);
           k.bulb(-1.04, 5.06);
         }],
+        // it leads steam away over the heads of the people, see deck/steam.js.
+        stack: [[1.4], (k) => {
+          const orange = 0xdd4f14;
+          k.post([[0, 0, 0.42], [0, 0.08, 0.42], [0, 0.5, 0.21], [0, 3.5, 0.2]], orange, 14);
+          for (const y of [0.72, 1.42, 2.12, 2.82]) k.trim([[0, y, 0.214], [0, y + 0.35, 0.212]], 0xeceae2, 14);
+          k.trim([[0, 3.47, 0.18], [0, 3.504, 0.18]], 0x121315, 14);
+        }],
       },
       signal: { plain: signal, wide: twice(signal, -0.42, 3.95, lit) },
     };

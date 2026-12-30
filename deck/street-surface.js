@@ -177,28 +177,48 @@ function placeOf({ ground, every, share, long, wide, radius, kerb }, k, road, st
 }
 const bend = (d, roll) => Math.sin(d * 0.8 + (roll & 63)) + 0.6 * Math.sin(d * 2.1 + (roll & 127)) + 0.3 * Math.sin(d * 5.3 + (roll & 255)) + 0.14 * Math.sin(d * 12.7 + (roll & 511));
 
+// every work on one piece of road of this length.
+function eachOn(works, row, length, use) {
+  const road = lanesOf(row), start = row[4];
+  works.forEach((work, k) => {
+    for (let stretch = Math.floor(start / work.every); stretch * work.every < start + length; stretch++)
+      for (let lane = 0; lane < rowsOf(work, road); lane++) {
+        const at = placeOf(work, k, road, stretch, lane);
+        if (at) use(work, k, at);
+      }
+  });
+}
+const wayOf = ([ax, az, bx, bz]) => {
+  const length = Math.hypot(bx - ax, bz - az);
+  return [length, (bx - ax) / length, (bz - az) / length];
+};
+
 // every metre of the works on one piece of road, for the map of the streets.
 export const touch = ({ works }) => (rows, mark) => {
   const rim = 0.7;
   for (const row of rows) {
-    const [ax, az, bx, bz, start] = row, length = Math.hypot(bx - ax, bz - az), u = (bx - ax) / length, v = (bz - az) / length;
-    const road = lanesOf(row);
-    works.forEach((work, k) => {
+    const [ax, az, , , start] = row, [length, u, v] = wayOf(row);
+    eachOn(works, row, length, (work, k, at) => {
       const reach = rim + 2.1 * (work.wander ?? 0);
-      for (let stretch = Math.floor(start / work.every); stretch * work.every < start + length; stretch++)
-        for (let lane = 0; lane < rowsOf(work, road); lane++) {
-          const at = placeOf(work, k, road, stretch, lane);
-          if (!at) continue;
-          const from = Math.max(at.s - at.long - reach, start) - start, to = Math.min(at.s + at.long + reach, start + length) - start;
-          for (let s = from; s < to + 1; s++)
-            for (let d = at.d - at.wide - rim; d < at.d + at.wide + rim + 1; d++) {
-              const a = Math.min(s, to), b = Math.min(d, at.d + at.wide + rim);
-              mark(k, ax + u * a - v * b, az + v * a + u * b);
-            }
+      const from = Math.max(at.s - at.long - reach, start) - start, to = Math.min(at.s + at.long + reach, start + length) - start;
+      for (let s = from; s < to + 1; s++)
+        for (let d = at.d - at.wide - rim; d < at.d + at.wide + rim + 1; d++) {
+          const a = Math.min(s, to), b = Math.min(d, at.d + at.wide + rim);
+          mark(k, ax + u * a - v * b, az + v * a + u * b);
         }
     });
   }
 };
+
+// the round covers in one piece of road, each with its dice. where two roads meet, one hides those of the other.
+export function coversOn({ works }, row) {
+  const [ax, az, , , start] = row, [length, u, v] = wayOf(row), { from, to } = lanesOf(row), covers = [];
+  eachOn(works, row, length, ({ ground, radius }, k, { s, d, roll }) => {
+    if (ground !== "iron" || !radius || s < Math.max(start, from) || s >= Math.min(start + length, to)) return;
+    covers.push({ x: ax + u * (s - start) - v * d, z: az + v * (s - start) + u * d, roll });
+  });
+  return covers;
+}
 
 // what lies under a wheel or a foot: the ground, how high it stands in millimetres, and
 // a number that changes with every edge that a wheel passes.
