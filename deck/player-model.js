@@ -6,7 +6,8 @@ import { hero, seasonOf, umbrellaOf } from "./wardrobe.js";
 // one after the other, for somebody who stands and has nothing to do.
 const idle = ["stand", "look", "rest", "wait"];
 
-export function createPlayer(renderer) {
+// outfit gives the clothes for the weather of the moment.
+export function createPlayer(renderer, outfit = hero) {
   const p = { style: 4, scale: 1, walk: "brisk", gait: 0, look: 0, around: 0, distance2: 4, seen: 0 };
   let home, crowd, list;
   function leave() {
@@ -27,7 +28,7 @@ export function createPlayer(renderer) {
       }
       p.umbrella = !driver.room && driver.sky === "rain" ? umbrellaOf(p.style) : 0;
       const season = seasonOf(driver);
-      if (p.season !== season) Object.assign(p, { season, clothes: hero() });
+      if (p.season !== season) Object.assign(p, { season, clothes: outfit() });
       if (p.y === undefined && !driver.room) alight(p, driver, now);
       behave(p, now, dt);
       list.draw([p], 1);

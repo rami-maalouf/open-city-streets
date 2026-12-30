@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport, loadRegion },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport, courses, loadRegion },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -79,7 +79,16 @@ export function mapExplorer(
     if (!planner || airborne) clear();
     camera.fit(airborne ? flightBounds : wide?.bounds ?? bounds);
   }
-  function toggle(open, flying) {
+  // the part of the city that has something to do: the player and the starts of the events, or one whole course.
+  // "fit map" still shows all of the city.
+  function frame(course) {
+    if (tools.hidden || airborne) return;
+    const player = position(), points = (course ? course.route.points : courses().map(({ grid }) => [grid.x, grid.z])).concat([[player.x, player.z]]);
+    const down = points.map(([x]) => x), along = points.map(([, z]) => z);
+    clear();
+    camera.frame([Math.min(...down), Math.min(...along), Math.max(...down), Math.max(...along)], bounds);
+  }
+  function toggle(open, flying, course) {
     tools.hidden = !open;
     clear();
     planner?.reset();
@@ -101,7 +110,11 @@ export function mapExplorer(
       const shore = p.x < bounds[2] && p.x > bounds[2] - 750 && p.z > bounds[1] && p.z < bounds[3];
       camera.center(p.x - (shore ? canvas.clientHeight * 0.14 / scale : 0), p.z, scale);
       planner.prepare();
-    } else fit();
+      if (course) frame(course);
+    } else {
+      fit();
+      frame(course);
+    }
   }
   async function choose(point, title, site) {
     const [n, e, s, w] = region?.bounds ?? wide?.bounds ?? bounds;
@@ -264,6 +277,7 @@ export function mapExplorer(
   }
   return {
     toggle,
+    frame,
     fit,
     report: planner?.report,
     mini(ctx, viewport) {
