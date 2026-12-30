@@ -64,8 +64,10 @@ const tones = ({ stone, size, cap }) => `
       float cap = front ? 1. - smoothstep(.1, .1 + px.y, top) : 1.;
       diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .5 * (1. - smoothstep(.1, .19, top)) * float(front)), ${vec(cap)} * (.7 + .6 * grit.b), cap);
     } else if (kind < 4.5) {
-      diffuseColor.rgb = vec3(.29, .28, .25) * (.6 + .8 * grit.b) * (1. + .9 * stain);
-      if (front) diffuseColor.rgb *= 1. - .5 * joints(at.x, 2.4, .014, px.x);
+      // rain draws its lines from the top, and the street throws dirt at the foot.
+      float slab = fract(sin(floor(at.x / 2.4) * 12.99) * 437.58), washed = exp(-1.6 * max(top, 0.)), splashed = exp(-5. * at.y);
+      diffuseColor.rgb = vec3(.35, .338, .305) * (.66 + .68 * grit.b);
+      if (front) diffuseColor.rgb *= (.93 + .14 * slab) * (1. + (.2 + .6 * washed) * stain) * (1. - .16 * washed - .3 * splashed) * (1. - .55 * max(joints(at.x, 2.4, .018, px.x), joints(at.y - .02, 1.2, .008, px.y)));
     } else {
       float line = floor(at.y / .075), brick = at.x / .215 + .5 * mod(line, 2.), dice = fract(sin(dot(vec2(floor(brick), line), vec2(12.99, 78.23))) * 437.58);
       float mortar = max(stripes(at.y, .075, .01, px.y), stripes(at.x + .1075 * mod(line, 2.), .215, .01, px.x));
