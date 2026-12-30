@@ -1,9 +1,56 @@
 import { expect, test } from "bun:test";
-import { depth, pavements, startOf } from "../deck/pavements.js";
-import { byCell, corner, roadRows, streetMap } from "../deck/street-map.js";
+import { depth, pavementPlan, pavements, startOf } from "../deck/pavements.js";
+import { byCell, corner, extraWidth, roadRows, streetMap } from "../deck/street-map.js";
 
 const armsOf = (streets) => (x, z) => streets.flatMap(([a, b, c, d, half], r) => [[a, b, c, d], [c, d, a, b]]
   .filter(([u, v]) => u === x && v === z).map(([u, v, p, q]) => ({ r, k: 0, half, angle: Math.atan2(q - v, p - u), paved: true })));
+
+test("queen street east gains a lane without a kerb across it, in either direction", () => {
+  for (const sign of [-1, 1]) {
+    const streets = [[-110 * sign, 0, 0, 0, 4.65], [0, 0, 33 * sign, 0, 7.9]];
+    const pave = pavements(() => 0, armsOf(streets));
+    const edges = streets.map(([a, b, c, d, half], r) => {
+      const points = [];
+      pave([r, 0], [a, b, c, d], half, (a, b) => {
+        if (a[3] < 0) points.push(a, b);
+      });
+      return points;
+    });
+    for (const side of [-1, 1]) {
+      const widths = edges.map((points) => points.filter(([x, , z]) => Math.abs(x) < 0.01 && side * z > 0).map((p) => p[2]));
+      expect(widths[0]).toEqual([side * 7.9]);
+      expect(widths[1]).toEqual(widths[0]);
+      expect(edges[0].some(([x, , z]) => Math.abs(x) < 20 && side * z > 4.65 && side * z < 7.9)).toBe(true);
+      expect(edges[0].some(([x, , z]) => Math.abs(x) > 50 && side * z === 4.65)).toBe(true);
+    }
+  }
+});
+
+test("a side street interrupts only one kerb and the taper stops before the next corner", () => {
+  const streets = [[0, 0, 14, 0, 4.65], [0, 0, -40, 0, 7.9], [0, 0, 0, 30, 3], [14, 0, 14, -30, 3]];
+  const arms = armsOf(streets);
+  const rows = roadRows(streets.map(([a, b, c, d, half], r) => ({
+    name: "road " + r, width: 2 * half, points: [[a, b], [c, d]],
+    widen: () => pavementPlan(arms, [r, 0], streets[r]).extra,
+  })));
+  const map = streetMap();
+  for (const [cell, list] of byCell(rows)) map.add(...cell.split(",").map(Number), list);
+  expect(map.at(5, -5.4).kerb).toBeGreaterThan(0.3);
+  expect(map.at(5, 5.4).kerb).toBeLessThan(-0.5);
+  expect(Math.abs(map.at(14 - 3 - corner, -4.65).kerb)).toBeLessThan(0.05);
+  // the circular end of the wider arm cannot colour the pavement on the narrow side.
+  expect(map.at(4, -6.7).kerb).toBeLessThan(0);
+});
+
+test("both ends of a short link meet their own neighbour without doubling the width", () => {
+  const streets = [[0, 0, 6, 0, 4.65], [-40, 0, 0, 0, 7.9], [6, 0, 40, 0, 6.15]];
+  const { extra } = pavementPlan(armsOf(streets), [0, 0], streets[0]);
+  for (const code of extra) {
+    expect(extraWidth(code, 0, 6)).toBeCloseTo(3.25);
+    expect(extraWidth(code, 3, 6)).toBeCloseTo(2.375);
+    expect(extraWidth(code, 6, 6)).toBeCloseTo(1.5);
+  }
+});
 
 test("a pavement gives way to a corner, goes on across from a side street and meets itself in a bend", () => {
   const arm = { r: 0, angle: 0, half: 5 }, side = { r: 1, angle: Math.PI / 2, half: 3 }, on = { r: 0, angle: Math.PI, half: 5 };

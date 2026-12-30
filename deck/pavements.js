@@ -1,7 +1,7 @@
 // the pavements of a neighborhood: a kerb and a top that follow the ground, and round
 // corners where streets meet. the shader draws their flags, their paint and their ramps, see
-// walkOn in deck/street-look.js, so they need no more points than the road beside them.
-import { corner, straight } from "./street-map.js";
+// walkOn in deck/street-look.js. only turns and changes in width need extra samples.
+import { corner, extraWidth, reachOf, straight, taper, taperCuts } from "./street-map.js";
 
 // how deep a pavement is, and how high its parts stand in metres above the ground. the foot
 // of the kerb is hidden below the road.
@@ -21,13 +21,37 @@ export function startOf(arms, arm, side) {
   }
   if (!next) return { kerb: 0, back: 0 };
   // a street that goes on or bends meets itself on the line between its two parts.
-  if (angle > Math.PI || Math.cos(angle) < -straight || next.r === arm.r) {
+  const continues = Math.cos(angle) < -straight;
+  if (angle > Math.PI || continues || next.r === arm.r) {
     const lean = Math.max(-1, Math.tan((Math.PI - angle) / 2));
-    return { kerb: arm.half * lean, back: (arm.half + depth) * lean };
+    // two continuing kerbs must meet on the same bisector, even when a lane begins.
+    const half = continues && !next.raised ? Math.max(arm.half, next.half) : arm.half;
+    return { kerb: half * lean, back: (half + depth) * lean, extra: half - arm.half };
   }
   const meet = (beside) => (next.half + beside + (arm.half + beside) * Math.cos(angle)) / Math.sin(angle);
   const reach = corner / Math.sin(angle);
   return { kerb: meet(0) + reach, back: meet(depth), next, reach };
+}
+
+// a single description of the two joints for the pavement, the road and the wheels.
+export function pavementPlan(armsAt, [r, k], [a, b, c, d]) {
+  const ends = [[a, b], [c, d]].map(([x, z], n) => {
+    const arms = armsAt(x, z), arm = arms.find((arm) => arm.r === r && arm.k === k), way = n ? -1 : 1;
+    const left = startOf(arms, arm, -way), right = startOf(arms, arm, way);
+    // where a turn opens a gap between strips, the widest arm lays one apron.
+    const turns = arms.length > 2 || Math.min(left.kerb, right.kerb) < -0.35;
+    const cap = turns && arms.reduce((best, a) => a.paved && (!best || a.half > best.half) ? a : best, null) === arm;
+    return { x, z, arm, way, left, right, cap };
+  });
+  // on a short block the opposite corner can take up much of the straight run.
+  const length = Math.hypot(c - a, d - b);
+  const extra = ["left", "right"].map((side) => {
+    const [from, to] = ends.map((end) => end[side]);
+    const room = length - (from.next ? from.kerb : 0) - (to.next ? to.kerb : 0);
+    return taper(from.extra ?? 0, to.extra ?? 0, room);
+  });
+  const reach = Math.max(reachOf(extra[0]), reachOf(extra[1]));
+  return { ends, extra, reach };
 }
 
 // height(x, z) is the ground, and armsAt(x, z) names the streets that leave a point.
@@ -53,7 +77,9 @@ export function pavements(height, armsAt) {
   // the two sides of the piece k of road r. face(a, b, c, d) takes four points, each with
   // its metres above the road after its place. returns the metres at both ends of the piece
   // where a corner takes the place of its kerbs.
-  return function pave([r, k], [a, b, c, d], half, face) {
+  return function pave(piece, line, half, face, plan = pavementPlan(armsAt, piece, line)) {
+    const [a, b, c, d] = line;
+    const { ends, extra } = plan;
     const length = Math.hypot(c - a, d - b), u = (c - a) / length, v = (d - b) / length, count = Math.ceil(length / 10), step = length / count;
     // the road is straight between two of its points, and its kerb must be so too.
     function beside(s, q) {
@@ -62,26 +88,31 @@ export function pavements(height, armsAt) {
       const level = ground(from) * (1 - part) + ground(from + step) * part;
       return (up) => [a + u * s - v * q, level + up, b + v * s + u * q, up - road];
     }
-    const ends = [[a, b], [c, d]].map(([x, z], n) => {
-      const arms = armsAt(x, z);
-      return { x, z, arms, arm: arms.find((arm) => arm.r === r && arm.k === k), way: n ? -1 : 1 };
-    });
     const inset = [0, 0];
     for (const side of [-1, 1]) {
-      const [from, to] = ends.map(({ x, z, arms, arm, way }, n) => {
-        const start = startOf(arms, arm, side * way);
+      if (plan.median?.has(side)) continue;
+      const [from, to] = ends.map(({ x, z, arm, way, left, right }, n) => {
+        const start = side < 0 ? left : right;
         inset[n] = Math.max(inset[n], start.kerb);
         // a corner belongs to the street on its right, or to the only one with a pavement.
         if (start.next && (side * way > 0 || !start.next.paved)) round(x, z, arm, side * way, start, face);
         return start;
       });
-      const inner = Array.from({ length: count + 1 }, (_, n) => n * step)
-        .filter((s) => s > Math.max(from.kerb, from.back) + 0.5 && s < length - Math.max(to.kerb, to.back) - 0.5);
-      const cuts = [[from.kerb, from.back], ...inner.map((s) => [s, s]), [length - to.kerb, length - to.back]];
-      if (cuts[0][0] >= cuts.at(-1)[0]) continue;
+      if (from.kerb + to.kerb >= length) continue;
+      const code = extra[+(side > 0)], inner = Array.from({ length: count + 1 }, (_, n) => n * step);
+      // the curved part needs closer samples than a straight kerb on the same ground.
+      if (code) {
+        inner.push(...taperCuts(code, length));
+        inner.sort((a, b) => a - b);
+      }
+      const within = inner.filter((s, i) => s > Math.max(from.kerb, from.back) + 0.5 && s < length - Math.max(to.kerb, to.back) - 0.5 &&
+        (!i || s - inner[i - 1] > 0.05));
+      const cuts = [[from.kerb, from.back, from.extra ?? 0],
+        ...within.map((s) => [s, s, extraWidth(code, s, length)]),
+        [length - to.kerb, length - to.back, to.extra ?? 0]];
       let last = null;
-      for (const [s, t] of cuts) {
-        const kerb = beside(s, side * half), line = [kerb(foot), kerb(top), beside(t, side * (half + depth))(back)];
+      for (const [s, t, extra] of cuts) {
+        const kerb = beside(s, side * (half + extra)), line = [kerb(foot), kerb(top), beside(t, side * (half + extra + depth))(back)];
         if (last) {
           face(last[0], line[0], line[1], last[1]);
           face(last[1], line[1], line[2], last[2]);
