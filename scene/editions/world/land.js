@@ -609,7 +609,7 @@ export async function createLand({ scene, renderer, profile, known, streets, run
       arrived.push(data);
       if (tiles.get(data.id)?.level === top) resolve();
     };
-    worker.postMessage({ begin: { core: profile.core, runways, grass: plants.grass, stature, roofing: roofs, paved } });
+    worker.postMessage({ begin: { coasts: profile.coasts, core: profile.core, runways, grass: plants.grass, stature, roofing: roofs, paved } });
   });
 
   // which tiles the picture shows, and which it would like to have.

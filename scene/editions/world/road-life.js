@@ -43,6 +43,10 @@ const arabic = {
   Hermel: "الهرمل",
   Aley: "عاليه",
   Sidon: "صيدا",
+  "Sidon Sea Castle": "قلعة صيدا البحرية",
+  "Old Sidon": "صيدا القديمة",
+  "Our Lady of Mantara": "سيدة المنطرة",
+  "Temple of Eshmun": "معبد أشمون",
   Tyre: "صور",
 };
 

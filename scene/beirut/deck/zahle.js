@@ -191,10 +191,6 @@ export async function zahle({ scene, height, trees, land }) {
     block.meshes = [walls, add(surface(block, river.width), water, "berdawni")].filter(Boolean);
   }
   return {
-    // its streets are like all others of the country.
-    replaces: () => false,
-    residential: () => false,
-    trafficSpeed: () => undefined,
     reserved,
     // pieces of the opening in a square, for the ground around it.
     banks(x0, z0, x1, z1) {

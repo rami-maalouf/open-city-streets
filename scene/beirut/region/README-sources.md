@@ -45,3 +45,20 @@ bun test scene/beirut/zahle.test.mjs
 ```
 
 The tower only changes with its model: `bun scene/beirut/region/tower.mjs /path/to/shrine.bin`.
+
+## Sidon
+
+Sidon has a survey of the same kind. It covers 9.4 km by 7.4 km, from the temple of Eshmun to Our Lady of Mantara, with the Sea Castle, the old city, the port and the coast between them.
+
+- [sidon.json.gz](sidon.json.gz) comes from the same extract as Zahlé, © OpenStreetMap contributors, under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Buildings outside the old city become 8,913 boxes. The old city keeps the outlines of its 230 mapped houses, its 127 lanes and the halls around them.
+- [sidon.bin](sidon.bin) stores 833 × 657 signed little-endian heights in decimetres, 11.25 m apart. They are made like those of Zahlé, from the same tile of Copernicus DEM GLO-30. Near the shore they are held low, because the tile measures roofs there. Both notices above and the obligations of Article 6 apply to them too.
+- [sidon-coast.bin.gz](sidon-coast.bin.gz) is a picture of the mapped coastline: the distance to the shore in cells of 3 m, up to 63 m to each side, and how open the sea is.
+
+The map gives outlines, names and few heights. The storeys of the houses, the height of the castle, the domes and the minarets are estimates. Published heights of the tower of Mantara differ: the model has a shaft of 28 m with the statue on top. The house fronts, colours, domes, boats, rocks and most trees are invented by rule. The models are built in [sidon-stone.js](../deck/sidon-stone.js) from the mapped outlines and from looking at public photographs. No photograph is part of the game.
+
+Rebuild it after the regional map:
+
+```sh
+uv run scene/beirut/region/sidon.py /path/to/lebanon-latest.osm.pbf /path/to/dem.tif
+bun test scene/beirut/sidon.test.mjs
+```

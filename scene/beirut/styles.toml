@@ -30,6 +30,11 @@ far = [
   { style = "valley", high = [7, 22], wide = [110, 640], often = 5, near = [5227, -36961, 6600], shops = "shops", roof = "hip", roofs = ["b4583c", "a84a32", "c06a48", "96442f"] },
   { style = "terraces", high = [9, 40], wide = [190, 60000], often = 4, near = [5227, -36961, 6600], shops = "shops" },
   { style = "office", high = [0, 60], wide = [1000, 60000], often = 4, near = [5227, -36961, 6600], shops = "shops" },
+  # sidon: blocks of flats in cream and buff between the beach and the hills.
+  { style = "limewash", high = [0, 9], wide = [0, 300], often = 2, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "valley", high = [0, 60], wide = [0, 1400], often = 9, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "terraces", high = [9, 60], wide = [190, 60000], often = 7, near = [36900, 10400, 5400], shops = "shops" },
+  { style = "office", high = [0, 60], wide = [1000, 60000], often = 4, near = [36900, 10400, 5400], shops = "shops" },
 ]
 
 [districts]

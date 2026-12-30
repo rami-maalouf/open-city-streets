@@ -8,8 +8,8 @@ import { aircraftShape } from "../../deck/airliner-shapes.js";
 import { packSurvey } from "./region-survey.mjs";
 import { cutStrips } from "./strips.mjs";
 
-// a town of the region that was surveyed on its own, house by house, on finer ground.
-const towns = { beirut: "zahle" };
+// towns of the region that were surveyed on their own, house by house, on finer ground.
+const surveyed = { beirut: ["zahle", "sidon"] };
 
 const fixed = (n) => n.toFixed(5);
 const floats = (row) => "[" + row.map(fixed).join(",") + "]";
@@ -28,8 +28,11 @@ export async function geography(city, root, source, place) {
   const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
   const { bounds, valley, airports, hills, eastBay, campus } = survey;
   const lebanon = city === "beirut";
-  const town = towns[city] && JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file(towns[city] + ".json.gz")).bytes())));
-  if (town) {
+  const towns = await Promise.all((surveyed[city] ?? []).map(async (name) => {
+    const [own, posts] = await Promise.all([Bun.file(file(name + ".json.gz")).bytes(), Bun.file(file(name + ".bin")).arrayBuffer()]);
+    return { name, posts: new Int16Array(posts), ...JSON.parse(new TextDecoder().decode(Bun.gunzipSync(own))) };
+  }));
+  for (const town of towns) {
     // it brings every house within its bounds, so the sample of them goes.
     const [n, e, s, w] = town.bounds;
     survey.buildings = survey.buildings.filter(([x, z]) => x < n || x > s || z < e || z > w).concat(town.buildings);
@@ -118,23 +121,24 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
-  const patch = town && { bounds: town.bounds, cells: town.cells, metre: 0.1 };
-  const patchHeights = town ? new Int16Array(await Bun.file(file(towns[city] + ".bin")).arrayBuffer()) : new Int16Array(0);
-  if (town) {
-    const [rows, cols] = town.cells;
-    assert.equal(patchHeights.length, (rows + 1) * (cols + 1));
+  const patches = [], decks = towns.flatMap((town) => town.walks ?? []);
+  for (const { name, posts, bounds, cells: [rows, cols], coast, places, driveStarts, buildings, walls, walks, ...own } of towns) {
+    assert.equal(posts.length, (rows + 1) * (cols + 1));
     // a row begins with a height and goes on with what is added to it.
-    const steps = patchHeights.map((h, k) => (k % (cols + 1) ? h - patchHeights[k - 1] : h));
-    await write(`deck/${towns[city]}-ground.bin`, Bun.gzipSync(steps, { level: 9 }));
-    profile.patch = { ...patch, file: towns[city] + "-ground.bin" };
-    const { river, shrine, trees } = town;
-    await write(`deck/${towns[city]}.json`, JSON.stringify({ river, shrine, trees }));
+    const steps = posts.map((h, k) => (k % (cols + 1) ? h - posts[k - 1] : h));
+    await write(`deck/${name}-ground.bin`, Bun.gzipSync(steps, { level: 9 }));
+    patches.push({ bounds, cells: [rows, cols], metre: 0.1, file: name + "-ground.bin" });
+    // where the sea begins, finer than the satellite saw it.
+    if (coast) {
+      await copyFile(file(name + "-coast.bin.gz"), join(root, `deck/${name}-coast.bin`));
+      (profile.coasts ??= []).push({ ...coast, file: name + "-coast.bin" });
+    }
+    await write(`deck/${name}.json`, JSON.stringify({ bounds, ...own }));
   }
-  const all = new Int16Array(heights.length + valleyHeights.length + patchHeights.length);
-  all.set(heights);
-  all.set(valleyHeights, heights.length);
-  all.set(patchHeights, heights.length + valleyHeights.length);
-  assert.equal(all.length - patchHeights.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
+  if (patches.length) Object.assign(profile, { patches, decks });
+  assert.equal(heights.length + valleyHeights.length, grids.reduce((sum, { cells: [rows, cols] }) => sum + (rows + 1) * (cols + 1), 0));
+  const parts = [heights, valleyHeights, ...towns.map(({ posts }) => posts)], all = new Int16Array(parts.reduce((sum, { length }) => sum + length, 0));
+  parts.reduce((at, part) => (all.set(part, at), at + part.length), 0);
   await write("deck/world.bin", heights);
   await write("logic/src/terrain.bin", all);
   Object.assign(profile, { gates, core, openings, runwayPairs });
@@ -160,8 +164,8 @@ pub const ACCESS: &[[f32;3]] = &[${access.map(floats)}];
   const cols = Math.ceil((bounds[3] - bounds[1]) / size),
     rows = Math.ceil((bounds[2] - bounds[0]) / size);
   const groups = new Map(), { buildings } = survey;
-  // the page draws the walls of the river itself, and the wheels feel them like a house.
-  buildings.push(...(town?.walls ?? []));
+  // the page draws the walls and the monuments of a town itself, and the wheels feel them like a house.
+  buildings.push(...towns.flatMap(({ walls }) => walls));
   for (const lots of [hills?.homes, eastBay?.lots, campus?.lots])
     for (const lot of lots ?? []) buildings.push(lot.slice(0, 6));
   for (const b of buildings) {
@@ -199,7 +203,9 @@ pub const BOUNDS: [f32;4] = ${floats(bounds)};
 pub const RUNWAYS: &[[f32;6]] = &[${strips.map(floats)}];
 // each grid of heights: its corner in the north-west, the size of a cell, its cells, and its unit.
 pub const GRIDS: &[([f32;4], [usize;2], f32)] = &[${grids.map(posts)}];
-pub const PATCH: Option<([f32;4], [usize;2], f32)> = ${patch ? `Some(${posts(patch)})` : "None"};
+pub const PATCHES: &[([f32;4], [usize;2], f32)] = &[${patches.map(posts)}];
+// walkways above the ground: the two ends of the middle, half the width, and the height of each end.
+pub const DECKS: &[[f32;7]] = &[${decks.map(floats)}];
 const TILE: f32 = ${fixed(size)};
 const COLS: usize = ${cols};
 ` + (await readFile(join(import.meta.dir, "regional.rs"), "utf8")),

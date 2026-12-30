@@ -9,7 +9,9 @@ let cells, step, column, span, north, west, bounds;
 // first, with the same heights along the edge that they share. it comes in strips.
 let city, strips = [], beyond;
 // a town in the first grid may have finer posts of its own. along its edge they lie on the ground around it.
-let patch;
+let patches = [];
+// walkways above the ground, as in regional.rs: two ends, half the width, and the height of each end.
+let decks = [];
 const uv = (x, z) => [(west - z) / (column*cells), (x - north) / span];
 const clamp = (x, top) => Math.max(0, Math.min(top, x));
 let street = false;
@@ -33,9 +35,19 @@ export const charted = (z) => !beyond || z <= west || !!stripAt(z);
 // does a box that begins at a place and goes south and east lie in a grid, at least a part of it?
 const within = (g, x, z, south, east) => x + south >= g.north && x <= g.north + g.step * g.rows && z >= g.west - g.column * g.cols && z - east <= g.west;
 
+// what somebody stands on.
 export function terrainHeight(x, z) {
+  let high = groundHeight(x, z);
+  for (const [a, b, c, d, half, from, to] of decks) {
+    const dx = c - a, dz = d - b, long = dx * dx + dz * dz, t = ((x - a) * dx + (z - b) * dz) / long, off = (x - a) * dz - (z - b) * dx;
+    if (t >= 0 && t <= 1 && off * off <= half * half * long) high = Math.max(high, from + (to - from) * t);
+  }
+  return high;
+}
+// the land alone, without what is built above it.
+export function groundHeight(x, z) {
   if (!city) return 0;
-  const grid = patch && within(patch, x, z, 0, 0) ? patch : (z > west && beyond && stripAt(z)) || city;
+  const grid = patches.find((patch) => within(patch, x, z, 0, 0)) ?? ((z > west && beyond && stripAt(z)) || city);
   const i = clamp((x - grid.north) / grid.step, grid.rows),
     j = clamp((grid.west - z) / grid.column, grid.cols);
   const row = Math.min(grid.rows - 1, Math.floor(i)),
@@ -54,9 +66,10 @@ export function terrainHeight(x, z) {
 // the edge of the simulation there are none.
 export function corners(x, z, [south, east]) {
   // a tile that touches the town has the posts of the town. their seams lie on those of the larger cells.
-  if (patch && within(patch, x, z, south, east)) {
+  const patch = patches.find((one) => within(one, x, z, south, east));
+  if (patch) {
     const count = Math.round(south / patch.step), out = new Float32Array((count + 1) ** 2);
-    for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = terrainHeight(x + r * patch.step, z - c * patch.column);
+    for (let r = 0, k = 0; r <= count; r++) for (let c = 0; c <= count; c++) out[k++] = groundHeight(x + r * patch.step, z - c * patch.column);
     return out;
   }
   for (const grid of [city, ...strips]) {
@@ -134,17 +147,18 @@ const lit = (shader) => {
 };
 
 // the heights that everything stands on.
-export async function loadHeights({ grid: { bounds: [n, e, s, w], cells: [rows, cols], metre }, imageBounds, strips: more, patch: town }) {
+export async function loadHeights({ grid: { bounds: [n, e, s, w], cells: [rows, cols], metre }, imageBounds, strips: more, patches: towns = [], decks: walks = [] }) {
   const [data, steps] = await Promise.all([
     asset("world.bin").then((r) => r.arrayBuffer()),
-    town && asset(town.file).then((r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()),
+    Promise.all(towns.map(({ file }) => asset(file).then((r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()))),
   ]);
   if (data.byteLength !== 2 * (rows + 1) * (cols + 1)) throw new Error("Invalid elevation grid");
   [north, west, cells, span, step, column] = [n, w, rows, s - n, (s - n) / rows, (w - e) / cols];
   bounds = imageBounds;
   city = { north, west, step, column, rows, cols, metre, samples: new Int16Array(data) };
   [strips, beyond, street] = [[], more, false];
-  patch = town && unpack(town, new Int16Array(steps));
+  patches = towns.map((town, k) => unpack(town, new Int16Array(steps[k])));
+  decks = walks;
   return data;
 }
 

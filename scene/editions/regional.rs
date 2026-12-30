@@ -3,13 +3,31 @@ static OFFSETS: &[u8] = include_bytes!("cells.bin");
 static BLOCKS: &[u8] = include_bytes!("blocks.bin");
 
 pub fn terrain(x: f32, z: f32) -> f32 {
+    let ground = ground(x, z);
+    DECKS
+        .iter()
+        .filter_map(|deck| over(deck, x, z))
+        .fold(ground, f32::max)
+}
+
+// the height of a walkway at a place, if it lies on it.
+fn over(&[a, b, c, d, half, from, to]: &[f32; 7], x: f32, z: f32) -> Option<f32> {
+    let (dx, dz, u, v) = (c - a, d - b, x - a, z - b);
+    let long = dx * dx + dz * dz;
+    let (t, off) = ((u * dx + v * dz) / long, u * dz - v * dx);
+    ((0. ..=1.).contains(&t) && off * off <= half * half * long).then(|| from + (to - from) * t)
+}
+
+fn ground(x: f32, z: f32) -> f32 {
     // a town in the first grid may have finer posts of its own.
-    if let Some(patch) = PATCH {
+    let mut start = GRIDS.iter().map(|(_, [r, c], _)| (r + 1) * (c + 1)).sum();
+    for &patch in PATCHES {
         let ([north, west, dx, dz], [rows, cols], _) = patch;
-        if x >= north && x <= north + dx * rows as f32 && z <= west && z >= west - dz * cols as f32 {
-            let start = GRIDS.iter().map(|(_, [r, c], _)| (r + 1) * (c + 1)).sum();
+        if x >= north && x <= north + dx * rows as f32 && z <= west && z >= west - dz * cols as f32
+        {
             return level(patch, start, x, z);
         }
+        start += (rows + 1) * (cols + 1);
     }
     // the second grid begins where the first one ends in the west.
     let second = GRIDS.len() > 1 && z > GRIDS[0].0[1];
