@@ -1742,13 +1742,15 @@ else:
 # append after the other props to preserve their ids in saved replays.
 for base, angle, street, look in signal_sites:
     city.prop("signal", base, angle, look=look, sign=street)
-rig.hang(track_clear)
+# where a racing car runs wide stands no mast and no furniture.
+run_offs = street_set.run_offs(city)
+rig.hang(lambda p: track_clear(p) and not street_set.runs_wide(run_offs, p, 0.3))
 
 for p, angle in city.cars:
     for d in (-1.27, 0, 1.27):
         add_obstacle(point(p) + radial(angle + tau / 4) * d, 0.99)
 trees = tree_positions() + city.planted
-street_set.dress(city)
+street_set.dress(city, run_offs)
 print(f"{len(trees)} trees, {len(city.cars)} parked cars")
 city.report()
 city.write_map()

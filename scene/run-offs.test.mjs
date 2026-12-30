@@ -38,8 +38,8 @@ test("a bend at the limit has a run-off on its outside, and a straight street ha
 
 // the finished map of toronto is in git. after a change of a course or of the furniture it must be built again, see README.md.
 test("no furniture of toronto stands where a racing car runs wide", async () => {
-  const old = new Set(["lamp", "signal", "parking", "bollard"]), { courses } = await townOf("toronto");
-  const all = runOffs(toronto.roads, courses), things = toronto.props.filter(({ kind }) => !old.has(kind));
+  const old = new Set(["lamp", "signal", "parking", "bollard"]), added = new Set(["mast", "flag", "stack"]), { courses } = await townOf("toronto");
+  const all = runOffs(toronto.roads, courses), things = toronto.props.filter(({ kind, look }) => !old.has(kind) || added.has(look));
   expect(all.length).toBeGreaterThan(50);
   expect(things.length).toBeGreaterThan(20_000);
   const inside = things.filter(({ x, z }) => all.some((one) => {

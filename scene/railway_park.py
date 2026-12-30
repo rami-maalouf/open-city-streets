@@ -401,7 +401,7 @@ FAR = ((-55.0, 458.6), (-100.3, 485.6))
 def build(g, city):
     yard = Point(TURNTABLE).buffer(27, quad_segs=12).union(LineString([ENGINE[0], ENGINE[1]]).buffer(6)).union(LineString(SILOS).buffer(8))
     yard = yard.difference(Point(TURNTABLE).buffer(RADIUS, quad_segs=12)).difference(city.structures).difference(city.asphalt.buffer(4.9))
-    g.surface("brick", yard.simplify(0.05), 0.036, 5)
+    g.surface("brick", yard.simplify(0.05), 0.036, 3)
     # the broad concrete walk around the trains. the survey has only its middle.
     ring = max((LineString(p) for p in city.data["paths"] if Point(TURNTABLE).distance(LineString(p)) < 60), key=lambda line: line.length)
     walk = ring.buffer(3.1, quad_segs=3).difference(yard).difference(city.structures).difference(city.asphalt.buffer(4.9))

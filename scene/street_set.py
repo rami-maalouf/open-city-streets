@@ -40,20 +40,25 @@ KERB = {"hydrant": 0.75, "rack": 0.85, "bike": 0.85, "bin": 0.85, "newsbox": 0.8
 
 
 def run_offs(city):
-    """the ground that a racing car may need outside of a bend. the router of the game finds the courses."""
+    """the ground that a racing car may need outside of a bend, as a tree. the router of the game finds the courses."""
     found = subprocess.run(
         ["bun", city.checkout / "scene/run-offs.mjs", city.town],
         input=json.dumps(city.streets()), stdout=subprocess.PIPE, text=True, check=True,
     )  # fmt: skip
     # the game counts to the west, and this map to the east.
-    return [LineString([(x, -z) for x, z in way]).buffer(reach, single_sided=True) for way, reach in json.loads(found.stdout)]
+    return STRtree([LineString([(x, -z) for x, z in way]).buffer(reach, single_sided=True) for way, reach in json.loads(found.stdout)])
+
+
+def runs_wide(run_offs, p, room):
+    """whether a car that runs wide would meet a thing here."""
+    return run_offs.query(points(p), predicate="dwithin", distance=room).size > 0
 
 
 class Pavement:
     """the kerbs of a map, and what stands beside them already."""
 
-    def __init__(self, city):
-        self.city = city
+    def __init__(self, city, run_offs):
+        self.city, self.run_offs = city, run_offs
         lines = [np.asarray(ring.coords) for part in city.parts(city.asphalt) for ring in (part.exterior, *part.interiors)]
         self.a = np.concatenate([line[:-1] for line in lines])
         self.b = np.concatenate([line[1:] for line in lines])
@@ -61,7 +66,6 @@ class Pavement:
         self.a, self.b = self.a[keep], self.b[keep]
         self.kerbs = STRtree(linestrings(np.stack([self.a, self.b], 1)))
         self.crossings = STRtree([zebra(*stripe) for stripe in stripes()])
-        self.run_offs = STRtree(run_offs(city))
         self.taken = defaultdict(list)
         self.fences = STRtree([])
         for shape in (city.walk, city.asphalt, city.structures):
@@ -116,7 +120,7 @@ class Pavement:
             return None
         for spot in body:
             self.take(*spot, room)
-        if self.run_offs.query(points(x, y), predicate="dwithin", distance=max(long, room)).size:
+        if runs_wide(self.run_offs, (x, y), max(long, room)):
             return False
         self.city.prop(kind, (x, y), angle)
         for a, o, r in SOLID.get(kind, ()):
@@ -168,6 +172,8 @@ def raise_flags(pavement, spots, own, rng):
         # not in a house, in the road or on the way of the people.
         if far < 0.4 or WALK[0] - 0.2 < far < WALK[1] + 0.2 or not pavement.clear(*p, 0.15, 0.1) or pavement.city.structures.dwithin(points(p), 0.4):
             continue
+        if runs_wide(pavement.run_offs, p, 0.15):
+            continue
         pavement.city.prop("lamp", tuple(p), 0, look="flag", sign="nations" if row.sum() > 9 else rng.choice(own))
         pavement.take(*p, 0.15)
 
@@ -181,7 +187,7 @@ def vents(pavement, wants, rng):
             for step in (0, 3, -3, 6, -6):
                 p, _ = pavement.city.pose(line, min(max(0, s + step), line.length), rng.choice((1, -1)) * (width / 2 + 0.78))
                 _, out, away = pavement.kerb([p])
-                if 0.6 < away[0] < 1 and pavement.free(*p, 0.42):
+                if 0.6 < away[0] < 1 and pavement.free(*p, 0.42) and not runs_wide(pavement.run_offs, p, 0.42):
                     pavement.city.prop("lamp", tuple(p), math.atan2(out[0][1], out[0][0]), look="stack")
                     pavement.take(*p, 0.42)
                     break
@@ -277,9 +283,9 @@ def zebra(pose, width):
     return LineString([(x - dx, y - dy), (x + dx, y + dy)])
 
 
-def dress(city):
+def dress(city, run_offs):
     before, rng = len(city.props), random.Random(416)
-    pavement = Pavement(city)
+    pavement = Pavement(city, run_offs)
     raise_lines(pavement)
     styles = tomllib.loads((city.tables / "styles.toml").read_text())
     surveyed(pavement, city.tables, styles, rng)
