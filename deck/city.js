@@ -163,6 +163,13 @@ function mount(world) {
   // a free drive or flight through time. it steps aside while the player does something else, and comes back
   // after that. yearHeld is the year that somebody has chosen, or nought while the speed decides.
   let roaming = false, yearHeld = 0, journeyNow = null, aloft = false;
+  // what stands along the streets around an eye. a boat and the tower call it too.
+  function furnish(eye) {
+    barriers.follow(eye);
+    wires.follow(eye);
+    steam?.follow(eye);
+    flags.follow(eye);
+  }
   function followTime() {
     const free = roaming && past && pose && !boat && !transit.active && !pose.room && (flight ? !film.active && !inbound?.watching :
       !pose.carriageway && !races.closedRoad && !races.replay.active && el(".timing").hidden && el(".event-result").hidden);
@@ -535,11 +542,8 @@ function mount(world) {
     if (laying(eye.x, eye.z)) schedule();
     if (trees.follow(camera, dt, { kind: conditions.kind, wind })) renderer.shadowMap.needsUpdate = true;
     parking.follow(camera);
-    barriers.follow(camera.position);
     const flying = props.update(driver, dt, camera);
-    wires.follow(camera.position);
-    steam?.follow(camera.position);
-    flags.follow(camera.position);
+    furnish(camera.position);
     // no car goes by on a walk, in a house or on a road in the air.
     const parted = eye.walking || eye.spectating || eye.carriageway || eye.roadY > 0.3;
     const blowing = !flight && litter.update({ x: eye.x, z: eye.z, speed: eye.speed, car: parted ? null : eye }, fleet, dt, driver.room);
@@ -1334,7 +1338,7 @@ function mount(world) {
             airfield: (...all) => airfield?.(...all),
             airTraffic: (p, dt) => airTraffic(p, dt, liveAir(p, dt, conditions.planes)),
             transit, walkers,
-            city, held, warmup, trees, parking, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
+            city, held, warmup, trees, parking, furnish, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
           clock.close();

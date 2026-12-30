@@ -68,5 +68,8 @@ export function tramStops(lines) {
   geometry.setAttribute("position", new T.Float32BufferAttribute([...bars, ...signs], 3));
   geometry.setAttribute("color", new T.Float32BufferAttribute(colours, 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute([...Array(count).fill([60 / 128, 1 - 106 / 288]).flat(), ...uv], 2));
-  return new T.Mesh(geometry, new T.MeshBasicMaterial({ map: paint, vertexColors: true, side: T.DoubleSide }));
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ map: paint, vertexColors: true, side: T.DoubleSide }));
+  // deck/past.js takes it away with the other things of today.
+  mesh.name = "TTC stops";
+  return mesh;
 }

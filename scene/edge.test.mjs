@@ -67,8 +67,10 @@ test("leaves whirl behind a car and come to rest, and nothing else moves", () =>
   const before = places();
   expect(before.length).toBeGreaterThan(30);
   // a parked car moves nothing, and a fast one passes along the trees.
-  const car = { x: -10, z: 0.2, y: 0, dx: 1, dz: 0, speed: 0 };
+  const car = { x: -10, z: 0.2, dx: 1, dz: 0, speed: 0 };
   expect(litter.update(own, [car], 1 / 60)).toBeFalse();
+  // a car on a road in the air drives over them.
+  for (let i = 0; i < 60; i++) expect(litter.update(own, [{ ...car, x: i, speed: 14, roadY: 8 }], 1 / 60)).toBeFalse();
   car.speed = 14;
   let high = 0, moving = false;
   for (let i = 0; i < 400; i++) {

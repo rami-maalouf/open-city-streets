@@ -47,10 +47,12 @@ export function blow(dt, live, sky) {
   else wanted.set(1.8, 0.7);
   // gusts of a storm are far stronger than the mean that a weather station reports.
   const speed = Math.max(sky === "rain" ? 9 : sky === "snow" ? 4 : 1.6, wanted.length());
-  wanted.normalize().multiplyScalar((speed / 8) * (still.matches ? 0.25 : 1));
+  // for who wants less motion the air is weak, and everything in it takes its time.
+  const calm = still.matches ? 0.25 : 1;
+  wanted.normalize().multiplyScalar((speed / 8) * calm);
   const { breeze, drift, flutter } = wind;
   breeze.value.lerp(wanted, 1 - Math.exp(-dt / 2));
   drift.value.addScaledVector(breeze.value, 11 * dt);
   drift.value.set(drift.value.x % lap, drift.value.y % lap);
-  flutter.value = (flutter.value + dt * (0.8 + 0.5 * breeze.value.length())) % day;
+  flutter.value = (flutter.value + dt * calm * (0.8 + 0.5 * breeze.value.length())) % day;
 }

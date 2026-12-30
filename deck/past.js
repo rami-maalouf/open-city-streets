@@ -52,7 +52,7 @@ async function develop({ file, edge: [x, y, w, h], ...print }, signal) {
 // what stands in the streets of today and leaves them: from which year on it is gone, and when it is
 // whole again.
 const leaving = [
-  [/^(street-|lamp-|barriers|wires|flags)/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars)$/, 1986, 1993],
+  [/^(street-|lamp-|barriers|wires|flags|TTC stops)/, 1946, 1960], [/^TTC subway entrances$/, 1950, 1954], [/^(traffic|parked-cars)$/, 1986, 1993],
 ];
 const depth = 14;
 const below = (gone, whole, now) => depth * (1 - smooth(gone, whole, now));

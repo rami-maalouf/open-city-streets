@@ -22,7 +22,7 @@ function stageOf(renderer) {
 
 export function embark(kind, controls) {
   const { world, view, scene, camera, renderer, picture, airfield, airTraffic, lighting, weather, conditions,
-    city, held, warmup, trees, parking, sound, focus, transit, walkers } = controls;
+    city, held, warmup, trees, parking, furnish, sound, focus, transit, walkers } = controls;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)"), touch = matchMedia("(pointer: coarse)").matches;
   const p = arrive();
   const floor = createLedge(), gear = createGear(), { stage, player } = stageOf(renderer);
@@ -189,6 +189,7 @@ export function embark(kind, controls) {
       city.follow({ ...aloft, open: true });
       trees.follow(camera, dt, conditions);
       parking.follow(camera);
+      furnish(camera.position);
 
       // one name at a time, and not while the hands are busy with the rope.
       if ((blink -= dt) < 0) {

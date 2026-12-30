@@ -204,7 +204,8 @@ export function scatterLitter(parent, life, ways, height, texture = canvasMap) {
         const way = sign(own.speed);
         if (own.car && abs(own.speed) > 3)
           cars.push({ x: own.car.carX, z: own.car.carZ, dx: sin(own.car.carHeading) * way, dz: -cos(own.car.carHeading) * way, speed: abs(own.speed) });
-        for (const c of fleet) if (c.speed > 3 && c.y < 1 && hypot(c.x - own.x, c.z - own.z) < reach) cars.push(c);
+        // only a car on a road in the air says how high it is.
+        for (const c of fleet) if (c.speed > 3 && !(c.roadY > 1) && hypot(c.x - own.x, c.z - own.z) < reach) cars.push(c);
       }
       stirred = false;
       clock += dt;
