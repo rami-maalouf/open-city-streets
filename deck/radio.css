@@ -343,10 +343,13 @@
 @media (pointer: coarse) and (min-height: 521px) {
   .road-view .car-radio .fm-panel,
   .road-view:has(.timing:not([hidden])) .fm-panel {
-    bottom: clamp(100px, 100vh - 535px, 174px);
+    bottom: clamp(100px, 100vh - 535px, 235px);
+  }
+  .road-view:has(.fm-panel:not([hidden])) .vehicle-choice {
+    visibility: hidden;
   }
 }
-@media (pointer: coarse) and (max-height: 704px) and (max-width: 920px) {
+@media (pointer: coarse) and (max-height: 770px) and (max-width: 920px) {
   [data-testid="world"]:has(.fm-panel:not([hidden])) :is([data-testid="dashboard"], .tach) {
     visibility: hidden;
   }

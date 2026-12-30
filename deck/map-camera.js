@@ -1,7 +1,7 @@
 // map space is north up. local x increases southward and z westward.
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-export function mapCamera(bounds, repaint) {
+export function mapCamera(bounds, repaint, { contain = false } = {}) {
   const [north, east, south, west] = bounds;
   let w = 1,
     h = 1,
@@ -9,11 +9,16 @@ export function mapCamera(bounds, repaint) {
     z = 0,
     scale = 1,
     revision = 0;
-  const fitScale = ([n, e, s, wz]) => Math.min((w - 20) / (wz - e), (h - 20) / (s - n));
+  const fitScale = ([n, e, s, wz]) => Math.min(Math.max(1, w - 20) / (wz - e), Math.max(1, h - 20) / (s - n));
+  // keep the whole region in frame at minimum zoom, even after an off-centre pinch.
+  function axis(value, low, high, size) {
+    const margin = contain ? Math.min((high - low) / 2, Math.max(0, size - 20) / (2 * scale)) : 0;
+    return clamp(value, low + margin, high - margin);
+  }
   function center(u, v, s) {
-    x = clamp(u, north, south);
-    z = clamp(v, east, west);
     scale = clamp(s, fitScale(bounds), 3);
+    x = axis(u, north, south, h);
+    z = axis(v, east, west, w);
     revision++;
     repaint();
   }
@@ -58,9 +63,11 @@ export function mapCamera(bounds, repaint) {
     Y: (p) => h / 2 + (p - x) * scale,
     resize(width, height) {
       if (!width || !height || (w === width && h === height)) return;
+      const fitted = contain && scale === fitScale(bounds);
       w = width;
       h = height;
-      center(x, z, scale);
+      if (fitted) fit();
+      else center(x, z, scale);
     },
   };
 }

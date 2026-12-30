@@ -48,6 +48,24 @@ test("the picture knows how each of the five sections moves through a curve", ()
   moving.count = 0;
 });
 
+test("the Flexity pantograph rides on the second section with its elbow towards the cab", () => {
+  const batches = buildStreetcarBody();
+  const { position, joint } = batches[0].attributes;
+  const sections = new Set(), mount = [], elbow = [], bars = [];
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y <= 3.7) continue;
+    sections.add(joint.getX(i) + joint.getY(i));
+    const part = y < 4 ? mount : y < 5 ? elbow : bars;
+    part.push(position.getZ(i));
+  }
+  expect(sections).toEqual(new Set([1]));
+  for (const part of [mount, elbow, bars]) expect(part.length).toBeGreaterThan(0);
+  // forward is -z, so even the back of the elbow must be ahead of both ends.
+  expect(Math.max(...elbow)).toBeLessThan(Math.min(...mount, ...bars));
+  for (const g of batches) g.dispose();
+});
+
 test("Flexity door leaves stay on the right, and the pantograph reaches the wire", () => {
   const batches = buildStreetcarBody();
   expect(batches).toHaveLength(3);

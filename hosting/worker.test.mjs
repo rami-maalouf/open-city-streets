@@ -1,5 +1,7 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, setSystemTime, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { betterAuth } from "better-auth";
+import { accountOptions } from "./auth-config.js";
 import { session } from "./session.js";
 
 // exercise the sign-in page and worker without requiring a staged game.
@@ -18,7 +20,11 @@ const { default: worker } = await import("./worker.js");
 const origin = "https://example.test";
 const env = {
   SESSION_KEY: "test".repeat(12),
-  ASSETS: { fetch: async url => new Response(url.pathname) },
+  ACTIVITY: { limit: async () => ({ success: true }) },
+  ASSETS: { async fetch({ pathname }) {
+    const game = /^\/(play|worlds\/[a-z-]+)\/index\.html$/.test(pathname);
+    return new Response(game ? '<meta charset="utf-8">' + pathname : pathname);
+  } },
 };
 
 function visit(path, cookie = "") {
@@ -33,15 +39,41 @@ test("count play links on both homepages without counting account redirects or m
   const state = { ...env, PLAYERS: { prepare: () => ({ bind: (...args) => ({ run: () => keys.push(args) }) }) } };
   const pending = [];
   const ctx = { waitUntil(promise) { pending.push(promise); } };
-  const headers = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", Referer: origin + "/" };
+  const headers = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "same-origin", Referer: origin + "/" };
   for (const [site, paths] of [[hub, ["/", "/beirut", "/toronto", "/account", "/unknown"]],
     [worker, ["/", "/play/?start=union", "/play/?online=1", "/account/?next=%2Fplay%2F", "/controller/"]]]) {
     for (const path of paths) await site.fetch(new Request(origin + path, { headers }), state, ctx);
   }
   await Promise.all(pending);
   expect(keys).toEqual([
-    ["hub", "XX", "other"], ["hub_select", "beirut", "XX"], ["hub_select", "toronto", "XX"],
-    ["toronto", "XX", "other"], ["toronto_select", "toronto", "XX"],
+    ["hub", "XX", "internal"], ["hub_select", "beirut", "XX"], ["hub_select", "toronto", "XX"],
+    ["toronto", "XX", "internal"], ["toronto_select", "toronto", "XX"],
+  ]);
+});
+
+test("every city counts the people who open it from outside, by its own address or a link of the hub", async () => {
+  const rows = [], pending = [];
+  const state = { ...env, PLAYERS: { prepare: () => ({ bind: (...keys) => ({ run: async () => rows.push(keys.join(" ")) }) }) } };
+  const ctx = { waitUntil: task => pending.push(task) };
+  const open = (path, site, Referer) => worker.fetch(new Request(origin + path, { headers: {
+    "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Sec-Fetch-Site": site, ...Referer && { Referer },
+  } }), state, ctx);
+  const cities = [["/play/", "toronto"], ...["new-york", "san-francisco", "dubai", "beirut", "calgary"].map(slug => ["/worlds/" + slug + "/", slug])];
+  for (const [path] of cities) {
+    await open(path, "cross-site", "https://t.co/private");
+    await open("/account/?next=" + encodeURIComponent(path), "none");
+    await open(path + "?online=0", "cross-site");
+    // the hub counts a click on its own homepage. the rest are steps inside the site.
+    await open("/account/?next=" + encodeURIComponent(path), "cross-site");
+    await open(path + "?online=0", "same-origin", origin + path);
+    await open("/account/?next=" + encodeURIComponent(path) + "&signin=1", "same-origin", origin + path);
+  }
+  await open("/play/?start=union", "cross-site", "https://www.linkedin.com/");
+  for (const path of ["/account/", "/account/?next=%2Frace%2F", "/account/?next=%2Fcities%2F", "/account/?next=%2Funknown%2F", "/controller/"])
+    await open(path, "none");
+  await Promise.all(pending);
+  expect(rows).toEqual([
+    ...cities.flatMap(([, city]) => [city + " XX x", city + " XX direct", city + " XX direct"]), "toronto XX linkedin",
   ]);
 });
 
@@ -60,7 +92,7 @@ test("account screens stay private and use only first-party scripts", async () =
   }
 });
 
-test("sign-in remembers each map start without preselecting a mode", async () => {
+test("guests can choose a mode at each map start and sign in for multiplayer", async () => {
   for (const scene of [
     "flight", "yonge", "union", "drift", "bitondos", "sumaq", "uoft", "tmu", "lake-devo",
     "allan-gardens", "queens-park", "berczy", "harbourfront", "hto", "front", "st-george", "city-hall", "kensington",
@@ -69,11 +101,35 @@ test("sign-in remembers each map start without preselecting a mode", async () =>
     const redirect = await visit("/play?start=" + scene);
     expect(redirect.status).toBe(308);
     expect(redirect.headers.get("Location")).toBe(origin + next);
-    for (const query of ["", "&online=0", "&online=1"]) {
-      const response = await visit(next + query);
+    for (const path of [next, "/account/?next=" + encodeURIComponent(next)]) {
+      const response = await visit(path);
       expect(response.headers.has("Set-Cookie")).toBe(false);
-      expect(await entry(response)).toEqual({ next, player: null, email: false, google: false });
+      const choice = await entry(response);
+      expect(choice).toMatchObject({ guest: true, next, player: null, soloOnly: true });
+      expect(choice.spawns.some(spot => spot.path === next)).toBe(true);
+      expect(choice.edition).toBeUndefined();
+      expect(choice.memberSince).toBeUndefined();
     }
+    expect(await entry(await visit(next + "&online=1"))).toEqual({ next, player: null, email: false, google: false });
+  }
+});
+
+test("only city choices offer guest play, including the hub's fixed city destinations", async () => {
+  for (const path of ["/play/", "/account/?next=%2Fplay%2F"]) {
+    const response = await worker.fetch(new Request(origin + path), {
+      ...env, DISTRICTS: { getByName: () => ({ available: async () => true }) },
+    });
+    expect(await entry(response)).toMatchObject({ guest: true, next: "/play/", player: null, soloOnly: false });
+  }
+  for (const path of [
+    "/account/", "/account", "/account/?next=%2Fcities%2F", "/account/?next=%2Frace%2F",
+    "/account/?next=%2Fcontroller%2F", "/controller/", "/play/?online=1", "/account/?next=%2Fbad%2F",
+    "/account/?next=%2Fplay%2F&signin=1", "/account/?next=%2Fworlds%2Fdubai%2F&signin=1",
+  ]) {
+    const login = await entry(await visit(path));
+    expect(login.player).toBeNull();
+    expect(login.guest).toBeUndefined();
+    expect(login.spawns).toBeUndefined();
   }
 });
 
@@ -90,13 +146,17 @@ test("unknown redirects cannot become sign-in return destinations", async () => 
   expect((await entry(await visit("/play/?start=invalid"))).next).toBe("/play/");
 });
 
-test("regional games require sign-in and never expose their source or another city as a redirect", async () => {
+test("regional games offer guest play and never expose their source or another city as a redirect", async () => {
   for (const city of ["new-york", "san-francisco", "beirut", "dubai", "calgary"]) {
     const next = "/worlds/" + city + "/";
     expect((await visit(next.slice(0, -1))).headers.get("Location")).toBe(origin + next);
-    for (const path of [next, next + "?online=1", "/account/?next=" + encodeURIComponent(next)]) {
-      expect(await entry(await visit(path))).toMatchObject({ player: null, next });
+    for (const path of [next, "/account/?next=" + encodeURIComponent(next)]) {
+      const choice = await entry(await visit(path));
+      expect(choice).toMatchObject({ guest: true, player: null, next });
+      expect(choice.city).toBeTruthy();
+      expect(choice.subscribed).toBeUndefined();
     }
+    expect((await entry(await visit(next + "?online=1"))).guest).toBeUndefined();
     expect((await visit(next + "index.html")).status).toBe(404);
     for (const file of ["app.wasm", "deck/city/index.json", "deck/city/0_0.base.0123456789ab.bin", "flights"]) {
       expect((await visit(next + file)).status).toBe(403);
@@ -106,6 +166,121 @@ test("regional games require sign-in and never expose their source or another ci
   for (const next of ["/worlds/london/", "/worlds/dubai/?online=1", "/worlds/new-york/app.wasm"]) {
     expect((await entry(await visit("/account/?next=" + encodeURIComponent(next)))).next).toBe("/play/");
   }
+});
+
+test("a solo launch grants just the game files, even when streaming scenery later in the drive", async () => {
+  const games = ["/play/?start=union&online=0", ...["dubai", "new-york", "beirut", "san-francisco", "calgary"]
+    .map(city => "/worlds/" + city + "/?online=0")];
+  for (const path of games) {
+    const response = await visit(path);
+    const html = await response.text();
+    expect(html).toContain('<meta name="six-guest" content="1">');
+    expect(html).toContain('<script src="/play-time.js" defer></script>');
+    expect(html).not.toMatch(/six-driver-number|world-ready\.js/);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const grant = response.headers.get("set-cookie");
+    expect(grant).toStartWith("__Host-6ix-solo=");
+    const cookie = grant.split(";")[0];
+    const base = path.startsWith("/play/") ? "/" : path.split("?")[0];
+    expect((await visit(base + "app.wasm", cookie)).status).toBe(200);
+    const later = Date.now() + 11 * 60_000;
+    try {
+      setSystemTime(later);
+      expect((await visit(base + "deck/city/index.json", cookie)).status).toBe(200);
+      expect((await visit("/deck/car.glb", cookie)).headers.get("Location")).toBe(canonical);
+      const shared = await worker.fetch(new Request(origin + canonical, { method: "HEAD", headers: { Cookie: cookie } }), env);
+      expect(shared.status).toBe(200);
+      setSystemTime(later + 24 * 3600_000);
+      expect((await visit(base + "app.wasm", cookie)).status).toBe(403);
+    } finally {
+      setSystemTime();
+    }
+  }
+});
+
+test("a solo grant cannot authorize account actions, multiplayer, phone pairing or driver activity", async () => {
+  const cookie = (await visit("/play/?online=0")).headers.get("set-cookie").split(";")[0];
+  const request = (path, headers, body) => worker.fetch(new Request(origin + path, {
+    headers: { Cookie: cookie, Origin: origin, ...headers }, method: body ? "POST" : "GET", body,
+  }), env);
+  for (const path of ["/online.js", "/online.css", "/voice.js", "/controller/controller.js", "/world-ready.js"]) {
+    expect((await visit(path, cookie)).status).toBe(403);
+  }
+  const identity = await visit("/api/driver", cookie);
+  expect(identity.status).toBe(401);
+  expect(identity.headers.get("cache-control")).toContain("no-store");
+  expect((await entry(await visit("/play/?online=1", cookie))).guest).toBeUndefined();
+  expect((await request("/drive", { Upgrade: "websocket" })).status).toBe(401);
+  for (const path of ["/host", "/phone"]) expect((await request(path, { Upgrade: "websocket" })).status).toBe(403);
+  expect((await request("/api/world-ready", { "Content-Type": "text/plain", "Content-Length": "6" }, "/play/")).status).toBe(401);
+  // the script that counts the minutes belongs to every game, and only a game has it.
+  expect((await visit("/play-time.js", cookie)).status).toBe(200);
+  expect((await visit("/play-time.js")).status).toBe(403);
+  for (const [path, data] of [["/api/username/claim", { username: "Bay" }],
+    ["/api/multiplayer-notifications", { city: "dubai", subscribed: true }]]) {
+    const body = JSON.stringify(data);
+    expect((await request(path, { "Content-Type": "application/json", "Content-Length": String(body.length) }, body)).status).toBe(401);
+  }
+});
+
+test("the driver check and game launches reflect the verified login even after guest play", async () => {
+  using db = new Database(":memory:");
+  for (const name of ["0001_better_auth", "0002_players", "0003_driver_profiles"]) {
+    db.exec(await Bun.file(import.meta.dir + "/migrations/" + name + ".sql").text());
+  }
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    const statement = prepare(sql);
+    statement.bind = (...args) => ({ first: () => statement.get(...args), run: () => statement.run(...args) });
+    return statement;
+  };
+  let otp;
+  const bindings = {
+    ...env, ACCOUNT_ORIGIN: origin, PLAYERS: db, DRIVES: {}, BETTER_AUTH_SECRET: crypto.randomUUID(),
+    DISTRICTS: { getByName: () => ({ available: async () => true }) },
+    LOGIN_MAIL: "cloudflare", EMAIL: { async send({ text }) { otp = text.match(/Your code is (\d{6})/)[1]; } },
+  };
+  const auth = betterAuth(accountOptions(bindings, origin));
+  const email = "driver@example.invalid";
+  await auth.api.sendVerificationOTP({ body: { email, type: "sign-in" } });
+  const login = await auth.api.signInEmailOTP({ body: { email, otp }, asResponse: true });
+  const guest = await visit("/play/?online=0");
+  const cookies = [guest, login].flatMap(r => r.headers.getSetCookie().map(c => c.split(";")[0]));
+  const get = path => worker.fetch(new Request(origin + path, { headers: { Cookie: cookies.join("; ") } }), bindings);
+  db.exec(await Bun.file(import.meta.dir + "/migrations/0012_play_activity.sql").text());
+  async function played(text) {
+    const pending = [];
+    const response = await worker.fetch(new Request(origin + "/api/activity", { method: "POST", body: text, headers: {
+      Cookie: cookies.join("; "), Origin: origin, "Content-Type": "text/plain", "Content-Length": String(text.length),
+    } }), bindings, { waitUntil: task => pending.push(task) });
+    expect(response.status).toBe(204);
+    await Promise.all(pending);
+    return db.query("SELECT player, SUM(total) AS n FROM play_activity WHERE game || minutes = ? GROUP BY player")
+      .all(text.replace("/play/ ", "toronto").replace(/^\/worlds\/([a-z-]+)\/ /, "$1"));
+  }
+  // before the first game page there is no play grant, only the login and an older guest grant.
+  expect(await played("/worlds/dubai/ 0")).toEqual([{ player: "member", n: 1 }]);
+  const driver = await get("/api/driver");
+  expect(driver.headers.get("cache-control")).toContain("no-store");
+  expect(await driver.json()).toEqual({ number: 1 });
+  expect((await get("/api/driver?number=1")).status).toBe(403);
+  const foreign = new Request(origin + "/api/driver", { headers: { Cookie: cookies.join("; "), Origin: "https://other.example" } });
+  expect((await worker.fetch(foreign, bindings)).status).toBe(403);
+  for (const path of ["/play/?online=0", "/play/?online=1", "/worlds/beirut/?online=0"]) {
+    const response = await get(path);
+    const html = await response.text();
+    expect(html).toContain('<meta name="six-driver-number" content="1">');
+    expect(html).toContain("/world-ready.js");
+    expect(html).toContain("/play-time.js");
+    expect(html).not.toContain("six-guest");
+    expect(response.headers.get("set-cookie")).toStartWith("__Host-6ix-play=verified.");
+    if (path === "/play/?online=0") cookies.push(response.headers.get("set-cookie").split(";")[0]);
+  }
+  expect(await played("/play/ 10")).toEqual([{ player: "member", n: 1 }]);
+  db.run("DELETE FROM session");
+  expect((await get("/api/driver")).status).toBe(401);
+  expect(await (await get("/play/?online=0")).text()).toContain("six-guest");
+  expect((await entry(await get("/play/?online=1"))).player).toBeNull();
 });
 
 test("protect shared redirects, canonical keys and scenery with the same play grant", async () => {
@@ -151,7 +326,44 @@ test("only a signed-in game launch can record a city start", async () => {
   expect((await post("/play/")).status).toBe(401);
 });
 
-test("the old signup and guest cookie cannot launch a game or grant asset access", async () => {
+test("a game reports its start and fixed steps on screen, and a counter never stands in the way", async () => {
+  const cookie = (await visit("/play/?online=0")).headers.get("set-cookie").split(";")[0];
+  const rows = [], pending = [];
+  const counted = { ...env, PLAYERS: { prepare: () => ({ bind: (...keys) => ({ run: async () => rows.push(keys) }) }) } };
+  const post = (body, { headers, path = "/api/activity", bindings = counted } = {}) =>
+    worker.fetch(new Request(origin + path, { method: "POST", body, headers: {
+      Origin: origin, Cookie: cookie, "Content-Type": "text/plain", "Content-Length": String(body.length), ...headers,
+    } }), bindings, { waitUntil: task => pending.push(task) });
+  for (const body of ["/play/ 0", "/worlds/new-york/ 5"]) {
+    const response = await post(body);
+    expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+  }
+  for (const body of ["/play/", "/play/ ", "/play/ 3", "/play/ 0 7", "/play/ 1e0", "/unknown/ 0", "/controller/ 0"])
+    expect((await post(body)).status).toBe(400);
+  expect((await post("/play/ 0", { headers: { Origin: "https://other.example" } })).status).toBe(403);
+  expect((await post("/play/ 0", { headers: { "Content-Type": "application/json" } })).status).toBe(403);
+  expect((await post("/play/ 0", { path: "/api/activity?a=1" })).status).toBe(403);
+  expect((await post("/play/ " + "0".repeat(100))).status).toBe(403);
+  expect((await post("/play/ 0", { headers: { Cookie: "" } })).status).toBe(401);
+  for (const header of ["Sec-GPC", "DNT"]) expect((await post("/play/ 0", { headers: { [header]: "1" } })).status).toBe(204);
+  const busy = { ...counted, ACTIVITY: { limit: async ({ key }) => ({ success: key !== "192.0.2.1" }) } };
+  expect((await post("/play/ 0", { bindings: busy, headers: { "CF-Connecting-IP": "192.0.2.1" } })).status).toBe(429);
+  await Promise.all(pending);
+  expect(rows).toEqual([["toronto", "guest", 0, "XX"], ["new-york", "guest", 5, "XX"]]);
+  // a page that is open while the site changes still gets its answer when the new table is not there.
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    const broken = { ...env, PLAYERS: { prepare() { throw Error("no such table"); } } };
+    expect((await post("/play/ 0", { bindings: broken })).status).toBe(204);
+    await Promise.all(pending);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test("the old signup and guest cookie cannot grant asset access or join multiplayer", async () => {
   const form = new URLSearchParams({ email: "test@example.invalid", next: "/play/" });
   const result = await worker.fetch(new Request(origin + "/signup", {
     method: "POST", body: form, headers: { Origin: origin, "Content-Length": String(form.toString().length) },
@@ -160,7 +372,7 @@ test("the old signup and guest cookie cannot launch a game or grant asset access
   expect(result.headers.has("set-cookie")).toBe(false);
   const auth = await session(new Request(origin), env);
   const cookie = (await auth.issue("play", "guest", 600)).split(";")[0];
-  for (const path of ["/play/", "/play/?online=1", "/play/?online=0", "/account/?online=1"]) {
+  for (const path of ["/play/", "/play/?online=1", "/account/?online=1"]) {
     expect((await entry(await visit(path, cookie))).player).toBeNull();
   }
   for (const path of ["/app.wasm", "/online.js", "/voice.js", "/flights"]) expect((await visit(path, cookie)).status).toBe(403);
@@ -172,12 +384,12 @@ test("the old signup and guest cookie cannot launch a game or grant asset access
   expect((await visit("/drive", cookie)).status).toBe(403);
 });
 
-test("a phone claim grants only the controller, never the game or host socket", async () => {
+test("a phone claim grants only the controller, never driver privileges or a host socket", async () => {
   const auth = await session(new Request(origin), env);
   const qr = (await auth.issue("qr", "q".repeat(32), 120)).split(";")[0];
   expect(await (await visit("/controller/?claimed=1", qr)).text()).toBe("/controller/index.html");
   expect((await visit("/controller/controller.js", qr)).status).toBe(200);
-  expect((await entry(await visit("/play/?online=0", qr))).player).toBeNull();
+  expect((await entry(await visit("/play/?online=1", qr))).player).toBeNull();
   expect((await visit("/app.wasm", qr)).status).toBe(403);
   const host = new Request(origin + "/host", { headers: { Origin: origin, Cookie: qr, Upgrade: "websocket" } });
   expect((await worker.fetch(host, env)).status).toBe(403);

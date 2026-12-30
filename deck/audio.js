@@ -1,5 +1,5 @@
 import { audioSettings, createRadio } from "./radio.js";
-import { streetAudio } from "./street-audio.js";
+import { playReply, streetAudio } from "./street-audio.js";
 import { airframeAudio } from "./airframe-audio.js";
 import { flightMix } from "./flight-audio.js";
 import { wheelAudio } from "./wheel-audio.js";
@@ -515,6 +515,11 @@ export function createAudio(button, signal) {
     reversing,
     rail,
     street,
+    speak(clip, delay) {
+      if (!settings.enabled || !settings.effects || paused || document.hidden) return;
+      activate();
+      if (audio) return playReply(audio, output, clip, delay);
+    },
     wheels,
     parts,
     // look says what the walker stands on.

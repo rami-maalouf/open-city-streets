@@ -202,7 +202,7 @@ function driverIdentity(player, draft, callbackURL, edition, memberSince) {
   else remember("");
 }
 
-function startingPoints({ next, spawns }) {
+function startingPoints({ next, spawns, guest }) {
   const picker = el("start-picker");
   const trigger = el("spawn");
   const list = el("start-list");
@@ -210,6 +210,7 @@ function startingPoints({ next, spawns }) {
     const target = path + (path.includes("?") ? "&" : "?") + "online=";
     el("drive").href = target + "0";
     el("join").href = target + "1";
+    if (guest) el("guest-signin").href = "/account/?next=" + encodeURIComponent(path) + "&signin=1";
     if (!spawns) return;
     const spot = spawns.find(s => s.path === path);
     el("spawn-title").textContent = spot.title;
@@ -256,10 +257,12 @@ function regionalLaunch({ city, next, player, subscribed }) {
   el("identity").hidden = true;
   el("destination").hidden = false;
   el("city-name").textContent = city;
-  el("city-driver").textContent = player.username || player.name;
+  el("city-driver").parentElement.hidden = !player;
+  if (player) el("city-driver").textContent = player.username || player.name;
   el("drive").href = next + "?online=0";
   el("drive").querySelector("small").textContent = "Drive or fly around " + city;
   el("join").hidden = true;
+  if (!player) return;
   el("multiplayer-alert").hidden = false;
 
   const button = el("notify");
@@ -348,7 +351,7 @@ function account(state) {
     document.querySelector(".entry").setAttribute("aria-label", "Open City Streets");
     document.querySelector("h1 img").hidden = true;
     el("city-brand").hidden = false;
-    el("heading").textContent = state.city ? "Play " + state.city + " solo" : "Sign in to your account";
+    el("heading").textContent = "Sign in to your account";
     el("world-detail").hidden = false;
     if (racing) {
       document.title = "Exact Racing | Open City Streets";
@@ -358,7 +361,20 @@ function account(state) {
       el("world-detail").textContent = "Use your Open City Streets account or create one here. Your driver number and username work in every city and on the track.";
     }
   }
+  if (state.guest) {
+    if (!state.city) document.title = "Choose how to play | The 6ix";
+    el("member").hidden = false;
+    el("identity").hidden = el("signout").hidden = true;
+    el("guest-save").hidden = false;
+    el("drive").querySelector("small").textContent = "No account needed";
+    el("join").querySelector("small").textContent = "Sign in to meet other drivers";
+    el("join").hidden = state.soloOnly;
+    startingPoints(state);
+    if (state.city) regionalLaunch(state);
+    return;
+  }
   if (state.player) {
+    if (window.opener) window.opener.postMessage("six-signed-in", location.origin);
     el("member").hidden = false;
     if (state.city) regionalLaunch(state);
     else {
@@ -373,11 +389,17 @@ function account(state) {
     el("signout").onclick = async () => {
       if (await request("sign-out", {}, "Couldn’t sign out. Try again.")) {
         remember("");
-        location.replace(callbackURL);
+        if ("BroadcastChannel" in window) {
+          const account = new BroadcastChannel("six-account");
+          account.postMessage("signed-out");
+          account.close();
+        }
+        location.replace(callbackURL + "&signin=1");
       }
     };
     return;
   }
+  const params = new URLSearchParams(location.search);
   if (next === "/controller/") {
     document.title = "Phone controller | The 6ix";
     el("heading").textContent = "Connect your phone";
@@ -386,6 +408,17 @@ function account(state) {
     el("heading").textContent = "Claim your username";
     el("candidate").textContent = "@" + draft;
     el("draft").hidden = false;
+  } else if ((state.city || next.startsWith("/play/")) && (params.get("online") === "1" || params.get("signin") === "1")) {
+    el("heading").textContent = params.get("online") === "1" ? "Sign in to play online" : "Sign in to save progress";
+    el("play-instead").hidden = false;
+    el("play-instead").href = next + (next.includes("?") ? "&" : "?") + "online=0";
+    if (params.get("resume") === "1" && window.opener) {
+      el("play-instead").textContent = "Return to your drive";
+      el("play-instead").onclick = event => {
+        event.preventDefault();
+        window.close();
+      };
+    }
   }
   el("login").hidden = false;
   el("providers").after(error);

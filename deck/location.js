@@ -1,4 +1,6 @@
 // the web and simulation packages use one city per build.
+import { gtaMap } from "./gta/planner.js";
+
 const pizzeria = { x: -1486, z: 1763.27, title: "Bitondo’s", facade: [-1490.28, 1754.35] };
 const stGeorge = { x: -2315.57, z: 470.03 };
 
@@ -111,6 +113,8 @@ export const place = {
   prefixes: ["CN", "YYZ", "TO", "GTA", "ON", "WST", "EAS", "TOR"],
   slogan: "YOURS TO DISCOVER",
   district: "Downtown Toronto",
+  regionMap: gtaMap,
+  openRoad: (name) => /^(Highway 4\d\d|Highway (?:7\/8|8)\b|Queen Elizabeth Way|Gardiner Expressway|Don Valley Parkway|Red Hill Valley Parkway|Conestoga Parkway)/.test(name),
   key: "toronto-drive",
   // the colour of a sign with the name of a street.
   signColor: 0x13558b,

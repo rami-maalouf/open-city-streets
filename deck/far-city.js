@@ -8,7 +8,7 @@ import { cellOf, cellSize, farTile } from "./cells.js";
 
 export function farCity(held) {
   const tiles = new Map(), side = farTile / cellSize;
-  let stand, group;
+  let stand, group, raised;
 
   function raise(tile) {
     if (!stand || tile.mesh) return;
@@ -17,6 +17,7 @@ export function farCity(held) {
     delete tile.spots;
     delete tile.codes;
     group.add(tile.mesh);
+    raised?.(tile.mesh);
     check(tile);
   }
   // a tile whose houses are all here costs nothing.
@@ -28,6 +29,10 @@ export function farCity(held) {
     show(make, parent) {
       [stand, group] = [make, parent];
       for (const tile of tiles.values()) raise(tile);
+    },
+    // call this for every mesh that comes from now on.
+    watch(heard) {
+      raised = heard;
     },
     add({ x, z }, houses) {
       const tile = { ...houses };

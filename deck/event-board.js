@@ -17,6 +17,7 @@ const symbols = {
   fragile: '<path d="M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7 5l10 5"/>',
   speed: '<path d="M3 18a10 10 0 1 1 18 0M12 15l5-7M6 13h1m5-6v1m5 5h1"/><circle cx="12" cy="15" r="2"/>',
   drift: '<path d="M3 20C2 11 23 14 10 3m0 18c-1-5 20-8 7-18" stroke-dasharray="5 3"/>',
+  time: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l-3 2M9 2h6M5 5 3 7"/>',
   shuttle: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/>',
 };
 const icon = (path) =>
@@ -107,7 +108,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   ui.className = "city-series";
   ui.innerHTML = `
  <aside class="series-panel" aria-label="City events" hidden>
-   <header><div><small>${place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">${cross}</button></header>
+  <header><div><small>${place.regionMap ? "GREATER TORONTO" : place.city.toUpperCase()}</small><h2>City events</h2></div><button type="button" class="series-close" aria-label="Close map">${cross}</button></header>
    <div class="career-line"><b></b><span></span></div><div class="career-track"><i></i></div>
    <div class="series-list"><nav><button type="button">All</button><button type="button">Races</button><button type="button">Jobs</button>${place.sights ? '<button type="button">Places</button>' : ""}</nav><div class="event-rows"></div></div>
    <div class="series-detail" hidden></div>
@@ -137,8 +138,7 @@ export function eventBoard(root, scene, state, profile, controls) {
   const facts = (c) =>
     metres(c.route.length) +
     " · " +
-    c.route.gates.length +
-    " gates · " +
+    (c.photos ? c.photos.length + " photographs · " : c.route.gates.length + " gates · ") +
     (c.type === "race"
       ? tiers[tierOf(c)].name.toUpperCase()
       : c.limit
@@ -193,6 +193,8 @@ export function eventBoard(root, scene, state, profile, controls) {
   }
   function select(c) {
     state.sight = null;
+    // only a selection moves the camera. hovering a row just previews its course.
+    state.mapTarget = c?.grid;
     const places = !c && filter === 3;
     el("header h2").textContent = places ? "Places" : "City events";
     el(".career-line").hidden = el(".career-track").hidden = places;
@@ -241,7 +243,7 @@ export function eventBoard(root, scene, state, profile, controls) {
    ${race ? '<div class="tiers" role="radiogroup" aria-label="Rival difficulty">' + tierNames.map((key) => '<button type="button" role="radio" data-tier="' + key + '" aria-checked="' + (key === tierOf(c)) + '">' + tiers[key].name + "</button>").join("") + "</div>" : ""}
    ${race ? '<div class="lineup">' + drivers.map((d) => '<div><i style="background:' + d.color + '"></i><b>' + d.name + "</b><span>" + d.style + "</span></div>").join("") + "</div>" : ""}
    ${record ? '<div class="prior">' + medal(record.stars) + " Best · " + (record.tier && tiers[record.tier] ? tiers[record.tier].name + " · " : "") + clock(record.ticks) + "</div>" : ""}
-   </div><div class="detail-actions"><button type="button" class="play-event" ${locked ? "disabled" : ""}>${locked ? "Earn " + (c.unlock - profile.stars()) + " more stars" : race ? "Race now" : "Start job"}</button>
+   </div><div class="detail-actions"><button type="button" class="play-event" ${locked ? "disabled" : ""}>${locked ? "Earn " + (c.unlock - profile.stars()) + " more stars" : race ? "Race now" : c.photos ? "Start run" : "Start job"}</button>
    <button type="button" class="route-event">Set GPS</button></div>`;
     el(".all-events").onclick = () => {
       filter = 0;
@@ -280,6 +282,7 @@ export function eventBoard(root, scene, state, profile, controls) {
       select(course || null);
     } else {
       state.sight = null;
+      state.mapTarget = null;
       preview(null);
     }
   }
@@ -441,6 +444,12 @@ export function objective(run, field, along, controls) {
       return "Drift " + (Math.floor(run.slide * 10) / 10).toFixed(1) + " / " + c.target + " s";
     case "fragile":
       return "Cargo " + run.cargo + "% · " + passed + " gates";
+    case "time": {
+      const next = c.photos.find((photo) => photo.along > along && !run.found.includes(photo.year));
+      if (!next) return run.found.length + " / " + c.photos.length + " photographs · Stop at " + c.dropoff;
+      // the present counts as nought.
+      return next.year + " is " + (2026 - next.year) + " km/h · photograph in " + Math.round((next.along - along) / 5) * 5 + " m";
+    }
     case "shuttle":
       return (c.stops.includes(c.route.gates[run.passed]) ? "Pickup ahead · " : "") + passed + " gates";
     default:

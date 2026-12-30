@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { reportVoice, voicePaused } from "./voice-reports.js";
+import { reportVoice, voicePaused, reportRaceVoice, raceVoicePaused } from "./voice-reports.js";
 
 const read = file => Bun.file(import.meta.dir + "/" + file).text();
 const day = 86400;
@@ -12,7 +12,7 @@ beforeEach(async () => {
   db.exec("PRAGMA foreign_keys = ON");
   now = 1_800_000_000;
   db.function("unixepoch", () => now);
-  for (const migration of ["0001_better_auth", "0002_players", "0003_driver_profiles", "0010_voice_reports"]) {
+  for (const migration of ["0001_better_auth", "0002_players", "0003_driver_profiles", "0010_voice_reports", "0011_race_voice_reports"]) {
     db.exec(await read("migrations/" + migration + ".sql"));
   }
   for (const id of ["ana", "bo", "cy", "di", "eli"]) {
@@ -27,6 +27,18 @@ beforeEach(async () => {
   d1 = { prepare: sql => statement(sql), batch: async statements => db.transaction(() => statements.map(s => s.all()))() };
 });
 afterEach(() => db.close());
+
+test("race reports count distinct drivers, expire and never pause city voice", async () => {
+  for (const by of ["a", "a", "b", "c"]) await reportRaceVoice(d1, by, "bo");
+  expect(await raceVoicePaused(d1, "bo")).toBeTrue();
+  expect(await voicePaused(d1, "bo")).toBeFalse();
+  expect(db.query("SELECT count(*) AS n FROM race_voice_reports").get().n).toBe(3);
+  now += 7 * day;
+  expect(await raceVoicePaused(d1, "bo")).toBeFalse();
+  now += 84 * day;
+  await raceVoicePaused(d1, "a");
+  expect(db.query("SELECT count(*) AS n FROM race_voice_reports").get().n).toBe(0);
+});
 
 test("three different people pause a voice for a week, and one person counts once", async () => {
   // bo has the second plate.

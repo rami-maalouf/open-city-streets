@@ -38,6 +38,8 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
   const width = west - east,
     height = south - north;
   function street(pose) {
+    if (place.regionMap && pose.street && (pose.x < north || pose.x > south || pose.z < east || pose.z > west))
+      return pose.street;
     if (pose.carriageway && !place.regional) return approaches[pose.carriageway - 1].name;
     const { x: px, z: pz } = pose;
     let best = beside ** 2,
@@ -111,8 +113,14 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     if (camera && nav.sight?.skyline && nav.sight !== last?.sight) {
       camera.center(...nav.sight.facade, Math.max(0.8, camera.scale));
     }
-    const regionalRoute = explorer?.route;
-    const revision = explorer?.revision;
+    const mapTarget = nav.sight?.road ?? nav.mapTarget;
+    if (camera && place.regionMap && mapTarget && mapTarget !== last?.mapTarget) {
+      const { x, z } = mapTarget;
+      if (camera.scale < 0.09 || camera.X(z) < 40 || camera.Y(x) < 40 || camera.X(z) > w - 40 || camera.Y(x) > h - 40)
+        camera.center(x, z, nav.sight ? 0.4 : 0.17);
+    }
+    const regionalRoute = (place.regionMap ? draw.explorer : explorer)?.route;
+    const revision = (place.regionMap ? draw.explorer : explorer)?.revision;
     const target = full ? width : pose.walking ? 118 : drivingSpan(pose.speed);
     let span = target;
     if (!full && !pose.walking && last && !last.full && !last.walking && pose.ticks >= last.ticks) {
@@ -135,6 +143,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       last.pin === pin &&
       last.craft === craft &&
       last.selected === nav.selected &&
+      last.mapTarget === mapTarget &&
       !nav.rivals &&
       !last.rivals &&
       last.gate === nav.next &&
@@ -160,6 +169,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       pins: nav.pins,
       sight: nav.sight,
       selected: nav.selected,
+      mapTarget,
       rivals: nav.rivals,
       pin,
       craft,
@@ -175,7 +185,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       canvas.height = Math.round(h * dpr);
     }
     const scale = camera?.scale ?? (full ? Math.min((w - 20) / width, (h - 20) / height) : w / span);
-    const detail = !camera || scale >= camera.fitScale(bounds) * 0.58;
+    const detail = !camera || scale >= (place.regionMap ? 0.075 : camera.fitScale(bounds) * 0.58);
     const left = camera ? camera.X(west) : full ? (w - width * scale) / 2 : w / 2 - (west - pose.z) * scale;
     const top = camera ? camera.Y(north) : full ? (h - height * scale) / 2 : h / 2 - (pose.x - north) * scale;
     transform = { left, top, scale };
@@ -184,12 +194,15 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#0a111c";
     ctx.fillRect(0, 0, w, h);
-    explorer?.base(ctx, { w, h, scale, X, Y }, detail);
-    if (detail) {
-      const viewport = { X, Y, scale, w, h, dpr };
+    const viewport = { X, Y, scale, w, h, dpr };
+    const overlaps = left < w && top < h && X(east) > 0 && Y(south) > 0;
+    const beyond = left >= -1 || top >= -1 || X(east) <= w + 1 || Y(south) <= h + 1;
+    if (explorer) explorer.base(ctx, viewport, detail);
+    else if (place.regionMap && beyond) draw.explorer?.mini(ctx, { ...viewport, mini: true });
+    if (detail && overlaps) {
       if (full) town.paint(ctx, viewport);
       else around(viewport, pose);
-      if (left >= -1 || top >= -1 || left + width * scale <= w + 1 || top + height * scale <= h + 1) {
+      if (!place.regionMap && beyond) {
         ctx.strokeStyle = "#eebd80";
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 4]);
@@ -199,16 +212,21 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     }
     ctx.lineJoin = "round";
     ctx.textAlign = "center";
-    if (regionalRoute) {
+    if (regionalRoute && (!detail || !nav.selected)) {
       ctx.beginPath();
-      for (const [x, z] of regionalRoute.points) ctx.lineTo(X(z), Y(x));
+      const { points, index } = regionalRoute;
+      const end = full ? points.length : Math.min(points.length, index + 180);
+      for (let i = full ? 0 : Math.max(0, index - 50); i < end; i++) {
+        const [x, z] = points[i];
+        ctx.lineTo(X(z), Y(x));
+      }
       ctx.strokeStyle = "#071a2c";
       ctx.lineWidth = 7;
       ctx.stroke();
       ctx.strokeStyle = "#6affd5";
       ctx.lineWidth = 4;
       ctx.stroke();
-    } else if (nav.route && detail) {
+    } else if (nav.route && (detail || place.regionMap)) {
       const { points, lengths } = nav.route;
       ctx.lineJoin = ctx.lineCap = "round";
       ctx.beginPath();
@@ -225,7 +243,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       ctx.strokeStyle = full && nav.selected ? eventColor(nav.selected) : "#61f3da";
       ctx.lineWidth = full ? 3.5 : 3;
       ctx.stroke();
-      for (const goal of [nav.goal, nav.next]) {
+      for (const goal of detail ? [nav.goal, nav.next] : []) {
         if (!goal) continue;
         ctx.fillStyle = goal === nav.goal ? "#ffc053" : "#49dfc8";
         ctx.beginPath();
@@ -303,7 +321,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
       targets.push({ px, py, half, x, z, title, site });
       labelAt(title, px, py, "#ffdc97");
     }
-    if (full && detail && (scale > 0.5 || (w > 490 && h > 390))) {
+    if (full && detail && overlaps && (scale > 0.5 || (w > 490 && h > 390))) {
       ctx.font = "500 12px system-ui";
       const visible = (s) => X(s.z) > 30 && X(s.z) < w - 30 && Y(s.x) > 18 && Y(s.x) < h - 18;
       const names = new Map((place.streets ?? []).map((name) => [name, []]));
@@ -453,7 +471,7 @@ export function navigation(button, { bounds, life, town }, { signal, schedule } 
     ctx.restore();
     if (explorer) {
       ctx.font = "bold 11px system-ui";
-      explorer.paint(ctx);
+      explorer.paint(ctx, viewport);
     } else {
       // draw north as a path. resolving a system font here also forces style calculation.
       ctx.beginPath();

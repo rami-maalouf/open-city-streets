@@ -392,6 +392,21 @@ test("different socket hosts meet across a district corner, separate and redisco
   expect((await a.next("frame")).poses.find(from(b)).pose.walking).toBe(true);
 });
 
+test("drivers meet at both campuses at the elevation of the street", async () => {
+  const a = await shard()("Hamilton");
+  const b = await shard()("Waterloo");
+  b.send("view", { limit: 12 });
+  for (const [x, z, roadY] of [[42028, 42223, 44], [19097, 92382, 260]]) {
+    const here = { ...at(x, z), roadY };
+    a.send("pose", { pose: here });
+    b.send("pose", { pose: { ...at(x + 30, z), roadY } });
+    await a.next("state", has(b));
+    expect((await b.next("frame", (msg) => msg.poses.some(from(a)))).poses.find(from(a)).pose).toEqual(here);
+    b.send("away");
+    await a.next("state", missing(b));
+  }
+});
+
 test("garage and pose survive late joins, socket restoration and refresh without changing identity", async () => {
   const open = shard();
   const a = await open("Harbour");
@@ -501,7 +516,7 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
     JSON.stringify({ type: "voice", mutes: ["1"] }), JSON.stringify({ type: "voice", mutes: Array(201).fill(1) }),
     JSON.stringify({ type: "view", limit: 32 }), "invalid", "x".repeat(769), new Uint8Array([0]), JSON.stringify({ type: "chat", text: "hello" }),
     ...[
-      { x: -8000 }, { x: 24 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
+      { x: -99000, carX: -99000 }, { x: 24 }, { roadY: 31 }, { ...at(19097, 92382), roadY: 501 }, { heading: null }, { rpm: 1e9 }, { roadPitch: 23 }, { gear: "1" },
       { vehicle: "gt" }, { paint: car.paint }, { ...car, track: 1 }, { ...car, paint: "#123456" },
       { ...car, character: "unlisted" }, { ...car, character: crew.id },
       { ...car, paint: crew.paint }, { ...car, character: crew.id, paint: crew.paint, track: true },
@@ -524,11 +539,11 @@ test("invalid, excessive or non-driving data cannot be broadcast", async () => {
   expect(await b.next("close-event")).toEqual({ type: "close-event", code: 1008 });
 });
 
-// open the microphone of a driver, as a browser does.
-async function talk(driver, turn = 1) {
+// join voice as a speaker or a listener, as a browser does.
+async function talk(driver, turn = 1, open = true) {
   driver.send("voice", { offer, turn });
   expect((await driver.next("voice", m => m.answer)).turn).toBe(turn);
-  driver.send("voice", { open: true, turn });
+  driver.send("voice", { open, turn });
 }
 // the state may have arrived already, while the test waited for another message.
 async function sees(driver, other, level) {
@@ -669,12 +684,14 @@ test("a voice pauses after three people who heard it reported it, and the drive 
     await enroll(id, number);
     const driver = await shard()("Driver", id, "/drive", number);
     driver.send("pose", { pose: at(200) });
-    await talk(driver);
+    // listen only so the reporters cannot offer each other tracks while waiting
+    // for the speaker's roster update. sees() would discard those offers.
+    await talk(driver, 1, null);
     await sees(driver, b, 2);
     // nobody can report a voice from afar that they never heard.
     driver.send("voice", { report: b.welcome.me });
     driver.send("pose", { pose: at(20) });
-    while (!(await hears(driver)).includes(b.welcome.me));
+    expect(await hears(driver)).toEqual([b.welcome.me]);
     return driver;
   }));
   // a seat closes after 25 quiet seconds, and a busy machine may need them.

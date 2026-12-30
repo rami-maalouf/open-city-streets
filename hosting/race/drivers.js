@@ -21,6 +21,9 @@ function read(request, url, key) {
   return /^[a-f0-9]{64}$/.test(raw) ? raw : null;
 }
 
+// enough to put a count into a group. whoever joins a room or opens a save is checked for real.
+export const role = (request, url) => read(request, url, "session") ? "member" : read(request, url, "guest") ? "guest" : null;
+
 // guest identity is local to this browser. a space keeps the label outside the
 // registered namespace even if a driver chooses a similar looking username.
 const guestName = key => "Guest " + key.slice(0, 6).toUpperCase();

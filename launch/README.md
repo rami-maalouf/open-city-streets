@@ -52,7 +52,7 @@ Share [the city picker](https://opencitystreets.com/#next) to play any of the si
 
 Share [Claim your username](https://playthe6ix.com/#claim) to open the name checker directly. Availability is public. Claiming or changing a name requires a verified account and confirmation. The standalone preview can validate the name format and links to the hosted site for availability. The [account checks](../hosting/README.md#verification) use simulated accounts.
 
-On the hosted site, **Play now** opens `/play/` with Google and email code sign-in on one screen. Signed-in players choose solo or online. Solo play skips the public session and still requires a connection to load the game. See [the hosting guide](../hosting/README.md) for account and phone pairing details.
+On the hosted site, **Play now** opens `/play/` with solo and online options. Anyone can play solo. Guests can sign in with Google or an email code before playing or from the pause menu to save progress in this browser. Online play requires sign-in. Both modes need a connection to load the game. See [the hosting guide](../hosting/README.md) for account and phone pairing details.
 
 The static page and the Exact game can be hosted separately. The example below prepares static files locally with absolute social preview and game links. Supply the real HTTPS addresses before publishing. This command does not upload anything.
 
@@ -76,6 +76,8 @@ Pick any sticker to change the scene in place. **Expand preview** opens a larger
 | CN Tower | `flight` | Dash 8 on the Billy Bishop runway |
 
 The cover's **Play now** button still starts at Bremner. To exercise these entry points and the ordinary and unknown defaults, run `bun scene/check-starts.mjs` against the running game.
+
+The starting-point picker uses nine photographs of the playable city. To refresh them after a map update, run `bun launch/render-starts.mjs http://127.0.0.1:8765/` with the current Toronto game running locally. Pass a second argument to preview the shots in a separate directory. The script sets the camera and time of day only in its capture browser. Each car still starts on the street listed under the picture.
 
 The 27.65-second film uses the latest Distillery and Gardiner camera match and a blue-hour flight. The four postcard clips use the same edit. To reproduce the effects-only film and postcards on the Exact SSD, run `bash launch/render-media.sh` with FFmpeg and cwebp installed. Only the picture stream from the private master and the separate `know-fx.wav` effects stem go into those encodes.
 

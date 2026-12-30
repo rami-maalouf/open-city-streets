@@ -1,7 +1,7 @@
 .road-view .vehicle-choice {
   position: absolute;
   right: 24px;
-  bottom: 114px;
+  bottom: calc(var(--dial-bottom) + var(--dial) + 12px);
   gap: 9px;
 }
 .road-view .vehicle-choice svg {
@@ -211,7 +211,6 @@
 @media (pointer: coarse), (max-width: 800px) {
   .road-view .vehicle-choice {
     right: 12px;
-    bottom: 91px;
     height: 34px;
   }
   .road-view .vehicle-choice span {
@@ -225,9 +224,6 @@
   }
 }
 @media (pointer: coarse) {
-  .road-view .vehicle-choice {
-    bottom: 202px;
-  }
   .road-view[data-cabin] .vehicle-choice {
     bottom: 158px;
   }
@@ -248,13 +244,16 @@
 }
 @media (min-width: 801px) and (min-height: 550px) and (pointer: fine) {
   .road-view:not([data-cabin]) .places:not([hidden]) {
-    bottom: 118px;
+    bottom: calc(var(--dial-bottom) + var(--dial) + 12px);
     left: auto;
     right: 24px;
     transform: none;
   }
   .road-view:not([data-cabin]):has(.places:not([hidden])) .vehicle-choice {
-    bottom: 170px;
+    bottom: calc(var(--dial-bottom) + var(--dial) + 62px);
+  }
+  [data-walking="true"] .road-view .places:not([hidden]) {
+    bottom: 118px;
   }
   .road-view[data-cabin] .places:not([hidden]) {
     bottom: 28px;
@@ -319,8 +318,12 @@
   box-shadow: inset 0 0 0 1px #9abddd1a;
 }
 .road-view .garage-pages button {
-  flex: 1;
-  height: 34px;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 34px;
+  padding: 3px 8px !important;
+  line-height: 1.15;
+  white-space: normal;
   font-size: 14px !important;
   border-radius: 10px;
   color: #b7c7d9;
@@ -414,7 +417,7 @@
     margin-top: 8px;
   }
   .road-view .garage-pages button {
-    height: 30px;
+    min-height: 30px;
   }
   .garage .character-list {
     gap: 6px;
@@ -473,7 +476,7 @@
     margin: 0 42px 0 0;
   }
   .road-view .garage-pages button {
-    padding: 0 6px !important;
+    padding: 3px 6px !important;
     font-size: 13px !important;
   }
   .road-view .garage a {

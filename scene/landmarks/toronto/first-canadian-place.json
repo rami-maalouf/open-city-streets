@@ -1,0 +1,58 @@
+{
+  "model": "first-canadian-place.glb",
+  "sha256": "45d05e4e3a32f847e9fc24aa6331178203538c133386a70cd00c889ac3263d03",
+  "name": "First Canadian Place",
+  "anchor": {
+    "latitude": 43.648766351,
+    "longitude": -79.381690557,
+    "crs": "EPSG:4326",
+    "point": "Centroid of the mapped building at ground level",
+    "altitude": null
+  },
+  "axes": {
+    "x": "east",
+    "y": "up",
+    "z": "south",
+    "units": "metres"
+  },
+  "bakedRotationFromGameDegreesCCW": 0,
+  "boundsMetres": {
+    "min": [
+      -33.983642578125,
+      0,
+      -32.94610595703125
+    ],
+    "max": [
+      33.78631591796875,
+      355,
+      33.00390625
+    ]
+  },
+  "sources": {
+    "repository": "https://github.com/rami-maalouf/open-city-streets",
+    "files": [
+      "scene/toronto.json",
+      "scene/skyline.py",
+      "deck/skyline.js",
+      "deck/surfaces.js"
+    ],
+    "osm": "https://www.openstreetmap.org/way/27767627",
+    "overture": {
+      "theme": "buildings",
+      "type": "building",
+      "id": "cc964f89-dd07-4eec-a0d1-8fc383c3b264",
+      "release": "2026-12-16.0",
+      "osmRecord": "w27767627@21"
+    }
+  },
+  "mapped": "OSM tower outline and 292 m roof, plus penthouse way 289330446 up to 298 m.",
+  "modeled": "Window courses, lobby, signs and three antennas. The tallest antenna reaches 355 m.",
+  "license": {
+    "model": null,
+    "status": "Local evaluation only. No standalone model license selected.",
+    "mapData": "ODbL-1.0",
+    "mapLicenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "attribution": "© OpenStreetMap contributors, Overture Maps Foundation",
+    "notices": "https://github.com/rami-maalouf/open-city-streets/blob/main/NOTICES.md"
+  }
+}

@@ -1,3 +1,29 @@
+// fetch just the line being said. a late download must not speak over the next encounter.
+export function playReply(context, output, clip, delay) {
+  const start = context.currentTime + delay;
+  const request = new AbortController();
+  let source;
+  async function play() {
+    try {
+      const response = await fetch(new URL("greetings/" + clip + ".mp3", import.meta.url), { signal: request.signal });
+      if (!response.ok) return;
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (request.signal.aborted || context.state === "closed" || context.currentTime > start + 0.5) return;
+      source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(output);
+      source.start(Math.max(context.currentTime, start));
+    } catch {
+      // the caption still works offline and when the player walks away during loading.
+    }
+  }
+  void play();
+  return () => {
+    request.abort();
+    source?.stop();
+  };
+}
+
 // short local recordings share the effects bus. decode at their native rate
 // to keep the three buffers together below 12 mb on a 48 khz phone.
 export function streetAudio(context, output, signal) {

@@ -36,6 +36,11 @@ pub struct Options {
     pub vehicle: String,
     #[live]
     pub traffic: String,
+    // a drive through time, see travel in physics.rs.
+    #[live]
+    pub past: bool,
+    #[live]
+    pub held: String,
 }
 
 fn publish_position(w: &mut World, ticks: u64) {
@@ -208,6 +213,7 @@ impl Game for TorontoDrive {
         w.insert_resource(flight::Journey::default());
         w.publish("flight", "");
         w.publish("wind", "");
+        w.publish("year", 0.);
         spawn_scenery(w);
         w.spawn_named(
             "camera",
@@ -227,8 +233,16 @@ impl Game for TorontoDrive {
     }
 
     fn tick(w: &mut World, input: &Input, options: &Options) {
+        let (dt, before) = (w.dt(), w.resource::<Driver>().year());
+        let aloft = flight::aloft(w);
         let grounded = {
             let mut driver = w.resource_mut::<Driver>();
+            driver.travel(
+                options.past,
+                options.held.parse().unwrap_or(0.),
+                aloft.is_some(),
+                dt,
+            );
             let start = driver.position;
             let grounded = driver.grounded(input.messages());
             // the ground can show that nobody can start there.
@@ -239,10 +253,25 @@ impl Game for TorontoDrive {
             }
             grounded
         };
+        let (year, [past, eras]) = {
+            let driver = w.resource::<Driver>();
+            let (past, eras) = if let Some((above, height)) = aloft {
+                (Vec::new(), driver.ground.eras_ahead(above, height))
+            } else {
+                (driver.ground.past_ahead(driver.position), Vec::new())
+            };
+            (driver.year(), [past, eras].map(ground::names))
+        };
+        if year != before {
+            w.publish("year", (f64::from(year) * 100.).round() / 100.);
+        }
+        w.publish("past", past);
+        w.publish("eras", eras);
         let travelled = flight::travel(w, options);
-        let [ground, roofs] = flight::wanted(w);
+        let [ground, roofs, region] = flight::wanted(w);
         w.publish("ground", ground);
         w.publish("roofs", roofs);
+        w.publish("region", region);
         if travelled {
             publish_position(w, w.tick_end().tick);
             return;
@@ -264,7 +293,6 @@ impl Game for TorontoDrive {
         if !grounded {
             return;
         }
-        let dt = w.dt();
         let changed = {
             let mut driver = w.resource_mut::<Driver>();
             let configured = driver.configure(&options.vehicle);

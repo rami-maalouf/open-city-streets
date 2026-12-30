@@ -10,6 +10,13 @@ mock.module("cloudflare:workers", () => ({ DurableObject: Host, WorkerEntrypoint
 const restored = [];
 mock.module("./.build/assets/deck/grid.wasm", () => ({ default: {} }));
 mock.module("./.build/assets/deck/roads.js", () => ({ unpack: async road => road }));
+mock.module("./.build/assets/deck/lineup.js", () => ({ most: 20 }));
+mock.module("./.build/assets/deck/levels.js", () => ({
+  levels: ["rookie", "club", "pro", "elite"].map(id => ({ id, label: id })),
+}));
+mock.module("./.build/assets/deck/models.js", () => ({
+  vehicles: ["vector", "formula", "gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"].map(id => ({ id })),
+}));
 mock.module("./.build/assets/deck/grid.js", () => ({
   courses: ["aurelia", "spa", "spielberg", "suzuka"], hz: 60, ranking: () => [], acknowledged: () => 0,
   grid: () => ({ restore(frame) {
@@ -20,6 +27,7 @@ mock.module("./.build/assets/deck/grid.js", () => ({
 const { DriverSaves } = await import("./saves.js");
 const { connect, RaceQueue } = await import("./join.js");
 const { controller, validInput, RaceWheel } = await import("./wheel.js");
+const { activity, visit } = await import("./activity.js");
 const base = "https://race.opencitystreets.com";
 const driver = new URL("/api/driver", base);
 const session = "__Host-race-session=" + "e".repeat(64);
@@ -60,6 +68,62 @@ test("only a verified handoff from the shared sign-in origin sets the host cooki
   expect(result.headers.get("Location")).toBe(base + "/#account");
   expect(result.headers.get("Set-Cookie")).toBe(session + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure");
   expect((await link(request("https://playthe6ix.com"), env, url)).headers.get("Set-Cookie")).toBeNull();
+});
+
+test("racing sends only fixed words to the counters and plays on when nobody counts them", async () => {
+  const url = new URL("/api/activity", base);
+  const guest = "__Host-race-guest=" + "a".repeat(64);
+  const rows = [], pending = [];
+  const ctx = { waitUntil: task => pending.push(task) };
+  const env = {
+    ACTIVITY: { limit: async ({ key }) => ({ success: key !== "192.0.2.1" }) },
+    ACCOUNTS: { countRace: async (...words) => rows.push(words) },
+  };
+  const request = (body, headers = {}) => {
+    const r = new Request(url, { method: "POST", body, headers: {
+      cookie: guest, "Content-Type": "text/plain", "Content-Length": String(body.length), ...headers,
+    } });
+    r.cf = { country: "CA" };
+    return r;
+  };
+  const post = async (body, headers, bindings = env) => (await activity(request(body, headers), bindings, ctx, url)).status;
+  for (const [body, cookie] of [["0", guest], ["10", guest + "; " + session], ["first solo spa", guest],
+    ["start trial spielberg", session], ["retire private aurelia", guest]]) expect(await post(body, { cookie })).toBe(204);
+  for (const body of ["3", "0 0", "start", "start solo", "start solo monza", "crash solo spa", "start demo spa",
+    "start solo spa Guest", " 0", "0\n"]) expect(await post(body)).toBe(400);
+  expect(await post("0", { cookie: "" })).toBe(401);
+  expect(await post("0", { "Content-Type": "application/json" })).toBe(400);
+  expect(await post("0", { "Content-Length": "100" })).toBe(400);
+  expect(await post("0", { "CF-Connecting-IP": "192.0.2.1" })).toBe(429);
+  expect((await activity(new Request(url), env, ctx, url)).status).toBe(405);
+  for (const header of ["Sec-GPC", "DNT"]) expect(await post("0", { [header]: "1" })).toBe(204);
+
+  const page = headers => {
+    const r = new Request(base + "/?track=spa", { headers });
+    r.cf = { country: "FR" };
+    return r;
+  };
+  const opened = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+  visit(page({ ...opened, Referer: "https://t.co/private" }), env, ctx);
+  visit(page(opened), env, ctx);
+  // the hub hides its address, but it is one of our sites.
+  visit(page({ ...opened, "Sec-Fetch-Site": "same-site" }), env, ctx);
+  for (const headers of [{}, { ...opened, DNT: "1" }, { ...opened, "Sec-Purpose": "prefetch" }]) visit(page(headers), env, ctx);
+  await Promise.all(pending);
+  expect(rows).toEqual([
+    ["play", "racing", "guest", 0, "CA"], ["play", "racing", "member", 10, "CA"], ["race", "first", "solo", "spa", "guest"],
+    ["race", "start", "trial", "spielberg", "member"], ["race", "retire", "private", "aurelia", "guest"],
+    ["visit", "racing", "FR", "x"], ["visit", "racing", "FR", "direct"], ["visit", "racing", "FR", "internal"],
+  ]);
+  // the account worker can still be the version before the counters.
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    expect(await post("0", {}, { ...env, ACCOUNTS: {} })).toBe(204);
+    await Promise.all(pending);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 function storage() {
@@ -108,7 +172,7 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
   const env = {
     CONNECTIONS: { limit: async () => ({ success: true }) },
     ACCOUNTS: { profile: async () => ({ name: "Cedar", number: 7 }) },
-    QUEUES: { getByName(key) { expect(key).toBe("spa/gt"); return queue; } },
+    QUEUES: { getByName(key) { expect(key).toBe("public"); return queue; } },
     ROOMS: { getByName(id) { return { fetch(_, { headers }) {
       const data = JSON.parse(headers.get("X-Grid"));
       expect(data.id).toBe(id);
@@ -133,8 +197,8 @@ test("room upgrades use the verified profile and reject anonymous or off-site re
   expect(queue.ctx.storage.kv.size).toBe(0);
 });
 
-test("road models get separate queues and carry their identity into a private grid", async () => {
-  for (const model of ["gt3", "touring", "m3", "g63"]) {
+test("all road models share one public queue and private hosts bypass it", async () => {
+  for (const model of ["gt3", "touring", "m3", "g63", "mcqueen", "tow-mater", "guido"]) {
     for (const quick of [false, true]) {
       const url = new URL("/api/room/" + (quick ? "quick" : "host") + "/spielberg/" + model, base);
       let visited = false;
@@ -142,7 +206,7 @@ test("road models get separate queues and carry their identity into a private gr
         CONNECTIONS: { limit: async () => ({ success: true }) },
         ACCOUNTS: { profile: async () => ({ name: "Cedar", number: 7 }) },
         QUEUES: { getByName(id) {
-          expect(id).toBe("spielberg/" + model);
+          expect(id).toBe("public");
           visited = true;
           return { next: () => "ABCD567" };
         } },
@@ -197,11 +261,81 @@ test("a race saved by an earlier car model closes its room instead of failing on
   expect(same.closed).toEqual([]);
   const older = await wake(4);
   expect(older.closed).toEqual([4000]);
-  expect(older.released).toEqual(["spa/gt3"]);
+  expect(older.released).toEqual(["public"]);
   expect(older.kv.size).toBe(0);
   const late = await older.room.fetch(new Request(base, { headers: { "X-Grid": JSON.stringify({ driver: { id: "guest" } }) } }));
   expect(late.status).toBe(404);
   expect(roads).toEqual(["/deck/roads/spa.road", "/deck/roads/spa.road"]);
+});
+
+test("a failed track change keeps the previous road playable and the private grid survives sleep", async () => {
+  const { RaceRoom } = await import("./room.js");
+  const room = { id: "ABCD567", circuit: "spa", formula: true, quick: false, phase: "lobby",
+    players: [{ id: "guest", name: "Guest", number: null, ready: true, away: 0 }] };
+  const sent = [];
+  const ws = { readyState: WebSocket.OPEN, send: data => sent.push(JSON.parse(data)), deserializeAttachment: () => ({ id: "guest" }) };
+  let saved = { room }, awake;
+  const kv = { get: () => structuredClone(saved), put: (_, value) => { saved = structuredClone(value); } };
+  const ctx = { storage: { kv }, getWebSockets: () => [ws], blockConcurrencyWhile: task => (awake = task()) };
+  const env = { ASSETS: { async fetch(file) {
+    if (file.pathname === "/deck/roads/suzuka.road") throw Error("offline");
+    return file.pathname;
+  } } };
+  const race = new RaceRoom(ctx, env);
+  await awake;
+  await race.webSocketMessage(ws, JSON.stringify(["circuit", "suzuka"]));
+  expect(sent.at(-2).type).toBe("road-error");
+  expect(sent.at(-1).circuit).toBe("spa");
+  expect(sent.at(-1).roster[0].ready).toBeFalse();
+  expect(race.road).toBe("/deck/roads/spa.road");
+  await race.webSocketMessage(ws, JSON.stringify(["circuit", "spielberg"]));
+  race.webSocketMessage(ws, JSON.stringify(["ai", "club", 1]));
+  race.webSocketMessage(ws, JSON.stringify(["move", 1, 0, 3]));
+  const resumed = new RaceRoom(ctx, env);
+  await awake;
+  expect(resumed.road).toBe("/deck/roads/spielberg.road");
+  expect(resumed.room.ai).toEqual(["club"]);
+  expect(resumed.room.revision).toBe(4);
+  expect(resumed.room.order).toEqual([1, 0]);
+  resumed.webSocketMessage(ws, JSON.stringify(["ai", "club", "fill"]));
+  expect(resumed.room.order.length).toBe(20);
+  resumed.webSocketMessage(ws, JSON.stringify(["clear-ai"]));
+  expect(resumed.room.order).toEqual([0]);
+  expect(resumed.room.ai).toEqual([]);
+});
+
+test("private rooms keep connected drivers, then save just the setup after the reconnect window", async () => {
+  const { RaceRoom } = await import("./room.js");
+  const kv = new Map();
+  kv.put = kv.set;
+  const ctx = { storage: { kv, setAlarm: async () => {}, deleteAlarm: async () => {} }, waitUntil() {} };
+  const race = new RaceRoom(ctx, {});
+  const driver = { id: "guest", away: 0 };
+  const old = Date.now() - 660000;
+  race.room = { id: "ABCD567", phase: "lobby", since: old, quick: false, circuit: "spa",
+    model: "gt3", ai: ["pro", "club"], players: [driver], order: [2, 0, 1] };
+  race.links.set(driver.id, {});
+  await race.alarm();
+  expect(race.room.phase).toBe("lobby");
+  race.room.phase = "results";
+  await race.alarm();
+  expect(race.room.phase).toBe("results");
+  race.links.clear();
+  race.room.phase = "race";
+  race.room.raceId = "active";
+  race.frame = new Float32Array(8);
+  driver.away = Date.now() - 60000;
+  await race.alarm();
+  expect(race.room.raceId).toBe("active");
+  driver.away = Date.now() - 121000;
+  await race.alarm();
+  expect(race.room).toMatchObject({ id: "ABCD567", phase: "lobby", players: [], circuit: "spa", model: "gt3", ai: ["club", "pro"] });
+  expect(race.room.order).toBeUndefined();
+  expect(kv.get("race").frame).toBeNull();
+  expect(race.room.raceId).toBeUndefined();
+  race.room.since = old;
+  await race.alarm();
+  expect(kv.size).toBe(0);
 });
 
 test("late controls that arrive together keep a driver in the race, and a flood does not", async () => {
@@ -214,6 +348,7 @@ test("late controls that arrive together keep a driver in the race, and a flood 
     const ctx = { storage: { kv: new Map([["race", { room }]]), deleteAlarm: async () => {} }, getWebSockets: () => [ws],
       waitUntil() {}, blockConcurrencyWhile() {} };
     const race = new RaceRoom(ctx, {});
+    race.kv.put = race.kv.set;
     race.ctx = ctx;
     race.frame = new Float32Array(8);
     race.sim = { control() {}, retire() {}, snapshot: () => race.frame };

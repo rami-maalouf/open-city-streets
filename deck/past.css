@@ -1,0 +1,409 @@
+.past[hidden] {
+  display: none;
+}
+.past-now {
+  position: absolute;
+  /* above the speed, because that is where the year comes from. */
+  right: var(--dial-right);
+  bottom: calc(var(--dial-bottom) + var(--dial) + 14px);
+}
+.past-year {
+  display: block;
+  color: #fff;
+  font-size: clamp(54px, 7vw, 88px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  /* the sky of an old photograph is as white as the number. */
+  text-shadow: 0 1px 3px #000a, 0 2px 14px #000b, 0 0 44px #0008;
+  pointer-events: none;
+}
+.past:not(.free) :is(.past-hint, .past-scale, .past-hold, .past-leave) {
+  display: none;
+}
+
+/* a free drive has no timer. its year is one slim bar at the foot of the picture, where only the road lies, so the
+   street stays free. it is short while somebody drives and opens to a slider when the car stands. */
+.past.free .past-now {
+  --bar: 44px;
+  --track: clamp(180px, 26vw, 400px);
+  right: auto;
+  bottom: 26px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+  padding: 0 4px 0 16px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: var(--rim);
+  transform: translateX(-50%);
+  transition: opacity 0.6s ease;
+}
+.past.free .past-year {
+  /* four digits wide in every year, so nothing moves while the years run. */
+  min-width: 4ch;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-shadow: none;
+}
+.past-scale {
+  display: flex;
+  align-items: center;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: width 0.42s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.25s ease, visibility 0s 0.42s;
+}
+.past.open .past-scale {
+  width: calc(var(--track) + var(--bar));
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s, 0.12s, 0s;
+}
+[data-testid="world"] .road-view .past-now button {
+  position: static;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--bar) - 6px);
+  height: calc(var(--bar) - 6px);
+  padding: 0 !important;
+  border: 0;
+  border-radius: 11px;
+  background: none !important;
+  box-shadow: none;
+  color: var(--icon);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+[data-testid="world"] .road-view .past-now button:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+}
+.past-now svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.past-play svg {
+  fill: currentColor;
+  stroke: none;
+}
+[data-testid="world"] .road-view .past-hold {
+  margin-left: 6px;
+}
+[data-testid="world"] .road-view .past-hold[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--mint) 16%, transparent) !important;
+  color: var(--mint);
+}
+.past-hold[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+/* who stands has the slider, and that holds every year by itself. */
+[data-testid="world"] .road-view .past.open .past-now .past-hold {
+  display: none !important;
+}
+@media (hover: hover) {
+  [data-testid="world"] .road-view .past-now button:hover {
+    background: #ffffff1c !important;
+  }
+}
+.past-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--bar);
+  margin: 0 8px 0 4px;
+}
+.past-track input {
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: linear-gradient(to right, var(--mint) calc(8px + var(--part) * (100% - 16px)), #ffffff38 0) center / 100% 3px no-repeat;
+  cursor: grab;
+  touch-action: none;
+}
+.past-track input:active {
+  cursor: grabbing;
+}
+.past-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #0008;
+  transition: scale 120ms;
+}
+.past-track input:is(:hover, :active, :focus-visible)::-webkit-slider-thumb {
+  scale: 1.18;
+}
+.past-track input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.past-track input:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: -6px;
+  border-radius: 12px;
+}
+/* 1900, 1950 and 2000. */
+.past-track div {
+  position: absolute;
+  inset: calc(50% + 7px) 8px auto;
+  pointer-events: none;
+}
+.past-track i {
+  position: absolute;
+  width: 1px;
+  height: 4px;
+  background: #ffffff66;
+}
+/* one line of help above the bar, until somebody has done it. */
+.past-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  margin: 0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000a, 0 1px 8px #000c;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+.past-hint.shown {
+  opacity: 1;
+}
+/* like the other buttons the bar steps back while somebody drives, see hud.css. */
+@media not (prefers-contrast: more) {
+  [data-quiet]:not([data-flight="true"]) .past.free .past-now:not(:has(:focus-visible)) {
+    opacity: 0.78;
+  }
+}
+
+/* where the radio stands at the foot too, it moves aside once, and the two are one row. */
+@media (max-width: 1320px), (max-height: 540px), (pointer: coarse) {
+  .road-view:has(.past.free:not([hidden], .flying)) {
+    /* where the row is cut in two. */
+    --cut: calc(50% - 116px);
+    & .car-radio {
+      right: calc(100% - var(--cut) + 8px);
+      left: auto;
+      transform: none;
+    }
+  }
+  [data-testid="world"]:not([data-walking="true"]) .road-view .past.free:not(.flying) .past-now {
+    left: var(--cut);
+    transform: none;
+  }
+  .road-view .past.free .past-now {
+    bottom: max(28px, env(safe-area-inset-bottom));
+  }
+}
+/* the title of the song would reach the map. */
+@media (max-width: 1180px) {
+  .road-view:has(.past.free:not([hidden], .flying)) .fm-title {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .road-view .past.free .past-now {
+    bottom: max(40px, env(safe-area-inset-bottom));
+  }
+}
+/* a phone on its side: the row lies between the two pedals and the speed. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .road-view:has(.past.free:not([hidden], .flying)) {
+    --cut: calc(var(--hud-left) + 218px);
+  }
+  .road-view .past.free .past-now {
+    --track: calc(100vw - 218px - 394px - var(--hud-left) - env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) and (max-width: 740px) {
+  .road-view:has(.past.free:not([hidden], .flying)) {
+    --cut: calc(var(--hud-left) + 104px);
+  }
+  .road-view .past.free .past-now {
+    /* the map credit begins 180 pixels from the right edge, and it stays free. */
+    --track: calc(100vw - 104px - 330px - var(--hud-left) - env(safe-area-inset-right));
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .past.free:not(.flying) .past-hint {
+    left: 16px;
+    transform: none;
+  }
+}
+/* a phone that stands has free space only below its buttons. */
+@media (max-width: 600px) and (min-height: 521px) {
+  .road-view:has(.past.free:not([hidden], .flying)) .car-radio {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  [data-testid="world"]:is([data-walking="true"], :not([data-walking="true"])) .road-view .past.free:not(.flying) .past-now {
+    --track: calc(100vw - var(--hud-left) - var(--hud-right) - 156px);
+    top: calc(var(--hud-top) + 52px);
+    bottom: auto;
+    left: var(--hud-left);
+    transform: none;
+  }
+  .past.free:not(.flying) .past-hint {
+    top: calc(100% + 10px);
+    right: 6px;
+    bottom: auto;
+    left: auto;
+    transform: none;
+  }
+}
+/* the line of keys has the same place, and the bar needs it more. */
+.road-view:has(.past.free:not([hidden])) .road-help {
+  display: none;
+}
+
+/* a flight has its compass at the top and its aircraft in the middle, and its keys at the foot. */
+.past.free.flying .past-now {
+  --track: clamp(170px, 24vw, 360px);
+  bottom: 88px;
+}
+.road-view:has(.past.flying:not([hidden])) .flight-message {
+  bottom: 150px;
+}
+/* once the plane is in the air the keys make room, so the year does not cover the tail. */
+@media (min-width: 801px) and (min-height: 521px) and (pointer: fine) {
+  .road-view:has(.past.flying:not([hidden])):has(.flight-deck[data-state="2"]) {
+    & .flight-help {
+      display: none;
+    }
+    & .past-now {
+      bottom: 30px;
+    }
+    & .flight-message {
+      bottom: 92px;
+    }
+  }
+}
+.past-print {
+  position: absolute;
+  bottom: 96px;
+  left: 50%;
+  max-width: min(440px, 56vw);
+  transform: translate(-50%, 8px);
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: var(--rim);
+  color: #fff;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+}
+.past-print.shown {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.past-print b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.past-print span {
+  display: block;
+  margin-top: 3px;
+  color: #c2d4e3;
+  font-size: 12px;
+}
+/* the card of a photograph stands beside the map, and never on the car or on the photograph. */
+@media (pointer: fine) and (min-width: 801px) and (min-height: 521px) {
+  .past-print {
+    bottom: 24px;
+    left: calc(var(--hud-left) + var(--map) + 12px);
+    box-sizing: border-box;
+    max-width: min(250px, 21vw);
+    transform: translateY(8px);
+    text-align: left;
+  }
+  .past-print.shown {
+    transform: none;
+  }
+}
+/* the map, a list of races, a replay of something else or a result covers the street. */
+.road-view:not([data-replay]):has(.event-picker:not([hidden]), .atlas[aria-expanded="true"], .event-result:not([hidden])) .past {
+  visibility: hidden;
+}
+@media (max-height: 480px) {
+  .past-now {
+    top: 62px;
+    bottom: auto;
+  }
+  .past-year {
+    font-size: 40px;
+  }
+  .past.free .past-now {
+    top: auto;
+  }
+  .past.free .past-year {
+    font-size: 19px;
+  }
+  .past-print {
+    bottom: 84px;
+    padding: 7px 14px;
+  }
+  .past-print b {
+    font-size: 13px;
+  }
+  .past-print span {
+    margin-top: 1px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 510px) {
+  .past:not(.free) .past-now {
+    top: 124px;
+    bottom: auto;
+  }
+  .past-print {
+    bottom: 200px;
+    max-width: 74vw;
+  }
+}
+@media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
+  .past.free.flying .past-now {
+    top: 104px;
+    bottom: auto;
+  }
+  .road-view:has(.past.flying:not([hidden])) .flight-message {
+    top: 162px;
+    bottom: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .past-print,
+  .past-scale,
+  .past-hint {
+    transition: none;
+  }
+}

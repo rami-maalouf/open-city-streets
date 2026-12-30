@@ -32,32 +32,136 @@ async function join(path, options = {}) {
     }
   };
   ws.onerror = () => { peer.error = true; };
-  ws.onclose = () => { peer.closed = true; open.delete(ws); };
+  ws.onclose = event => { peer.closeCode = event.code; peer.closed = true; open.delete(ws); };
   await waitFor(() => peer.room || peer.closed || peer.error, "no answer to " + path);
-  if (reject) return assert(!peer.room, "unexpected admission to " + path);
+  if (reject) {
+    assert(!peer.room, "unexpected admission to " + path);
+    return peer.closeCode;
+  }
   assert(peer.room, "could not join " + path);
   return peer;
 }
 
 try {
+  const expired = crypto.randomUUID().slice(0, 7).toUpperCase().replace(/[01]/g, "Z");
+  assert.equal(await join(expired, { reject: true }), 4004);
+  const revived = await join("renew/" + expired + "/spa/gt3");
+  assert.equal(revived.room.code, expired);
+  assert.equal(revived.room.quick, false);
+  await join("renew/" + expired + "/suzuka/formula", { reject: true });
+  const invited = await join(expired);
+  assert.equal(invited.room.circuit, "spa");
+  assert.equal(invited.room.model, "gt3");
+  assert.equal(invited.room.slot, 1);
+  invited.send("leave");
+  revived.send("leave");
+  await waitFor(() => revived.closed && invited.closed, "room did not empty");
+  const reopened = await join(expired);
+  assert.equal(reopened.room.slot, 0);
+  assert.equal(reopened.room.model, "gt3");
+  reopened.send("leave");
+  console.log("Expired invite, same-code renewal, collision protection and empty lobby recovery passed");
+
+  const host = await join("host/spa/formula");
+  const friend = await join(host.room.code);
+  friend.send("ai", "elite", 1);
+  friend.send("circuit", "suzuka");
+  friend.send("ready", true, friend.room.revision);
+  await waitFor(() => host.room.roster[1]?.ready, "missing guest");
+  assert.equal(host.room.circuit, "spa");
+  assert.deepEqual(host.room.ai, []);
+  host.send("ai", "impossible", 1);
+  host.send("ai", "rookie", 2);
+  host.send("circuit", "unknown");
+  host.send("ai", "pro", 1);
+  host.send("ai", "pro", 1);
+  await waitFor(() => friend.room.roster.length === 4, "missing opponents");
+  assert.equal(friend.room.revision, 3);
+  assert.deepEqual(friend.room.ai, ["pro", "pro"]);
+  assert(!friend.room.roster.some(p => p.ready));
+  friend.send("move", 0, 2, friend.room.revision);
+  host.send("move", 1, 4, friend.room.revision);
+  host.send("move", 1, 3, friend.room.revision - 1);
+  host.send("move", 2, 0, friend.room.revision);
+  await waitFor(() => friend.room.order, "missing starting grid");
+  assert.deepEqual(friend.room.order, [2, 0, 1, 3]);
+  const late = await join(host.room.code);
+  assert.deepEqual(late.room.order, [3, 0, 1, 4, 2]);
+  late.send("leave");
+  await waitFor(() => friend.room.order.length === 4, "late guest did not leave");
+  host.send("leave");
+  await waitFor(() => friend.room.slot === 0, "host did not transfer");
+  assert.deepEqual(friend.room.order, [1, 0, 2]);
+  friend.send("move", 1, 0, friend.room.revision);
+  friend.send("ai", "pro", -1);
+  friend.send("circuit", "spielberg");
+  await waitFor(() => friend.room.circuit === "spielberg", "missing new circuit");
+  assert.deepEqual(friend.room.ai, ["pro"]);
+  friend.send("ready", true, 2);
+  friend.send("ai", "elite", 1);
+  await waitFor(() => friend.room.ai.length === 2, "stale ready started a race");
+  friend.send("ready", true, friend.room.revision);
+  await waitFor(() => friend.frame, "one human and two opponents did not start");
+  for (let i = 1; i <= 50; i++) {
+    friend.send("drive", i, 0, 1, false);
+    await Bun.sleep(100);
+  }
+  assert.equal(friend.frame[1], 3);
+  const stride = (friend.frame.length - 2) / 3;
+  for (const slot of [1, 2]) assert(friend.frame[4 + stride * slot] > 5);
+  friend.send("leave");
+  console.log("Host transfer, setup validation, capacity, stale readiness and AI driving passed");
+
+  const leader = await join("host/spa/formula");
+  const field = [leader, ...await Promise.all(Array.from({ length: 19 }, () => join(leader.room.code)))];
+  await waitFor(() => field.every(p => p.room.roster.length === 20), "missing private drivers");
+  await join(leader.room.code, { reject: true });
+  leader.send("move", 0, 19, leader.room.revision);
+  await waitFor(() => field.every(p => p.room.order?.[19] === 0), "starting order did not reach every peer");
+  for (const p of field) p.send("ready", true, p.room.revision);
+  await waitFor(() => field.every(p => p.frame), "twenty drivers did not start");
+  for (const p of field) {
+    assert.equal(p.frame[1], 20);
+    assert.equal(ranking(p.frame).at(-1).slot, 0);
+    p.send("leave");
+  }
+  console.log("Twenty human connections, full room rejection and reordered start passed");
+
   const path = "quick/aurelia/formula";
   await join(path, { reject: true, cookie: "" });
   await join(path, { reject: true, origin: "https://other.test" });
   await join("AAAAAAA", { reject: true });
+  const privateHost = await join("host/aurelia/formula");
   const a = await join(path);
+  assert.notEqual(a.room.code, privateHost.room.code);
+  assert.equal(privateHost.room.roster.length, 1);
+  privateHost.send("leave");
+  a.send("ai", "elite", 1);
+  a.send("circuit", "suzuka");
   const code = a.room.code;
   await join(code, { reject: true, cookie: a.cookie });
-  const b = await join(path);
+  const b = await join("quick/spa/gt3");
+  assert.equal(b.room.code, code);
+  assert.equal(b.room.circuit, "aurelia");
+  assert.equal(b.room.formula, true);
   const c = await join(code);
-  const d = await join(code);
+  const departing = await join(path);
+  departing.send("leave");
+  await waitFor(() => departing.closed && a.room.roster.length === 3, "seat did not reopen");
+  const d = await join("quick/spielberg/gt");
+  assert.equal(d.room.code, code);
   await join(code, { reject: true });
-  const other = await join(path);
+  const other = await join("quick/spielberg/gt3");
   assert.notEqual(other.room.code, code);
   const gt = await join("quick/aurelia/gt");
-  assert.notEqual(gt.room.code, other.room.code);
+  assert.equal(gt.room.code, other.room.code);
+  assert.equal(gt.room.circuit, "spielberg");
+  assert.equal(gt.room.model, "gt3");
   other.send("leave");
   gt.send("leave");
   const peers = [a, b, c, d];
+  assert.equal(a.room.circuit, "aurelia");
+  assert.deepEqual(a.room.ai, []);
   await waitFor(() => peers.every(p => p.room.roster.length === 4), "incomplete roster");
   assert.deepEqual(peers.map(p => p.room.slot), [0, 1, 2, 3]);
   for (const p of peers) {

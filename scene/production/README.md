@@ -31,7 +31,7 @@ In the garage, orbit both ends of each car. Check the 911's central exhaust, the
 
 ## Optional character packs
 
-The **Cars crew** garage tab lists 16 film characters from [vehicle-options.js](../../deck/vehicle-options.js). Each pack uses a single compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection downloads a model. A restored selection or another driver can use an existing local copy; without it, the regular car from the character's borrowed handling profile appears instead. Film packs keep their original textured liveries and do not use the paint swatches or an EXACT number plate. Separate eye or driver meshes blink when the source topology supports it.
+The **Cars movie characters** garage tab lists 16 film characters from [vehicle-options.js](../../deck/vehicle-options.js). Each pack uses a single compressed GLB and a WebP portrait for both desktop and mobile. Only an explicit selection downloads a model. A restored selection or another driver can use an existing local copy; without it, the regular car from the character's borrowed handling profile appears instead. Film packs keep their original textured liveries and do not use the paint swatches or an EXACT number plate. Separate eye or driver meshes blink when the source topology supports it.
 
 The checked-in GLBs and portraits need no Blender installation. Regenerate their integrity manifest and thumbnails from the game root, then run the pack and vehicle tests. The build command delegates to the same manifest tool for this film-only roster.
 
