@@ -44,10 +44,11 @@ test("a city whose streets do not reach a stop cannot be packed", () => {
 test("the packed courses are those of the streets on the map", async () => {
   const text = await readText(new URL("../../deck/city/" + townFile(index, "courses"), import.meta.url));
   const ways = readCourses(text), directions = streetGraph(toronto.roads);
-  const list = [...tracks.map(({ id, stops }) => ["trial/" + id, stops]), ...entries.map((event) => ["event/" + event.id, eventStops(event), event.way])];
+  const list = [...tracks.map(({ id, stops }) => ["trial/" + id, stops]), ...entries.map((event) => ["event/" + event.id, eventStops(event), event.way, event.contraflow])];
   expect([...ways.keys()].sort()).toEqual(list.map(([id]) => id).sort());
-  for (const [id, stops, own] of list) {
-    const way = ways.get(id), fresh = own ? route(own.points.map((point) => ({ point, name: own.name }))) : directions(...stops);
+  for (const [id, stops, own, contraflow] of list) {
+    const search = contraflow ? streetGraph(toronto.roads.map(r => ({ ...r, one: false }))) : directions;
+    const way = ways.get(id), fresh = own ? route(own.points.map((point) => ({ point, name: own.name }))) : search(...stops);
     expect(Math.abs(way.length - fresh.length)).toBeLessThan(0.05);
     for (let along = 0; along < fresh.length; along += 50) {
       const [x, z] = way.at(along), [u, v] = fresh.at(along);
