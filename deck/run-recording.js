@@ -1,10 +1,9 @@
 const stride = 5;
-const duration = 10 * 60 * 60;
-// one frame per time bucket, plus room for both ends and a final partial bucket.
-const capacity = duration / stride + 2;
 
-function snapshot({ x, z, heading, speed, steering, brakeLight, finishTicks = null }) {
-  return { x, z, heading, speed, steering, brakeLight, finishTicks };
+function snapshot({ x, z, heading, speed, steering, brakeLight, finishTicks = null, roadY, roadPitch }) {
+  const frame = { x, z, heading, speed, steering, brakeLight, finishTicks };
+  if (roadY != null) Object.assign(frame, { roadY, roadPitch });
+  return frame;
 }
 
 function blend(a, b, fraction) {
@@ -19,7 +18,10 @@ function blend(a, b, fraction) {
   return value;
 }
 
-export function runRecording() {
+export function runRecording(minutes = 10) {
+  const duration = minutes * 60 * 60;
+  // one frame per time bucket, plus room for both ends and a final partial bucket.
+  const capacity = duration / stride + 2;
   const frames = [];
   let first = 0,
     count = 0;

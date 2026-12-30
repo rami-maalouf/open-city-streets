@@ -136,3 +136,15 @@ test("sampling stays near 12 hz and keeps the exact last frame through repeated 
   expect(tape.start).toBe(180000);
   expect(tape.end).toBe(180000);
 });
+
+test("long circuits keep the start and interpolate the rivals' road height and pitch", () => {
+  const tape = runRecording(20);
+  const rival = { x: 1, z: 2, heading: 0, speed: 22, steering: 0, brakeLight: false };
+  tape.capture(0, pose, [], 8, "clear", "", "");
+  tape.capture(54000, pose, [{ ...rival, roadY: 2, roadPitch: .01 }], 8, "clear", "", "");
+  tape.capture(54005, pose, [{ ...rival, roadY: 2.2, roadPitch: .03 }], 8, "clear", "", "");
+  expect(tape.start).toBe(0);
+  const car = tape.sample(54002.5).rivals[0];
+  expect(car.roadY).toBeCloseTo(2.1);
+  expect(car.roadPitch).toBeCloseTo(.02);
+});

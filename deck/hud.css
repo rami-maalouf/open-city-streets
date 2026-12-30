@@ -646,7 +646,7 @@
       height: calc(var(--map) * 0.8);
       border-radius: 16px;
     }
-    &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
+    &:has(.guide:not([hidden])):not(:has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
       border-radius: 0 0 16px 16px;
     }
     & .guide {
@@ -799,7 +799,7 @@
         left: var(--hud-left);
         width: var(--nav-width);
       }
-      &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
+      &:has(.guide:not([hidden])):not(:has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
         border-radius: 0 0 14px 14px;
       }
       & .guide {
@@ -839,7 +839,7 @@
     & .atlas:not([aria-expanded="true"]) {
       top: var(--nav-top);
     }
-    &:has(.guide:not([hidden])):not([data-regional="true"], :has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
+    &:has(.guide:not([hidden])):not(:has(.journey-guide:not([hidden]))) .atlas:not([aria-expanded="true"]) {
       top: calc(var(--nav-top) + var(--turn));
     }
     & .guide {

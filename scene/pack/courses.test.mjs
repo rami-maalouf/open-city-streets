@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { cityFiles, readText, townFile } from "../../deck/cell-file.js";
 import { readCourses } from "../../deck/course-file.js";
-import { entries, eventStops } from "../../deck/events.js";
+import { torontoEvents as entries } from "./toronto-circuits.mjs";
+import { eventStops } from "../../deck/events.js";
 import { lanes } from "../../deck/rival-drivers.js";
 import { tracks } from "../../deck/routes.js";
 import { route, streetGraph } from "../../deck/route.js";
@@ -48,7 +49,7 @@ test("the packed courses are those of the streets on the map", async () => {
   expect([...ways.keys()].sort()).toEqual(list.map(([id]) => id).sort());
   for (const [id, stops, own, contraflow] of list) {
     const search = contraflow ? streetGraph(toronto.roads.map(r => ({ ...r, one: false }))) : directions;
-    const way = ways.get(id), fresh = own ? route(own.points.map((point) => ({ point, name: own.name }))) : search(...stops);
+    const way = ways.get(id), fresh = own ? route(own.points.map((point, i) => ({ point, name: own.names?.[i] ?? own.name }))) : search(...stops);
     expect(Math.abs(way.length - fresh.length)).toBeLessThan(0.05);
     for (let along = 0; along < fresh.length; along += 50) {
       const [x, z] = way.at(along), [u, v] = fresh.at(along);
@@ -56,8 +57,16 @@ test("the packed courses are those of the streets on the map", async () => {
     }
     if (!id.startsWith("event/")) continue;
     // the cars at the kerb are the ones that the game puts there.
-    const want = survey(fresh, toronto, planted).free, n = want.left.length;
+    const want = survey(fresh, toronto, { ...planted, region: own?.survey }).free, n = want.left.length;
     expect(way.free.left.length).toBe(n);
+    if (own?.survey) {
+      let error = 0;
+      for (let i = 0; i < n; i++) {
+        if (want.rise[i]) error = Math.max(error, Math.abs(want.rise[i] - way.free.rise[i]));
+      }
+      expect(error).toBeLessThan(.006);
+      if (id === "event/exhibition") expect(Math.max(...way.free.rise)).toBeGreaterThan(2);
+    }
     let off = 0;
     for (let i = 0; i < n; i++) if (Math.abs(want.right[i] - way.free.right[i]) + Math.abs(want.left[i] - way.free.left[i]) > 0.06) off++;
     expect(off / n).toBeLessThan(0.002);

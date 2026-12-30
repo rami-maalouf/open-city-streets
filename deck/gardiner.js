@@ -5,15 +5,15 @@ import { carriageways } from "./carriageways.js";
 // the shortcuts start on lake shore, just before the entrance line. both
 // continue to use the regular road controls and the signed physical ramps.
 export const approaches = [
-  { x: 294.47, z: 217, heading: -0.189, name: "Gardiner E", exit: "Jarvis St" },
-  { x: -577.92, z: -1746.16, heading: 2.868, name: "Gardiner W", exit: "Spadina Ave" },
+  { x: 295.5, z: 244, heading: -0.29, name: "Gardiner E", exit: "Jarvis St" },
+  { x: -571.3, z: -1722, heading: -3.114, name: "Gardiner W", exit: "Spadina Ave" },
 ];
 
 export function highwaySigns(scene) {
   const steel = new T.MeshStandardMaterial({ color: 0x969b9c, roughness: 0.62, metalness: 0.35 });
   const posts = [];
   for (const [i, lane] of carriageways.entries()) {
-    for (const index of [1, Math.floor(lane.length / 2), lane.length - 62]) {
+    for (const index of [2, Math.floor(lane.length / 2), lane.length - 62]) {
       const [x, z, y, width] = lane[index];
       const [u, v] = lane[index + 1];
       const group = new T.Group();

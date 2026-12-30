@@ -122,16 +122,19 @@ impl Driver {
                 if through && (in_district(last) || !in_district(self.position)) {
                     continue;
                 }
-                let mouth = point(lane[0]);
+                // the flat apron overlaps the street. wait until the lanes
+                // have split before latching a driver onto a local ramp.
+                let entry = if through { 0 } else { 2 };
+                let mouth = point(lane[entry]);
                 if self.position.distance_squared(mouth) > (if through { 42. * 42. } else { 16. }) {
                     continue;
                 }
-                let axis = (point(lane[1]) - mouth).normalize();
+                let axis = (point(lane[entry + 1]) - mouth).normalize();
                 let entered =
                     (last - mouth).dot(axis) <= 0. && (self.position - mouth).dot(axis) > 0.;
                 let side = (self.position - mouth).dot(right(axis));
                 if (through || entered)
-                    && side.abs() < edge_width(index, 0, side) - 0.55
+                    && side.abs() < edge_width(index, entry, side) - 0.55
                     && self.forward().dot(axis) > 0.65
                 {
                     self.highway = (index + 1) as u8;
@@ -191,7 +194,7 @@ mod tests {
         if super::super::super::location::REGIONAL {
             return;
         }
-        for (index, grid) in ["294.47,217,-0.189", "-577.92,-1746.16,2.868"]
+        for (index, grid) in ["295.5,244,-0.29", "-571.3,-1722,-3.114"]
             .iter()
             .enumerate()
         {
@@ -266,6 +269,26 @@ mod tests {
                 car.position = end + (end - point(lane[lane.len() - 2])).normalize() * 32.;
                 assert!(!car.on_highway(last, DT));
                 assert_eq!(car.highway, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn lake_shore_through_traffic_misses_the_ramp_triggers() {
+        for (start, end) in [
+            (Vec2::new(295.2, 231.), Vec2::new(290.55, 196.52)),
+            (Vec2::new(-571.65, -1724.44), Vec2::new(-481.31, -1417.48)),
+        ] {
+            let axis = (end - start).normalize();
+            for offset in [-2.5, 0., 2.5] {
+                let mut car = Driver::default();
+                car.heading = math::atan2(axis.x, -axis.y);
+                car.position = start + right(axis) * offset;
+                for _ in 0..60 {
+                    let last = car.position;
+                    car.position += axis;
+                    assert!(!car.on_highway(last, DT));
+                }
             }
         }
     }

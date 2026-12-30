@@ -2,7 +2,7 @@
 
 Press **M** or tap the minimap to open the map at your current street. Zoom out with the wheel, a pinch or the minus button. **Shift+M** and the four-corners button fit the whole region on the same map. Select **McMaster** for Sterling Street, **Waterloo** for Ring Road or **Toronto** for the CN Tower. **Route** gives directions, **Time trial** times a drive and **Drive here** places the car at the selected destination. A dropped pin works on a road within 120 m.
 
-The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named destinations and about 54,400 km of streets, counting divided carriageways separately. The regional survey includes the original downtown street graph for directions. The detailed district still supplies downtown scenery, collisions, races and destinations. The existing airport chart is independent of this map.
+The map covers a 190.464 km by 159.744 km rectangle. The road graph has 45 named destinations and about 54,400 km of streets, counting divided carriageways separately. The regional survey includes the original downtown street graph for directions. The detailed district still supplies downtown scenery, collisions, races and destinations. [The waterfront circuits](../pack/toronto-circuits.mjs) use both maps. The packer follows street junctions across the district boundary and samples the elevation of the selected road every two metres. After updating the regional survey, run `bun scene/pack/scenery.mjs toronto --courses deck/city` to refresh these routes. The existing airport chart is independent of this map.
 
 ## How the pieces fit
 

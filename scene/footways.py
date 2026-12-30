@@ -38,6 +38,12 @@ def bake():
     fixed = district["obstacles"] + [[p["x"], p["z"], 0.2] for p in district["props"]]
     objects = STRtree([Point(x, -z).buffer(r + 0.88, quad_segs=4) for x, z, r in fixed])
     forbidden = union_all([city.lake, city.structures]).buffer(0.96, quad_segs=3)
+    if not city.midtown:
+        from gardiner import approaches, paths
+
+        # allow headroom under the deck and space for people to pass abreast.
+        ramps = approaches(paths(city.data), 3.2)
+        forbidden = forbidden.union(ramps.buffer(1.6))
     bounds = city.area.buffer(-1.2)
     prepare(forbidden)
     prepare(bounds)

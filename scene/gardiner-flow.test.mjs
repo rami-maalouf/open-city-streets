@@ -1,7 +1,21 @@
 import { expect, test } from "bun:test";
 import { carriageways } from "../deck/carriageways.js";
 import { gardinerFlow } from "../deck/gardiner-flow.js";
+import { route } from "../deck/route.js";
 import { deckLamps } from "./pack/lamps.mjs";
+
+test("walks and crossings leave headroom under all four ramps", async () => {
+  const { walks, crossings } = await Bun.file(new URL("../deck/footways.json", import.meta.url)).json();
+  const paths = [...walks, ...crossings.map(([a, b]) => [a, b])];
+  const low = carriageways.flat().filter(([, , y]) => y < 3);
+  for (const line of paths) {
+    const walk = route(line.map(point => ({ point, name: "footway" })));
+    for (const [x, z, , half] of low) {
+      if (Math.hypot(line[0][0] - x, line[0][1] - z) > walk.length + half + 1) continue;
+      expect(walk.closest([x, z]).d).toBeGreaterThan(half + 1);
+    }
+  }
+});
 
 test("elevated lamps follow the pole arms up the ramps and onto the deck", () => {
   const lamps = deckLamps(carriageways);

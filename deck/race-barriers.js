@@ -1,3 +1,4 @@
+import { courseHeight } from "./course-file.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
 import { chassis } from "./vehicle-data.js";
@@ -6,9 +7,9 @@ const width = 2.4, depth = 0.54;
 
 // close the unused exit at a turn, and line the grid and the two runs along lake shore.
 // every block must clear the return leg as well as the road it faces.
-export function towerBarriers(route) {
+export function circuitBarriers({ route, laps, id }) {
   const blocks = [];
-  const lap = route.length / 2;
+  const lap = route.length / laps;
   function row(m, ahead, side, count, across = false) {
     const [x, z] = route.at(m);
     const h = route.heading(m), dx = Math.sin(h), dz = -Math.cos(h);
@@ -18,12 +19,14 @@ export function towerBarriers(route) {
       const a = x + ahead * dx - side * dz + offset * u;
       const b = z + ahead * dz + side * dx + offset * v;
       if (route.closest([a, b], 0, lap).d < 5.3) continue;
-      blocks.push({ x: a, z: b, u, v, red: i % 2 === 0 });
+      const at = across ? m + ahead : m + ahead + offset;
+      const y = courseHeight(route, (at + lap) % lap);
+      blocks.push({ x: a, y, z: b, u, v, red: i % 2 === 0 });
     }
   }
   for (const sign of [-1, 1]) {
     row(0, 25, sign * 6, 44);
-    for (const m of [1620, 1920, 2300, 2540, 2810, 3070, 3410]) {
+    if (id === "tower") for (const m of [1620, 1920, 2300, 2540, 2810, 3070, 3410]) {
       row(m, 0, sign * 5.8, 24);
     }
   }
@@ -51,8 +54,8 @@ export function barrierHit(block, pose) {
   }
 }
 
-export function raceBarriers(scene, route, report) {
-  const blocks = towerBarriers(route);
+export function raceBarriers(scene, course, report) {
+  const blocks = circuitBarriers(course);
   const texture = canvasMap(256, 96, (ctx) => {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, 256, 96);
@@ -66,19 +69,19 @@ export function raceBarriers(scene, route, report) {
     new T.MeshStandardMaterial({ map: texture, emissive: 0x181818, roughness: 0.42 }),
     blocks.length,
   );
-  wall.name = "Tower Loop barriers";
+  wall.name = course.name + " barriers";
   const matrix = new T.Matrix4();
-  for (const [i, { x, z, u, v, red }] of blocks.entries()) {
-    wall.setMatrixAt(i, matrix.makeRotationY(-Math.atan2(v, u)).setPosition(x, 0.45, z));
+  for (const [i, { x, y, z, u, v, red }] of blocks.entries()) {
+    wall.setMatrixAt(i, matrix.makeRotationY(-Math.atan2(v, u)).setPosition(x, y + 0.45, z));
     wall.setColorAt(i, new T.Color(red ? 0xed2439 : 0xf2f6ff));
   }
   scene.add(wall);
   return {
     update(pose) {
-      if (pose.walking || pose.replay || pose.roadY != null) return;
+      if (pose.walking || pose.replay || pose.carriageway) return;
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
-        if (b.hit || Math.abs(b.x - pose.carX) > 5 || Math.abs(b.z - pose.carZ) > 5) continue;
+        if (b.hit || Math.abs(b.y - (pose.roadY ?? 0)) > 1 || Math.abs(b.x - pose.carX) > 5 || Math.abs(b.z - pose.carZ) > 5) continue;
         const hit = barrierHit(b, pose);
         if (!hit) continue;
         b.hit = true;

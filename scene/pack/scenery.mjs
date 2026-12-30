@@ -147,7 +147,13 @@ export async function packScenery(sources, directory, map = {}) {
   // the simulation asks for its own map by the cell, see deck/map-supply.js.
   if (map.district) {
     city.plant(planted.trees ?? []);
-    pieces.ground = cutBlocks(map.district, planted.parking);
+    // the flat merges are drivable before the car joins the ramp, but
+    // must not create junctions for traffic or free-drive directions.
+    const merges = (map.viaducts ?? []).flatMap(path => [path, path.toReversed()].map(end => {
+      const points = end.slice(0, end.findIndex(p => p[2] > end[0][2]));
+      return { width: end[0][3] * 2, points: points.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]) };
+    }));
+    pieces.ground = cutBlocks({ ...map.district, roads: map.district.roads.concat(merges) }, planted.parking);
     pieces.roofs = city.cells().filter(within(bounds)).map(({ x, z, heights }) => ({ x, z, bytes: packRoofs(heights) }));
   }
   for (const [kind, all] of Object.entries(pieces)) {
@@ -180,9 +186,10 @@ export async function packScenery(sources, directory, map = {}) {
 // the pages of toronto hold its own, and those of the other cities are in their folder.
 export async function townOf(city) {
   if (city === "toronto") {
-    const [{ tracks }, { entries, eventStops }, { place }, { carriageways }] = await Promise.all(
+    const [{ tracks }, { eventStops }, { place }, { carriageways }] = await Promise.all(
       ["routes", "events", "location", "carriageways"].map(name => import(`../../deck/${name}.js`)));
-    return { ...coursesOf(tracks, entries, eventStops), majors: place.streets, viaducts: carriageways, raccoons: true };
+    const { torontoEvents } = await import("./toronto-circuits.mjs");
+    return { ...coursesOf(tracks, torontoEvents, eventStops), majors: place.streets, viaducts: carriageways, raccoons: true };
   }
   const [{ trials, entries, streets }, { eventStops }] = await Promise.all([import(`../${city}/courses.js`), import("../../deck/events.js")]);
   return { ...coursesOf(trials.map(([id, , stops]) => ({ id, stops })), entries, eventStops), majors: streets };

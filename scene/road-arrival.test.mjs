@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { carriageways } from "../deck/carriageways.js";
+import { approaches } from "../deck/gardiner.js";
 import { arrivalBox, roadArrival } from "../deck/road-arrival.js";
 import { openLife } from "./pack/life.mjs";
 import planted from "../deck/city/planted.json";
@@ -106,10 +107,7 @@ test("direct gardiner hits follow each deck, including at the entrance and exit"
       if (t === 0.5) expect(p.distance).toBeCloseTo(0, 5);
     }
   }
-  for (const [x, z] of [
-    [294.47, 217],
-    [-577.92, -1746.16],
-  ]) {
+  for (const { x, z } of approaches) {
     const p = pick({ x, z });
     expect(p.highway).toBeUndefined();
     expect(p.name).toStartWith("Lake Shore");

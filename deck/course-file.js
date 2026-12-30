@@ -7,6 +7,17 @@ import { route } from "./route.js";
 // of a trial, and for the lines of the rivals.
 export const strides = { trial: 3, event: 2 };
 
+// the final sample is on the finish line, even when the stride does not divide the distance.
+export function courseHeight(route, along) {
+  const rise = route.free?.rise;
+  if (!rise?.length) return 0;
+  if (along <= 0) return rise[0];
+  if (along >= route.length) return rise.at(-1);
+  const sample = (along / route.length) * (rise.length - 1);
+  const i = Math.floor(sample);
+  return rise[i] + (sample - i) * (rise[i + 1] - rise[i]);
+}
+
 // every course by its id, as a route with the way beside it. left and right say how far a car
 // may leave the middle of the road, and rise how high the road lies.
 export function readCourses(text) {
