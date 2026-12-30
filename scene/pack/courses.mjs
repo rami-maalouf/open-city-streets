@@ -71,7 +71,7 @@ export function eventWays(district, options) {
   };
 }
 
-const ownWay = ({ name, points }) => points.map((point) => ({ point, name }));
+export const ownWay = ({ name, points }) => points.map((point) => ({ point, name }));
 
 // courses are { id, stops, stride, length }, or a way of their own. the text goes into a file for deck/course-file.js.
 export function driveCourses(courses, district, { parking, height } = {}) {

@@ -175,7 +175,7 @@ export async function packScenery(sources, directory, map = {}) {
 
 // what a city has beside its streets: the courses of its races, the names of its large streets.
 // the pages of toronto hold its own, and those of the other cities are in their folder.
-async function townOf(city) {
+export async function townOf(city) {
   if (city === "toronto") {
     const [{ tracks }, { entries, eventStops }, { place }, { carriageways }] = await Promise.all(
       ["routes", "events", "location", "carriageways"].map(name => import(`../../deck/${name}.js`)));

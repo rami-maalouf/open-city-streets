@@ -106,7 +106,8 @@ async function assemble({
   const network = new Roads(columns);
   const data = { roads: network, own: network.length };
   for (const [name, text] of rest) data[name] = JSON.parse(text);
-  for (const [r, heights] of data.rises) network.at(r).push(heights);
+  // its roads climb to their bridges on banks of earth.
+  for (const [r, heights] of data.rises) network.at(r).push(heights, true);
   const { height, cover } = readTerrain(data, grid);
   const roads = roadIndex(data, height, chunks);
   // the separate downtown decks supply their own rails, lamps and pavement.

@@ -5,6 +5,10 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
+import { famousRoads } from "./famous.mjs";
+import { groundOf } from "./ground.mjs";
+import { liftRoads } from "./heights.mjs";
+import { trueLevels } from "./levels.mjs";
 import { packSurvey } from "./region-survey.mjs";
 import { levelOf, rasterOf } from "./raster.mjs";
 import { cutStrips } from "./strips.mjs";
@@ -48,6 +52,7 @@ export async function geography(city, root, source, place) {
   const { bounds: core, water: openings } = await Bun.file(join(root, "deck/district.json")).json();
   const survey = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())));
   const { bounds, valley, airports } = survey;
+  await trueLevels(source, survey.roads);
   const lebanon = city === "beirut";
   const imageBounds = lebanon ? [-184320, -230400, 184320, 138240] : bounds;
   const cells = lebanon ? 2048 : city === "sf" || city === "calgary" ? 1024 : 512;
@@ -68,21 +73,6 @@ export async function geography(city, root, source, place) {
   const pictures = [["world.webp", grids[0].bounds]];
   const profile = { imageBounds, grid: grids[0], pictures };
   await rm(join(root, "deck/valley"), { recursive: true, force: true });
-  // what the page gets at once. the country in the valley comes in strips.
-  let own = survey, country = [];
-  if (valley) {
-    const roadside = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("roadside.json.gz")).bytes())));
-    const { strips, lines, profile: rows, ...city } = cutStrips(survey, grids[1].samples, roadside);
-    await mkdir(join(root, "deck/valley"));
-    await copyFile(file("valley.webp"), join(root, "deck/valley/chart.webp"));
-    pictures.push(["valley/chart.webp", valley.bounds]);
-    profile.strips = rows;
-    await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
-    own = { ...survey, ...city, lines };
-    delete own.valley;
-    delete own.models;
-    country = strips;
-  }
   const runwayPairs = {};
   const scenicApproaches = [];
   // use the same wing and body dimensions for roof collisions as for the rendered jet.
@@ -131,6 +121,23 @@ export async function geography(city, root, source, place) {
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
+  const ground = groundOf(grids[0], heights);
+  survey.roads = liftRoads(survey.roads, { gap: outside, ground, ...(await famousRoads(source, ground, survey)) });
+  // what the page gets at once. the country in the valley comes in strips.
+  let own = survey, country = [];
+  if (valley) {
+    const roadside = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("roadside.json.gz")).bytes())));
+    const { strips, lines, profile: rows, ...city } = cutStrips(survey, grids[1].samples, roadside);
+    await mkdir(join(root, "deck/valley"));
+    await copyFile(file("valley.webp"), join(root, "deck/valley/chart.webp"));
+    pictures.push(["valley/chart.webp", valley.bounds]);
+    profile.strips = rows;
+    await Promise.all(strips.map((strip, n) => write(`deck/valley/${n}.json.gz`, Bun.gzipSync(JSON.stringify(strip), { level: 9 }))));
+    own = { ...survey, ...city, lines };
+    delete own.valley;
+    delete own.models;
+    country = strips;
+  }
   await write("deck/world.bin", heights);
   // the page has these heights in world.bin, so its profile keeps the grid without them.
   grids[0] = { ...grids[0], samples: heights };

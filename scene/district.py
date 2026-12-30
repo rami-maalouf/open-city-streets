@@ -21,6 +21,8 @@ from shapely import (
 from shapely.affinity import scale
 
 SOURCE = Path(__file__).resolve().parent
+# the courses of the races are in the checkout, also for a city that is built from a copy of this folder.
+checkout = SOURCE.parent
 midtown = os.environ.get("MIDTOWN_OUTPUT")
 if midtown:
     from nyc import layout
@@ -34,9 +36,9 @@ if midtown:
     core = box(-720, -440, 1020, 965)
     extent = area.buffer(95, join_style="mitre")
     landmarks = set()
-    tables = SOURCE / "nyc"
+    tables, town = SOURCE / "nyc", "nyc"
 else:
-    tables = SOURCE
+    tables, town = SOURCE, "toronto"
     ROOT = Path(__file__).resolve().parent.parent
     data = json.loads((ROOT / "scene/toronto.json").read_text())
     features = json.loads((ROOT / "scene/neighbourhood.json").read_text())["features"]
@@ -369,18 +371,22 @@ def tracks():
     ]
 
 
+def streets():
+    return [
+        {
+            "name": name,
+            "one": one,
+            "width": width,
+            "points": [local(p) for p in line.coords],
+        }
+        for name, width, one, line in roads
+    ]
+
+
 def write_map():
     output = {
         "bounds": [area.bounds[0], -area.bounds[3], area.bounds[2], -area.bounds[1]],
-        "roads": [
-            {
-                "name": name,
-                "one": one,
-                "width": width,
-                "points": [local(p) for p in line.coords],
-            }
-            for name, width, one, line in roads
-        ],
+        "roads": streets(),
         "tracks": tracks(),
         "buildings": [outline(shape.simplify(0.25)) for shape in footprints],
         # nobody drives into the water. but a car that comes out of a tunnel below it has to get ashore.

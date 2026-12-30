@@ -163,14 +163,15 @@ export function lampLayout(data, roads, height) {
             nz = sign * (dx / length);
           // where cars are fast, a lamp stands well behind the shoulder.
           const shoulder = roads.shoulder?.(r, v, sign > 0) || 0;
-          // elevated roads have a narrow parapet and no verge beyond it.
-          const parapet = layer > 0 && road[5];
+          // the lamps of a bridge between banks of earth stand on its parapet, and those of a deck in a city on its kerb.
+          // neither has a verge beyond it.
+          const parapet = layer > 0 && road[6];
           const verge = parapet ? 0.23 : shoulder && !road[5] ? 1.99 : 0.39;
           const offset = width * 0.5 + shoulder + verge;
           const px = u + nx * offset,
             pz = v + nz * offset;
           if (blocked(px, pz, r, layer) || roads.neighborhoods?.reserved?.(px, pz)) continue;
-          const y = height(px, pz) + roads.rise(r, k, t, px, pz) + (parapet ? 0.96 : 0.12);
+          const y = roads.surface(r, k, t, px, pz) + (parapet ? 0.96 : 0.12);
           const size = width < 7 ? 0.85 : width < 12 ? 1 : 1.18;
           result.push({ x: px, y, z: pz, nx, nz, size, amber });
           break;

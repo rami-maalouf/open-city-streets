@@ -7,8 +7,9 @@ function fixture(roads, { blocks = [], homes = 8, gap = () => 100, rise = () => 
     for (let k = 0; k < roads[r][4].length - 2; k += 2) chunk.refs.push(r, k);
   // the houses of the town stand in the cell next to it.
   const town = { blocks: Array.from({ length: homes }, (_, i) => [25 * i, 700, 12, 12, 9, 0]), refs: [] };
-  const index = { highways, gap, rise, shoulder, chunks: new Map([[0, chunk], [1, town]]) };
-  const layout = lampLayout({ roads }, index, (x, z) => x * 0.045 - z * 0.02);
+  const height = (x, z) => x * 0.045 - z * 0.02, surface = (r, k, t, x, z) => height(x, z) + rise(r, k, t, x, z);
+  const index = { highways, gap, rise, surface, shoulder, chunks: new Map([[0, chunk], [1, town]]) };
+  const layout = lampLayout({ roads }, index, height);
   return { chunk, layout };
 }
 
@@ -60,7 +61,7 @@ test("no poles on crossing lanes, in tunnel bores or under the downtown lamp lay
 });
 
 test("a motorway lamp rests on the parapet and the lower road leaves the overpass clear", () => {
-  const deck = ["Overpass", 10, 1, true, [85, 0, 85, 200], [680, 680]];
+  const deck = ["Overpass", 10, 1, true, [85, 0, 85, 200], [680, 680], true];
   const { layout, chunk } = fixture([avenue, deck], {
     rise: (r) => r ? 6.8 : 0,
     shoulder: (r) => r ? 2 : 0,
@@ -73,6 +74,17 @@ test("a motorway lamp rests on the parapet and the lower road leaves the overpas
     expect(p.y).toBeCloseTo(p.x * 0.045 - p.z * 0.02 + 6.8 + 0.96);
   }
   for (const p of lamps.filter((p) => p.nz)) expect(Math.abs(p.x - 85)).toBeGreaterThan(7);
+});
+
+test("a lamp of a deck in a city stands on its kerb, and not beyond its wall", () => {
+  const deck = ["Viaduct", 10, 1, true, [85, 0, 85, 200], [680, 680]];
+  const { layout, chunk } = fixture([deck], { rise: () => 6.8, shoulder: () => 2 });
+  const lamps = layout(chunk);
+  expect(lamps.length).toBeGreaterThan(3);
+  for (const p of lamps) {
+    expect(Math.abs(p.x - 85)).toBeCloseTo(7.39);
+    expect(p.y).toBeCloseTo(p.x * 0.045 - p.z * 0.02 + 6.8 + 0.12);
+  }
 });
 
 test("the pole switches curbs for a facade and skips blocked stretches", () => {

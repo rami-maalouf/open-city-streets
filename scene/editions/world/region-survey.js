@@ -8,9 +8,12 @@ export const cell = (n) => Math.floor(n / tile);
 export const key = (i, j) => i * 4096 + j;
 
 const text = new TextDecoder();
-export const streams = ["name", "kind", "count", "south", "west", "souths", "wests", "houses"];
+// the heights come last, so a map without them reads as before.
+export const streams = ["name", "kind", "count", "south", "west", "souths", "wests", "houses", "highs"];
 
-// one road is [name, width, layer, one way, line]. its line goes south, west, south, west.
+// one road is [name, width, layer, one way, line]. its line goes south, west, south, west. a road that leaves the ground also
+// has a list of heights, in centimetres above the ground, one for each point of its line. see scene/editions/heights.mjs. such
+// a road stands between walls, or on banks of earth if there is a true behind its heights.
 export class Roads {
   #made;
   constructor(columns) {
@@ -19,9 +22,11 @@ export class Roads {
     this.#made = new Array(this.length);
   }
   #make(r) {
-    const { names, kinds, name, kind, first, points } = this.columns;
+    const { names, kinds, name, kind, first, points, highs } = this.columns;
     if (!(r in kind)) return;
-    return [names[name[r]], ...kinds[kind[r]], points.subarray(2 * first[r], 2 * first[r + 1])];
+    const [width, layer, one, raised] = kinds[kind[r]], road = [names[name[r]], width, layer, one, points.subarray(2 * first[r], 2 * first[r + 1])];
+    if (raised) road.push(highs.subarray(first[r], first[r + 1]));
+    return road;
   }
   at(r) {
     return (this.#made[r] ??= this.#make(r));
@@ -237,7 +242,8 @@ export function readSurvey(bytes, { indexed = false } = {}) {
   const name = new Uint32Array(roads),
     kind = new Uint16Array(roads),
     first = new Uint32Array(roads + 1),
-    points = new Float64Array(2 * many);
+    points = new Float64Array(2 * many),
+    highs = new Int16Array(many);
   let south = 0,
     west = 0,
     k = 0;
@@ -254,8 +260,9 @@ export function readSurvey(bytes, { indexed = false } = {}) {
       points[k++] = (z += signed(next.wests())) / 10;
     }
     first[r + 1] = k / 2;
+    for (let n = first[r], high = 0; kinds[kind[r]][3] && n < k / 2; n++) highs[n] = high += signed(next.highs());
   }
-  const columns = { names, kinds, name, kind, first, points };
+  const columns = { names, kinds, name, kind, first, points, highs };
   const sortedHouses = new Float64Array(houses * 6);
   let x = 0, z = 0;
   for (let i = 0; i < sortedHouses.length; i += 6) {

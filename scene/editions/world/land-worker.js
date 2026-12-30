@@ -1,6 +1,6 @@
 // paints the tiles of the land away from the drawing thread. it opens the packs of
 // scene/editions/land.py and sends back pixels that the graphics card can take as they are.
-import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, flaws, heights, crest, survey } from "./land-grid.js";
+import { side, rim, relief, spare, samples, pack, far, finest, quarter, scan, posts, planes, planar, flaws, heights, crest, survey, still } from "./land-grid.js";
 import { shadeBytes, shadeLevel, shadeSize, shadeTiles, shadowEdge } from "./land-shade.js";
 
 const full = side + 2 * rim;
@@ -264,6 +264,7 @@ async function paint({ level, i, j, corner, size, nodes, strokes, roofs, flying 
     for (let k = 3; !lush && k < shape.length; k += 4) lush = shape[k] > 0 && shape[k] < 11;
     board.putImageData(picture, 0, 0);
     build(flying || level > finest ? all : near, strokes, size, colour, { x, y, parts, row, col });
+    shelter(strokes, size, shape);
   } else {
     board.putImageData(picture, 0, 0);
     streets(board, size, strokes, asphalt);
@@ -348,7 +349,7 @@ function relieve(h, { level, parts, row, col, metres, i, j }, pixels, cover, sha
       const east = mix(mix(at(a, b + 1) - at(a, b), at(a + 1, b + 1) - at(a + 1, b), 0.5), mix(at(a, b + 2) - at(a, b + 1), at(a + 1, b + 2) - at(a + 1, b + 1), 0.5), t);
       let nx = -south / spacing[0],
         nz = east / spacing[1];
-      const open = cover[plane(cover[plane(3, q)] < 128 ? 5 : 4, q)];
+      const open = cover[plane(3, q)] < 128 ? mix(still, 255, cover[plane(5, q)] / 255) : cover[plane(4, q)];
       if (near) {
         const m = (r + i * side - rim) & (size - 1),
           n = (c + j * side - rim) & (size - 1),
@@ -522,15 +523,17 @@ const measure = (c, [south, east]) => c.setTransform(side / east, 0, 0, side / s
 const asphalt = "rgb(134 131 127)",
   dust = "rgb(150 141 126 / .45)",
   verge = 3;
-// a stroke is a piece of a road: its two ends, its width, and one if it is a highway in open country, which can
-// have another width. nought is none.
-function streets(c, size, strokes, style, wider = 0, open = wider) {
+// a stroke is a piece of a road: its two ends, its width, and its kind. a highway in open country is one and a deck high
+// above the ground is two, and each of them can have another width. nought is none.
+function streets(c, size, strokes, style, wider = 0, open = wider, deck = wider) {
   if (!strokes?.length) return;
   measure(c, size);
   c.lineCap = "round";
   c.strokeStyle = style;
   for (let k = 0; k < strokes.length; k += 6) {
-    c.lineWidth = strokes[k + 4] + (strokes[k + 5] ? open : wider);
+    const more = [wider, open, deck][strokes[k + 5]];
+    if (more == null) continue;
+    c.lineWidth = strokes[k + 4] + more;
     c.beginPath();
     c.moveTo(strokes[k + 1], strokes[k]);
     c.lineTo(strokes[k + 3], strokes[k + 2]);
@@ -567,8 +570,21 @@ function mark(houses, strokes, size, [x, z]) {
   return tall.getImageData(0, 0, full, full).data;
 }
 
+// the sky does not see the ground below a deck.
+function shelter(strokes, size, shape) {
+  let any = false;
+  for (let k = 5; k < strokes?.length; k += 6) any ||= strokes[k] === 2;
+  if (!any) return;
+  tall.globalCompositeOperation = "source-over";
+  tall.fillStyle = "#fff";
+  tall.fillRect(0, 0, full, full);
+  streets(tall, size, strokes, "#000", null, null, 0.7);
+  const { data } = tall.getImageData(0, 0, full, full);
+  for (let k = 2; k < data.length; k += 4) shape[k] = Math.min(shape[k], data[k]);
+}
+
 function build(houses, strokes, size, colour, { x, y, parts, row, col }) {
-  streets(board, size, strokes, dust, verge);
+  streets(board, size, strokes, dust, verge, verge, null);
   measure(board, size);
   for (const house of houses) {
     const [r, c] = house;

@@ -15,7 +15,7 @@ const bytes = async (name) => Bun.gunzipSync(await Bun.file(join(import.meta.dir
 const { columns, buildings, rest } = readSurvey(await bytes("region.bin"));
 const roads = new Roads(columns);
 const data = { ...Object.fromEntries(rest.map(([k, v]) => [k, JSON.parse(v)])), roads, buildings };
-for (const [r, heights] of data.rises) roads.at(r).push(heights);
+for (const [r, heights] of data.rises) roads.at(r).push(heights, true);
 const { height, cover } = readTerrain(data, (await bytes("terrain.bin")).buffer);
 const sorted = sortChunks(data);
 const index = roadIndex(data, height, sorted);
