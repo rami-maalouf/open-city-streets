@@ -17,7 +17,7 @@ export function runOffs(roads, courses) {
   return courses.flatMap((course) => {
     const line = search(course), found = [];
     if (!line) throw Error("no way through the stops of " + course.id);
-    const way = survey(route(line), { roads }, course), { sample } = planRacingLine(way);
+    const way = survey(route(line), { roads }, { ...course, region: course.way?.survey }), { sample } = planRacingLine(way);
     // how hard the guide pulls to the right here, and below zero to the left.
     const pull = (m) => {
       const { speed, bend } = sample(m), turn = sample(m + 2).heading - sample(m - 2).heading;

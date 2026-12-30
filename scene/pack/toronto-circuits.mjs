@@ -35,11 +35,11 @@ async function waterfront() {
     course.push(road);
     if (points.some(([x, z]) => x > core[2] || z > core[3])) {
       roads.push(road);
-      outside.push([name, width, layer, one, p.slice(), grades.get(r)]);
+      outside.push([name, width, layer, one, p.slice(), ...(grades.has(r) ? [grades.get(r), true] : [])]);
     }
   }
   const { height } = readTerrain({ bounds, step }, (await read("terrain")).buffer);
-  const index = roadIndex({ roads: outside, core, airports: [], buildings: [] }, height);
+  const index = roadIndex({ roads: outside, core, rises, airports: [], buildings: [] }, height);
   const survey = {
     roads,
     height(x, z) {
