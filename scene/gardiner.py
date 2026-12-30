@@ -14,11 +14,14 @@ ROOT = Path(__file__).resolve().parent.parent
 HEIGHT = 11.35
 STEP = 6
 
-# ordered south, west. entrances and exits sit directly on lake shore.
+# ordered south, west. each end has a flat merge to the inside lane of
+# lake shore. gain clearance in the median before crossing any traffic.
 EAST_IN = [
-    (290.55, 196.52),
-    (282.1, 169),
-    (270, 132),
+    (290.9, 228),
+    (281.2, 196.52),
+    (273.5, 169),
+    (264.5, 140),
+    (259, 114),
     (255, 96),
     (240.3, 61),
     (227.2, 23),
@@ -40,12 +43,15 @@ EAST_OUT = [
     (-490, -1554.33),
     (-504.86, -1619.81),
     (-514.05, -1653.4),
-    (-523.43, -1716.48),
+    (-521, -1676.6),
+    (-523, -1692.48),
+    (-526, -1719),
 ]
 WEST_IN = [
-    (-575.3, -1736.83),
-    (-579.6, -1698.26),
-    (-563.22, -1649.67),
+    (-569.35, -1707),
+    (-573.25, -1688.26),
+    (-571.1, -1680),
+    (-562, -1649.67),
     (-541.25, -1577.16),
     (-516.74, -1495.3),
     (-495.29, -1436.22),
@@ -66,8 +72,10 @@ WEST_OUT = [
     (157.11, -109.07),
     (160.67, -86.4),
     (173.38, -28.04),
-    (177.68, -5.53),
-    (179.77, 42.75),
+    (179, -5.53),
+    (181.2, 8),
+    (182, 20.75),
+    (185, 56),
 ]
 
 
@@ -94,7 +102,7 @@ def profile(line, uphill, downhill):
         (x, z), (a, b) = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
         return (a - x) / (b - z)
 
-    start, end = line[0][1], line[-1][1]
+    start, end = line[1][1], line[-2][1]
     samples = []
     for i, ((x, z), (u, v)) in enumerate(itertools.pairwise(line)):
         n = math.ceil(abs(v - z) / STEP)
@@ -105,16 +113,18 @@ def profile(line, uphill, downhill):
             samples.append((a + (b - a) * ramp(t), z + (v - z) * t))
     samples.append(line[-1])
     for x, z in samples:
-        h = min(ramp(abs(start - z) / uphill), ramp(abs(z - end) / downhill))
-        d = min(abs(start - z) - uphill, abs(z - end) - downhill)
+        rise = max(0, (start - z) if start > end else (z - start))
+        fall = max(0, (z - end) if start > end else (end - z))
+        h = min(ramp(rise / uphill), ramp(fall / downhill))
+        d = min(rise - uphill, fall - downhill)
         width = 3.2 + ramp((d + 45) / 115) * 2.3
         yield [round(q, 3) for q in (x, z, 0.04 + (HEIGHT - 0.04) * h, width)]
 
 
 def paths(data):
     return [
-        list(profile(centreline(data, EAST_IN, EAST_OUT), 126, 293)),
-        list(profile(centreline(data, WEST_IN, WEST_OUT), 286, 226)),
+        list(profile(centreline(data, EAST_IN, EAST_OUT), 145, 269)),
+        list(profile(centreline(data, WEST_IN, WEST_OUT), 238, 204)),
     ]
 
 
@@ -137,6 +147,20 @@ def write(lines):
 
 if __name__ == "__main__":
     write(paths(json.loads((ROOT / "scene/toronto.json").read_text())))
+
+
+def approaches(lines, clearance):
+    # both kerbs and walking routes must end before a low ramp. the street
+    # stays open under the rest of the flyover.
+    from shapely import LineString, union_all
+
+    areas = []
+    for line in lines:
+        for end in (line, line[::-1]):
+            approach = list(itertools.takewhile(lambda p: p[2] < clearance, end))
+            path = LineString([(x, -z) for x, z, *_ in approach])
+            areas.append(path.buffer(max(p[3] for p in approach)))
+    return union_all(areas)
 
 
 def build(builder, data):
@@ -169,8 +193,8 @@ def build(builder, data):
             for sign in (-1, 1):
                 near = a + sign * u * w
                 far = b + sign * v * k
-                lip = 0.88 * ramp(min(i, len(sections) - 2 - i) / 3)
-                next_lip = 0.88 * ramp(min(i + 1, len(sections) - 2 - i) / 3)
+                lip = 0.88 * ramp((a.z - 0.04) / 0.4)
+                next_lip = 0.88 * ramp((b.z - 0.04) / 0.4)
                 top, last = near + up * lip, far + up * next_lip
                 quad("concrete", near - up * depth, far - up * end, last, top, 3)
                 if lip or next_lip:
@@ -189,6 +213,8 @@ def build(builder, data):
                         top - sign * u * 0.22,
                         3,
                     )
+                if not lip and not next_lip:
+                    continue
                 near += up * 0.014 - sign * u * 0.55
                 far += up * 0.014 - sign * v * 0.55
                 quad(
@@ -209,3 +235,4 @@ def build(builder, data):
                 bulb = tip - u * 2.9 + up * 0.66
                 builder.tube("steel", tip, bulb, 0.06, 8)
                 builder.box("rim", bulb, 1.12, 0.39, 0.17, math.atan2(u.y, u.x))
+    return approaches(lines, 0.5)

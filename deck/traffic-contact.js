@@ -10,7 +10,8 @@ function extent(spec, dx, dz, u, v) {
 export function contact(p, car) {
   const x = car.x - p.carX,
     z = car.z - p.carZ;
-  if (p.walking || p.spectating || p.roadY != null || !(x * x + z * z <= 32)) return;
+  if (p.walking || p.spectating || p.carriageway || !(x * x + z * z <= 32)) return;
+  if (p.roadY != null && (car.roadY == null || Math.abs(p.roadY - car.roadY) > 1)) return;
   const dx = Math.sin(p.carHeading),
     dz = -Math.cos(p.carHeading);
   const angle = car.recovery?.angle ?? 0;

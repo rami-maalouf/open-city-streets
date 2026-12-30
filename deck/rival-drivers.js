@@ -1,3 +1,4 @@
+import { courseHeight } from "./course-file.js";
 import { transfer } from "./traffic-contact.js";
 import { vehicleTune, forwardAccel, topSpeed, brakeDecel, lateralLimit } from "./car-envelope.js";
 
@@ -152,6 +153,12 @@ export function tierFor(course) {
 export function rivalField(course, tier = tierFor(course), selection = {}, reportImpact) {
   const { route } = course;
   const track = racingLine(route);
+  function placeCar(car, point, steer) {
+    position(car, point, steer);
+    if (!course.regional) return;
+    car.roadY = courseHeight(route, car.along);
+    car.roadPitch = Math.atan2(courseHeight(route, car.along + 2) - courseHeight(route, car.along - 2), 4);
+  }
   const difficulty = tier.pace;
   const tune = vehicleTune(selection.vehicle, selection.track);
   const rivals = drivers.map((base, i) => {
@@ -180,7 +187,7 @@ export function rivalField(course, tier = tierFor(course), selection = {}, repor
       cooldown: 0,
       yaw: 0,
     };
-    position(car, edge);
+    placeCar(car, edge);
     return car;
   });
   const state = { rivals, place: 4, total: 4 };
@@ -267,7 +274,7 @@ export function rivalField(course, tier = tierFor(course), selection = {}, repor
     car.offset = clamp(old + clamp((steerTo - old) * 3.1 * dt, -shift, shift), next.left, next.right);
     // steering has inertia. ease in a pass rather than snapping the body sideways.
     car.yaw += (Math.atan2(car.offset - old, Math.max(step, 0.02)) - car.yaw) * Math.min(1, dt * 7);
-    position(car, next, car.yaw);
+    placeCar(car, next, car.yaw);
     if (car.along >= route.length - 11) car.finishTicks = time;
   }
   function update(pose, elapsedTicks, along, phase, weather) {

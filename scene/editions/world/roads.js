@@ -189,6 +189,8 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
   // if that is known: its rise is how far the road was from the ground there, and y how high it lay.
   function nearest(x, z, heading, stood) {
     const south = cell(x), west = cell(z), turned = heading != null, sin = Math.sin(heading), cos = Math.cos(heading);
+    // a race knows which deck it follows, even where two roads overlap.
+    const grade = stood?.course ? stood.y - height(x, z) - 0.12 : null;
     let best = Infinity, r = -1, k, t;
     for (let n = 0; n <= 12; n++) {
       for (let i = south - n; i <= south + n; i++)
@@ -206,6 +208,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
             if (score >= best) continue;
             // a road that points another way than the car is a worse guess, by up to its width.
             if (turned) score += (1 - Math.abs(sin * dx - cos * dz) / Math.sqrt(sq)) * road[1] * road[1];
+            if (grade != null) score += 4 * (rise(refs[a], at, along, x, z) - grade) ** 2;
             if (score >= best) continue;
             if (stood) {
               const edge = road[1] / 2 + 0.7;
@@ -317,10 +320,12 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     }
     return { point, paved, x, z, rise: paved ? point.rise : 0, y: other ? height(x, z) : level(point, x, z) };
   }
-  function position(pose) {
+  function position(pose, roadY) {
     if (!pose || gap(pose.x, pose.z) < 0 || pose.room) return void (was = parked = null);
     const { x, z, heading, carX = x, carZ = z, carHeading = heading } = pose;
-    const here = stand(x, z, heading, near(pose.walking ? was : parked, x, z)), { point, paved } = here;
+    // a race knows how high its course lies. spinning across the lane does not put the car on a crossing road.
+    const course = roadY == null ? null : { x, z, y: roadY, rise: roadY - height(x, z) - 0.12, course: true };
+    const here = stand(x, z, course ? undefined : heading, course ?? near(pose.walking ? was : parked, x, z)), { point, paved } = here;
     was = here;
     if (!pose.walking) parked = here;
     pose.street = point.name;
@@ -335,7 +340,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     // the car takes the slope under its axles, and the one from its left wheels to its right wheels: a road on a hillside
     // leans with the land. well inside one stretch of road all of them stand on it, so nothing has to be looked for.
     const inside = paved && Math.min(point.t, 1 - point.t) * point.length > 2 && point.distance < point.width / 2 - 1;
-    const stood = near(parked, carX, carZ), surface = (x, z) => stand(x, z, undefined, stood).y;
+    const stood = course ?? near(parked, carX, carZ), surface = (x, z) => stand(x, z, undefined, stood).y;
     const under = inside && !pose.walking ? (x, z) => paving(point, x, z) : surface;
     const lean = (dx, dz) => Math.atan2(under(carX + dx, carZ + dz) - under(carX - dx, carZ - dz), 2 * Math.hypot(dx, dz));
     const s = Math.sin(carHeading), c = Math.cos(carHeading);

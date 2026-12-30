@@ -146,7 +146,7 @@ export function createReplay(view, controls, rivals) {
     },
     reset(course) {
       bar.close();
-      tape = course ? runRecording() : null;
+      tape = course ? runRecording(course.regional ? 20 : 10) : null;
       if (course) bar.title(course.name);
     },
     record(run, pose, cars, hour, broken, parked) {

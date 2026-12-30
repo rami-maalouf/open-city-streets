@@ -209,6 +209,8 @@ function model(scene, sedan, driver, index) {
           carX: car.x,
           carZ: car.z,
           carHeading: car.heading,
+          roadY: car.roadY,
+          roadPitch: car.roadPitch,
           speed: car.speed,
           steering: car.steering,
           brake: car.brakeLight ? 1 : 0,

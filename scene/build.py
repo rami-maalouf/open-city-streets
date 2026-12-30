@@ -125,11 +125,15 @@ def surface(mat, shape, height, scale=4):
         batches[mat].append((corners, [(p.x / scale, p.y / scale) for p in corners]))
 
 
-def edges(mat, shape, bottom, top, scale=3):
+def edges(mat, shape, bottom, top, scale=3, openings=None):
     for poly in parts(shape):
         for ring in (poly.exterior, *poly.interiors):
-            for a, b in itertools.pairwise(ring.coords):
-                wall(mat, a, b, bottom, top, scale)
+            segments = [ring]
+            if openings is not None and openings.intersects(ring):
+                segments = parts(ring.difference(openings), LineString)
+            for segment in segments:
+                for a, b in itertools.pairwise(segment.coords):
+                    wall(mat, a, b, bottom, top, scale)
 
 
 def polygon(mat, pts, height, scale=4):
@@ -1471,13 +1475,18 @@ def street_end(line, width, s):
             tube("amber", q + up * 0.96, q + up * 1.15, 0.105)
 
 
-def streets():
+def streets(merges=None):
     if city.midtown:
         signs.update(dict.fromkeys(name for name, *_ in city.roads))
     # deck/street-look.js draws the lines, the joints and the kerb on these two
     surface("asphalt", city.asphalt, 0, 8.2)
-    surface("path", city.walk, 0.145, 3)
-    edges("path", city.asphalt, -0.08, 0.145)
+    # cut only the affected pavements, keeping other blocks triangulated
+    # in their original order so they keep their cached geometry.
+    for walk in parts(city.walk):
+        if merges is not None and merges.intersects(walk):
+            walk = walk.difference(merges)
+        surface("path", walk, 0.145, 3)
+    edges("path", city.asphalt, -0.08, 0.145, openings=merges)
     for name, width, one, line in city.roads:
         crossings(name, width, one, line)
         street_end(line, width, 0)
@@ -1636,7 +1645,7 @@ def gardiner():
     edges("concrete", shape, 9.6, 11.2)
     import gardiner as expressway
 
-    expressway.build(sys.modules[__name__], city.data)
+    merges = expressway.build(sys.modules[__name__], city.data)
     for line in parts(decks, LineString):
         for s in range(12, int(line.length), 32):
             p, angle = pose(line, s)
@@ -1649,6 +1658,7 @@ def gardiner():
         for d in [-1, 1]:
             paint(line, d * 2.05, 0.16, "white", 11.22, True)
             paint(line, d * 6.15, 0.12, "white", 11.22)
+    return merges
 
 
 def tree_positions():
@@ -1756,8 +1766,7 @@ else:
     waterfront_details()
     harbour.build(builder, city)
     railway()
-    gardiner()
-    streets()
+    streets(gardiner())
     promenade()
 
 

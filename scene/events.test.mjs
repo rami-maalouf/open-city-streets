@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { career, cityEvents, eventRun } from "../deck/events.js";
 import { finishOrder, objective } from "../deck/event-board.js";
-import { barrierHit, towerBarriers } from "../deck/race-barriers.js";
+import { barrierHit, circuitBarriers } from "../deck/race-barriers.js";
+import { carriageways } from "../deck/carriageways.js";
 import { clock } from "../deck/sprint.js";
 import { conditionsAt } from "../deck/conditions.js";
 import { place } from "../deck/location.js";
@@ -10,10 +11,11 @@ import { openGround } from "../deck/spatial.js";
 import { eventWays } from "./pack/courses.mjs";
 import { openLife } from "./pack/life.mjs";
 import { distance, eaton, start, streetGraph } from "../deck/routes.js";
+import { torontoEvents } from "./pack/toronto-circuits.mjs";
 import district from "../deck/district.json";
 
 const directions = streetGraph(district.roads);
-const events = cityEvents(eventWays(district));
+const events = cityEvents(eventWays(district), torontoEvents);
 const life = openLife({ district });
 const arrive = (point) => roadArrival(point, life, district.bounds);
 const { queen, west, port, garden, crown, lastboat, gallery, express, dundas, slide, pickup, bay } =
@@ -48,7 +50,7 @@ function finish(run, seconds = 60, place = 1) {
 }
 
 test("every event has a distinct road grid facing forward and ordered checkpoints up to the finish", () => {
-  expect(events.filter((c) => c.type === "race")).toHaveLength(8);
+  expect(events.filter((c) => c.type === "race")).toHaveLength(11);
   expect(events.filter((c) => c.type !== "race")).toHaveLength(10);
   expect(new Set(events.map((c) => c.id)).size).toBe(events.length);
   expect(new Set(events.map(({ grid }) => [grid.x, grid.z].join())).size).toBe(events.length);
@@ -195,11 +197,52 @@ test("tower loop runs both lake shore carriageways and times two complete laps",
   expect(launch(tower).lapTimes).toEqual([]);
 });
 
+test("the gardiner clears both sides of lake shore, even between ramp samples", () => {
+  const courses = events.filter(c => c.regional || c.id === "tower");
+  for (const lane of carriageways) {
+    for (let i = 1; i < lane.length; i++) {
+      const a = lane[i - 1], b = lane[i];
+      if (Math.min(a[2], b[2]) > 6) continue;
+      for (let j = 0; j < 12; j++) {
+        const [x, z, height, half] = a.map((n, k) => n + (b[k] - n) * j / 12);
+        // allow only flat merges or five metres clear under the 70 cm slab.
+        if (height <= .15 || height >= 5.7) continue;
+        for (const { route } of courses) {
+          const { d } = route.closest([x, z], 0, route.length / 2);
+          expect(d).toBeGreaterThan(half + 4.1);
+        }
+      }
+    }
+  }
+});
+
+test("three waterfront circuits start on regional roads and repeat the same lap", () => {
+  const lengths = { endurance: 8291, shortcut: 7359, exhibition: 4951 };
+  expect(events.filter(c => c.regional).map(c => c.id)).toEqual(Object.keys(lengths));
+  for (const course of events.filter(c => c.regional)) {
+    const { id, grid, route } = course, lap = route.length / 2;
+    expect(grid.x).toBeGreaterThan(district.bounds[2]);
+    expect(Math.abs(lap - lengths[id])).toBeLessThan(1);
+    expect(route.turns.some(t => t.name.includes("Gardiner"))).toBeFalse();
+    expect(route.points.some(([x]) => x < district.bounds[2])).toBe(id !== "exhibition");
+    for (let m = 0; m < lap; m += 25) expect(distance(route.at(m), route.at(m + lap))).toBeLessThan(.01);
+    const run = launch(course);
+    sample(run, 100, route.gates[0], { carriageway: 1 });
+    expect(run.passed).toBe(0);
+    finish(run, 600);
+    expect(run.lapTimes).toHaveLength(2);
+  }
+});
+
 test("temporary barriers leave both legs open and only react to a closing car", () => {
-  const { route } = events.find(c => c.id === "tower");
-  const barriers = towerBarriers(route);
-  expect(barriers.length).toBeGreaterThan(300);
-  for (const { x, z } of barriers) expect(route.closest([x, z]).d).toBeGreaterThan(5.29);
+  for (const course of events.filter(c => c.id === "tower" || c.regional)) {
+    const barriers = circuitBarriers(course);
+    expect(barriers.length).toBeGreaterThan(course.regional ? 50 : 300);
+    for (const { x, y, z } of barriers) {
+      expect(course.route.closest([x, z]).d).toBeGreaterThan(5.29);
+      expect(Number.isFinite(y)).toBeTrue();
+    }
+  }
   const car = { carHeading: 0, carX: 0, carZ: 2, speed: 8 };
   const block = { x: 0, z: 0, u: 1, v: 0 };
   expect(barrierHit(block, car)).toEqual([0, 0, 0, -1, 0, 0]);
@@ -356,7 +399,7 @@ test("career stars unlock the city final, retain the best rated run and persist 
   expect(restored.results.get("queen")).toEqual({ stars: 3, ticks: 3000 });
 });
 
-test("all eighteen events can be completed for 54 stars without farming retries", () => {
+test("all twenty-one events can be completed for 63 stars without farming retries", () => {
   const profile = career(events, { getItem: () => null, setItem() {} });
   for (const course of events) {
     expect(profile.locked(course)).toBeFalse();
@@ -370,7 +413,7 @@ test("all eighteen events can be completed for 54 stars without farming retries"
     expect(profile.save(run)).toBe(3);
     expect(profile.save(run)).toBe(0);
   }
-  expect(profile.stars()).toBe(54);
+  expect(profile.stars()).toBe(63);
 });
 
 test("a time run finds a photograph only near its place and in its year, and pays for both without a crash", () => {

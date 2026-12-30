@@ -638,7 +638,11 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     pools.material.opacity = dark * 0.22;
     atlas.material.emissiveIntensity = 0.1 + dark * (0.42 + 0.2 * (activity?.walking ?? 1));
     tick -= dt;
-    if (tick <= 0) {
+    // keep the lamps and roadside signs when a race closes the streets.
+    if (activity?.traffic === 0) {
+      vehicles.length = 0;
+      tick = 0;
+    } else if (tick <= 0) {
       const target = Math.min(16, Math.max(0, Math.round(14 * (activity?.traffic ?? 1))));
       populate(pose, target, initial, below);
       tick = 0.82;

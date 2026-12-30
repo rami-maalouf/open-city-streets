@@ -3,6 +3,7 @@ import { rivalField, tiers } from "../deck/rival-drivers.js";
 import { streetGraph } from "../deck/routes.js";
 import { cityEvents } from "../deck/events.js";
 import { eventWays, survey } from "./pack/courses.mjs";
+import { torontoEvents } from "./pack/toronto-circuits.mjs";
 import district from "../deck/district.json";
 
 const straight = {
@@ -19,7 +20,7 @@ const straight = {
 };
 const route = survey(streetGraph(straight.roads)([0, 0], [600, 0]), straight);
 const atStart = { x: 0, z: 0, speed: 0, heading: Math.PI / 2 };
-const courses = cityEvents(eventWays(district)).filter((course) => course.type === "race");
+const courses = cityEvents(eventWays(district), torontoEvents).filter((course) => course.type === "race");
 
 test("three distinct rivals hold their grid slots until green and react at different times", () => {
   const field = rivalField({ route });

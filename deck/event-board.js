@@ -1,3 +1,4 @@
+import { courseHeight } from "./course-file.js";
 import { cross } from "./cross.js";
 import { place } from "./location.js";
 import * as T from "./three.js";
@@ -80,7 +81,7 @@ function marker(scene) {
   return (course, pose, now) => {
     group.visible = !!course;
     if (!course) return;
-    group.position.set(course.grid.x, 0, course.grid.z);
+    group.position.set(course.grid.x, courseHeight(course.route, 0), course.grid.z);
     sign.position.y = 3.6 + 0.18 * Math.sin(now * 0.0026);
     sign.rotation.y = Math.atan2(pose.x - course.grid.x, pose.z - course.grid.z);
     sign.material.color.set(eventColor(course));
