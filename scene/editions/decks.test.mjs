@@ -49,3 +49,19 @@ test("the beams of a low bridge leave room for a car on the road below", async (
   expect(await lowest(6.4)).toBeCloseTo(4.9, 2);
   expect(await lowest(3.2)).toBeGreaterThan(2.19);
 }, 30_000);
+
+test("a wall closes the hill above the mouth of a tunnel, but not the lanes of a street that passes over it", async () => {
+  // the open road and the tunnel are two roads that meet at a depth of 8 m, and behind the mouth the hill is as high as the street.
+  const roads = [road(10, 0, [5000, 0, -8], [5000, 60, -8]), road(10, -1, [5000, 60, -8], [5000, 120, -8])];
+  // the wall above the road from the ceiling to the land, as its two ends across the road.
+  const face = async (more) => {
+    const { found } = await draw([...roads, ...more]);
+    const walls = found.filter(({ r, corners }) => r === 1 && span(corners, 2)[0] > 59.9 && span(corners, 2)[1] < 60.1 && span(corners, 1)[1] > 0);
+    for (const { corners } of walls) expect(span(corners, 1)[0]).toBeCloseTo(5.6 - 8, 1);
+    return walls.map(({ corners }) => span(corners, 0).map(Math.round)).sort(([a], [b]) => a - b);
+  };
+  expect(await face([])).toEqual([[4994, 5006]]);
+  expect(await face([road(8, 0, [4900, 60, 0], [5100, 60, 0])])).toEqual([]);
+  // a street that ends above the middle of the mouth.
+  expect(await face([road(8, 0, [4900, 60, 0], [5000, 60, 0])])).toEqual([[5000, 5006]]);
+}, 30_000);
