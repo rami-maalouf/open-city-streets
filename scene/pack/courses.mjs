@@ -52,11 +52,12 @@ function freeRoad({ roads, obstacles = [], props = [] }, parking, length) {
 }
 
 // how far a course says what is free, for one route. length is half of the car.
-export function survey(way, district, { parking = [], stride = strides.event, length = 2.25, height = () => 0 } = {}) {
+export function survey(way, district, { parking = [], stride = strides.event, length = 2.25, height = () => 0, region } = {}) {
+  if (region) district = { ...district, roads: district.roads.concat(region.roads) };
   const free = freeRoad(district, parking, length), count = Math.max(2, Math.ceil(way.length / stride));
   const rows = Array.from({ length: count + 1 }, (_, i) => {
     const along = (i * way.length) / count, point = way.at(along);
-    return { ...free(point, way.heading(along)), rise: height(...point) };
+    return { ...free(point, way.heading(along)), rise: region?.height(...point) ?? height(...point) };
   });
   return Object.assign(way, { free: Object.fromEntries(["left", "right", "rise"].map(key => [key, Float64Array.from(rows, row => row[key])])) });
 }
@@ -67,7 +68,7 @@ export function eventWays(district, options) {
   const search = courseSearch(district.roads);
   return (entry) => {
     const line = search({ ...entry, stops: eventStops(entry) });
-    return line && survey(route(line), district, options);
+    return line && survey(route(line), district, { ...options, region: entry.way?.survey });
   };
 }
 
@@ -76,7 +77,7 @@ function courseSearch(roads) {
   const directions = streetSearch(roads);
   let closed;
   return ({ stops, way, contraflow }) => {
-    if (way) return way.points.map((point) => ({ point, name: way.name }));
+    if (way) return way.points.map((point, i) => ({ point, name: way.names?.[i] ?? way.name }));
     if (!contraflow) return directions(...stops);
     closed ??= streetSearch(roads.map(road => ({ ...road, one: false })));
     return closed(...stops);
@@ -92,7 +93,7 @@ export function driveCourses(courses, district, { parking, height } = {}) {
     if (!line) throw Error("no way through the stops of " + id);
     // the game reads whole centimetres, so measure along those.
     for (const step of line) step.point = step.point.map(n => Math.round(n * 100) / 100);
-    const { free: { left, right, rise } } = survey(route(line), district, { parking, stride, length, height });
+    const { free: { left, right, rise } } = survey(route(line), district, { parking, stride, length, height, region: course.way?.survey });
     write(file, "courses", { course: id, samples: left.length }, line.map(({ point }) => point));
     for (const { name } of line) write(file, "signs", { street: name });
     left.forEach((_, i) => write(file, "free", { left: left[i], right: right[i], rise: rise[i] }));

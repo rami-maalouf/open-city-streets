@@ -1001,6 +1001,43 @@ mod tests {
         assert!(speed(&read(&game, "pose")) > 20.);
     }
 
+    fn regional_street() -> String {
+        // a 9.3 m street through the middle of the cell, from z=92288 to z=92544.
+        let mut block = vec![
+            0, 0, 0, 0, 0, 2, 128, 200, 1, 128, 200, 1, 0, 128, 144, 3, 212, 72,
+        ];
+        for i in 0..25_i16 {
+            block.extend_from_slice(&(2500 + 10 * i).to_le_bytes());
+        }
+        format!("region 37 180 {}", base64(&block))
+    }
+
+    #[test]
+    fn a_regional_race_grid_requires_the_streamed_road_under_the_car() {
+        if REGIONAL {
+            return;
+        }
+        PAGE.set(true);
+        for (x, on_road) in [(19072, true), (19082, false)] {
+            let mut game = Game::new(Options {
+                grid: format!("{x},92416,3.141593"),
+                holding: true,
+                ..Options::default()
+            })
+            .unwrap();
+            step(&mut game);
+            assert!(read(&game, "region").starts_with("37_180"));
+            game.post(regional_street());
+            step(&mut game);
+            let start = if on_road {
+                Vec2::new(19072., 92416.)
+            } else {
+                crate::location::START
+            };
+            assert_eq!(game.world().resource::<crate::Driver>().position, start);
+        }
+    }
+
     #[test]
     fn an_out_of_town_drive_waits_for_the_street_and_uses_the_same_hills_after_a_save() {
         if REGIONAL {
@@ -1011,14 +1048,7 @@ mod tests {
         step(&mut game);
         assert_eq!(read(&game, "pose"), start);
         assert!(read(&game, "region").starts_with("37_180"));
-        // a 9.3 m street through the middle of the cell, from z=92288 to z=92544.
-        let mut block = vec![
-            0, 0, 0, 0, 0, 2, 128, 200, 1, 128, 200, 1, 0, 128, 144, 3, 212, 72,
-        ];
-        for i in 0..25_i16 {
-            block.extend_from_slice(&(2500 + 10 * i).to_le_bytes());
-        }
-        game.post(format!("region 37 180 {}", base64(&block)));
+        game.post(regional_street());
         step(&mut game);
         let point = Vec2::new(19072., 92416.);
         let driver = game.world().resource::<crate::Driver>();

@@ -1,3 +1,4 @@
+import { courseHeight } from "./course-file.js";
 import * as T from "./three.js";
 import { planRacingLine, guidance } from "./racing-line.js";
 import { surfaceHeight } from "./spatial.js";
@@ -60,7 +61,7 @@ export function streetGuide(scene) {
       const [x, z] = route.at(m);
       const ahead = m - along;
       const scale = Math.min(1, (ahead - 4) / 8, 85 / ahead);
-      frame.position.set(x, height(x, z) + .11, z);
+      frame.position.set(x, (route.regional ? courseHeight(route, m) : height(x, z)) + .11, z);
       frame.rotation.set(.34, -route.heading(m), 0, "YXZ");
       frame.scale.set(scale, 1, scale * Math.min(1, 48 / ahead));
       frame.updateMatrix();
@@ -103,7 +104,7 @@ export function turnSign(scene) {
     const [x, z] = route.at(turn.m);
     const distance = turn.m - along;
     const size = Math.min(1, distance / 20) * Math.max(1, distance / 60);
-    sign.position.set(x, height(x, z) + 2.65 + size, z);
+    sign.position.set(x, (route.regional ? courseHeight(route, turn.m) : height(x, z)) + 2.65 + size, z);
     sign.rotation.y = -route.heading(turn.m - 10);
     sign.scale.set(Math.sign(turn.bend) * size, size, 1);
   };

@@ -1,3 +1,4 @@
+import { courseHeight } from "./course-file.js";
 import { cross } from "./cross.js";
 import { hanging, keep } from "./mall-poster.js";
 import { posterOf, posterPanel } from "./poster-panel.js";
@@ -94,7 +95,7 @@ function raceObjects(scene, car, controls) {
     ghost.visible = false;
     const solo = run && !race.course.type;
     racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
-    streetLine(run && !solo && off < 20 ? route : null, along);
+    streetLine(run && !pose.carriageway && !solo && off < 20 ? route : null, along);
     sign(route, solo && mode === "off" ? null : turn, along);
     if (!run) return;
     const replay = race.ghost(elapsed);
@@ -106,7 +107,7 @@ function raceObjects(scene, car, controls) {
     }
     const m = route.gates[race.passed],
       [x, z] = route.at(m);
-    gate.position.set(x, 0, z);
+    gate.position.set(x, courseHeight(route, m), z);
     gate.rotation.y = -route.heading(m);
     const last = race.passed === route.gates.length - 1;
     beam.color.setHex(last ? 0xffca64 : 0x54ffd1);
@@ -247,12 +248,12 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     challenge = target = lastPoint = lastReroute = pending = null;
     asked++;
     route = course.route;
-    if (course.id === "tower") barriers = raceBarriers(scene, route, reportImpact);
+    if (course.id === "tower" || course.regional) barriers = raceBarriers(scene, course, reportImpact);
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
     if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose?.vehicle, track: userPose?.track });
     controls.travel(past ? course : null);
-    controls.grid(course.grid);
+    controls.grid(course.grid, course);
     controls.schedule();
   }
   el(".open-series").onclick = () => {
@@ -498,19 +499,22 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
             : passed + " / " + race.course.route.gates.length + " gates" + comparison,
       );
     }
-    guide.hidden = !route || Boolean(race && !active) || pose.walking;
+    // regional gps has its own card. on a closed circuit the race still
+    // owns the next turn and the distance, on both sides of downtown.
+    const following = route && (!race || active) && !pose.walking;
+    guide.hidden = !following || (!race && view.dataset.regional === "true");
     const racing = active && drivingRace();
     const title = racing ? "Races · R to recover · Shift+R to restart" : "Races (R)";
     if (button.title !== title) button.title = title;
     let upcoming = null, gate = null;
     let showCall = false;
-    if (!guide.hidden) {
+    if (following) {
       // keep calling this turn until the driver has actually reached it.
       const next = route.turns.find((t) => t.m > along + (racing ? -4 : 3));
       const remaining = route.length - along;
       const name = active ? race.course.name : targetName;
       gate = active ? route.at(route.gates[race.passed]) : null;
-      const missed = active && (off > 18 || along > route.gates[race.passed] + 3);
+      const missed = active && (pose.carriageway || off > 18 || along > route.gates[race.passed] + 3);
       const goal = missed ? gate : route.at(Math.min(route.length, along + 18));
       const heading = Math.atan2(goal[0] - p[0], p[1] - goal[1]) - pose.heading;
       const back = Math.cos(racing ? route.heading(along) - pose.heading : heading) < -0.33;
@@ -564,7 +568,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     call.hidden = !showCall;
     objects(race, pose, route, along, off, elapsed, lineMode, upcoming);
     Object.assign(state, {
-      route: guide.hidden ? null : route,
+      route: following ? route : null,
       along,
       next: gate,
       goal: route?.points.at(-1),

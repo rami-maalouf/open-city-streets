@@ -102,12 +102,13 @@ fn grid_hold_accepts_throttle_only_after_release_and_retry_resets_the_car() {
 }
 
 #[test]
-fn bad_grids_cannot_move_the_car_into_a_wall_or_outside_the_district() {
+fn bad_grids_cannot_move_the_car_into_a_wall_or_outside_the_driving_map() {
     let original = pose(&game());
     for grid in [
         "invalid",
         "9,-333,NaN",
-        "-30000,-30000,0",
+        "-130000,-30000,0",
+        "NaN,20,0",
         "30,-300,0,0",
         "0,-190,0",
     ] {

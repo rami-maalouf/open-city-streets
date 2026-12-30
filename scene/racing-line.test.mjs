@@ -148,3 +148,20 @@ test("engine condition, available corner grip and gradient change attainable spe
     expect(plan.acceleration(30,0,1)).toBeLessThan(plan.acceleration(30,0,-1));
   }
 });
+
+test("street arrows on regional circuits follow the course over rises and under bridges", () => {
+  const scene = new T.Scene();
+  const draw = streetGuide(scene);
+  const free = { rise: Float64Array.of(2.5, 4, 2.5) };
+  draw({ ...route, regional: true, free }, 0);
+  const arrows = scene.children[0];
+  const matrix = new T.Matrix4();
+  expect(arrows.count).toBeGreaterThan(4);
+  for (let i = 0; i < arrows.count; i++) {
+    arrows.getMatrixAt(i, matrix);
+    const [x, y, z] = new T.Vector3().setFromMatrixPosition(matrix).toArray();
+    const { along } = route.closest([x, z]);
+    const fraction = along / route.length;
+    expect(y).toBeCloseTo(2.61 + 3 * Math.min(fraction, 1 - fraction), 3);
+  }
+});

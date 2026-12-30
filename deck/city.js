@@ -101,7 +101,7 @@ function mount(world) {
   const ahead = new T.Vector3();
   let resolution = () => 1;
   const sound = createAudio(el(".sound"), signal);
-  let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
+  let walkers, wildlife, raccoons, transit, weather, places, garage, regional, regionalCourse;
   let initialTrip, pendingArrival, online;
   const linked = new URLSearchParams(location.search).get("start");
   // boat is whatever has taken the picture over from the street: a boat, or the walk around the cn tower.
@@ -404,7 +404,7 @@ function mount(world) {
     }
     const replay = races.replay.frame(now);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
-    regional?.position(driver);
+    regional?.position(driver, races.closedRoad ? regionalCourse : undefined);
     online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp);
     garage?.update(pose, flight || transit.active || replay);
     const moving = !flight && !transit.active && !driver.walking && !driver.room && Math.abs(driver.speed) > 0.5;
@@ -746,7 +746,8 @@ function mount(world) {
       chassis ? chassis.split(",").map(Number) : [];
     const highway = tell("highway");
     const [carriageway, roadY, roadPitch] = highway ? highway.split(",").map(Number) : [];
-    if (!place.regional && carriageway && !pose?.carriageway && races) races.navigate(null, "");
+    // taking the wrong ramp must still leave the race and its recovery key active.
+    if (!place.regional && carriageway && !pose?.carriageway && races && !races.onCourse) races.navigate(null, "");
     const walking = Boolean(onFoot);
     if (pose?.walking !== walking) walkingControls(!flight && walking);
     const goal = pendingArrival?.visit ?? pendingArrival;
@@ -1214,7 +1215,8 @@ function mount(world) {
         roadRig.reset();
         renderer.shadowMap.needsUpdate = true;
       },
-      grid(point) {
+      grid(point, course) {
+        regionalCourse = course?.regional ? course.route : undefined;
         if (place.regionMap) regional?.clearRoute();
         clock.close();
         drag = null;
@@ -1488,6 +1490,7 @@ function mount(world) {
           scene, view, signal, maps, cars, trees, cityKey: place.key, localArrival,
           read: () => ({ pose, flight }),
           available: () => !flight && available(),
+          closedRoad: () => races.closedRoad,
           onOpen: showRegion,
           onRoute: () => races.navigate(null, ""),
           report: (...args) => drawMap.explorer.report(...args),
@@ -1533,7 +1536,8 @@ function mount(world) {
       approachRegion = (raw, requested) => {
         const [x, z] = raw.split(",", 2).map(Number), [n, e, s, w] = bounds;
         const distance = Math.min(x - n, s - x, z - e, w - z);
-        if (distance < 33 || (requested && failed)) ensureRegion("outside");
+        // the countdown waits for the whole course, even on grids inside downtown.
+        if (distance < 33 || (requested && failed) || (regionalCourse && races.closedRoad)) ensureRegion("outside");
         else if (!failed && (requested || distance < 255))
           loadRegion().catch((error) => { if (!signal.aborted) console.warn("Loading the GTA map", error); });
         else if (!requested) ensureRegion("");

@@ -1748,7 +1748,6 @@ body:has(a[href^="/__dev/open"]) [data-testid="dashboard"] {
 }
 
 .road-view .boarding[hidden],
-.road-view[data-regional="true"] .guide,
 .road-view[data-transit-open="true"] .boarding,
 [data-testid="world"]:has(.road-view[data-transit-open="true"]) :is([data-testid="plane"], [data-testid="interact"], [data-testid="restart"], .tools, .journey-dock) {
   display: none !important;

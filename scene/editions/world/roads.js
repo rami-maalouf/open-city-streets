@@ -67,8 +67,9 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
   }
   // the car asks three times in each frame, and thousands of pieces lie around it. so the search only keeps the
   // number of the best one, and everything about that road is worked out at the end.
-  function nearest(x, z, heading) {
+  function nearest(x, z, heading, roadY) {
     const south = cell(x), west = cell(z), turned = heading != null, sin = Math.sin(heading), cos = Math.cos(heading);
+    const grade = roadY == null ? null : roadY - height(x, z) - 0.12;
     let best = Infinity, r = -1, k, t;
     for (let n = 0; n <= 12; n++) {
       for (let i = south - n; i <= south + n; i++)
@@ -85,6 +86,8 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
             if (score >= best) continue;
             // a road that points another way than the car is a worse guess, by up to its width.
             if (turned) score += (1 - Math.abs(sin * dx - cos * dz) / Math.sqrt(sq)) * road[1] * road[1];
+            // a race knows which deck it follows even where the two roads overlap.
+            if (grade != null) score += 4 * (rise(refs[a], at, along, x, z) - grade) ** 2;
             if (score >= best) continue;
             best = score;
             r = refs[a];
@@ -165,11 +168,12 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     const bank = r >= 0 && roads.at(r)[5] && !roads.at(r)[2];
     return height(x, z) + (bank ? Math.max(0, rise - (beside - 0.7) / slope) : paved && beside < depth ? topAt(beside) : 0);
   }
-  const surface = (x, z) => level(nearest(x, z), x, z);
-  function position(pose) {
+  const surface = (x, z, roadY) => level(nearest(x, z, undefined, roadY), x, z);
+  function position(pose, roadY) {
     if (!pose || gap(pose.x, pose.z) < 0 || pose.room) return;
     const { x, z, heading, carX = x, carZ = z, carHeading = heading } = pose;
-    const point = nearest(x, z, heading);
+    // spinning across the lane does not put the car on a crossing road.
+    const point = nearest(x, z, roadY == null ? heading : undefined, roadY);
     const paved = point.distance < point.width * 0.5 + (point.shoulder || 0) + 0.7;
     pose.street = point.name;
     // the simulation remembers the selected level through stacked crossings.
@@ -182,7 +186,7 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     // the car takes the slope under its axles, and the one from its left wheels to its right wheels: a road on a hillside
     // leans with the land. well inside one stretch of road all of them stand on it, so nothing has to be looked for.
     const inside = Math.min(point.t, 1 - point.t) * point.length > 2 && point.distance < point.width / 2 - 1;
-    const under = inside && !pose.walking ? (x, z) => paving(point, x, z) : surface;
+    const under = inside && !pose.walking ? (x, z) => paving(point, x, z) : (x, z) => surface(x, z, roadY);
     const lean = (dx, dz) => Math.atan2(under(carX + dx, carZ + dz) - under(carX - dx, carZ - dz), 2 * Math.hypot(dx, dz));
     const s = Math.sin(carHeading), c = Math.cos(carHeading);
     pose.roadPitch = lean(1.8 * s, -1.8 * c);

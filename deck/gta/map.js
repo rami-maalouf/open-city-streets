@@ -1,5 +1,6 @@
 import * as T from "../three.js";
 import { carriageways } from "../carriageways.js";
+import { courseHeight } from "../course-file.js";
 import { mobile } from "../mobile.js";
 import { sunlight } from "../time.js";
 import { campuses } from "./campuses.js";
@@ -87,6 +88,7 @@ async function assemble({
   trees,
   read,
   available,
+  closedRoad,
   localArrival,
   travel,
   onOpen,
@@ -187,13 +189,20 @@ async function assemble({
     busy: () => group.visible && (view.dataset.regional === "true" || streets.busy() || signs.busy()),
     clearRoute: guidance.clear,
     navigate: guidance.navigate,
-    position: roads.position,
+    position(pose, course) {
+      let level;
+      if (course && outside(pose) && !pose.walking) {
+        const { d, along } = course.closest([pose.x, pose.z]);
+        if (d < 12) level = courseHeight(course, along);
+      }
+      roads.position(pose, level);
+    },
     update(pose, dt, hour, flight) {
       const away = !!outside(pose) && !flight;
       if (view.dataset.regional !== String(away)) view.dataset.regional = String(away);
       const shown = !flight && !pose.room && (guidance.route() || roads.gap(pose.x, pose.z) > -1600);
       group.visible = !!shown;
-      traffic(pose, dt, hour, flight);
+      traffic(pose, dt, hour, flight, closedRoad() ? { traffic: 0 } : undefined);
       forest.update(shown ? pose : null);
       if (shown) {
         streets.update(pose, null);

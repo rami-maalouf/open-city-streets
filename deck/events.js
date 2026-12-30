@@ -8,7 +8,8 @@ function sightseeing(...ids) {
     return [x, z];
   });
 }
-// ordered control points on the downtown street graph. race grids face the first gate.
+// downtown routes use ordered stops. the packer supplies the regional
+// circuits from the gta road survey, so the browser only loads finished laps.
 export const entries = place.entries ?? [
   {
     id: "bremner",
@@ -139,6 +140,36 @@ export const entries = place.entries ?? [
       [-310, -47],
       [-366, -239],
     ],
+  },
+  {
+    id: "endurance",
+    name: "Lake Shore Endurance",
+    district: "Fort York",
+    regional: true,
+    difficulty: "pro",
+    laps: 2,
+    conditions: { hour: 18, weather: "clear" },
+    brief: "Race from Exhibition Place to Union Station at sunset. Save your speed for the long run back along the lake.",
+  },
+  {
+    id: "shortcut",
+    name: "CityPlace Shortcut",
+    district: "CityPlace",
+    regional: true,
+    difficulty: "club",
+    laps: 2,
+    conditions: { hour: 7, weather: "overcast" },
+    brief: "Follow Fort York into CityPlace, cut across Bremner and dive under the tracks on York.",
+  },
+  {
+    id: "exhibition",
+    name: "Exhibition Place",
+    district: "Exhibition Place",
+    regional: true,
+    difficulty: "rookie",
+    laps: 2,
+    conditions: { hour: 15, weather: "clear" },
+    brief: "Brake early for the British Columbia Road hairpin. Thread the Exhibition grounds and sprint back along Lake Shore.",
   },
   {
     id: "lastboat",
@@ -306,6 +337,7 @@ export function cityEvents(routeOf, catalog = entries) {
     const { points, laps = 1 } = entry;
     const route = routeOf(entry);
     if (!route) throw new Error("Disconnected event: " + entry.id);
+    if (entry.regional) route.regional = true;
     // cross the same gates on every lap, including the start line itself.
     if (laps > 1) {
       const lap = route.length / laps;
@@ -522,7 +554,7 @@ export function eventRun(course, tier) {
     const delta = Math.hypot(pose.x - x, pose.z - z);
     const mustStop = stops.includes(at);
     run.stop = mustStop && delta <= 45;
-    if (delta > 11 || (mustStop && speed > 0.6)) return;
+    if (pose.carriageway || delta > 11 || (mustStop && speed > 0.6)) return;
     run.stop = false;
     run.passed++;
     if (course.laps > 1 && run.passed % (route.gates.length / course.laps) === 0) {

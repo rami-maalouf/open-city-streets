@@ -204,7 +204,10 @@ impl Driver {
             return driver;
         };
         let point = Vec2::new(x, z);
-        if point.is_finite() && heading.is_finite() && in_district(point) {
+        // toronto streams the regional streets too. settle checks the actual
+        // pavement and the full car once the grid's collision cells arrive.
+        let mapped = in_district(point) || (!super::location::REGIONAL && in_driving_bounds(point));
+        if mapped && heading.is_finite() {
             driver.position = point;
             driver.car = point;
             driver.heading = heading;
@@ -252,11 +255,7 @@ impl Driver {
     }
 
     pub(crate) fn can_arrive(&self, point: Vec2, heading: f32, highway: u8) -> bool {
-        let [north, east, south, west] = driving_bounds();
-        if !self.visit.room.is_empty()
-            || !(north..south).contains(&point.x)
-            || !(east..west).contains(&point.y)
-        {
+        if !self.visit.room.is_empty() || !in_driving_bounds(point) {
             return false;
         }
         if highway != 0 {
@@ -761,6 +760,11 @@ fn segment_delta(point: Vec2, a: Vec2, b: Vec2) -> Vec2 {
 
 fn driving_bounds() -> [f32; 4] {
     super::location::DRIVING_BOUNDS
+}
+
+fn in_driving_bounds(point: Vec2) -> bool {
+    let [north, east, south, west] = driving_bounds();
+    (north..south).contains(&point.x) && (east..west).contains(&point.y)
 }
 
 pub(crate) fn in_district(p: Vec2) -> bool {

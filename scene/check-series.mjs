@@ -273,6 +273,22 @@ try {
   await timer.waitFor({ state: "hidden" });
   assert.equal(await page.locator(".daylight span").textContent(), "15:00");
   assert.equal(await page.getByTestId("road-weather").inputValue(), "snow");
+  // all three grids request regional streets. a rejected grid used to put
+  // the driver back on bremner, leaving the countdown stuck on the map.
+  for (const course of events.filter(c => c.regional)) {
+    await openMap();
+    await start(course);
+    const [x, z] = (await page.getByTestId("city-pose").textContent()).split(",").map(Number);
+    assert.ok(Math.hypot(x - course.grid.x, z - course.grid.z) < .3);
+    assert.equal(await page.getByTestId("road-weather").inputValue(), course.conditions.weather);
+    await page.locator('.road-view[data-regional="true"] .guide').waitFor({ timeout: 4500 });
+    assert.match(await page.locator(".guide").textContent(), new RegExp(course.name));
+    await shot(course.id + "-grid");
+    await page.locator(".road-view .events").click();
+    await page.locator(".event-picker .cruise").click();
+    await timer.waitFor({ state: "hidden" });
+    assert.equal(await page.getByTestId("road-weather").inputValue(), "snow");
+  }
   await page.locator(".daylight").click();
   await page.route("https://api.open-meteo.com/**", (r) =>
     r.fulfill({

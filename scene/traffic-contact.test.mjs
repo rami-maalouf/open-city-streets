@@ -114,3 +114,10 @@ test("traffic returns to its lane at the same rate on phones and high refresh sc
     }
   }
 });
+
+test("rivals touch on the same slope but never through a deck", () => {
+  const rival = { ...traffic, roadY: 2.5 };
+  assert.ok(contact({ ...driver, roadY: 2.3 }, rival));
+  assert.equal(contact({ ...driver, roadY: 11.3 }, rival), undefined);
+  assert.equal(contact({ ...driver, roadY: 2.5, carriageway: 1 }, rival), undefined);
+});
