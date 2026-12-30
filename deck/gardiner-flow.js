@@ -1,4 +1,4 @@
-// the two ribbons share the road mesh's centreline, height and half-width.
+// the expressways share the road mesh's centreline, height and half-width.
 // keep their traffic out of the surface network and its tram reservations.
 import { carriageways } from "./carriageways.js";
 import { randomStream } from "./surfaces.js";
@@ -95,7 +95,7 @@ function advance(car, ahead, driver, road, dt) {
   position(car, road);
 }
 
-export function gardinerFlow(capacity) {
+export function gardinerFlow(capacity, lanes = carriageways) {
   const random = randomStream(49302);
   function spawn(road, s) {
     const lane = random() < 0.48 ? -1 : 1;
@@ -104,7 +104,7 @@ export function gardinerFlow(capacity) {
     position(car, road);
     return car;
   }
-  const roads = carriageways.map((points) => {
+  const roads = lanes.map((points) => {
     const road = ribbon(points);
     road.cars = [];
     for (let s = 20; s < road.length; s += 21 + 17 * random()) road.cars.push(spawn(road, s));

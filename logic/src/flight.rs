@@ -530,12 +530,11 @@ pub(super) fn travel(w: &mut World, options: &super::Options) -> bool {
             Flight::spawn(false, base(false))
         }
         ("drive", &[x, z, h, ref layer @ ..]) if !location::REGIONAL => {
-            // the gardiner crosses street-level roads. only an explicit
+            // the expressways cross street-level roads. only an explicit
             // carriageway selection can place the car on its raised deck.
             let highway = match layer {
-                [] | [0.] => 0,
-                [1.] => 1,
-                [2.] => 2,
+                [] => 0,
+                [id] if f32::from(*id as u8) == *id => *id as u8,
                 _ => return false,
             };
             let point = Vec2::new(x, z);

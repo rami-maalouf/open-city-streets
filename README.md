@@ -153,7 +153,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Z or Horn in the tuner | Sound the car horn. |
 | Microphone button, then . | Online, talk to players within 90 m where nearby voice is available. The button turns voice on. After that, tap the key to open or close your microphone, or hold it while you speak. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
-| J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
+| J | Enter the place shown nearby, ride the lift, take the ferry or go up the CN Tower. Escape returns to the street, and on the tower J does. |
 | L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
 | C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
@@ -163,7 +163,9 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
 | Shift+M or fit map | Zoom out to the entire region on the same map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
-| R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
+| Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. R opens this menu outside races and time trials. |
+| R during a race or time trial | Return to the last gate you passed, facing forward. Before the first gate you return to the start. The clock keeps running. |
+| Shift+R | Restart the same race or time trial from the beginning with the same difficulty. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
 On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
@@ -233,6 +235,16 @@ Open **Menu** in free drive or on foot. **Jet ski** starts off Centre Island fac
 Use **W/S** for power and reverse, **A/D** to steer and **Space** to stop. On touchscreens, drag **Steer** up or down for power and sideways to turn. Turn on **Cruise** with **R** to hold power while you steer. Reverse or stop to cancel it. The ferry takes more room to turn and slows on approach. **C** cycles through chase, helm and side views. **X** resets at the departure dock.
 
 At the dock, choose **Sail back** for the return leg. At Centre Island you can also **Step ashore** to walk the promenade if you launched from street level. **Street** or **U** brings you back to your original car or walking position anytime on the water. On a gamepad, use Menu for cruise, X to sail back, Y to disembark and B to return to the street.
+
+### Walking around the CN Tower
+
+Open **Menu** and choose **Tower walk**, or stop near the foot of the tower and press **J**. A link with `?view=tower` goes straight up. The ride takes about three seconds, and the next visits skip most of it. You stand on a steel grate on the outside of the pod, 356 metres above the street, on a rope that hangs from a rail. The city below is the one you drive through, with its traffic, its weather and its clock.
+
+**A/D** walk around the tower and **Shift** is faster. Hold **Space** to lean out over the edge. Drag to look, and use the wheel, two fingers or **+/-** to zoom. The place in the middle of your view shows its name and how far away it is. **L** hides the names. **C** changes to a camera in the air beside you: drag to fly around, zoom to come closer. **P** takes a photo without the controls. **N** or the clock changes the hour. **Street** or **J** brings you back to your car or to where you walked.
+
+On touchscreens, hold an arrow to walk and tap **Lean out**. With reduced motion set on your device, the walk starts on the ledge without the ride up, and nothing sways.
+
+`deck/tower-walk.js` runs the walk, `deck/tower-walk-path.js` moves it, and `deck/tower-sights.js` lists the names. The game loads them, with the regional map, when you choose the walk.
 
 ### Driving the Gardiner
 
@@ -352,7 +364,11 @@ Steer briefly into a slide to help the rear regain grip. On dry pavement the rea
 
 Press **M** to open the map. Select a numbered pin or a name under **Races** or **Jobs**. Choose **Set GPS** to drive there, or start from the event card. Slow down near a start and press **Enter** or tap the prompt to see its details. Hold **W** during the three-second countdown to launch on green.
 
-Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The seven street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
+Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The eight street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
+
+In street races, follow the pale arrows on the road. The cue under the timer shows which way to turn and the distance to the junction. Look for the yellow chevrons above that junction. If you miss a gate, press **R** to recover or **Shift+R** to start over. Both actions are also in **Menu** during races and solo time trials.
+
+Choose **08 Tower Loop** to race [Smit Patel’s Toronto street circuit](https://smitpatel.xyz/toronto-f1) at 11 pm in the rain. Each lap follows 4.57 km of the game's roads. Start on Front Street, duck under the tracks on York, then follow Lake Shore to the hairpin at Dan Leckie Way. Turn up Rees toward the CN Tower and come back over the Blue Jays Way bridge. The finish screen shows both lap times. Choose **Drive** to remove the temporary barriers and return to your previous time and weather.
 
 For **Bitondo’s Pizza Run**, open [11 Clinton Street](https://playthe6ix.com/play/?start=bitondos) or find the gold **Bitondo’s** label on the west side of the map. Choose **Teleport** to pull up outside the shop. Press **Enter** or tap the courier prompt and choose **Start job**. Stop in the first gate for the pizza, follow College, Manning and Dundas, then stop at the Eaton Centre before the 3½ minutes run out.
 
@@ -362,13 +378,13 @@ The other six jobs include a last-ferry run, two fragile deliveries, a speed run
 
 **Back to 1903** turns speed into time: one kilometre per hour is one year. A standing car is in the present, and at 123 km/h Bay Street is the one of 1903. Towers sink in the year before they were built, brick houses rise, and the picture fades from colour to a glass plate. Two photographs of the City of Toronto Archives wait on the street. Each one shows only when you pass the place of the photographer at the speed of its year, so too fast is as wrong as too slow. Stop at Old City Hall to finish. One photograph earns a star, both earn two, and both without a crash earn three.
 
-To explore without a timer, open the **Menu** and choose **Travel through time**. The old streets load the first time, and nothing of them is loaded before that. One small bar at the foot of the picture shows the year. Stop anywhere and it opens to a slider: drag it, or press play, and the street around you changes from 1850 to today. A chosen year stays while you drive or walk away, and the end of the slider lets it go. While you drive without a chosen year, it follows your speed on every street within about 2.3 km of King and Bay, and the present returns at the edge of that area. Press the pin or **X** to hold the year that you drive in. The cross leaves at once, and so does **Back to today** in the menu. An event or a ride pauses it, and it comes back afterwards.
+To explore without a timer, open the **Menu** and choose **Time travel**. The old streets load the first time, and nothing of them is loaded before that. One small bar at the foot of the picture shows the year. Stop anywhere and it opens to a slider: drag it, or press play, and the street around you changes from 1850 to today. A chosen year stays while you drive or walk away, and the end of the slider lets it go. While you drive without a chosen year, it follows your speed on every street within about 2.3 km of King and Bay, and the present returns at the edge of that area. Press the pin or **X** to hold the year that you drive in. The cross leaves at once, and so does **Back to today** in the menu. An event or a ride pauses it, and it comes back afterwards.
 
 In a flight the slider is always open, and the speed changes nothing. Drag it, turn the wheel over it or anywhere with **Shift**, hold **;** and **'**, or press play and watch the skyline from 1850 to today. A tower that is not there yet cannot stop the plane, and one that comes back can. The year stays when you return to the street.
 
 The old city is an approximation. 6,208 of the 40,888 buildings on [its map](scene/past.mjs) have a recorded year, and the others have a guess from their look or their height. The brick houses and their shops are stand-ins, because the map does not know the houses that were torn down. A car hits the old houses and poles in their own years. The walls of today stay solid in every year, so a car never stops inside a tower that comes back.
 
-Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 51 possible stars. Earn eight to unlock The City Final. On the hosted game, guests can pause and choose **Sign in to save progress** before leaving or reloading. This saves results and garage choices in this browser for that driver and restarts the drive. The current position and unfinished attempts aren’t saved. Select **Races** then **Free drive** to abandon an attempt.
+Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 54 possible stars. Earn eight to unlock The City Final. On the hosted game, guests can pause and choose **Sign in to save progress** before leaving or reloading. This saves results and garage choices in this browser for that driver and restarts the drive. The current position and unfinished attempts aren’t saved. Select **Races** then **Free drive** to abandon an attempt.
 
 Choose **Watch replay** after a city event. Drag the timeline or press left or right to jump five seconds. **Space** pauses or resumes playback. Use **C** to change camera, the speed button to cycle from ½× through 8× and **Escape** to return to results. The last ten minutes are sampled in memory at up to 12 Hz and interpolated in 3D. The recording follows the player, rivals, daylight, weather and displaced cars. Debris, tire marks and particles are visual approximations. The simulation stays at the finish. Leaving the event or reloading discards the recording.
 
@@ -385,7 +401,7 @@ The four solo events restart the car on Bremner and wait for motion before start
 
 Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs in [pace.json](deck/pace.json) are recorded by driving the three courses with keyboard input in the browser.
 
-For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
+For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Lift and brake as the arrows turn red and tilt up. Release the brake as they settle through yellow and feed in power when they return to pale mint. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
 
 At the finish, each row compares that section of your run with your previous fastest time through it. The theoretical best combines the fastest sections you have driven in this car and weather. Only a completed, faster run replaces the ghost. Choose **Retry** to take another run or **Free drive** to leave the event.
 
@@ -460,7 +476,7 @@ bun scene/airports.mjs
 bun exact.mjs web-build
 ```
 
-Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. If only the trials or events changed, run `bun scene/pack/scenery.mjs toronto --courses deck/city` to reuse the existing pavement and parking. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with [Exact Racing](https://github.com/rami-maalouf/exact-racing) beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
@@ -508,6 +524,7 @@ bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs
+bun scene/check-tower-walk.mjs
 bun scene/check-watercraft.mjs
 # include a real-time ferry crossing, a walk ashore and the return to driving
 CROSSING=1 bun scene/check-watercraft.mjs

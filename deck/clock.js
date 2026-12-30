@@ -91,7 +91,8 @@ export function cityClock(view, { schedule, focus, signal, gameTime }) {
   const modes = [...panel.querySelectorAll(".clock-modes button")];
   const names = ["fixed", "cycle", "local"];
   const help = panel.querySelector("small");
-  let setting = readSetting(),
+  let freeDrive,
+    setting = readSetting(),
     origin = gameTime(),
     hour = simulationTime(setting, 0, Date.now()),
     lastText,
@@ -188,7 +189,23 @@ export function cityClock(view, { schedule, focus, signal, gameTime }) {
     close() {
       if (!panel.hidden) show(false);
     },
+    raceHour(value) {
+      if (value != null) {
+        freeDrive ??= { setting, elapsed: gameTime() - origin };
+        setting = { mode: "fixed", hour: value };
+      } else if (freeDrive) {
+        setting = freeDrive.setting;
+        origin = gameTime() - freeDrive.elapsed;
+        freeDrive = null;
+      } else return;
+      for (const control of [slider, ...choices, ...modes]) control.disabled = !!freeDrive;
+      lastText = null;
+      update(gameTime());
+      if (freeDrive) help.textContent = "Time and weather are fixed for this race.";
+      schedule();
+    },
     next() {
+      if (freeDrive) return;
       const next = presets.find(([, h]) => h > hour + 1 / 60) ?? presets[0];
       select("fixed", next[1]);
       show(false);

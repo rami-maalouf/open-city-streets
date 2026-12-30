@@ -1,5 +1,9 @@
 import * as T from "../three.js";
+import { spatialGrid } from "../spatial.js";
 import { campus } from "./shared.js";
+import { streetFronts } from "./fronts.js";
+import { hallEntrances } from "./halls.js";
+import { streetSigns } from "./corners.js";
 
 // a small kit of stonework and painted metal. every solid joins the campus
 // mesh, including the stone reveals inside the arch at university hall.
@@ -181,6 +185,30 @@ function porter(group, solid, height, buildings) {
   panel(group, canvas, 8.48, 0.84, ...at(0, 2.47, 3.56), angle);
 }
 
+// a narrow planted ledge sits within the same solid base as the sign.
+function flowers(solid, x, y, z, angle, mac) {
+  const local = (u, v, h) => [x + u * Math.cos(angle) + v * Math.sin(angle), y + h,
+    z - u * Math.sin(angle) + v * Math.cos(angle)];
+  const box = mason(solid);
+  box(...local(0, 0.47, -0.17), 7.78, 0.37, 0.29, 0x9b917f, angle);
+  box(...local(0, 0.47, 0.2), 7.8, 0.064, 0.33, 0xd7cbb6, angle);
+  const colors = mac ? [0xa92945, 0xf0b83f, 0xc54660] : [0xffc73f, 0xf9ad28, 0xfff5db];
+  const greens = [0x4a6a39, 0x324c2d, 0x668442];
+  for (let j = 0; j < 96; j++) {
+    const u = j * 0.079 - 3.75, v = 0.44 + 0.075 * Math.sin(j * 5.13);
+    const h = 0.45 + Math.sin(j * 8.5) * 0.06 + 0.06 * Math.cos(j * 0.51);
+    for (const side of [-1, 1]) {
+      solid.face(local(u - 0.09, v, 0.26), local(u + 0.08, v, 0.26),
+        local(u + side * 0.14, v + 0.08, h), local(u, v, h - 0.08), greens[j % 3]);
+    }
+    if (j % 4) {
+      const tip = local(u, v, h + 0.075);
+      solid.face(local(u - 0.045, v, h), local(u, v + 0.055, h - 0.045), local(u + 0.045, v, h), tip,
+        colors[Math.floor(j / 8) % 3]);
+    }
+  }
+}
+
 function entrance(group, solid, height, data) {
   const mac = data.id === "mcmaster";
   const [x, z, angle] = data.gate;
@@ -204,7 +232,8 @@ function entrance(group, solid, height, data) {
   c.fillStyle = "#ffda76";
   c.fillText(mac ? "U N I V E R S I T Y" : "S O U T H   C A M P U S", 512, 263);
   panel(group, canvas, 7.68, 2.4, x + Math.sin(angle) * 0.36, y + 1.86, z + Math.cos(angle) * 0.36, angle);
-  box(x, y - 0.4, z, 8.45, 1.12, 1.24, 0x928779, angle);
+  box(x, y - 0.4, z, 8.45, 1.12, 0.7, 0x928779, angle);
+  flowers(solid, x, y, z, angle, mac);
   box(x, y + 0.6, z, 7.9, 2.56, 0.68, color, angle);
   for (const dx of [-4.1, 4.1]) {
     const u = x + dx * Math.cos(angle),
@@ -212,20 +241,49 @@ function entrance(group, solid, height, data) {
     box(u, y, v, 0.56, 3.3, 0.91, 0xc4b79e, angle);
     box(u, y + 3.29, v, 0.69, 0.14, 1.06, trim, angle);
   }
+  hallEntrances(group, box, panel, height, mac);
   if (mac) universityHall(solid, height);
   else porter(group, solid, height, data.buildings);
 }
 
-export function campuses(scene, surveys, height, grove, grass) {
-  const sites = surveys.map((data) =>
-    campus({ scene, data: { campus: { ...data, mapFade: 110 } }, height, grove, grass, decorate: entrance }),
+// highlight institutions and transit on the map. neighbouring houses keep
+// their normal colour even where the campus survey includes both sides.
+const landmarks = new Set([
+  "university", "college", "dormitory", "hospital", "civic", "public",
+  "transportation", "train_station", "sports_centre", "grandstand",
+]);
+
+export function campuses(scene, { campuses: universities, centres = [], roads, fronts }, height, grove, maps) {
+  const sites = [...universities, ...centres].map((data) =>
+    campus({
+      scene, data: { campus: { ...data, mapFade: 110, landmarks } },
+      height, grove, grass: maps.grass,
+      fronts: fronts && (() => streetFronts(maps, fronts, height, !!data.gate)),
+      decorate: data.gate ? entrance : (group, solid) => streetSigns(group, mason(solid), height, data),
+    }),
   );
+  const streets = new Set(centres.flatMap(({ links }) => links));
+  const campusStreets = new Set(universities.flatMap(({ links }) => links));
+  const posts = spatialGrid(64);
+  for (const centre of centres) {
+    for (const post of centre.posts ?? []) {
+      const [x, z] = post;
+      posts.add(x - 2, z - 2, x + 2, z + 2, post);
+    }
+  }
   return {
     replaces: () => false,
+    paves(r, k) {
+      if (!streets.has(r)) return false;
+      const [, , layer, , p, bridge] = roads.at(r);
+      return !layer && !bridge && Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]) > 0.1;
+    },
     // keep the curb beside an entrance free, so a lamp never obscures the sign.
-    reserved: (x, z) => surveys.some(({ gate: [u, v] }) => Math.hypot(x - u, z - v) < 31),
-    residential: (r) => sites.some((site) => site.residential(r)),
-    trafficSpeed: (r) => sites.find((site) => site.residential(r))?.trafficSpeed(r),
+    reserved: (x, z) => universities.some(({ gate: [u, v] }) => Math.hypot(x - u, z - v) < 31)
+      || (x > 42005 && x < 42023 && z > 42278 && z < 42329)
+      || posts.at(x, z).some(([a, b]) => Math.hypot(x - a, z - b) < 2),
+    residential: (r) => streets.has(r) || campusStreets.has(r),
+    trafficSpeed: (r) => campusStreets.has(r) ? 7 : undefined,
     drawMap: (...args) => sites.forEach((site) => site.drawMap(...args)),
     update: (p, hour) => sites.forEach((site) => site.update(p, null, hour)),
     dispose: () => sites.forEach((site) => site.dispose()),

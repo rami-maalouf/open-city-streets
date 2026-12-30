@@ -86,6 +86,7 @@ function entry(pose) {
     return pose.walking ? ["lobby", "Lobby & roof"] : ["garage", "Underground parking"];
   if (!site && Math.hypot(pose.x + 53.11, pose.z + 1179.74) <= 64)
     return pose.walking ? ["island", "Centre Island ferry"] : [null, "Get out for the ferry"];
+  if (!site && Math.hypot(pose.x + 209, pose.z + 357) <= 75) return ["tower", "Walk around the CN Tower"];
 }
 
 // lamps on the ceiling light a room evenly. a white surface sends this back when it looks
@@ -97,7 +98,7 @@ const inside = {
 
 export function createPlaces(view, scene, camera, cars, controls) {
   if (!site && place.key !== "toronto-drive") return;
-  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, nursery, city, held, shown, airfield } =
+  const { signal, focus, schedule, races, clock, rig, lighting, weather, conditions, maps, nursery, city, held, shown, airfield, launch } =
     controls;
   const world = view.parentNode;
   const css = document.createElement("link");
@@ -138,6 +139,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
   }
   function visit(room) {
     if (!room || dock.hidden || view.classList.contains("event-map") || races.open) return;
+    if (room === "tower") return launch(room);
     clock.close();
     if (!current) races.suspend();
     request(room);
@@ -160,6 +162,7 @@ export function createPlaces(view, scene, camera, cars, controls) {
         e.ctrlKey ||
         !world.contains(e.target) ||
         world.dataset.watercraft ||
+        world.dataset.tower !== undefined ||
         dock.hidden ||
         view.querySelector(".garage:not([hidden])") ||
         (site && document.querySelector("dialog[open]"))

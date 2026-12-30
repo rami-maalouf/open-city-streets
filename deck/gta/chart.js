@@ -1,24 +1,4 @@
-// follow the actual shoreline and islands at street zoom. the coarse colour
-// texture alone puts a blurred strip of land over the water along the quays.
-export function shoreline(coast) {
-  const lake = new Path2D();
-  for (const ring of coast) {
-    lake.moveTo(-ring[1], ring[0]);
-    for (let i = 2; i < ring.length; i += 2) lake.lineTo(-ring[i + 1], ring[i]);
-    lake.closePath();
-  }
-  return (ctx, x, z, scale) => {
-    ctx.save();
-    ctx.globalCompositeOperation = "destination-over";
-    ctx.setTransform(scale, 0, 0, scale, z * scale, -x * scale);
-    ctx.fillStyle = "#174968";
-    ctx.fill(lake, "evenodd");
-    ctx.restore();
-  };
-}
-
-// centres of highway shields on the mapped carriageways, in world metres.
-// leave the signs off the street map and keep town names legible at every zoom.
+// stable anchors on the mapped carriageways while the survey is loading.
 const shields = [
   ["401", 18757, 53952],
   ["401", -21996, -25819],
@@ -37,33 +17,50 @@ const shields = [
   ["427", -3491, 15312],
 ];
 
-export function chartLabels(c, { X, Y, scale, pins, w, h }) {
-  if (!pins || scale >= 0.052) return;
+// use the same signs as the 3d roads when the fixed overview anchors fall
+// outside the window. reserve these spaces before drawing the street names.
+export function chartMarks(c, { X, Y, scale, pins, w, h }, signs) {
+  const marks = [];
+  function place(id, x, y, width, lake = false) {
+    const start = x - width / 2, end = start + width;
+    if (start < 8 || end > labelLimit(w, h, y) || y < 18 || y > h - 37 || (start < 35 && y < 42)) return false;
+    if (pins.some((p) => Math.abs(p.y - y) < 24 && start < p.end + 6 && end > p.start - 6)) return false;
+    if (marks.some((m) => Math.hypot(m.x - x, m.y - y) < (m.id === id ? 245 : 72))) return false;
+    marks.push({ id, x, y, width, start, end, lake });
+    return true;
+  }
+  c.save();
+  if (scale < 0.053) {
+    c.font = "italic 13px Georgia,serif";
+    const title = w < 500 ? "Lake Ontario" : "L a k e   O n t a r i o";
+    const width = c.measureText(title).width + 8;
+    for (const [x, z] of [[19000, -30300], [28000, -43000], [25000, -16000], [12600, -12000], [8260, -5200]])
+      if (place(title, X(z), Y(x), width, true)) break;
+  }
+  c.font = "bold 10px system-ui";
+  function shield([id, u, v]) {
+    const x = X(v), y = Y(u);
+    if (x < 0 || x > w || y < 0 || y > h) return;
+    place(id, x, y, Math.ceil(c.measureText(id).width) + 10);
+  }
+  for (const anchor of shields) shield(anchor);
+  if (signs && scale >= 0.006) for (const sign of signs) shield(sign);
+  c.restore();
+  return marks;
+}
+
+export function chartLabels(c, marks) {
   c.save();
   c.textAlign = "center";
   c.textBaseline = "middle";
-  const occupied = [...pins];
-  function fits(x, y, width) {
-    const start = x - width / 2,
-      end = start + width;
-    if (start < 7 || end > labelLimit(w, h, y) || y < 16 || y > h - 37) return false;
-    if (occupied.some((p) => Math.abs(p.y - y) < 24 && start < p.end + 6 && end > p.start - 6)) return false;
-    occupied.push({ start, end, y });
-    return true;
-  }
-  const x = X(-30300),
-    y = Y(19000);
-  if (fits(x, y, 125)) {
-    c.fillStyle = "#a9d3de";
-    c.font = "italic 13px Georgia,serif";
-    c.fillText("L a k e   O n t a r i o", x, y);
-  }
-  c.font = "bold 10px system-ui";
-  for (const [id, u, v] of shields) {
-    const x = X(v),
-      y = Y(u),
-      width = id === "QEW" ? 34 : id.length === 1 ? 18 : 27;
-    if (!fits(x, y, width)) continue;
+  for (const { id, x, y, width, lake } of marks) {
+    if (lake) {
+      c.fillStyle = "#a9d3de";
+      c.font = "italic 13px Georgia,serif";
+      c.fillText(id, x, y);
+      continue;
+    }
+    c.font = "bold 10px system-ui";
     c.beginPath();
     c.roundRect(x - width / 2, y - 8, width, 16, 4);
     c.lineWidth = 1.2;
@@ -85,29 +82,33 @@ function labelLimit(w, h, y) {
 
 // reserve labels before laying down street names and highway shields. the same
 // rectangles are the hit targets, even when the text falls left of its dot.
-export function destinations(ctx, { X, Y, w, h, scale }, places, selected, player, short, detail) {
+export function destinations(ctx, { X, Y, w, h, scale, pins = [] }, places, selected, player, short, detail) {
   const hits = [];
   const px = X(player.z), py = Y(player.x);
   ctx.save();
   ctx.font = "600 12px system-ui";
-  for (const pin of selected ? [selected, ...places] : places) {
+  const candidates = selected ? [selected, ...places.filter((pin) => pin !== selected)] : places;
+  for (const pin of candidates) {
     const active = pin === selected;
-    if (active && hits.length) continue;
     if (detail && !active && short[pin.name] === "Toronto") continue;
     const x = X(pin.z), y = Y(pin.x);
     const limit = labelLimit(w, h, y);
     if (x < 6 || x > limit || y < 16 || y > h - 30) continue;
-    const label = (scale < 0.012 && short[pin.name]) || pin.name;
+    const full = w < 500 && scale >= 0.08 && !short[pin.name] ? pin.name.split(" · ").pop() : pin.name;
+    const label = (scale < 0.012 && short[pin.name]) || full;
+    if (hits.some((mark) => mark.label === label)) continue;
     const length = ctx.measureText(label).width;
     const here = Math.hypot(px - x, py - y) < 16;
     const gap = here ? 18 : 11;
     const sides = [x + gap, x - gap - length];
-    if (short[pin.name] && scale < 0.012) sides.reverse();
+    // leave the denser west side of the lake free on small screens.
+    if (short[pin.name] && scale < 0.012 && (w >= 500 || label !== "Toronto")) sides.reverse();
     const tx = sides.find((left) => {
       if (left < 6 || left + length > limit || (left < 38 && y < 42)) return false;
       if (Math.abs(py - y) < 18 && px > left - 15 && px < left + length + 15) return false;
       const start = Math.min(x - 6, left - 4), end = Math.max(x + 6, left + length + 4);
-      return !hits.some((mark) => Math.abs(y - mark.y) < 23 && start < mark.end && end > mark.start);
+      if (pins.some((mark) => Math.abs(y - mark.y) < 19 && start < mark.end && end > mark.start)) return false;
+      return !hits.some((mark) => Math.abs(y - mark.y) < (w < 500 ? 19 : 23) && start < mark.end && end > mark.start);
     });
     if (tx == null) continue;
     hits.push({ pin, x, y, tx, active, here, label, start: Math.min(x - 6, tx - 4), end: Math.max(x + 6, tx + length + 4) });
@@ -123,10 +124,10 @@ export function drawDestinations(ctx, { w, h, scale }, hits, credit) {
   ctx.font = "600 12px system-ui";
   ctx.strokeStyle = "#07131f";
   ctx.lineJoin = "round";
-  function label(text, x, y) {
+  function label(text, x, y, width = w) {
     ctx.lineWidth = 4;
-    ctx.strokeText(text, x, y);
-    ctx.fillText(text, x, y);
+    ctx.strokeText(text, x, y, width);
+    ctx.fillText(text, x, y, width);
   }
   for (const { x, y, tx, active, here, label: name } of hits) {
     ctx.fillStyle = active ? "#78ffda" : "#fff3dc";
@@ -148,6 +149,7 @@ export function drawDestinations(ctx, { w, h, scale }, hits, credit) {
   ctx.fillRect(14, h - 12, units * scale, 2);
   ctx.textAlign = "right";
   ctx.font = "500 10px system-ui";
-  if (w > ctx.measureText(credit).width + 106) label(credit, w - 12, h - 14);
+  const room = w - Math.max(48, units * scale) - 36;
+  if (room > 0) label(credit, w - 12, h - 14, room);
   ctx.restore();
 }

@@ -1,8 +1,9 @@
 import * as T from "../three.js";
+import { carriageways } from "../carriageways.js";
 import { mobile } from "../mobile.js";
 import { sunlight } from "../time.js";
 import { campuses } from "./campuses.js";
-import { shoreline } from "./chart.js";
+import { cartography } from "./cartography.js";
 import { cells } from "./ground.js";
 import { readTerrain, land } from "./terrain.js";
 import { regionalTrees } from "./trees.js";
@@ -108,10 +109,14 @@ async function assemble({
   for (const [r, heights] of data.rises) network.at(r).push(heights);
   const { height, cover } = readTerrain(data, grid);
   const roads = roadIndex(data, height, chunks);
+  // the separate downtown decks supply their own rails, lamps and pavement.
+  // retain these roads in the graph for directions and grade queries.
+  const decks = new Set(data.throughRoads);
+  roads.highways = { replaces: (road) => decks.has(road) };
   const group = new T.Group();
   group.name = "greater toronto";
   group.visible = false;
-  const sites = campuses(group, data.campuses, height, trees, maps.grass);
+  const sites = campuses(group, data, height, trees, maps);
   roads.neighborhoods = sites;
   const signs = highways({ scene: group, data, height, roads, signal, edge: 0, sign: highwaySign });
   const forest = regionalTrees(trees, data, roads, height, cover);
@@ -122,7 +127,11 @@ async function assemble({
   const outside = (p) => p && !p.room && roads.gap(p.x, p.z) > 0;
   const pickRoad = (p) => (outside(p) ? pinArrival(data, roads, p) : localArrival(p));
   const pictures = () => [{ image: base, bounds: data.bounds }];
-  const underlay = shoreline(data.coast);
+  const background = cartography(data, roads);
+  // these two elevated lanes belong to the downtown simulation. draw them
+  // without joining the highway to the intersections below it.
+  const raised = carriageways.map((lane) => ["Gardiner Expressway", 8, 1, 1, lane.flatMap(([x, z]) => [x, z])]);
+  const layer = () => createMapLayer(data, roads, pictures, { underlay: background.draw, raised });
   const dock = atlasDock();
   dock.querySelector(".journey-open").remove();
   view.append(dock);
@@ -144,10 +153,22 @@ async function assemble({
   });
   const map = {
     bounds: data.bounds,
+    core: data.core,
+    shields: Object.values(data.roadside)
+      .flatMap((tile) => tile.signs ?? [])
+      .filter((sign) => sign[3] === "marker")
+      .map(([x, z, , , id]) => [id, x, z]),
     route: guidance.route,
     clear: guidance.clear,
-    drawBase: createMapLayer(data, roads, pictures, { underlay }),
-    drawMini: createMapLayer(data, roads, pictures, { underlay }),
+    drawBase: layer(),
+    drawMini: layer(),
+    async parks() {
+      const file = await asset("parks.bin", signal);
+      const tiles = await new Response(file.body.pipeThrough(new DecompressionStream("gzip"))).json();
+      background.install(tiles);
+      map.drawBase.renew();
+      map.drawMini.renew();
+    },
     pickRoad,
     access: (point) => roads.nearest(point.x, point.z),
     drive(point, access) {

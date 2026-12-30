@@ -8,6 +8,7 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
     x = 0,
     z = 0,
     scale = 1,
+    framed,
     revision = 0;
   const fitScale = ([n, e, s, wz]) => Math.min(Math.max(1, w - 20) / (wz - e), Math.max(1, h - 20) / (s - n));
   // keep the whole region in frame at minimum zoom, even after an off-centre pinch.
@@ -16,6 +17,7 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
     return clamp(value, low + margin, high - margin);
   }
   function center(u, v, s) {
+    framed = null;
     scale = clamp(s, fitScale(bounds), 3);
     x = axis(u, north, south, h);
     z = axis(v, east, west, w);
@@ -25,6 +27,19 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
   function fit(area = bounds) {
     const [n, e, s, w] = area;
     center((n + s) / 2, (w + e) / 2, fitScale(area));
+  }
+  // an area with room around it for the pins, the names and the buttons on the right side. land that is larger than the
+  // picture fills it to the edge.
+  function frame([n, e, s, wz], land = bounds, { side = 34, right = 78, top = 40, below = 40, most = 1.1 } = {}) {
+    const next = clamp(Math.min((w - side - right) / (wz - e || 1), (h - top - below) / (s - n || 1)), fitScale(bounds), most);
+    const held = (n, lo, hi, half) => (hi - lo > 2 * half ? clamp(n, lo + half, hi - half) : n);
+    center(
+      held((n + s) / 2 + (below - top) / 2 / next, land[0], land[2], (h / 2 - 3) / next),
+      held((e + wz) / 2 - (right - side) / 2 / next, land[1], land[3], (w / 2 - 3) / next),
+      next,
+    );
+    // keep a selected course in view on rotation until the player pans or zooms.
+    framed = () => frame([n, e, s, wz], land, { side, right, top, below, most });
   }
   function point(u, v) {
     return { x: x + (v - h / 2) / scale, z: z - (u - w / 2) / scale };
@@ -38,6 +53,7 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
   return {
     center,
     fit,
+    frame,
     move,
     point,
     fitScale,
@@ -54,7 +70,8 @@ export function mapCamera(bounds, repaint, { contain = false } = {}) {
       const fitted = contain && scale === fitScale(bounds);
       w = width;
       h = height;
-      if (fitted) fit();
+      if (framed) framed();
+      else if (fitted) fit();
       else center(x, z, scale);
     },
   };

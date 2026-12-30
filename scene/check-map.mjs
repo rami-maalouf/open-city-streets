@@ -72,7 +72,7 @@ const painted = (page) =>
 export async function dropPin(page, road, regional) {
   const open = page.locator(regional ? ".journey[open]" : '.atlas[aria-expanded="true"]');
   const control = (name) =>
-    page.locator(regional ? '.journey [data-do="' + name + '"]' : '.map-tools [data-map="' + name + '"]');
+    page.locator(regional ? '.journey [data-do="' + name + '"]' : '[data-map="' + name + '"]');
   const map = open.locator("canvas");
   await page.getByTestId("world").focus();
   await page.keyboard.press(regional ? "o" : "m");
@@ -99,6 +99,9 @@ export async function dropPin(page, road, regional) {
     await page.mouse.down();
     try {
       await page.mouse.move(x + du, y + dv, { steps: 6 });
+      const [opacity, animations] = await open.evaluate((el) => [getComputedStyle(el).opacity, el.getAnimations().length]);
+      assert.equal(opacity, "1", "drag dimmed map");
+      assert.equal(animations, 0, "drag animated map opacity");
     } finally {
       await page.mouse.up();
     }

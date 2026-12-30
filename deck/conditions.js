@@ -60,6 +60,7 @@ export function cityConditions(view, { schedule, signal }) {
   let option = "clear",
     kind = "clear",
     wind = null,
+    windSpeed = null,
     cold = false,
     planes = false,
     pending,
@@ -80,11 +81,17 @@ export function cityConditions(view, { schedule, signal }) {
       /* session only */
     }
   }
+  let raceWeather, latest;
   function apply(next, message, observation) {
+    latest = { next, message, observation };
+    if (!raceWeather) display(next, message, observation);
+  }
+  function display(next, message, observation) {
     kind = next;
     const temperature = observation?.temperature_2m;
     cold = next === "snow" || temperature <= 6;
     wind = streetWind(observation);
+    windSpeed = wind && observation.wind_speed_10m;
     view.dataset.weather = kind;
     reading.textContent =
       temperature == null ? title(kind) : Math.round(temperature) + " °C · " + title(kind);
@@ -123,7 +130,7 @@ export function cityConditions(view, { schedule, signal }) {
       });
       apply(next, station.name + " · " + time + " local · updates every 15 min", current);
     } catch {
-      if (pending === req) apply(kind, "Feed unavailable. Using " + kind + " until the next update.");
+      if (pending === req) apply(latest.next, "Feed unavailable. Using " + latest.next + " until the next update.");
     } finally {
       clearTimeout(timeout);
       if (pending === req) {
@@ -185,6 +192,16 @@ export function cityConditions(view, { schedule, signal }) {
       started = true;
       choose(option);
     },
+    raceWeather(value) {
+      if (value === raceWeather) return;
+      raceWeather = value;
+      for (const b of buttons) {
+        b.disabled = !!value;
+        b.setAttribute("aria-pressed", String(b.dataset.sky === (value ?? option)));
+      }
+      if (value) display(value, "Wet roads · less grip in corners");
+      else display(latest.next, latest.message, latest.observation);
+    },
     notify,
     observe(p, places) {
       if (
@@ -212,6 +229,10 @@ export function cityConditions(view, { schedule, signal }) {
     },
     get wind() {
       return wind;
+    },
+    // what the weather station measures, in kilometres per hour, or null.
+    get windSpeed() {
+      return windSpeed;
     },
     get planes() {
       return planes;

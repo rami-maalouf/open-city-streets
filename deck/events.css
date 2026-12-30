@@ -78,12 +78,6 @@
   letter-spacing: -0.7px;
   font-weight: 680;
 }
-.road-view .series-panel .series-close {
-  font-size: 24px !important;
-  width: 36px;
-  height: 36px;
-  padding: 0 !important;
-}
 .career-line {
   margin-top: 18px;
   font-size: 12px;
@@ -384,6 +378,84 @@
 .event-result > div {
   justify-content: center;
 }
+.event-result > div button {
+  flex: 1;
+  white-space: nowrap;
+}
+.finish-order {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.finish-order li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border-radius: 9px;
+}
+.finish-order b {
+  width: 10px;
+}
+.finish-order i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.finish-order span {
+  margin-left: auto;
+  color: #b8cada;
+}
+.finish-order .player-row {
+  background: #ffffff1f;
+  font-weight: 650;
+}
+.finish-order .player-row span {
+  color: inherit;
+}
+.road-view:has(:is(.event-result, .solo-finish):not([hidden])) .events {
+  visibility: hidden;
+}
+/* a low screen has room beside the names and not below them. */
+@media (max-height: 520px) {
+  .finish-order {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 6px;
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .finish-order li {
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .city-series .event-result {
+    padding: 14px 14px;
+  }
+  .city-series .event-result p {
+    margin: 8px 0 10px;
+  }
+  .city-series .event-result h2 {
+    font-size: 26px;
+    margin: 2px 0;
+  }
+  .event-result .medal {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 360px) {
+  .city-series .event-result {
+    padding: 8px 14px;
+  }
+  .city-series .event-result button {
+    height: 36px;
+  }
+  .road-view .event-result .watch-run {
+    margin-top: 6px;
+  }
+}
 .road-view .open-series {
   width: 100%;
   margin-top: 18px;
@@ -458,6 +530,28 @@
   }
   .series-panel header small {
     display: none;
+  }
+  .series-detail .lineup {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding: 4px 0;
+  }
+  .series-detail .lineup div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 5px;
+  }
+  .series-detail .lineup span {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 11px;
+  }
+  .series-detail .event-tag {
+    margin: 4px 0;
+  }
+  .series-detail .tiers {
+    margin-top: 8px;
   }
 }
 @media (max-width: 720px), (max-height: 520px) {
@@ -943,5 +1037,81 @@
 @media (max-height: 520px) {
   .road-view .watch-landing {
     bottom: 104px;
+  }
+}
+
+.turn-call:not([hidden]) {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 15px;
+  border-radius: 14px;
+  background: #071921f5;
+  box-shadow: 0 2px 10px #0004, inset 0 0 0 1px #ffffff30;
+  color: #65ffda;
+  font-size: 20px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.turn-call svg {
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.turn-call.left svg { transform: scaleX(-1); }
+.turn-call.urgent { color: #ffce63; }
+.turn-call.lost svg { display: none; }
+.turn-call b {
+  color: white;
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+}
+.road-view[data-cabin]:has(.standings:not([hidden])) .guide {
+  display: none;
+}
+@media (max-width: 600px), (max-height: 520px) {
+  .turn-call:not([hidden]) {
+    gap: 6px;
+    font-size: 16px;
+    padding: 6px 10px;
+  }
+  .turn-call svg { width: 22px; height: 22px; }
+}
+/* in portrait the turn occupies the map header. keep the map in place. */
+@media (pointer: coarse) and (max-width: 600px) and (min-height: 521px) and (max-height: 920px) {
+  .road-view:not([data-cabin]) .racing:has(.turn-call:not([hidden])) .guide {
+    visibility: hidden;
+  }
+  .road-view:not([data-cabin]) .turn-call:not([hidden]) {
+    top: calc(100% + 7px);
+    left: -1px;
+    transform: none;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 6px;
+    width: var(--nav-width);
+    height: var(--turn);
+    box-sizing: border-box;
+    border-radius: 14px 14px 0 0;
+    padding: 4px 8px;
+    line-height: 1;
+    font-size: 15px;
+  }
+  .turn-call svg { grid-row: 1 / 3; }
+  .turn-call.lost { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px) and (min-width: 820px) {
+  .timing .turn-call:not([hidden]) {
+    top: 50%;
+    left: calc(100% + 8px);
+    transform: translateY(-50%);
   }
 }

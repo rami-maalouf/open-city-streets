@@ -20,7 +20,7 @@ import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { supplyMap } from "./map-supply.js";
-import { streets, underShoe } from "./street-finish.js";
+import { airside, streets, underShoe } from "./street-finish.js";
 import { parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
@@ -103,7 +103,9 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
-  let boat, launch, foot, startWalking, callout;
+  // boat is whatever has taken the picture over from the street: a boat, or the walk around the cn tower.
+  // climbing says that the walk is wanted, from the first wait for the far shore until the player is down again.
+  let boat, launch, foot, startWalking, callout, climbing = false;
   let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, detail, races, props, parking, parked, city, town, laying, nursery;
   let supply, approachRegion;
   let broken = "",
@@ -293,6 +295,7 @@ function mount(world) {
   quickMenu(world, view, {
     ...dialogs,
     online: () => !!online,
+    raceActions: () => races?.onCourse ? races.raceKey : null,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
     past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
@@ -353,6 +356,7 @@ function mount(world) {
     status.remove();
     focus();
     walkers.load();
+    if (new URLSearchParams(location.search).get("view") === "tower") launch?.("tower");
   }
   function draw(timestamp) {
     frame = 0;
@@ -659,6 +663,7 @@ function mount(world) {
     if (inbound?.watching) return "arrival";
     if (flying) return "flight";
     if (room === "island") return "island";
+    if (climbing) return "tower";
     if (!place.regional || regional || room || !raw) return "";
     const [x, z] = raw.split(",", 2).map(Number), [north, east, south, west] = bounds;
     return Math.max(north - x, east - z, x - south, z - west) >= 0 ? "outside" : "";
@@ -825,7 +830,7 @@ function mount(world) {
     view.classList.toggle("event-map", open && !flight);
     map.setAttribute("aria-expanded", String(open));
     label(el(".map-control"), open ? "Close" : "M");
-    drawMap?.explorer?.toggle(open, !!flight);
+    drawMap?.explorer?.toggle(open, !!flight, course);
     map.title = open ? "Close map (M)" : "Open map (M)";
     focus();
     schedule();
@@ -928,8 +933,8 @@ function mount(world) {
       }
       if (e.code === "KeyR" && !flight) {
         if (map.ariaExpanded === "true") toggleMap();
-        clock.close();
-        races.toggle();
+        e.preventDefault();
+        if (!races.raceKey(e.shiftKey)) races.toggle();
         return;
       }
       if (races.open) {
@@ -1137,6 +1142,7 @@ function mount(world) {
     const [routes, cars, gt, garden, transitAssets, pace, region] = await opening.files;
     if (signal.aborted) return;
     if (place.flight && !place.regional) highwaySigns(scene);
+    place.regionMap?.buildExpressways(scene, maps, airside, city.lamps);
     const { life } = city;
     bounds = city.bounds;
     laying = streets(city.ways, life);
@@ -1191,11 +1197,16 @@ function mount(world) {
       beep: sound.beep,
       countdown: sound.countdown,
       map: toggleMap,
+      frame: (course) => drawMap?.explorer?.frame(course),
       navigate: (point, name) => place.regionMap
         ? mapDirections(point && { x: point[0], z: point[1] }, name)
         : races.navigate(point, name),
       visit,
       weather: () => conditions.kind,
+      raceConditions(preset) {
+        clock.raceHour(preset?.hour);
+        conditions.raceWeather(preset?.weather);
+      },
       resetCamera() {
         roadRig.reset();
         renderer.shadowMap.needsUpdate = true;
@@ -1219,7 +1230,8 @@ function mount(world) {
     // a clear lane near a point, or null. the streets there may have to load first.
     async function localArrival(point) {
       const streets = await city.survey.load(arrivalBox(point));
-      return roadArrival(point, streets, bounds, place.regional ? [] : carriageways);
+      const lanes = place.regional ? [] : place.regionMap?.lanes ?? carriageways;
+      return roadArrival(point, streets, bounds, lanes, place.regionMap?.directions);
     }
     const available = () =>
       !boat &&
@@ -1243,6 +1255,7 @@ function mount(world) {
         window.dispatchEvent(new Event("blur"));
         boat.dispose();
         boat = null;
+        climbing = false;
         unload();
         drag = null;
         clock.close();
@@ -1254,32 +1267,49 @@ function mount(world) {
         renderer.shadowMap.needsUpdate = true;
         focus();
         schedule();
+        // the far shore is not in the picture any more.
+        readPose();
       }
+      const loads = {
+        tower: ["Stepping outside…", "Tower walk", "tower-walk.css", () => import("./tower-walk.js")],
+        boat: ["Loading Toronto Harbour…", "Harbour", "watercraft.css", () => import("./watercraft.js")],
+      };
       launch = async (kind) => {
-        if (sheet || !canLaunch()) return;
+        if (sheet) return;
+        climbing = kind === "tower" && canLaunch();
+        if (!canLaunch()) return;
+        const [loading, name, style, load] = loads[kind] || loads.boat;
+        // the walk comes together with the regional pictures, and goes on by itself when they are here.
+        if (climbing) load().catch(() => {});
+        if (climbing && !ensureScenery("tower")) return;
         const notice = document.createElement("div");
         notice.className = "notice";
         notice.setAttribute("role", "status");
         notice.style.top = "35%";
         notice.style.bottom = "auto";
-        notice.textContent = "Loading Toronto Harbour…";
+        notice.textContent = loading;
         world.append(notice);
         sheet = document.createElement("link");
         sheet.rel = "stylesheet";
-        sheet.href = new URL("watercraft.css", import.meta.url).href;
+        sheet.href = new URL(style, import.meta.url).href;
         const styled = new Promise((resolve, reject) => {
           sheet.onload = resolve;
           sheet.onerror = reject;
           view.append(sheet);
         });
         try {
-          const [{ embark }] = await Promise.all([import("./watercraft.js"), styled]);
+          const [{ embark }] = await Promise.all([load(), styled]);
           notice.remove();
-          if (!canLaunch()) return unload();
+          if (!canLaunch()) {
+            climbing = false;
+            return unload();
+          }
           boat = embark(kind, {
             world, view, scene, camera, renderer, picture, lighting, weather, conditions,
             // the airport comes with the first flight, which may be later than the first boat.
             airfield: (...all) => airfield?.(...all),
+            airTraffic: (p, dt) => airTraffic(p, dt, liveAir(p, dt, conditions.planes)),
+            transit, walkers,
             city, held, warmup, trees, parking, clock, sound, pause, focus, leave, canLand: !pose.carriageway,
           });
           if (map.ariaExpanded === "true") toggleMap(false);
@@ -1297,8 +1327,9 @@ function mount(world) {
         } catch (error) {
           if (boat) leave(false);
           else unload();
+          climbing = false;
           console.error(error);
-          notice.textContent = "Harbour unavailable. Try again.";
+          notice.textContent = name + " unavailable. Try again.";
           world.append(notice);
           setTimeout(() => notice.remove(), 3000);
         }
@@ -1384,9 +1415,14 @@ function mount(world) {
         resume(why) {
           if (why === "atlas") regional.toggle(true);
           readPose();
+          if (climbing) launch("tower");
         },
         leave(why) {
           focus();
+          if (climbing) {
+            climbing = false;
+            return readPose();
+          }
           if (why === "arrival") inbound.leave();
           else if (why === "flight") tapKey(world, "KeyF");
           else if (why === "island") visitRoom("street");
@@ -1515,6 +1551,7 @@ function mount(world) {
       localArrival,
       position: () => flight || pose,
       location: drawMap.location,
+      courses: () => races.state.events,
       select: (course) => races.board.select(course),
       craft() {
         toggleMap(false);
@@ -1567,6 +1604,7 @@ function mount(world) {
     weather.dress();
     places = createPlaces(view, scene, camera, cars, {
       signal,
+      launch: (kind) => launch(kind),
       focus,
       schedule,
       map: toggleMap,
