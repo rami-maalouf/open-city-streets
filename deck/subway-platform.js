@@ -66,7 +66,6 @@ function tiles(name) {
         }
       c.fillStyle = linear(c, 0, h, ["#322b2655", "#ffecb913", "#fff0", "#352b2340", "#090608aa"]);
       c.fillRect(0, 0, w, h);
-      label(c, name.toUpperCase(), w / 2, h * 0.488, 80, "#302f31", 1020, 500);
       c.fillStyle = "#2b2828";
       c.fillRect(0, h - 32, w, 32);
     },
@@ -77,11 +76,14 @@ function tiles(name) {
 function stationName(name) {
   return material(
     (c, w, h) => {
-      label(c, name.toUpperCase(), w / 2, h / 2, 99, "#25252b", w - 44, 600);
+      c.fillStyle = "#faf8ee";
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = "#edb307";
+      c.fillRect(0, h - 15, w, 15);
+      label(c, name.toUpperCase(), w / 2, h * 0.47, 113, "#25252b", w - 70, 700);
     },
     1024,
     176,
-    { alphaTest: 0.46 },
   );
 }
 function sign(station, dest, next) {
@@ -91,23 +93,30 @@ function sign(station, dest, next) {
       c.fillRect(0, 0, w, h);
       c.fillStyle = "#ffbf00";
       c.beginPath();
-      c.arc(89, h / 2, 53, 0, 2 * Math.PI);
+      c.arc(131, 136, 92, 0, 2 * Math.PI);
       c.fill();
-      label(c, "1", 89, h / 2 + 3, 84, "#111", 80, 700);
-      const n = station === "Union" ? "Northbound" : "Line 1";
+      label(c, "1", 131, 142, 141, "#111", 120, 700);
+      label(c, station.toUpperCase(), 555, 141, 159, "#fff", 570, 700);
+      c.fillStyle = "#696972";
+      c.fillRect(880, 39, 4, 192);
       c.fillStyle = "#fff";
       c.textAlign = "left";
-      c.font = "600 58px Helvetica, sans-serif";
-      c.fillText(n + " to " + dest, 180, 83, 803);
+      c.font = "600 70px Helvetica, sans-serif";
+      c.fillText((station === "Union" ? "Northbound to " : "To ") + dest, 925, 97, 568);
       c.fillStyle = "#cecbc7";
-      c.font = "500 42px Helvetica, sans-serif";
-      c.fillText("Next station   " + next, 182, 149, 810);
+      c.font = "500 50px Helvetica, sans-serif";
+      c.fillText("Next station   " + next, 928, 187, 568);
       c.fillStyle = "#edb307";
-      c.fillRect(0, 193, w, 12);
+      c.fillRect(0, h - 17, w, 17);
     },
-    1024,
-    208,
+    1536,
+    288,
   );
+}
+
+function exitSign(station) {
+  const detail = station === "Union" ? "GO Trains · VIA Rail · UP Express" : "Street level";
+  return displayMaterial("EXIT ↑", detail, "#c92230");
 }
 
 function displayMaterial(title, detail, color) {
@@ -188,7 +197,7 @@ export function platform(root, plain, station, dest, next) {
   const floor = pavement(false),
     edge = pavement(true);
   const ads = [0, 1, 2].map(ad);
-  const exit = displayMaterial("EXIT", "↑   Street level", "#c92230");
+  const exit = exitSign(station);
   const light = lightPool("#fff1cc", 0.23);
   const shadow = lightPool("#0b0911", 0.72, false);
   const spot = lightPool("#ffedbc", 0.34);
@@ -201,7 +210,8 @@ export function platform(root, plain, station, dest, next) {
   box(2.46, -0.4, -66, 0.21, 1.2, 158, 0x3d3834);
   for (const y of [-0.28, -0.39, -0.48, -0.66]) tube([2.285, y, -145], [2.285, y, 13], 0.037, 0x181719);
   for (let i = 0; i < 80; i++) box(2.254, -0.53, 12 - i * 1.98, 0.047, 0.81, 0.088, 0x75706a);
-  face(2.312, 1.717, 0.59, 3.15, 0.552, 0xffffff, tileSign, "-x");
+  box(-7.53, 2.18, -3.35, 0.1, 0.441, 3.12, 0x17171e);
+  face(-7.475, 2.18, -3.35, 3.09, 0.41, 0xffffff, exit, "x");
   face(-2.65, 3.218, -66, 10.04, 158, 0xffffff, concrete, "y", 6, 79);
   for (const end of [-145, 13]) {
     box(-5, 1.5, end, 5.5, 4.2, 0.27, 0x343434);
@@ -229,23 +239,32 @@ export function platform(root, plain, station, dest, next) {
   }
   for (let i = 0; i < 21; i++) {
     const z = 9.8 - i * 7.35;
+    // keep the names between posters and columns, with a clear bay for transfers.
+    face(2.312, 1.717, i === 1 ? 0.59 : z - 4.68, 3.15, 0.552, 0xffffff, tileSign, "-x");
+    if (i !== 1) face(-7.545, 1.717, z - 4.68, 3.15, 0.552, 0xffffff, tileSign, "x");
     box(-5.5, 1.59, z, 0.555, 3.18, 0.555, 0xd0cec5);
     box(-5.5, 0.137, z, 0.61, 0.274, 0.61, 0x605e57);
     box(-5.5, 2.91, z, 0.72, 0.31, 0.7, 0xcac5b8);
-    box(-5.5, 2.43, z, 0.57, 0.21, 0.57, 0x21202a);
+    box(-5.5, 1.94, z, 0.574, 0.145, 0.574, 0x21202a);
+    face(-5.21, 1.94, z, 0.57, 0.122, 0xffffff, tileSign, "x");
+    face(-5.79, 1.94, z, 0.57, 0.122, 0xffffff, tileSign, "-x");
+    face(-5.5, 1.94, z + 0.29, 0.57, 0.122, 0xffffff, tileSign);
+    face(-5.5, 1.94, z - 0.29, 0.57, 0.122, 0xffffff, tileSign, "z", [1, 0, -1, 1]);
     face(-5.5, 0.029, z, 2.23, 1.78, 0xffffff, shadow, "y");
     if (i % 3 === 1) {
-      const x = -4.005,
+      const x = -3.92,
         at = z - 1.22;
-      for (const dx of [-0.693, 0.693]) box(x + dx, 2.969, at, 0.03, 0.455, 0.029, 0x23232a);
-      box(x, 2.56, at, 2.053, 0.426, 0.103, 0x17171e);
-      face(x, 2.56, at + 0.054, 2.025, 0.411, 0xffffff, board);
+      for (const dx of [-0.96, 0.96]) box(x + dx, 2.969, at, 0.03, 0.455, 0.029, 0x23232a);
+      box(x, 2.54, at, 2.69, 0.538, 0.112, 0x383841);
+      face(x, 2.54, at + 0.06, 2.65, 0.497, 0xffffff, board);
+      face(x, 2.54, at - 0.06, 2.65, 0.497, 0xffffff, board, "z", [1, 0, -1, 1]);
     }
     if (i % 3 === 0) {
-      box(-5.5, 2.68, z - 0.08, 2.54, 0.354, 0.142, 0x14141b);
-      face(-5.5, 2.679, z - 0.006, 2.51, 0.334, 0xffffff, exit);
+      box(-5.5, 2.56, z + 0.37, 2.54, 0.354, 0.142, 0x14141b);
+      face(-5.5, 2.56, z + 0.445, 2.51, 0.334, 0xffffff, exit);
     }
     if (i % 2 === 0) {
+      face(-7.07, 0.016, z - 2.5, 1.43, 3.42, 0xffffff, shadow, "y");
       box(-7.12, 0.38, z - 2.5, 0.52, 0.151, 2.26, 0xb5b0a8);
       box(-7.35, 0.66, z - 2.5, 0.112, 0.467, 2.26, 0xb5b0a8);
       for (const dz of [-0.85, 0.85]) box(-7.12, 0.19, z - 2.5, 0.15, 0.38, 0.09, 0x454343);
@@ -266,6 +285,7 @@ export function platform(root, plain, station, dest, next) {
         [tileSign, stationName(name)],
         [wall, tiles(name)],
         [board, sign(name, dest, next)],
+        [exit, exitSign(name)],
       ]) {
         current.map.dispose();
         current.map = replacement.map;
