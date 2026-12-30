@@ -73,8 +73,10 @@ export async function growTrees(renderer, signal, prepare) {
     const first = (share) => Math.ceil((share * 1.06 + 0.5 / 255) * ends.length);
     const part = (share) => ends[first(share)] ?? index.length;
     const whole = (share) => endsNew[first(share)] ?? indexNew.length;
+    const geometry = geometryOf(tree);
     return {
-      geometry: geometryOf(tree), woodFirst: new T.BufferAttribute(indexNew, 1), sheds: ends.length > 0,
+      // without twigs both lists are the same.
+      geometry, woodFirst: ends[0] === endsNew[0] ? geometry.index : new T.BufferAttribute(indexNew, 1), sheds: ends.length > 0,
       wide, high, part, whole, shade: part(shadowShare),
     };
   });
@@ -143,12 +145,14 @@ export function plantTrees(parent, life, { grown, materials }) {
   // that its nearest tree needs until then.
   const spare = 3;
   // a band draws only the sprays that the shader leaves at its nearest edge. up to the split
-  // it has all the wood. a palm keeps every frond, so it needs one band.
+  // it has all the wood. a palm keeps every frond, so it needs one band,
+  // with room for the trees of all the others.
   const starts = [0, range.full * 1.6, range.split, range.split * 1.6];
   const models = grown.map(({ geometry, woodFirst, sheds, part, whole }) =>
     (sheds ? starts : [0]).map((start) => {
       const share = kept(Math.max(0, start - spare)), close = start < range.split;
-      return { start, crowd: add(geometry, materials.near, sheds && close ? most.full : most.part, close ? whole(share) : part(share), close ? woodFirst : geometry.index) };
+      const room = !sheds ? most.full + most.part : close ? most.full : most.part;
+      return { start, crowd: add(geometry, materials.near, room, close ? whole(share) : part(share), close ? woodFirst : geometry.index) };
     }),
   );
   const near = models.flatMap((bands) => bands.map(({ crowd }) => crowd));
