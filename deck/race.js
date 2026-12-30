@@ -93,8 +93,8 @@ function raceObjects(scene, car, controls) {
     gate.visible = Boolean(run);
     ghost.visible = false;
     const solo = run && !race.course.type;
-    const plan = racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
-    streetLine(run && (solo ? plan : off < 20) ? route : null, along, plan);
+    racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
+    streetLine(run && !solo && off < 20 ? route : null, along);
     sign(route, solo && mode === "off" ? null : turn, along);
     if (!run) return;
     const replay = race.ghost(elapsed);

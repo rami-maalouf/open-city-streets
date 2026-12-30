@@ -366,7 +366,7 @@ Press **M** to open the map. Select a numbered pin or a name under **Races** or 
 
 Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The eight street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
 
-In street races, follow the mint line and raised arrows. The cue under the timer shows which way to turn and the distance to the junction. Look for the yellow chevrons above that junction. If you miss a gate, press **R** to recover or **Shift+R** to start over. Both actions are also in **Menu** during races and solo time trials.
+In street races, follow the pale arrows on the road. The cue under the timer shows which way to turn and the distance to the junction. Look for the yellow chevrons above that junction. If you miss a gate, press **R** to recover or **Shift+R** to start over. Both actions are also in **Menu** during races and solo time trials.
 
 Choose **08 Tower Loop** to race [Smit Patel’s Toronto street circuit](https://smitpatel.xyz/toronto-f1) at 11 pm in the rain. Each lap follows 4.57 km of the game's roads. Start on Front Street, duck under the tracks on York, then follow Lake Shore to the hairpin at Dan Leckie Way. Turn up Rees toward the CN Tower and come back over the Blue Jays Way bridge. The finish screen shows both lap times. Choose **Drive** to remove the temporary barriers and return to your previous time and weather.
 
@@ -401,7 +401,7 @@ The four solo events restart the car on Bremner and wait for motion before start
 
 Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs in [pace.json](deck/pace.json) are recorded by driving the three courses with keyboard input in the browser.
 
-For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
+For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Lift and brake as the arrows turn red and tilt up. Release the brake as they settle through yellow and feed in power when they return to pale mint. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
 
 At the finish, each row compares that section of your run with your previous fastest time through it. The theoretical best combines the fastest sections you have driven in this car and weather. Only a completed, faster run replaces the ghost. Choose **Retry** to take another run or **Free drive** to leave the event.
 
