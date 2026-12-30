@@ -231,10 +231,16 @@ export const noLamps = {
 export function addLamps(shader) {
   const spill = `
     vec3 localPoint = ${worldPoint};
-    if (dark > 0. && localPoint.y < 15. + max(0., roadHeight)) {
-      float level = 1.-smoothstep(2.,15.,localPoint.y);
-      vec3 pools = localPoint.y < 15. ? poolsAt(localPoint.xz) : vec3(0.);
+    #ifdef THROUGH_DECK
+      const float ceiling = 24.;
+      float deck = 1.;
+    #else
+      const float ceiling = 15.;
       float deck = smoothstep(1.5,6.,localPoint.y);
+    #endif
+    if (dark > 0. && localPoint.y < ceiling + max(0., roadHeight)) {
+      float level = 1.-smoothstep(2.,15.,localPoint.y);
+      vec3 pools = localPoint.y < ceiling ? poolsAt(localPoint.xz) : vec3(0.);
       float pool = mix(pools.r*level,pools.g,deck);
       // normals are in view space. roofs catch more of the lamp than vertical panels.
       float overhead = max(0.,dot(normal,viewMatrix[1].xyz));
@@ -255,7 +261,7 @@ export function addLamps(shader) {
       vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
       // reflect nearby lamps across the road plane.
       vec3 eye = cameraPosition - localPoint;
-      if (eye.y > .25 && eye.y < 30. && overhead > .75 && localPoint.y < 15.) {
+      if (eye.y > .25 && eye.y < 30. && overhead > .75 && localPoint.y < ceiling) {
         vec2 offset = eye.xz * (mix(9.56,8.26,deck) / eye.y);
         vec3 glints = poolsAt(localPoint.xz - offset);
         float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
@@ -524,5 +530,5 @@ export function createTime(scene, renderer, city, changed) {
     reach.prepare(pass);
     lights.prepare(pass);
   }
-  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, heights: reach.heights, renew: reach.renew, dispose: reach.dispose };
 }

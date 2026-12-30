@@ -36,7 +36,7 @@ export function cityTransit(view, scene, renderer, cars, life, assets, controls)
   }
   const [routes, metro] = assets;
   const { signal, focus, schedule, clock, sound, home, rig, picture } = controls;
-  const rail = createTrams(scene, renderer, routes, sound);
+  const rail = createTrams(scene, renderer, routes, sound, life);
   const subway = createSubway(scene, metro);
   const traffic = createTraffic(scene, life, cars, routes.services, controls.broken);
   const world = view.parentNode;

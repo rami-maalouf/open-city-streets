@@ -9,7 +9,7 @@ function distance(m) {
 export function mapExplorer(
   view,
   map,
-  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport },
+  { signal, schedule, available, bounds, localArrival, position, location, select, craft, route, teleport, courses, loadRegion },
 ) {
   const canvas = map.querySelector("canvas");
   const tools = document.createElement("div");
@@ -26,21 +26,30 @@ export function mapExplorer(
     <div class="map-selection" hidden>
       <div role="status"><strong></strong><small></small></div>
       <button type="button" data-map="route">Route</button>
+      <button type="button" data-map="trial" hidden>Time trial</button>
       <button type="button" data-map="teleport">Teleport</button>
       <button type="button" data-map="close" aria-label="Clear pin"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>`;
   view.append(tools);
-  const action = (name) => tools.querySelector('[data-map="' + name + '"]');
+  const actions = Object.fromEntries([...tools.querySelectorAll("[data-map]")].map((el) => [el.dataset.map, el]));
   const card = tools.querySelector(".map-selection");
   const chart = mapCamera(flightBounds, schedule);
   // the map of the land around the city may come later.
   let region, pickRoad = localArrival;
-  let ground = mapCamera(bounds, schedule), camera = ground,
+  const wide = place.regionMap;
+  let ground = mapCamera(wide?.bounds ?? bounds, schedule, { contain: !!wide }), camera = ground,
     pin,
     airborne = false,
     revision = 0,
     asked = 0,
     labels = [];
+  function repaint() {
+    revision++;
+    schedule();
+  }
+  const planner = wide?.planner(view, {
+    camera: ground, signal, position, available, loadRegion, route, repaint, select, clearPin: clear, distance,
+  });
 
   function resize() {
     if (tools.hidden) return;
@@ -63,32 +72,63 @@ export function mapExplorer(
     if (!pin) return;
     pin = null;
     card.hidden = true;
+    if (planner && !airborne) {
+      planner.showPin(null);
+      tools.append(card);
+    }
     revision++;
     schedule();
   }
   function fit() {
-    clear();
-    camera.fit(airborne ? flightBounds : bounds);
+    if (!planner || airborne) clear();
+    camera.fit(airborne ? flightBounds : wide?.bounds ?? bounds);
   }
-  function toggle(open, flying) {
+  // the part of the city that has something to do: the player and the starts of the events, or one whole course.
+  // "fit map" still shows all of the city.
+  function frame(course) {
+    if (tools.hidden || airborne) return;
+    const player = position(), points = (course ? course.route.points : courses().map(({ grid }) => [grid.x, grid.z])).concat([[player.x, player.z]]);
+    const down = points.map(([x]) => x), along = points.map(([, z]) => z);
+    clear();
+    camera.frame([Math.min(...down), Math.min(...along), Math.max(...down), Math.max(...along)], bounds);
+  }
+  function toggle(open, flying, course) {
     tools.hidden = !open;
     clear();
+    planner?.reset();
     if (!open) return;
     airborne = flying;
     camera = airborne ? chart : ground;
-    action("region").hidden = !region && !flying;
-    action("region").querySelector("span").textContent = flying
+    actions.fit.title = planner && !flying ? "Fit the whole GTA (Shift+M)" : "Fit map";
+    actions.region.hidden = !flying && (!!planner || !region);
+    actions.region.querySelector("span").textContent = flying
       ? "Toronto streets"
       : place.city === "Beirut"
         ? "All Lebanon"
         : "All " + place.city;
     resize();
-    fit();
+    if (planner && !airborne) {
+      const p = position();
+      const scale = Math.max(0.1, Math.min(canvas.clientWidth / 4200, canvas.clientHeight / 3300));
+      // leave a little more room for streets when starting on the waterfront.
+      const shore = p.x < bounds[2] && p.x > bounds[2] - 750 && p.z > bounds[1] && p.z < bounds[3];
+      camera.center(p.x - (shore ? canvas.clientHeight * 0.14 / scale : 0), p.z, scale);
+      planner.prepare();
+      if (course) frame(course);
+    } else {
+      fit();
+      frame(course);
+    }
   }
   async function choose(point, title, site) {
-    const [n, e, s, w] = region?.bounds ?? bounds;
+    const [n, e, s, w] = region?.bounds ?? wide?.bounds ?? bounds;
     const inside = (p) => p.x >= n && p.z >= e && p.x <= s && p.z <= w;
-    const turn = ++asked, answer = inside(point) ? pickRoad(point) : null;
+    const turn = ++asked;
+    const [north, east, south, west] = bounds;
+    const remote = point.x < north || point.x > south || point.z < east || point.z > west;
+    const answer = !inside(point) ? null : planner && !region && remote
+      ? planner.prepare().then((land) => land?.pickRoad(point))
+      : pickRoad(point);
     // the pin does not wait for streets that are not here yet.
     if (answer instanceof Promise) show(point, null, title, site, true);
     const road = await answer;
@@ -108,15 +148,21 @@ export function mapExplorer(
       : !road
         ? "Zoom in and pick a clear road"
         : (title && title !== road.name ? road.name + " · " : "") + distance(meters) + " away";
-    action("route").hidden = airborne;
-    action("route").disabled = !enabled || (!road && !title);
-    action("teleport").disabled = !enabled || !road;
+    actions.route.hidden = airborne;
+    actions.route.disabled = !enabled || (!road && !title);
+    actions.trial.hidden = airborne || !planner || !region;
+    actions.trial.disabled = !enabled || !road || !!player.walking;
+    actions.teleport.disabled = !enabled || !road;
     card.hidden = false;
-    // keep the arrival tip above the card when tapping near the bottom edge.
+    // the planner can host the pin without covering any of the map. this
+    // matters at full extent, where the camera cannot pan past the coast.
+    const docked = planner && !airborne;
+    if (docked) planner.showPin(card);
     const x = camera.X(target.z),
       y = camera.Y(target.x);
     const du = Math.max(20, Math.min(canvas.clientWidth - 20, x)) - x;
-    const dv = Math.max(42, Math.min(card.offsetTop - 12, y)) - y;
+    const limit = docked ? canvas.clientHeight - 36 : card.offsetTop - 12;
+    const dv = Math.max(42, Math.min(limit, y)) - y;
     if (du || dv) camera.move(1, undefined, undefined, du, dv);
     revision++;
     schedule();
@@ -127,6 +173,8 @@ export function mapExplorer(
     move: (...args) => camera.move(...args),
     pick(u, v, e) {
       const goal = airborne ? null : location(e.clientX, e.clientY);
+      if (!airborne && !goal?.event && !goal?.craft && planner?.pick(u, v)) return;
+      planner?.reset();
       if (goal?.event) {
         clear();
         select(goal.event);
@@ -149,7 +197,7 @@ export function mapExplorer(
   view.addEventListener(
     "click",
     (e) => {
-      if (e.target.closest(".series-panel")) clear();
+      if (e.target.closest(".series-panel") && !e.target.closest(".trip-planner")) clear();
       const op = e.target.closest("[data-map]")?.dataset.map;
       if (!op || tools.hidden) return;
       if (op === "close") clear();
@@ -160,11 +208,12 @@ export function mapExplorer(
       }
       if (op === "in" || op === "out") camera.move(op === "in" ? 1.8 : 1 / 1.8);
       if (op === "here") {
-        clear();
+        if (!planner || airborne) clear();
         const p = position();
         camera.center(p.x, p.z, Math.max(0.55, camera.scale));
       }
       if (op === "route" && pin) route(pin.target, pin.name);
+      if (op === "trial" && pin) route(pin.target, pin.name, true);
       if (op === "teleport" && pin?.road) teleport(pin.site ? { ...pin.road, site: pin.site } : pin.road);
     },
     { signal },
@@ -172,10 +221,11 @@ export function mapExplorer(
 
   function base(ctx, viewport, detail) {
     labels = [];
-    if (!region) return;
     const { w, h, scale, X, Y } = viewport;
     const [n, e, s, wz] = bounds;
-    if (detail && X(wz) <= 0 && X(e) >= w && Y(n) <= 0 && Y(s) >= h) return;
+    const covered = detail && X(wz) <= 0 && X(e) >= w && Y(n) <= 0 && Y(s) >= h;
+    if (planner && !airborne) return planner.base(ctx, viewport, detail, covered, pin?.target);
+    if (!region || covered) return;
     region.drawBase(ctx, viewport);
     if (detail) return;
     ctx.save();
@@ -203,12 +253,14 @@ export function mapExplorer(
     }
     ctx.restore();
   }
-  function paint(ctx) {
+  function paint(ctx, viewport) {
+    if (!airborne && planner) planner.paint(ctx, viewport);
     if (!pin) return;
     drawRoadPin(ctx, camera.X(pin.target.z), camera.Y(pin.target.x), !!pin.road);
   }
   function key(e) {
     if (e.key === "Escape" && pin) clear();
+    else if (e.key === "Escape" && planner?.selected) planner.reset();
     else if (["+", "=", "-"].includes(e.key)) camera.move(e.key === "-" ? 1 / 1.8 : 1.8);
     else return false;
     e.preventDefault();
@@ -216,19 +268,29 @@ export function mapExplorer(
   }
   // the open map stays where it is, and reaches further from now on.
   function extend(land) {
-    const wide = mapCamera(land.bounds, schedule), { x, z } = ground.point(canvas.clientWidth / 2, canvas.clientHeight / 2);
     region = land;
     pickRoad = land.pickRoad;
+    if (planner) {
+      if (pin && !airborne) actions.trial.hidden = false;
+      return planner.attach(land);
+    }
+    const wide = mapCamera(land.bounds, schedule), { x, z } = ground.point(canvas.clientWidth / 2, canvas.clientHeight / 2);
     wide.resize(canvas.clientWidth, canvas.clientHeight);
     wide.center(x, z, ground.scale);
     if (camera === ground) camera = wide;
     ground = wide;
     revision++;
-    action("region").hidden = tools.hidden;
+    actions.region.hidden = tools.hidden;
     schedule();
   }
   return {
     toggle,
+    frame,
+    fit,
+    report: planner?.report,
+    mini(ctx, viewport) {
+      region?.drawMini?.(ctx, viewport);
+    },
     extend,
     key,
     base,

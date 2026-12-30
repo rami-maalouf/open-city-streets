@@ -705,7 +705,9 @@ def bases():
             wall("stone", a + out * 0.1, b + out * 0.1, h - 0.45, h)
 
 
-def district(custom=(), feet={}):
+def district(custom=(), feet=None):
+    if feet is None:
+        feet = {}
     architecture.build(sys.modules[__name__], city, plots(custom, feet), city.tables)
     if city.midtown:
         return
@@ -1244,7 +1246,7 @@ def promenade():
             tube("dark", p + up * 0.25, p + up * 1.08, 0.014, 4)
 
 
-def export():
+def assemble():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, faces in batches.items():
         mesh = bpy.data.meshes.new(name)
@@ -1295,6 +1297,10 @@ def export():
                 obj[table] = json.dumps(list(itertools.chain.from_iterable(rows)))
         bpy.context.collection.objects.link(obj)
         mesh.materials.append(bpy.data.materials.new(name))
+
+
+def export():
+    assemble()
     # scene/pack/scenery.mjs cuts this into the files that the game loads.
     path = ROOT / "target" / "city.glb"
     path.parent.mkdir(exist_ok=True)
@@ -1691,6 +1697,13 @@ def tree_positions():
     for x, y, kind, height in listed["trees"]:
         plant((x, y), 2.4, listed["kinds"][kind], height)
     return trees
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--landmarks"]:
+    from landmarks.geometry import write_landmarks
+
+    write_landmarks(sys.modules[__name__], city)
+    sys.exit(0)
 
 
 if city.midtown:

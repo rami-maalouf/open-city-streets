@@ -1,12 +1,13 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 
-// align the texture and its triangles to the 48 metre calgary elevation grid.
-const north = -3952,
-  west = 5760,
-  width = 1728,
-  depth = 960;
+// align the texture and its triangles to the local elevation grid.
+function extent(data) {
+  const [north, east, south, west] = data.grid ?? [-3952, 4032, -2992, 5760];
+  return { north, west, width: west - east, depth: south - north, step: data.step ?? 48 };
+}
 const land = {
+  grounds: ["#819456", "#304f3e"],
   plaza: ["#c4af98", "#565960"],
   grass: ["#819456", "#304f3e"],
   wood: ["#53754b", "#254234"],
@@ -76,6 +77,25 @@ function mark(c, ring, kind) {
   c.restore();
 }
 
+// blend clipped park and water polygons into the regional map. the paths,
+// buildings and streets are drawn afterwards and keep their full contrast.
+function fadeLand(c, [north, east, south, west], distance) {
+  const w = west - east, h = south - north;
+  c.save();
+  c.globalCompositeOperation = "destination-out";
+  for (const [dx, dy] of [[w, 0], [0, h]]) {
+    const fade = Math.min(0.5, distance / (dx + dy));
+    const edge = c.createLinearGradient(-west, north, -west + dx, north + dy);
+    edge.addColorStop(0, "#000");
+    edge.addColorStop(fade, "#0000");
+    edge.addColorStop(1 - fade, "#0000");
+    edge.addColorStop(1, "#000");
+    c.fillStyle = edge;
+    c.fillRect(-west, north, w, h);
+  }
+  c.restore();
+}
+
 function paint(c, data, chart) {
   for (const [kind, colors] of Object.entries(land)) {
     for (const [type, , rings] of data.land) {
@@ -89,6 +109,7 @@ function paint(c, data, chart) {
       if (!chart && ["soccer", "field_hockey", "tennis"].includes(type)) mark(c, rings[0], type);
     }
   }
+  if (chart && data.mapFade) fadeLand(c, data.grid, data.mapFade);
   c.lineCap = c.lineJoin = "round";
   c.strokeStyle = chart ? "#91a599" : "#c2b7a6";
   for (const [span, line] of data.paths) {
@@ -97,17 +118,21 @@ function paint(c, data, chart) {
     for (let i = 0; i < line.length; i += 2) c.lineTo(-line[i + 1], line[i]);
     c.stroke();
   }
-  for (const [, , , , base, volumes] of data.buildings) {
+  for (const [, , , kind, base, volumes] of data.buildings) {
     if (base && !chart) continue;
+    const ordinary = data.landmarks && !data.landmarks.has(kind);
     for (const [, rings] of volumes) {
       if (!chart) {
         c.save();
+        // a translucent shadow on a blank parcel would become an opaque
+        // black patch after alpha testing. shade only the painted surfaces.
+        c.globalCompositeOperation = "source-atop";
         c.translate(2.2, 1.5);
       }
-      polygon(c, rings, chart ? (base ? "#738691" : "#b49c78") : "#24252258");
+      polygon(c, rings, chart ? (base ? "#738691" : ordinary ? "#354b5d" : "#b49c78") : "#24252258");
       if (chart) {
         c.lineWidth = 0.9;
-        c.strokeStyle = "#665d51";
+        c.strokeStyle = ordinary ? "#26394d" : "#665d51";
         c.stroke();
       } else c.restore();
     }
@@ -115,35 +140,39 @@ function paint(c, data, chart) {
 }
 
 export function atlas(data) {
+  const { north, west, width, depth } = extent(data);
   return (c, x, z, w, h, scale, labels) => {
-    if (scale < 0.16 || x > north + depth || z < west - width || x + h < north || z - w > west) return;
+    if (scale < (data.mapFade ? 0.11 : 0.16) || x > north + depth || z < west - width || x + h < north || z - w > west) return;
     c.save();
     c.setTransform(scale, 0, 0, scale, z * scale, -x * scale);
     paint(c, data, true);
     c.restore();
-    if (scale < 0.5) return;
-    for (const [name, a, b] of data.buildings) {
+    if (scale < (data.landmarks ? 0.28 : 0.5)) return;
+    for (const [name, a, b, kind] of data.buildings) {
       if (!name || data.stops.includes(name)) continue;
+      const landmark = data.landmarks?.has(kind);
+      if (data.landmarks && !landmark && (scale < 0.5 || name.length < 3)) continue;
       labels.push({
         name,
         x: a,
         z: b,
         angle: 0,
-        length: 220,
-        priority: /Library|MacKimmie|Commons|Social Sciences/.test(name) ? 5800 : 5000,
+        length: landmark ? 440 : 220,
+        priority: landmark ? 5700 : /Library|MacKimmie|Commons|Social Sciences/.test(name) ? 5800 : 5000,
       });
     }
-    for (const [name, a, b] of [
+    for (const [name, a, b] of data.labels ?? [
       ["Taylor Quad", -3387, 4718],
       ["Swann Mall", -3434, 4467],
       ["Varsity Courts", -3747, 5470],
     ]) {
-      labels.push({ name, x: a, z: b, angle: 0, length: 180, priority: 6000 });
+      labels.push({ name, x: a, z: b, angle: 0, length: data.landmarks ? 440 : 180, priority: 6000 });
     }
   };
 }
 
-export function ground(data, height) {
+export function ground(data, height, grass) {
+  const { north, west, width, depth, step } = extent(data);
   const canvas = document.createElement("canvas");
   const scale = mobile ? 1 : 2;
   canvas.width = width * scale;
@@ -154,7 +183,7 @@ export function ground(data, height) {
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
-  const geometry = new T.PlaneGeometry(width, depth, width / 48, depth / 48);
+  const geometry = new T.PlaneGeometry(width, depth, width / step, depth / step);
   const p = geometry.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
     const x = north + depth / 2 - p.getY(i),
@@ -166,11 +195,18 @@ export function ground(data, height) {
   // their edges stay crisp at walking distance without a larger texture.
   const material = new T.MeshStandardMaterial({ map, alphaTest: 0.25 });
   material.onBeforeCompile = (shader) => {
+    if (grass) {
+      shader.uniforms.lawn = { value: grass };
+      shader.fragmentShader = "uniform sampler2D lawn;\n" + shader.fragmentShader;
+    }
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <map_fragment>",
       `
       #include <map_fragment>
-      vec2 metres = vMapUv * vec2(1728.,960.);
+      vec2 metres = vMapUv * vec2(${width}.,${depth}.);
+      ${grass ? `float grassCover = smoothstep(-.045,.09,diffuseColor.g - diffuseColor.r);
+      vec3 blades = texture2D(lawn, metres * .21).rgb;
+      diffuseColor.rgb *= mix(vec3(1.),clamp(blades * vec3(.75,.88,.6) + .19,.22,.92),grassCover);` : ""}
       float grain = fract(52.982 * fract(dot(floor(metres*19.),vec2(.06711,.00584))));
       float nearGround = 1.-smoothstep(20.,90.,length(vViewPosition));
       float pavers = smoothstep(.05,.12,diffuseColor.r-diffuseColor.b) * smoothstep(.31,.43,diffuseColor.r);
@@ -182,6 +218,7 @@ export function ground(data, height) {
     `,
     );
   };
+  material.customProgramCacheKey = () => "campus-" + width + "-" + depth + "-" + !!grass;
   const mesh = new T.Mesh(geometry, material);
   mesh.receiveShadow = true;
   return mesh;

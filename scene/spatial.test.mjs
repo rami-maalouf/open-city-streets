@@ -44,6 +44,11 @@ test("camera and pedestrians meet the parked cars where they are now, and debris
   car[1] = 10;
   expect(camera(0, 0, -1, 0, 5)).toBeCloseTo(3.41);
 });
+test("the streetcar camera clears projecting shopfronts without zooming in at every pole", () => {
+  const life = openLife({ district: { buildings: [wall], obstacles: [[28, 2, 0.25]] } });
+  const camera = streetClearance(life, { wallsOnly: true, radius: 1.25 });
+  expect(camera(20, 2, 1, 0, 16)).toBeCloseTo(10.75);
+});
 test("a car can stand beside everything on the street, but not in it, also at the edge of a cell", () => {
   const lake = [[400, 400], [400, 900], [900, 900], [900, 400]];
   const life = openLife({ district: { buildings: [wall], water: [lake], obstacles: [[-4, 0, 0.25]], props: [{ kind: "lamp", x: 0, z: 100 }] } });

@@ -7,6 +7,7 @@
 // the materials of every city load this file before the city knows its place, so nothing here asks
 // for the place or for the races while it loads. the choice of a design is in poster-panel.js.
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 import { randomStream } from "./random.js";
 
 const store = () => place.key + "/poster/v1";
@@ -273,7 +274,7 @@ const sound = (p) => p && designs[p.design] && /^\d+:\d\d\.\d\d$/.test(p.time) &
   typeof p.name === "string" && Number.isFinite(p.metres) && Array.isArray(p.line) && p.line.length > 1 && p.line.every((q) => q.length === 2 && q.every(Number.isFinite));
 function read() {
   try {
-    const saved = JSON.parse(localStorage.getItem(store()));
+    const saved = JSON.parse(progress.getItem(store()));
     return sound(saved) ? saved : null;
   } catch {
     return null;
@@ -299,7 +300,7 @@ export function show(poster) {
 export function keep(poster) {
   show((kept = poster));
   try {
-    if (kept) localStorage.setItem(store(), JSON.stringify(kept));
-    else localStorage.removeItem(store());
+    if (kept) progress.setItem(store(), JSON.stringify(kept));
+    else progress.removeItem(store());
   } catch {}
 }

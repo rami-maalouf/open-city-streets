@@ -34,7 +34,9 @@ for (const city of cities)
     expect(wrong).toBe(0);
     for (const name in rest) expect(read[name]).toEqual(rest[name]);
     // the game finds the same things in the same order in every chunk.
-    const now = chunkMap(sortChunks(read)), was = chunkMap(sortChunks(data));
+    const { chunks } = readSurvey(bytes, { indexed: true });
+    expect(chunks).toEqual(sortChunks(read));
+    const now = chunkMap(chunks), was = chunkMap(sortChunks(data));
     expect([...now.keys()]).toEqual([...was.keys()]);
     for (const [id, chunk] of was) {
       const { i, j, refs, blocks } = now.get(id);

@@ -3,7 +3,7 @@ import { characters, isPaint, vehicles } from "../deck/vehicle-options.js";
 import { coverage, home } from "./district.js";
 import { presence, withDeadline } from "./drive-budget.js";
 import { driveHost } from "./drive-routing.js";
-import { city, distanceSquared, exitRadius } from "./neighborhood.js";
+import { city, district, distanceSquared, exitRadius } from "./neighborhood.js";
 import { hasVoice, oneVoice, Voice } from "./voice-relay.js";
 import { reportVoice } from "./voice-reports.js";
 
@@ -23,16 +23,19 @@ function cleanPose(value) {
     rpm, gear, throttle, brake, roadY, roadPitch].every(Number.isFinite)) return;
   const [north, east, south, west] = city;
   if ([x, carX].some(v => v < north || v > south) || [z, carZ].some(v => v < east || v > west)) return;
+  const downtown = x >= district[0] && z >= district[1] && x <= district[2] && z <= district[3];
   if (typeof walking !== "boolean" || (!walking && (x !== carX || z !== carZ))) return;
   if (Math.abs(heading) > 1e6 || Math.abs(carHeading) > 1e6 || Math.abs(speed) > 100 ||
       Math.abs(steering) > 1.01 || [slip, impact, throttle, brake].some(v => v < 0 || v > 1.01) ||
       rpm < 0 || rpm > 12_000 || !Number.isInteger(gear) || gear < -1 || gear > 10 ||
-      Math.abs(roadY) > 30 || Math.abs(roadPitch) > 0.5) return;
+      roadY < -30 || roadY > (downtown ? 30 : 500) || Math.abs(roadPitch) > 0.5) return;
   // older clients omit all three fields. the track edition uses the gt model.
   const appearance = vehicle !== undefined || track !== undefined || paint !== undefined;
-  if (character !== undefined && (track || !characters.some(c =>
-    c.id === character && c.vehicle === vehicle && c.paint === paint))) return;
-  if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
+  if (character !== undefined) {
+    // fixed liveries have their own colours, not the garage's selectable paints.
+    if (track !== false || !characters.some(c =>
+      c.id === character && c.vehicle === vehicle && c.paint === paint)) return;
+  } else if (appearance && (!models.has(vehicle) || typeof track !== "boolean" ||
       (track && vehicle !== "gt") || !isPaint(paint))) return;
   return {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
@@ -259,7 +262,7 @@ export class DriveRooms extends DurableObject {
       else if (now - entry.asked < 500) send(socket, { type: "voice", lost: true, turn });
       else {
         entry.asked = now;
-        entry.voice ??= new Voice(this.env, driver.account, entry.met, teller(socket));
+        entry.voice ??= Voice.city(this.env, driver.account, entry.met, teller(socket));
         this.ctx.waitUntil(entry.voice.start(offer, turn, mutes));
       }
     } else if (typeof answer === "string") entry.voice?.answer(answer, turn);

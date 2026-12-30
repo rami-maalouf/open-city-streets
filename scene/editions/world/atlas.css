@@ -370,10 +370,10 @@
   }
 }
 @media (min-height: 521px) and (pointer: coarse) {
-  [data-flight="true"] .road-view:not([data-camera="driver"]) .journey-dock:has(.journey-guide[hidden]) {
+  [data-flight="true"] .road-view:not([data-pilot="true"]) .journey-dock:has(.journey-guide[hidden]) {
     bottom: var(--flight-atlas-bottom, 302px);
   }
-  [data-testid="world"]:not([data-flight="true"], [data-walking="true"]) .road-view .journey-dock {
+  [data-testid="world"]:not([data-flight="true"]) .road-view .journey-dock {
     bottom: 265px;
   }
   [data-testid="world"]:not([data-flight="true"], [data-walking="true"])

@@ -42,9 +42,10 @@ export function createAircraft(scene, camera, view, parent, renderer) {
     leadX = 0,
     leadY = 0,
     leadZ = 0;
+  const origin = () => mode === "free" ? freeFrom : mode;
   function cabinView() {
     if (glance) return;
-    const viewMode = mode === "free" ? freeFrom : mode;
+    const viewMode = origin();
     if (viewMode === "driver" || viewMode === "window") return viewMode;
   }
   function reset() {
@@ -256,6 +257,10 @@ export function createAircraft(scene, camera, view, parent, renderer) {
       airframe.settle();
     },
     parts: airframe.parts,
+    // also after a drag, and while the pilot looks back.
+    get seated() {
+      return origin() === "driver";
+    },
     get cabinView() {
       return cabinView();
     },

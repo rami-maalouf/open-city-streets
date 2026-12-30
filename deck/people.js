@@ -183,10 +183,10 @@ function createCrowd(scene, renderer) {
   const all = new Float32Array(16 * most), box = new T.Matrix4();
   let total = 0, stale = false, near = 3600;
 
-  function add(p, yaw, row, next, part, size, top, bottom, hair, who, girth, coat) {
+  function add(p, sunk, yaw, row, next, part, size, top, bottom, hair, who, girth, coat) {
     const to = 16 * total++;
     all[to] = p.x;
-    all[to + 1] = p.y;
+    all[to + 1] = p.y - sunk;
     all[to + 2] = p.z;
     all[to + 3] = yaw;
     all[to + 4] = row;
@@ -205,7 +205,7 @@ function createCrowd(scene, renderer) {
   function gather() {
     let bent = 0, boxes = 0, wanted = 0;
     total = 0;
-    for (const { people, count, pose } of lists) for (let i = 0; i < count && total < most; i++) {
+    for (const { people, count, sunk, pose } of lists) for (let i = 0; i < count && total < most; i++) {
       const p = people[i], { who, top, bottom, hair, girth, coat } = p.clothes;
       const { kind, size } = bodies[cast[who]], yaw = p.fall?.yaw ?? p.yaw;
       let row = p.row, next = row, part = 0;
@@ -218,13 +218,13 @@ function createCrowd(scene, renderer) {
         next = row + 1;
         part = p.row - row;
       }
-      add(p, yaw, row, next, part, size, top, bottom, hair, who, girth, coat);
+      add(p, sunk, yaw, row, next, part, size, top, bottom, hair, who, girth, coat);
       // an umbrella bends like the body that holds it.
       const covered = p.umbrella && !p.fall;
-      if (covered && total < most) add(p, yaw, row, next, part, size, p.umbrella, 0, 0, cast.length + (kind === "men" ? 0 : 1), 1, 0);
+      if (covered && total < most) add(p, sunk, yaw, row, next, part, size, p.umbrella, 0, 0, cast.length + (kind === "men" ? 0 : 1), 1, 0);
       if (p.distance2 > near) continue;
       wanted++;
-      if (boxes++ < movers) follow(p, box.makeRotationY(yaw).setPosition(p.x, p.y, p.z), middle, p.fall ? wide : covered ? high : slim);
+      if (boxes++ < movers) follow(p, box.makeRotationY(yaw).setPosition(p.x, p.y - sunk, p.z), middle, p.fall ? wide : covered ? high : slim);
     }
     // in a dense crowd only the nearest ones find room.
     near = Math.min(3600, Math.max(25, near * (wanted > movers ? 0.9 : 1.03)));
@@ -313,7 +313,8 @@ function createCrowd(scene, renderer) {
     },
     // pose bends the skeleton of a person of this list.
     join(pose) {
-      const list = { people: [], count: 0, pose, draw(people, count) { list.people = people; list.count = count; stale = true; } };
+      // sunk is how many metres this list is below the street, see past.js.
+      const list = { people: [], count: 0, sunk: 0, pose, draw(people, count) { list.people = people; list.count = count; stale = true; } };
       lists.add(list);
       return list;
     },

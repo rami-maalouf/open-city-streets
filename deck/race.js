@@ -1,3 +1,4 @@
+import { cross } from "./cross.js";
 import { hanging, keep } from "./mall-poster.js";
 import { posterOf, posterPanel } from "./poster-panel.js";
 import { trialResults } from "./sector-results.js";
@@ -168,7 +169,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     <div class="timing"><span class="course-title"></span><strong></strong><small></small></div>
     <div class="event-picker" hidden>
       <div class="event-list" role="dialog" aria-label="Choose a race">
-        <div class="event-header"><div><small>${place.title.toUpperCase()}</small><h2>Driving events</h2></div><button type="button" aria-label="Close races">×</button></div>
+        <div class="event-header"><div><small>${place.title.toUpperCase()}</small><h2>Races</h2></div><button type="button" aria-label="Close races">${cross}</button></div>
         <button class="open-series" type="button">City events <small>${raceCount} street races · ${events.length - raceCount} jobs</small> <b>›</b></button>
         <div class="courses">
           <button class="stunt" type="button">
@@ -243,11 +244,12 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   });
   const profile = career(events);
   const state = { route, along: 0, next: null, goal: eaton, events, profile };
-  const rivals = createRivals(scene, car);
+  const rivals = createRivals(scene, car, controls.eye);
   const replay = createReplay(view, controls, rivals);
-  const board = eventBoard(ui, scene, state, profile, { ...controls, launch, navigate, watch: replay.watch });
+  const board = eventBoard(ui, scene, state, profile, { navigate, ...controls, launch, watch: replay.watch });
   let gridTime = 0;
   function dismiss() {
+    controls.travel(null);
     poster.cancel();
     if (!results.panel.hidden) {
       results.panel.hidden = true;
@@ -262,6 +264,9 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   // the player's chosen rival tier, falling back to the course's own label. only races have rivals.
   function launch(course, key) {
     if (profile.locked(course)) return;
+    // the old city has to be here first. it launches again then.
+    const past = course.type === "time";
+    if (past && !controls.past(() => launch(course, key))) return;
     const tier = course.type !== "race" ? undefined : tiers[key] ? key : tiers[course.difficulty] ? course.difficulty : "club";
     dismiss();
     controls.map(false);
@@ -274,6 +279,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     along = off = oldPassed = lastTick = 0;
     gridTime = controls.gameTime();
     if (course.type === "race") rivals.start(course, tiers[tier], { vehicle: userPose?.vehicle, track: userPose?.track });
+    controls.travel(past ? course : null);
     controls.grid(course.grid);
     controls.schedule();
   }
@@ -294,7 +300,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
       }
       text(el(".directions"), target && !race ? "Hide route" : "Route to " + place.routeLabel);
       el(".unhang").hidden = !hanging();
-      el(".event-header button").focus({ preventScroll: true });
+      el(".open-series").focus({ preventScroll: true });
     } else controls.focus();
     controls.schedule();
   }
@@ -522,7 +528,7 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
       text(
         el(".guide strong"),
         stopping
-          ? (dropoff ? "Stop to deliver" : "Stop for pickup")
+          ? (race.course.photos ? "Stop here" : dropoff ? "Stop to deliver" : "Stop for pickup")
           : arrive
             ? "Arrived"
             : missed

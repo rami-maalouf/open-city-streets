@@ -1,14 +1,8 @@
+import { period, read } from "./report.mjs";
 import { regions } from "./worlds.js";
 
 export function cityReport(args) {
-  const values = args.filter(arg => arg !== "--local");
-  const local = args.length - values.length;
-  const [input = "24"] = values;
-  const hours = Number(input);
-  if (values.length > 1 || local > 1 ||
-      !/^[1-9]\d*$/.test(input) || hours > Math.floor(Date.now() / 3600000) + 1) {
-    throw Error("Usage: bun run city-report [positive integer hours] [--local]");
-  }
+  const { mode, hours } = period("city-report", args);
 
   // use the database clock for both the inclusive hour buckets and their labels.
   const sql = `
@@ -30,7 +24,7 @@ export function cityReport(args) {
       activity.*
     FROM bounds LEFT JOIN activity ON 1
     ORDER BY world, launch DESC, country`;
-  return { mode: local ? "--local" : "--remote", sql };
+  return { mode, sql };
 }
 
 export function summarize(rows) {
@@ -65,14 +59,9 @@ export function summarize(rows) {
 
 if (import.meta.main) {
   const { mode, sql } = cityReport(Bun.argv.slice(2));
-  const child = Bun.spawnSync([
-    process.execPath, "run", "wrangler", "d1", "execute", "PLAYERS", mode, "--json", "--command", sql,
-  ], { cwd: import.meta.dir, stderr: "inherit" });
-  if (!child.success) throw Error("Unable to read city activity from D1.");
-  const [result] = JSON.parse(child.stdout.toString());
-  if (!result?.success || !result.results?.length) throw Error("Missing city report from D1.");
-  const { start_utc, cutoff_utc } = result.results[0];
-  const { loads, sources, origins, cities, countries } = summarize(result.results);
+  const [rows] = read(mode, sql);
+  const { start_utc, cutoff_utc } = rows[0];
+  const { loads, sources, origins, cities, countries } = summarize(rows);
   console.log(`Activity (${mode.slice(2)}) from ${start_utc} to ${cutoff_utc} UTC`);
   console.log(`Homepage loads · Open City Streets (hub) ${loads.hub} · Play the 6ix (toronto) ${loads.toronto}`);
   if (sources.length) console.table(sources);

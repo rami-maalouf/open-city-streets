@@ -110,12 +110,6 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
     }
     return best;
   }
-  // does a road pass below a bridge at this place? here is its height above the ground.
-  const blocked = (refs, mine, x, z, here) => {
-    const pieces = [];
-    for (let a = 0; a < refs.length; a += 2) if (refs[a] !== mine) pieces.push(piece(refs[a], refs[a + 1]));
-    return nearest(pieces, x, z, height(x, z) + here, 2.3, -Infinity, -room) !== null;
-  };
   // how sharply a road turns at an end of a piece, as the tangent of half the angle: two pieces meet there without a gap. the
   // map cuts a long bridge into many ways, so the road can go on with another number.
   function onward({ r, k, p, u, v, high }, last, near) {
@@ -353,5 +347,5 @@ export function createDecks({ chunks, rise, surface, gap, grain, lengthsOf }, ro
       }
     }
   }
-  return { lay, marks, blocked };
+  return { lay, marks };
 }

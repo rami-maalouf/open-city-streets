@@ -1,0 +1,36 @@
+// what you can point at from 356 metres. x points south and z west, y is the part of it that catches the eye.
+// the towers near the pod hide a few famous roofs, so those are not here: a label must point at what you see.
+const at = (name, note, x, y, z) => ({ name, note, x, y, z });
+
+export const sights = [
+  at("Rogers Centre", "The Blue Jays play under a roof that opens", -76, 86, -190),
+  at("Ripley’s Aquarium", "The shark roof, right under your feet", -197, 14, -441),
+  at("Roundhouse Park", "Old locomotives around a turntable", -45, 4, -503),
+  at("Scotiabank Arena", "Home of the Leafs and the Raptors", -292, 34, -995),
+  at("Union Station", "Open since 1927", -496, 26, -880),
+  at("Fairmont Royal York", "The green copper roof of 1929", -569, 112, -790),
+  at("Royal Bank Plaza", "There is real gold in the glass", -623, 176, -947),
+  at("Brookfield Place", "Two towers with stepped crowns", -692, 212, -1044),
+  at("TD Centre", "Black steel by Mies van der Rohe", -758, 220, -841),
+  at("First Canadian Place", "298 m to the roof. You look down on it", -895.5, 296, -791.5),
+  at("Commerce Court", "The silver tower on King Street", -830, 236, -965),
+  at("Scotia Plaza", "Red granite, 275 m high", -975, 270, -963.5),
+  at("City Hall", "Two curved towers around a white disc", -1403, 92, -615),
+  at("Aura", "The tall one at Yonge and Gerrard", -2079, 262, -704),
+  at("Art Gallery of Ontario", "Frank Gehry’s glass front on Dundas", -1434, 38, 101),
+  at("Queen’s Park", "The parliament of Ontario", -2379, 55, -6),
+  at("Royal Ontario Museum", "Look for the crystal on Bloor Street", -2997, 32, 265),
+  at("Casa Loma", "A castle on the hill", -4155, 30, 1448),
+  at("Fort York", "Toronto began here in 1793", 202, 6, 974),
+  at("Exhibition Place", "The CNE fills it every August", 881, 14, 1981),
+  at("Ontario Place", "The white dome is the Cinesphere", 1301, 20, 2052),
+  at("High Park", "Cherry trees and 161 hectares of green", -679, 20, 5758),
+  at("Humber Bay", "The river meets the lake", 979, 6, 6423),
+  at("Billy Bishop Airport", "The runway of your flights", 1307, 4, 491),
+  at("Centre Island", "The Island ferry goes here", 2267, 4, -1438),
+  at("Gibraltar Point Lighthouse", "It has stood here since 1808", 3005, 22, -503),
+  at("Lake Ontario", "The far shore is New York State", 9000, 0, -1200),
+  at("Leslie Street Spit", "Made by people, taken over by birds", 2548, 4, -3949),
+  at("Toronto Pearson", "Canada’s busiest airport", -3832, 10, 19138),
+  at("Scarborough Bluffs", "White cliffs above the lake", -8688, 60, -13415),
+];

@@ -88,11 +88,12 @@ export function panel(view, signal, voice) {
     <section id="drive-players" hidden>
       <strong>Toronto</strong>
       <ul></ul>
-      <nav><a href="/account/">Account</a><a class="play-solo" href="/play/?online=0">Play solo</a></nav>
+      <nav><button type="button" class="reconnect" hidden>Reconnect</button><a href="/account/">Account</a><a class="play-solo" href="/play/?online=0">Play solo</a></nav>
     </section>`;
   const button = dock.querySelector("[aria-controls]"), message = dock.querySelector("span");
   const sheet = dock.querySelector("section"), list = dock.querySelector("ul");
   const heading = sheet.querySelector("strong");
+  const reconnect = sheet.querySelector(".reconnect");
   const solo = new URL(location.href);
   solo.searchParams.set("online", "0");
   sheet.querySelector(".play-solo").href = solo.href;
@@ -162,7 +163,13 @@ export function panel(view, signal, voice) {
         if (row.gone && !voice.recent(row.player)) discard(id, row);
       }
     },
-    status(text) {
+    status(text, retry) {
+      reconnect.hidden = !retry;
+      reconnect.onclick = retry ? () => {
+        toggle(false);
+        button.focus();
+        retry();
+      } : null;
       message.textContent = text;
       dock.removeAttribute("data-connected");
       list.replaceChildren();
@@ -171,6 +178,7 @@ export function panel(view, signal, voice) {
       population(0);
     },
     roster(players, me) {
+      reconnect.hidden = true;
       dock.toggleAttribute("data-connected", true);
       const nearby = Math.max(0, players.length - 1) + " nearby";
       if (message.textContent !== nearby) message.textContent = nearby;
@@ -271,7 +279,16 @@ function connect(signal, receive, status, solo) {
         pending = null;
         clearTimeout(timeout);
       }
-      const final = { 4001: "Sign in again", 4002: "Playing in another tab", 1008: "Offline" }[code];
+      // don't automatically resend a rejected update in a loop. let the driver retry in place.
+      if (code === 1008) {
+        stop();
+        status("Offline", true, () => {
+          status("Reconnecting");
+          open();
+        });
+        return;
+      }
+      const final = { 4001: "Sign in again", 4002: "Playing in another tab" }[code];
       if (final) {
         stop();
         status(final, true);
@@ -425,12 +442,12 @@ export function sixOnline({
     }
     peers.delete(peer.id);
   }
-  function clear(text, final) {
+  function clear(text, final, retry) {
     for (const peer of peers.values()) remove(peer);
     me = null;
     // a voice comes back by itself with the next welcome.
-    if (final) voice.stop();
-    display.status(text);
+    if (final) voice.welcome(false);
+    display.status(text, retry);
     schedule();
   }
   function packet(m, now) {

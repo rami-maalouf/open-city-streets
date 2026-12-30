@@ -49,8 +49,7 @@ const relayPage = `<!doctype html><script type="module">
 const clock = () => new Date().toISOString().slice(17, 23);
 
 // serve the files of the game, pass the drive socket on with an identity, and answer as the relay.
-export async function voiceSite({ pages = {}, find } = {}) {
-  const scratch = await mkdtemp(join(tmpdir(), "drive-voice-"));
+export async function voiceSite({ pages = {}, find, relayOnly = false } = {}) {
   // every call to the relay with its time, for a check that fails.
   const open = new Map(), log = [], calls = [];
   let worker, drive, relay;
@@ -71,6 +70,7 @@ export async function voiceSite({ pages = {}, find } = {}) {
         return Response.json(answer);
       }
       if (pathname === "/relay") return new Response(relayPage, { headers: { "Content-Type": types.html } });
+      if (relayOnly) return new Response(null, { status: 404 });
       if (pages[pathname]) return new Response(pages[pathname], { headers: { "Content-Type": types.html } });
       const own = /^\/(online|voice)\.(js|css)$/.test(pathname) ? join(import.meta.dir, pathname)
         : pathname.startsWith("/deck/") ? join(root, pathname) : null;
@@ -125,6 +125,19 @@ export async function voiceSite({ pages = {}, find } = {}) {
     return { requiresImmediateRenegotiation: true, sessionDescription: { type: "offer", sdp }, tracks };
   }
 
+  const site = {
+    url: server.url.origin, log, calls,
+    async relay(browser) {
+      relay = await (await browser.newContext()).newPage();
+      await relay.goto(server.url + "relay");
+      await relay.waitForFunction(() => window.relay);
+      return relay;
+    },
+    lines: () => Array.from(open.values(), lines => lines.size),
+    lose: () => relay.evaluate(id => window.relay.fail(id), [...open.keys()].at(-1)),
+  };
+  if (relayOnly) return { ...site, stop: () => server.stop(true) };
+  const scratch = await mkdtemp(join(tmpdir(), "drive-voice-"));
   const files = ["hosting/drive-rooms.js", "hosting/drive-budget.js", "hosting/drive-routing.js", "hosting/district.js",
     "hosting/neighborhood.js", "hosting/voice-relay.js", "hosting/voice-reports.js", "deck/vehicle-options.js"];
   for (const folder of ["hosting", "deck"]) await mkdir(join(scratch, folder));
@@ -174,17 +187,7 @@ export async function voiceSite({ pages = {}, find } = {}) {
     }
     await Bun.sleep(100);
   }
-  return {
-    url: server.url.origin, log, calls, stop, scratch,
-    async relay(browser) {
-      relay = await (await browser.newContext()).newPage();
-      await relay.goto(server.url + "relay");
-      await relay.waitForFunction(() => window.relay);
-      return relay;
-    },
-    lines: () => Array.from(open.values(), lines => lines.size),
-    lose: () => relay.evaluate(id => window.relay.fail(id), [...open.keys()].at(-1)),
-  };
+  return { ...site, stop, scratch };
 }
 
 // the identity that the game server adds to a socket. a cookie carries it here.

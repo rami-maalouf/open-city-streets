@@ -130,6 +130,7 @@ pub const START: Vec2 = Vec2::new(${place.start.map(fixed).join(", ")});
 pub const HEADING: f32 = ${place.heading.toFixed(8)};
 pub use super::airports::{nearby,terrain};
 pub const REGIONAL: bool = true;
+pub const DRIVING_BOUNDS: [f32; 4] = super::airports::BOUNDS;
 pub const FLIGHT: bool = true;
 pub const RUNWAY_PAIRS: &[[u8;2]] = &${JSON.stringify(Object.values(runwayPairs))};
 pub const SCENIC_APPROACHES: &[(u8,f32)] = &[${scenicApproaches.map(([strip, lead]) => `(${strip}, ${fixed(lead)})`).join(", ")}];

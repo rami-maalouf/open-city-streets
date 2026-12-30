@@ -25,7 +25,7 @@ beforeEach(() => {
     return Response.json({ tracks: results, sessionDescription: { type: "offer", sdp: "offer" } });
   };
   met = new Map();
-  voice = new Voice(env, "account", met, message => {
+  voice = Voice.city(env, "account", met, message => {
     said.push(message);
     if (message.offer) queueMicrotask(() => voice.answer("answer", message.turn));
   });
@@ -82,6 +82,21 @@ test("a crowd is limited to the eight nearest, and equal distances do not take t
   await voice.near(ana, crowd);
   expect(heard()).toContain("p08");
   expect(voice.hears.size).toBe(8);
+});
+
+test("all 19 other race drivers can be heard at once, with no positions or nearest limit", async () => {
+  await connect();
+  const drivers = Array.from({ length: 20 }, (_, i) => ({ id: "d" + i, session: "s" + i, mutes: [] }));
+  await voice.room("d0", drivers);
+  expect(voice.hears.size).toBe(19);
+  expect(voice.hears.has("d0")).toBeFalse();
+  drivers[19].mutes.push("d0");
+  await voice.mute(["d18"]);
+  drivers[17].session = null;
+  await voice.room("d0", drivers);
+  expect([...voice.hears.keys()]).toEqual(drivers.slice(1, 17).map(d => d.id));
+  await voice.room("d0", []);
+  expect(heard()).toEqual([]);
 });
 
 test("a mute closes both directions, whoever made it", async () => {

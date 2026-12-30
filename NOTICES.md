@@ -21,10 +21,13 @@ Contains information licensed under the [Open Government Licence - Toronto](http
 
 The lists of benches, bins, hydrants, racks, boxes, meters and shelters in `scene/street.json` and `scene/*/street.json` join OpenStreetMap with the open data of the cities, so they are available under the Open Database License 1.0. [Their script](scene/furniture.py) keeps the place and the kind of each thing. They contain information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/) and the [Open Government Licence - City of Calgary](https://data.calgary.ca/stories/s/Open-Calgary-Terms-of-Use/u45n-7awa), data of the City of New York from [NYC Open Data](https://opendata.cityofnewyork.us/), and data of the City and County of San Francisco from [DataSF](https://datasf.org/opendata/) under the [Public Domain Dedication and License](https://opendatacommons.org/licenses/pddl/1-0/).
 
+The time run on Bay Street uses `deck/past/` and `scene/past/`. The files with outlines and years derive from OpenStreetMap and are available under the Open Database License 1.0. The years also use the [heritage register](https://open.toronto.ca/dataset/heritage-register/) under the Open Government Licence - Toronto, [Wikidata](https://www.wikidata.org/) under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) and years of completion from [Wikipedia](https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Toronto). The photographs `bay-1903.jpg` (Alexander W. Galbraith, Series 409, Item 61) and `bay-1904.jpg` (William James, Fonds 1244, Item 2) are from the City of Toronto Archives and in the public domain. Keep their credits.
+
 The following regional notes give the sources, licenses, modifications and required attribution for each map pack. Keep the notices with the data.
 
 | Region | Sources |
 | --- | --- |
+| Greater Toronto, Hamilton and Waterloo | [Ontario roads, campuses, land cover and Copernicus WorldDEM-30 obligations](scene/gta/README.md#sources-and-licences) |
 | New York | [Midtown](scene/nyc/README.md), [regional map](scene/nyc/region/README.md), [street activity](scene/editions/activity/README.md) |
 | Beirut and Lebanon | [Beirut Urban Lab, CNRS and OpenStreetMap](scene/beirut/README-sources.md), [regional map](scene/beirut/region/README-sources.md), [terrain and satellite imagery](scene/lebanon/README-sources.md) |
 | Dubai | [Downtown](scene/dubai/README-sources.md), [regional map, imagery and Copernicus WorldDEM-30 obligations](scene/dubai/region/README-sources.md) |
@@ -103,6 +106,10 @@ The three clips under `deck/ambience` use excerpts from these Toronto field reco
 | Daytime traffic | [Chinatown street, Toronto](https://freesound.org/people/TRP/sounds/616851/) by TRP |
 | Nighttime traffic | [Distant traffic from a residential rooftop](https://freesound.org/people/TRP/sounds/572530/) by TRP |
 | Sidewalk voices and footsteps | [Luminato food festival on John Street](https://freesound.org/people/geogblog/sounds/157829/) and [A walk through Toronto's Koreatown](https://freesound.org/people/geogblog/sounds/157713/) by geogblog |
+
+## Toronto pedestrian dialogue
+
+The [sidewalk replies](deck/greetings.js) are original game dialogue. The [voices](deck/greetings/) were generated with OpenAI Sound, edited into individual lines, levelled and encoded as mono MP3s.
 
 ## Models, artwork and fonts
 

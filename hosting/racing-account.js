@@ -1,6 +1,10 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { claimUsername, publicPlayer } from "./accounts.js";
+import { increment } from "./analytics.js";
 import { digest, linkForm, value } from "./hub-profile.js";
+import { hasVoice, relayCall } from "./voice-relay.js";
+import { raceVoicePaused, reportRaceVoice } from "./voice-reports.js";
+import { presence } from "./drive-budget.js";
 
 export const racePath = "/race/";
 const token = /^[a-f0-9]{64}$/;
@@ -44,6 +48,35 @@ async function sessionDriver(env, hash) {
 // named service binding only. no email, internal ids, auth secrets or database
 // access are shared with the racing worker. the permanent number owns the saves.
 export class RacingAccounts extends WorkerEntrypoint {
+  // authenticated service binding only. keep the key and the usage counter in the same
+  // worker as city voice. the room builds each request from its own set of drivers.
+  raceVoiceAvailable() {
+    return hasVoice(this.env);
+  }
+
+  raceRelay(method, path, body) {
+    const valid = method === "POST" ? /^(new|[\w-]+\/tracks\/new)$/ : /^[\w-]+\/(renegotiate|tracks\/close)$/;
+    if (!hasVoice(this.env) || !["POST", "PUT"].includes(method) || !valid.test(path)) throw Error("invalid relay request");
+    return relayCall(this.env, method, path, body);
+  }
+
+  raceVoicePaused(id) {
+    return raceVoicePaused(this.env.PLAYERS, id);
+  }
+
+  reportRaceVoice(reporter, id) {
+    return reportRaceVoice(this.env.PLAYERS, reporter, id);
+  }
+
+  raceVoiceUsage(ms) {
+    return presence(this.env).voice(ms);
+  }
+
+  // the racing worker sends fixed words only, and the tables refuse anything else.
+  countRace(counter, ...words) {
+    return increment(this.env.PLAYERS, counter, ...words);
+  }
+
   async redeem(code) {
     if (!token.test(code)) return null;
     const key = value();

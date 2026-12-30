@@ -13,8 +13,14 @@ const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 const neck = 0.6, tow = 0.3;
 
 export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
-  const clearance = streetClearance(life, { parking });
-  const walls = streetClearance(life, { staticOnly: true });
+  // the houses of another year stand in the way too, see deck/past.js.
+  let sight;
+  const among = (test) => (x, z, dx, dz, reach) => {
+    const free = test(x, z, dx, dz, reach);
+    return sight ? sight(x, z, dx, dz, free) : free;
+  };
+  const clearance = among(streetClearance(life, { parking }));
+  const walls = among(streetClearance(life, { staticOnly: true }));
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });
@@ -45,11 +51,12 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   // how the cabin moves against the head of the driver.
   const lean = { y: 0, nod: 0, sway: 0 };
 
+  // look back from every camera of the car, also after a drag. the garage and a walk have no view back.
   function rearView(held) {
     if (!held && glance) {
       camera.fov = glance.fov;
       glance = undefined;
-    } else if (held && !glance && !onFoot && ["chase", "driver", "cinematic"].includes(mode)) {
+    } else if (held && !glance && !onFoot && mode !== "showroom") {
       glance = { fov: camera.fov, arm: undefined };
     }
     return Boolean(glance);
@@ -100,6 +107,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   }
 
   function drag(dx, dy) {
+    if (glance) return;
     if (mode !== "free" && mode !== "showroom") setMode("free");
     yaw = wrap(yaw + dx * 0.004);
     pitch = perspective === "follow"
@@ -168,7 +176,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
       if (walking) mode = perspective = walkMode;
       else setMode(drivingMode);
     }
-    if (mode === "intro" && pace > 0.01) setMode("chase");
+    if (mode === "intro" && pace > 0.01 && !glance) setMode("chase");
     if (arrivalView && (pace > 0.01 || Math.hypot(x - arrivalView.x, z - arrivalView.z) > 5)) {
       arrivalView = null;
       pan = undefined;
@@ -187,6 +195,13 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     const follow = chase && mode === "chase" && !arrivalView && !glance;
     if (!follow || pan === undefined) boom.reset();
     const lens = chaseLens(pose.vehicle, pace, camera.aspect, reducedMotion.matches);
+    // a street is slow for the shared lens, which knows race tracks. here the view opens between 40 and 160 km/h, and the
+    // camera comes a little closer, so that the street rushes by and the car keeps its size.
+    if (chase && !reducedMotion.matches) {
+      const t = clamp((speed - 11) / 33, 0, 1), rush = t * t * (3 - 2 * t) * (1 - 0.5 * clamp((1.3 - camera.aspect) / 0.88, 0, 1));
+      lens.fov += 9 * rush;
+      lens.reach -= 0.75 * rush;
+    }
     const stockRoof = pose.vehicle === "trail" ? 1.97 : pose.vehicle === "gt" ? 1.28 : 1.43;
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
     if (walking && perspective === "follow" && !arrivalView) return followWalker(pose, dt, portrait, speaker);
@@ -407,6 +422,13 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     update,
     get mode() {
       return mode;
+    },
+    // a drag in the driver's seat makes the mode free, but the driver still sits there.
+    get seated() {
+      return perspective === "driver";
+    },
+    set sight(look) {
+      sight = look;
     },
     get showPlayer() {
       return showPlayer;

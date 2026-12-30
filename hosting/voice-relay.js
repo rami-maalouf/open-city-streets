@@ -1,6 +1,5 @@
-// the voices of nearby players travel through cloudflare's media relay. a browser holds one
-// connection to it and never learns the key. it cannot ask for a person either: the socket host
-// knows who stands where, so it opens a voice when two people come close and closes it when they part.
+// a browser holds one connection to the media relay and never learns the key.
+// the socket host chooses the speakers, by distance in the city and by room in a race.
 import { withDeadline } from "./drive-budget.js";
 import { voicePaused } from "./voice-reports.js";
 
@@ -20,6 +19,20 @@ const mostMet = 200;
 
 export const hasVoice = env => Boolean(env.VOICE_APP_ID && env.VOICE_APP_SECRET);
 
+// only the worker holding the relay credentials makes these requests.
+export async function relayCall(env, method, path, body) {
+  const { VOICE_RELAY = "https://rtc.live.cloudflare.com/v1", VOICE_APP_ID, VOICE_APP_SECRET } = env;
+  const response = await fetch(VOICE_RELAY + "/apps/" + VOICE_APP_ID + "/sessions/" + path, {
+    method,
+    headers: { Authorization: "Bearer " + VOICE_APP_SECRET, ...(body && { "Content-Type": "application/json" }) },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result || result.errorCode) throw Error("voice relay " + (result?.errorCode ?? response.status));
+  return result;
+}
+
 // a browser brings one microphone. a changed page could offer a film instead, and the relay bills by size.
 export const oneVoice = sdp => sdp.match(/^m=/gm)?.length === 1 && /^m=audio /m.test(sdp) && /^a=mid:\S/m.test(sdp);
 
@@ -34,9 +47,16 @@ export class Voice {
   #reply;
 
   // everybody who was heard goes into met. it belongs to the seat, so a report also works after the voice.
-  constructor(env, account, met, tell) {
-    this.env = env;
-    this.account = account;
+  static city(env, account, met, tell) {
+    return new Voice({
+      paused: () => voicePaused(env.PLAYERS, account),
+      call: (method, path, body) => relayCall(env, method, path, body),
+    }, met, tell);
+  }
+
+  constructor({ paused, call }, met, tell) {
+    this.paused = paused;
+    this.call = call;
     this.met = met;
     this.tell = tell;
   }
@@ -59,8 +79,9 @@ export class Voice {
   // the relay needs the first packets of a voice before it can hand them on.
   connected(turn) {
     if (turn !== this.turn || !this.session) return;
+    if (this.live) return this.session;
     this.live = true;
-    this.settle();
+    if (this.#wanted.size) this.settle();
     return this.session;
   }
 
@@ -91,11 +112,26 @@ export class Voice {
     return this.settle();
   }
 
+  // a race is one conversation. only the room supplies these identities and sessions.
+  room(own, drivers) {
+    this.#wanted.clear();
+    for (const { id, session, mutes } of drivers) {
+      if (id === own || !session || this.mutes.includes(id) || mutes.includes(own)) continue;
+      this.#wanted.set(id, { id, number: id, session });
+    }
+    return this.settle();
+  }
+
   // the relay takes one change of a connection at a time, together with the reply of the browser.
   async settle() {
-    if (this.busy) return;
+    // a change may arrive after the last step returned false but before its await resumes.
+    if (this.busy) {
+      this.changed = true;
+      return;
+    }
     this.busy = true;
-    for (let more = true; more;) {
+    for (let more = true; more || this.changed;) {
+      this.changed = false;
       try {
         more = await this.#step();
       } catch {
@@ -124,13 +160,14 @@ export class Voice {
     this.offer = null;
     this.turn = turn;
     this.#refused.clear();
-    if (await withDeadline(voicePaused(this.env.PLAYERS, this.account))) {
+    if (await withDeadline(this.paused())) {
       this.#say({ off: true, paused: true });
       return true;
     }
     const mid = /^a=mid:(\S+)/m.exec(sdp)?.[1];
-    const { sessionId } = await this.#call("POST", "new");
-    const { sessionDescription } = await this.#call("POST", sessionId + "/tracks/new", {
+    if (this.over || this.offer) return true;
+    const { sessionId } = await this.call("POST", "new");
+    const { sessionDescription } = await this.call("POST", sessionId + "/tracks/new", {
       sessionDescription: { type: "offer", sdp },
       tracks: [{ location: "local", mid, trackName: track }],
     });
@@ -142,7 +179,7 @@ export class Voice {
   }
 
   async #add(fresh) {
-    const { tracks = [], sessionDescription } = await this.#call("POST", this.session + "/tracks/new", {
+    const { tracks = [], sessionDescription } = await this.call("POST", this.session + "/tracks/new", {
       tracks: fresh.map(({ session }) => ({ location: "remote", sessionId: session, trackName: track })),
     });
     const hears = {};
@@ -163,7 +200,7 @@ export class Voice {
     // connection is gone and cannot answer another offer.
     if (this.offer || this.over || sessionDescription?.type !== "offer") return true;
     const answer = await this.#ask({ offer: sessionDescription.sdp, hears });
-    await this.#call("PUT", this.session + "/renegotiate", { sessionDescription: { type: "answer", sdp: answer } });
+    await this.call("PUT", this.session + "/renegotiate", { sessionDescription: { type: "answer", sdp: answer } });
     return true;
   }
 
@@ -192,7 +229,7 @@ export class Voice {
   }
 
   #close(mids) {
-    return this.#call("PUT", this.session + "/tracks/close", { tracks: mids.map(mid => ({ mid })), force: true });
+    return this.call("PUT", this.session + "/tracks/close", { tracks: mids.map(mid => ({ mid })), force: true });
   }
 
   #say(message) {
@@ -210,18 +247,5 @@ export class Voice {
       };
       this.#say(message);
     });
-  }
-
-  async #call(method, path, body) {
-    const { VOICE_RELAY = "https://rtc.live.cloudflare.com/v1", VOICE_APP_ID, VOICE_APP_SECRET } = this.env;
-    const response = await fetch(VOICE_RELAY + "/apps/" + VOICE_APP_ID + "/sessions/" + path, {
-      method,
-      headers: { Authorization: "Bearer " + VOICE_APP_SECRET, ...(body && { "Content-Type": "application/json" }) },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(8000),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result || result.errorCode) throw Error("voice relay " + (result?.errorCode ?? response.status));
-    return result;
   }
 }

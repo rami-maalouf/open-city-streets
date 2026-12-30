@@ -7,6 +7,7 @@
 <p align="center">
   <strong><a href="https://opencitystreets.com/">Play&nbsp;now</a></strong> ·
   <a href="https://playthe6ix.com/media/trailer.mp4">Watch&nbsp;the&nbsp;28-second&nbsp;trailer</a> ·
+  <a href="#race-a-grand-prix-circuit">Race&nbsp;a&nbsp;circuit</a> ·
   <a href="#improve-the-websites">Improve&nbsp;the&nbsp;websites</a> ·
   <a href="CONTRIBUTING.md#build-your-own-city">Build&nbsp;your&nbsp;own&nbsp;city</a> ·
   <a href="#run-a-local-game">Run&nbsp;the&nbsp;game&nbsp;locally</a>
@@ -14,7 +15,7 @@
 
 ## Pick a city
 
-One driver account takes you to all six cities. Play solo in any of them, or meet friends online in [The 6ix](https://playthe6ix.com/), the Toronto edition. Select a screenshot to open that city.
+Play solo in any of the six cities without an account. Sign in to save progress in this browser or meet friends online in [The 6ix](https://playthe6ix.com/), the Toronto edition. Select a screenshot to open that city.
 
 <table>
   <tr>
@@ -30,6 +31,14 @@ One driver account takes you to all six cities. Play solo in any of them, or mee
     <td valign="top"><a href="https://opencitystreets.com/dubai"><img src="docs/screenshots/dubai.jpg" alt="Street view of the Burj Khalifa between downtown towers"><br><strong>Dubai</strong></a> · Drive toward the Burj Khalifa</td>
   </tr>
 </table>
+
+## Race a Grand Prix circuit
+
+[![The Formula car at the foot of Eau Rouge in Exact Racing, with three rivals ahead](docs/screenshots/racing.webp)](https://race.opencitystreets.com/?track=spa)
+
+[Exact Racing](https://race.opencitystreets.com/) is the racing game next to these cities. Drive the same Porsche 911 GT3, BMW M3 and Mercedes-AMG G 63, or an open-wheel Formula car, against three rivals. There are twelve circuits: [Spa](https://race.opencitystreets.com/?track=spa), [Monaco](https://race.opencitystreets.com/?track=monaco), [Las Vegas](https://race.opencitystreets.com/?track=vegas) at night, [Silverstone](https://race.opencitystreets.com/?track=silverstone), [Suzuka](https://race.opencitystreets.com/?track=suzuka), [Interlagos](https://race.opencitystreets.com/?track=interlagos), [Austin](https://race.opencitystreets.com/?track=austin), [Montreal](https://race.opencitystreets.com/?track=montreal), [Monza](https://race.opencitystreets.com/?track=monza), [Miami](https://race.opencitystreets.com/?track=miami), the [Red Bull Ring](https://race.opencitystreets.com/?track=spielberg) and [Costa Aurelia](https://race.opencitystreets.com/?track=aurelia).
+
+You can race as a guest, or with your driver account from the cities. A private room takes up to four drivers. The game is open source too: see [its repository](https://github.com/rami-maalouf/exact-racing) for the controls, the circuits and the code.
 
 ## Improve the websites
 
@@ -111,7 +120,13 @@ Run `./play-city calgary` for [Calgary Drive](http://127.0.0.1:8815/). Start on 
 
 The five [regional editions](scene/editions/README.md) share the atlas, transit and airport controls. The controls below describe Toronto.
 
-All six games use the same map controls. Use the crosshair to find your position and the four corners to fit the map. The pin marks the proposed arrival on a road, which can be a few metres from your click. You can dismiss it without moving. Zoom in before picking a lane, especially where the Gardiner crosses local streets. Toronto supports driving within the playable downtown district and on the elevated expressway. For a wider view in the other games, fit the region to the map and tap a place name to zoom in.
+All six games use the same map controls. Use the crosshair to find your position and the four corners to fit the map. The pin marks the proposed arrival on a road, which can be a few metres from your click. You can dismiss it without moving. Zoom in before picking a lane, especially where the Gardiner crosses local streets. For a wider view, fit the region to the map and tap a place name to zoom in.
+
+### Greater Toronto, Hamilton and Waterloo
+
+Press **M** or tap the minimap anywhere you drive. Zoom out from your street to see the whole GTA, Hamilton and Waterloo. Press **Shift+M** or use the four corners to fit the entire region in one step. Choose **McMaster** for Sterling Street in Hamilton, **Waterloo** for Ring Road at the University of Waterloo or **Toronto** to return to the CN Tower. **Route** draws directions from your current street. **Drive here** starts you in a lane at the destination. Get out with **E** to walk through University Hall or visit Dana Porter Library. The destination list also includes the two city centres, Ron Joyce Stadium and the Student Life Centre.
+
+You can keep driving beyond downtown. The [regional streets](scene/gta/README.md) load in the background when you first open the map or approach the edge of the district. Roads connect the GTA from Oshawa through Toronto to Burlington, Hamilton and Kitchener-Waterloo. The campuses have their own paths and building outlines. Surrounding towns use simplified buildings.
 
 ## Controls
 
@@ -138,7 +153,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | Z or Horn in the tuner | Sound the car horn. |
 | Microphone button, then . | Online, talk to players within 90 m where nearby voice is available. The button turns voice on. After that, tap the key to open or close your microphone, or hold it while you speak. |
 | G / Shift+G | In street mode, jump to the eastbound or westbound Gardiner approach. |
-| J | Enter the place shown nearby, ride the lift or take the ferry. Escape returns to the street. |
+| J | Enter the place shown nearby, ride the lift, take the ferry or go up the CN Tower. Escape returns to the street, and on the tower J does. |
 | L or the mark on the plane | See where the plane over the harbour is going. Press L again to watch it land, C for another view and L or Esc to return to the street. |
 | C | Cycle through driving cameras. On foot, switch between following your character and looking through their eyes. |
 | Hold Q | Look behind the car in a driving camera. Release to return. |
@@ -147,6 +162,7 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | B or Transit | Watch streetcars or ride Line 1. C changes the camera or boards a train. Esc or Street returns to the street. |
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
+| Shift+M or fit map | Zoom out to the entire region on the same map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
 | R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
@@ -156,7 +172,7 @@ On a touchscreen, drag the drive stick up or down for speed and sideways for ste
 
 Stop the car and press **E**, or tap **Menu** and **Get out**. The camera follows your character. Drag to look around or press **C** for a first-person view. On touchscreens, drag the **Walk** stick forward and hold **Run** with your other thumb.
 
-Walk up to someone on the sidewalk and face them. Tap **Say hello** above their head or press **Q**. They'll turn, wave and reply before continuing on their way. You can move away at any time. On a gamepad, hold **A** to run and use **X** when the greeting appears.
+Walk up to someone on the sidewalk and face them. Tap **Say hello** above their head or press **Q**. They'll turn, wave and reply before continuing on their way. In Toronto, keep **Effects** on to hear them speak. The captions stay on when you mute the game. You can move away at any time. On a gamepad, hold **A** to run and use **X** when the greeting appears.
 
 To get back in, follow the gold dot on the map to your car and press **E** or choose **Get in**. Taking a flight or watercraft trip while on foot also preserves your parked car.
 
@@ -198,7 +214,7 @@ Touch works over local HTTP. Use a trusted network because HTTP traffic is unenc
 
 ## Exploring Toronto
 
-After signing in, select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
+Select **Change** beside **Start at** to preview nine starting points. Choose a location, then **Play solo** or **Play online**. The default starts behind the car on Bremner Boulevard by the CN Tower. To see the tower, press **T** or use **Menu**. The [skyline opening](http://127.0.0.1:8765/?view=skyline) switches to the chase view when you move. The other street starts are Yonge & Dundas, Nathan Phillips Square, Harbourfront, the Distillery District, Union Station, Kensington Market, U of T and TMU. Shared links to a flight, subway or walking spot keep that start unless you choose another.
 
 Press **M** or tap the minimap, then choose **Places**. Use **Set GPS** to drive the route or **Drive here** to start nearby. **On foot** puts you at a viewpoint and leaves the car on the nearest selected street. Choose **Drive here** at the same place to get back in the car.
 
@@ -217,6 +233,16 @@ Open **Menu** in free drive or on foot. **Jet ski** starts off Centre Island fac
 Use **W/S** for power and reverse, **A/D** to steer and **Space** to stop. On touchscreens, drag **Steer** up or down for power and sideways to turn. Turn on **Cruise** with **R** to hold power while you steer. Reverse or stop to cancel it. The ferry takes more room to turn and slows on approach. **C** cycles through chase, helm and side views. **X** resets at the departure dock.
 
 At the dock, choose **Sail back** for the return leg. At Centre Island you can also **Step ashore** to walk the promenade if you launched from street level. **Street** or **U** brings you back to your original car or walking position anytime on the water. On a gamepad, use Menu for cruise, X to sail back, Y to disembark and B to return to the street.
+
+### Walking around the CN Tower
+
+Open **Menu** and choose **Tower walk**, or stop near the foot of the tower and press **J**. A link with `?view=tower` goes straight up. The ride takes about three seconds, and the next visits skip most of it. You stand on a steel grate on the outside of the pod, 356 metres above the street, on a rope that hangs from a rail. The city below is the one you drive through, with its traffic, its weather and its clock.
+
+**A/D** walk around the tower and **Shift** is faster. Hold **Space** to lean out over the edge. Drag to look, and use the wheel, two fingers or **+/-** to zoom. The place in the middle of your view shows its name and how far away it is. **L** hides the names. **C** changes to a camera in the air beside you: drag to fly around, zoom to come closer. **P** takes a photo without the controls. **N** or the clock changes the hour. **Street** or **J** brings you back to your car or to where you walked.
+
+On touchscreens, hold an arrow to walk and tap **Lean out**. With reduced motion set on your device, the walk starts on the ledge without the ride up, and nothing sways.
+
+`deck/tower-walk.js` runs the walk, `deck/tower-walk-path.js` moves it, and `deck/tower-sights.js` lists the names. The game loads them, with the regional map, when you choose the walk.
 
 ### Driving the Gardiner
 
@@ -272,7 +298,7 @@ The flight is simulated and labelled that way. You see the last minute and a hal
 
 ## Flying
 
-Toronto loads the regional map and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
+Toronto loads the separate flight scenery and airports when you choose a flight or take the ferry to Centre Island. The game pauses while the scenery loads. Choose **Back to street** to cancel or **Try again** if the connection fails. After 15 seconds back on the street the game releases the terrain textures and flight chart. A quick return to the runway reuses them.
 
 Choose **Overcast**, **Rain** or **Snow** in the clock menu and climb through the clouds into sunlight. Rain and snow thin out on the climb and return on descent. The game skips 3D clouds while driving and in clear weather. Phones use a smaller cloud image. Even when the game turns off 3D clouds to save memory or keep the frame rate steady, the weather still follows your altitude.
 
@@ -324,7 +350,7 @@ On touchscreens, move the stick up or down for throttle and sideways to bank. Us
 
 Open [Garage](docs/screenshots/garage.jpg) while stopped. Drag the scene to turn the camera around the car. New drivers start in a graphite Porsche 911 GT3 Touring. The BMW M3 Competition and Mercedes-AMG G 63 are also available from the start. The winged 911 GT3 uses the same seven-speed gearbox as the Touring and adds high-speed grip. Each star in your best city event ratings earns 1,000 credits. Buy the winged GT3 for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of eight paint finishes per car. A hard hit can reduce engine power by up to 28%, but it never changes how the car looks. Repairs are free. Changing vehicles also clears damage.
 
-The **Cars crew** tab adds 16 optional film character models: Lightning McQueen, Tow Mater, Sally Carrera, Doc Hudson, Sarge, Fillmore, Guido, Cruz Ramirez, Jackson Storm, Snot Rod, DJ, Shu Todoroki, Bobby Swift, Larry RV, Claude Scruggs and Winford Rutherford. Each has its own body and fixed livery rather than a recoloured city car. A character downloads only when selected, then stays available offline. These unofficial fan models borrow the regular cars' handling profiles; their creators and source references are listed in [the research notes](docs/cars-character-references.md).
+The **Cars movie characters** tab adds 16 optional film character models: Lightning McQueen, Tow Mater, Sally Carrera, Doc Hudson, Sarge, Fillmore, Guido, Cruz Ramirez, Jackson Storm, Snot Rod, DJ, Shu Todoroki, Bobby Swift, Larry RV, Claude Scruggs and Winford Rutherford. Each has its own body and fixed livery rather than a recoloured city car. A character downloads only when selected, then stays available offline. These unofficial fan models borrow the regular cars' handling profiles; their creators and source references are listed in [the research notes](docs/cars-character-references.md).
 
 Press **I** to drive from inside. The cars share an original 3D cockpit with a moving steering wheel, gauges, gear indicator, GPS and automatic rain and snow wipers. Drag to look around, hold **Q** to check behind you and press **H** to hide the HUD. The three mirrors show different crops of one live rear-facing camera, rendered at 576 by 160 up to 18 times per second. Use the **Map** button when the dash screen is out of view.
 
@@ -344,13 +370,21 @@ Drive **Campus Shuttle** from U of T via two TMU pickups to Allan Gardens. **Bea
 
 The other six jobs include a last-ferry run, two fragile deliveries, a speed run, a drift challenge and a pickup route. Go through each gate in order. Stop at both pickups on The Night Shift. In Garden of Slides, only moving slides close to the course and clear of impacts count. For the top Dundas Speed Run medal, switch to clear weather for a shot at 175 km/h.
 
-Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 48 possible stars. Earn eight to unlock The City Final. Progress stays in this browser on this origin. Select **Races** then **Free drive** to abandon an attempt.
+**Back to 1903** turns speed into time: one kilometre per hour is one year. A standing car is in the present, and at 123 km/h Bay Street is the one of 1903. Towers sink in the year before they were built, brick houses rise, and the picture fades from colour to a glass plate. Two photographs of the City of Toronto Archives wait on the street. Each one shows only when you pass the place of the photographer at the speed of its year, so too fast is as wrong as too slow. Stop at Old City Hall to finish. One photograph earns a star, both earn two, and both without a crash earn three.
+
+To explore without a timer, open the **Menu** and choose **Time travel**. The old streets load the first time, and nothing of them is loaded before that. One small bar at the foot of the picture shows the year. Stop anywhere and it opens to a slider: drag it, or press play, and the street around you changes from 1850 to today. A chosen year stays while you drive or walk away, and the end of the slider lets it go. While you drive without a chosen year, it follows your speed on every street within about 2.3 km of King and Bay, and the present returns at the edge of that area. Press the pin or **X** to hold the year that you drive in. The cross leaves at once, and so does **Back to today** in the menu. An event or a ride pauses it, and it comes back afterwards.
+
+In a flight the slider is always open, and the speed changes nothing. Drag it, turn the wheel over it or anywhere with **Shift**, hold **;** and **'**, or press play and watch the skyline from 1850 to today. A tower that is not there yet cannot stop the plane, and one that comes back can. The year stays when you return to the street.
+
+The old city is an approximation. 6,208 of the 40,888 buildings on [its map](scene/past.mjs) have a recorded year, and the others have a guess from their look or their height. The brick houses and their shops are stand-ins, because the map does not know the houses that were torn down. A car hits the old houses and poles in their own years. The walls of today stay solid in every year, so a car never stops inside a tower that comes back.
+
+Finishing a race earns at least one star, second earns two and first earns three. Jobs award stars for their objectives. The best star rating for each event counts toward 51 possible stars. Earn eight to unlock The City Final. On the hosted game, guests can pause and choose **Sign in to save progress** before leaving or reloading. This saves results and garage choices in this browser for that driver and restarts the drive. The current position and unfinished attempts aren’t saved. Select **Races** then **Free drive** to abandon an attempt.
 
 Choose **Watch replay** after a city event. Drag the timeline or press left or right to jump five seconds. **Space** pauses or resumes playback. Use **C** to change camera, the speed button to cycle from ½× through 8× and **Escape** to return to results. The last ten minutes are sampled in memory at up to 12 Hz and interpolated in 3D. The recording follows the player, rivals, daylight, weather and displaced cars. Debris, tire marks and particles are visual approximations. The simulation stays at the finish. Leaving the event or reloading discards the recording.
 
 ### Solo events
 
-The four solo events restart the car on Bremner and wait for motion before starting the clock. Restart, free drive, setting a new destination and getting out all end an unfinished attempt. Records are local to this browser and origin.
+The four solo events restart the car on Bremner and wait for motion before starting the clock. Restart, free drive, setting a new destination and getting out all end an unfinished attempt. Signed-in records are local to this browser and origin. Guest records last for the current game.
 
 | Event | Route or scoring |
 | --- | --- |
@@ -387,7 +421,7 @@ A plane sees further than that memory holds. From the air every house of the cit
 
 Nothing that the game fetches at the start grows with the city, except the list of the cells. What no cell can hold is baked once by the packer. [The courses](scene/pack/courses.mjs) of the trials and events come with their way and the free road beside parked cars. [Directions](deck/directions.js) load the streets of the whole city when somebody first asks, and search them in a worker. [The open map](deck/town-map.js) shows [pictures](scene/pack/map.mjs) in levels like any web map, and the streets themselves close up. A place to arrive [loads its own streets](deck/survey.js) before the car goes there. Keep it that way: a new system takes its data from the cells, or bakes a small answer in the packer.
 
-The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the whole map](logic/src/ground.rs) and gives the same drive, to the last digit.
+The simulation keeps a map of its own, in the same cells and in small files beside the others. [The ground](scene/pack/ground.mjs) of a cell has its walls, parks, poles, parked cars and streets, about 8 KB, and the roofs are for planes. The simulation knows only the streets around the start when it opens. It says which cells it needs next, 320 m ahead of a car, and [the page](deck/map-supply.js) passes the files on. The world stands still when the ground within 24 m has not arrived, so nobody drives through a wall that a slow connection still owes. A program without a page carries [the downtown survey](logic/src/ground.rs). In the web game the [GTA extension](deck/gta/ground.js) builds additional cells from the regional survey, with the same walls and streets format plus a 5 by 5 elevation grid. Neighbouring grids share their edge samples.
 
 A cell file holds positions in steps of 1/512 m, texture coordinates in 1/4096 of a tile, and [meshopt compression](https://github.com/zeux/meshoptimizer) under gzip. Its name contains a hash of its contents, so an unchanged block keeps its place in every cache. Inside a cell the triangles are sorted into 256 m blocks. [Ordinary walls, roofs and streets](scene/pack/levels.mjs) get up to three coarser copies of each block. A copy records how far its surface may stray from the original, and [the renderer](deck/blocks.js) uses it only where that distance is smaller than a pixel. [Every ordinary wall faces the street](scene/pack/sides.mjs), so the GPU can skip the inner sides once the parapets are too small to see. Landmarks, collisions, kerb heights and shadows always use the original triangles.
 
@@ -409,7 +443,7 @@ bun scene/stills.mjs http://127.0.0.1:8765/ deck
 
 ## Rebuilding
 
-To grow Toronto, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms.
+For the wider driving region, follow the [GTA rebuild](scene/gta/README.md#rebuild). To expand the detailed downtown district, move a side of `BOUNDS` in [`scene/area.py`](scene/area.py) and run every command below. Leave `FIRST` alone, because the races and the saved drives know its trees and lights. [The limits](scene/pack/budget.test.mjs) for the start, for a place and for a fast kilometre stay the same, however large the city is. Shared drives need the new bounds in [`hosting/neighborhood.js`](hosting/neighborhood.js) and a deploy of the rooms. After a district boundary change, rebuild the wider driving region against the new district so its roads meet the new edges.
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
@@ -438,7 +472,7 @@ bun exact.mjs web-build
 
 Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. A new way of a trial or an event needs `scene/build.py` before that, because no furniture may stand where a race runs wide, see `scene/run-offs.mjs`. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
-The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with Exact Racing beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
+The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with [Exact Racing](https://github.com/rami-maalouf/exact-racing) beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 
 The [flight deck](deck/airliner-cockpit.js) is one model with its own light. To rebuild `deck/cockpit.glb` and `deck/cockpit-light.webp`, run `uv run scene/cockpit/build.py` with Blender 5.3. It takes about six minutes, or half a minute with `--draft`.
 
@@ -457,10 +491,15 @@ bun exact.mjs contract build app.contract --json
 bun exact.mjs test web
 # run against the local game with the checkout's playwright chromium installed
 bun scene/check.mjs
+bun scene/gta/check.mjs 8765
 # the number of shaders that a start may build
 bun scene/check-loading.mjs
 bun scene/check-radio.mjs
 bun scene/check-dashboard.mjs
+# hold q in the car, the plane and the boat, from every camera and after a drag
+bun scene/check-rear-view.mjs
+bun scene/check-quiet-buttons.mjs
+bun scene/check-speedometer.mjs
 bun scene/check-walking.mjs
 bun scene/check-pause.mjs
 bun scene/check-world.mjs
@@ -479,6 +518,7 @@ bun scene/check-rival-contact.mjs
 bun scene/check-garage.mjs
 bun scene/check-gardiner.mjs
 bun scene/check-places.mjs
+bun scene/check-tower-walk.mjs
 bun scene/check-watercraft.mjs
 # include a real-time ferry crossing, a walk ashore and the return to driving
 CROSSING=1 bun scene/check-watercraft.mjs
@@ -508,8 +548,12 @@ The trees in `scene/trees.json` come from two lists of the City of Toronto under
 
 The [TTC schedule feed](https://open.toronto.ca/dataset/ttc-routes-and-schedules/) from December 20, 2026 to January 2, 2027 supplies the streetcar routes, service destinations, stop positions and subway distances. The streetcar importer follows the most frequent rail pattern in each direction and skips replacement buses. It matches these patterns to local tracks. The streetcars and trains are original models. References include the [TTC floor plan](https://cdn.ttc.ca/-/media/Project/TTC/DevProto/Images/Home/Safety-and-Security/StreetCarCameras_v4.jpg) and [Flexity fleet photos](https://www.barraclou.com/bus/toronto/flexity.html).
 
+The [GTA driving map](scene/gta/README.md#sources-and-licences) combines the Ontario OpenStreetMap extract with modified Copernicus WorldDEM-30 heights. Its regional database, sources and notices are documented separately from the flight chart.
+
 Airport layouts, regional scenery, roads, building footprints, height data and tree locations are derived from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracted data in `scene/toronto.json`, `scene/neighbourhood.json`, `deck/city/`, `deck/district.json`, `deck/carriageways.js`, `logic/src/carriageways.rs`, `deck/footways.json`, `deck/streetcars.json`, `deck/subway.json`, `logic/src/district.rs`, `logic/src/route.rs`, `logic/src/airspace.rs`, `logic/src/airports.rs`, `deck/airports.json`, `deck/region.json`, `deck/region-0.webp`, `deck/region-1.webp`, their mobile variants, `deck/toronto-lamps.bin`, `scene/massing.json`, `scene/facts.json`, `scene/cover.webp`, `logic/src/skyline.bin`, `logic/src/ground.bin` and `logic/src/start.bin` are available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Some building heights use storey estimates. The landmark profiles, façade patterns, widths, parking pockets and other details are artistic reconstructions.
 
 [Poly Haven](https://polyhaven.com/license) provides the CC0 photographs and HDR environments. The assets are [Asphalt 04](https://polyhaven.com/a/asphalt_04), [Granular Concrete](https://polyhaven.com/a/granular_concrete), [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Red Brick 03](https://polyhaven.com/a/red_brick_03), [Grass Path 2](https://polyhaven.com/a/grass_path_2), [Tree Small 02](https://polyhaven.com/a/tree_small_02) and [Urban Street 01](https://polyhaven.com/a/urban_street_01), which lights the portraits of the garage. The rooms behind the windows are cut from its panoramas and the goods in the shops are drawn from its models. [`rooms.py`](scene/modules/rooms.py) and [`goods.py`](scene/modules/goods.py) name each one. The game computes its own sky and clouds. [ambientCG](https://ambientcg.com/) provides three more scans of asphalt under CC0: [026 A](https://ambientcg.com/a/Asphalt026A), [031](https://ambientcg.com/a/Asphalt031) and [032](https://ambientcg.com/a/Asphalt032).
+
+The years of the buildings in `scene/past/years.json` come from the [heritage register](https://open.toronto.ca/dataset/heritage-register/) of the City of Toronto, OpenStreetMap, [Wikidata](https://www.wikidata.org/) and [Wikipedia](https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Toronto), with its articles on the [Eaton Centre](https://en.wikipedia.org/wiki/Toronto_Eaton_Centre), [33 Dundas Street East](https://en.wikipedia.org/wiki/33_Dundas_Street_East), [Sankofa Square](https://en.wikipedia.org/wiki/Sankofa_Square) and [Sam the Record Man](https://en.wikipedia.org/wiki/Sam_the_Record_Man) for the corner of Yonge and Dundas. The two photographs in `deck/past/` are from the City of Toronto Archives and in the public domain: Alexander W. Galbraith, about 1903, Series 409, Item 61, and William James, April 1904, Fonds 1244, Item 2.
 
 The [current fleet](deck/vehicle-credits.txt) uses original Blender geometry, with separate mobile and traffic versions. The local Three.js bundle includes the GLTF and HDR loaders under the [MIT license](deck/three-license.txt) and a [meshoptimizer decoder](deck/meshopt-license.txt) for the vehicle meshes. The cells of the city use the same decoder from `deck/meshopt.js`.

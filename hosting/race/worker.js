@@ -1,3 +1,4 @@
+import { activity, visit } from "./activity.js";
 import { account, empty, history, link, local } from "./drivers.js";
 import { connect } from "./join.js";
 import { controller } from "./wheel.js";
@@ -8,7 +9,7 @@ import * as codec from "./.build/assets/deck/archive.js";
 import hashes from "./.build/hashes.json";
 export { DriverSaves } from "./saves.js";
 
-async function serve(request, env, url) {
+async function serve(request, env, ctx, url) {
   if (!local(url) && url.origin !== "https://race.opencitystreets.com") {
     if (url.origin === "http://race.opencitystreets.com" && request.method === "GET") {
       url.protocol = "https:";
@@ -23,6 +24,7 @@ async function serve(request, env, url) {
     const origin = request.headers.get("Origin");
     if (url.search || ((request.method !== "GET" || origin) && origin !== url.origin)) return empty(403);
     if (path.startsWith("/api/room/")) return connect(request, env, url);
+    if (path === "/api/activity") return activity(request, env, ctx, url);
     if (path === "/api/runs" || path.startsWith("/api/runs/")) return history(request, env, url, codec);
     return account(request, env, url);
   }
@@ -60,6 +62,7 @@ async function serve(request, env, url) {
       "img-src 'self' data: blob:", "font-src 'self'", "media-src 'self' blob:",
     ].join("; "));
     if (request.method === "GET" && response.ok) {
+      visit(request, env, ctx);
       h.delete("ETag");
       return new HTMLRewriter().on("meta[charset]", {
         element(tag) {
@@ -72,9 +75,9 @@ async function serve(request, env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await serve(request, env, new URL(request.url));
+      return await serve(request, env, ctx, new URL(request.url));
     } catch (error) {
       console.error({ event: "racing request failed", type: error?.name });
       return empty(503);
