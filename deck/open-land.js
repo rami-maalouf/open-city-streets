@@ -44,7 +44,7 @@ export const openLand = (turf, grown) => ({
         float worn = .25 * wide + .25 * patches + .3 * mottle + .2 * fine + .8 * (years - .5);
         // two wheels of a lorry leave two tracks, and they bend with the land.
         float across = dot(at, vec2(.8, .6)) + 11. * wide + 1.2 * patches, lane = abs(fract(across / 31.) - .5) * 31.;
-        float tracks = smoothstep(.3, .17, abs(lane - .95) + .12 * (mottle - .5)) * smoothstep(.3, .5, patches) * (1. - smoothstep(.12, .5, pixel));
+        float tracks = (1. - smoothstep(.17, .3, abs(lane - .95) + .12 * (mottle - .5))) * smoothstep(.3, .5, patches) * (1. - smoothstep(.12, .5, pixel));
         worn = max(.8 * smoothstep(.2, .85, worn), tracks);
         float rough = clamp(stones.b * stones.b * 4., .5, 1.7) * mix(1., clamp(pebbles.b * pebbles.b * 4., .45, 2.1), near);
         vec3 land = mix(${vec(dry)}, ${vec(trodden)}, worn) * mix(1., rough, .75);
