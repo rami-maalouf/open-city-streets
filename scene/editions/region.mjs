@@ -5,6 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { airlineFor } from "../../deck/airlines.js";
 import { aircraftShape } from "../../deck/airliner-shapes.js";
+import { evenGround } from "./even.mjs";
 import { famousRoads } from "./famous.mjs";
 import { groundOf } from "./ground.mjs";
 import { liftRoads } from "./heights.mjs";
@@ -103,6 +104,8 @@ export async function geography(city, root, source, place) {
   const lines = airports.flatMap((site) => site.runways);
   const outside = (x, z) => Math.max(core[0] - x, core[1] - z, x - core[2], z - core[3]);
   const fade = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  // the approaches to the runways keep the ground that they get here.
+  const approaches = new Set();
   // keep the detailed street mesh coplanar. blend the airfield datum into
   // surrounding terrain far enough from each approach to clear the glide path.
   for (let r = 0; r <= cells; r++)
@@ -116,11 +119,17 @@ export async function geography(city, root, source, place) {
           ? fade((outside(x, z) - 48) / 320)
           : fade((outside(x, z) - 260) / (lebanon ? 2500 : 640));
       if (Math.abs(x) < 50000 && Math.abs(z) < 50000)
-        for (const line of lines) scale = Math.min(scale, fade((distance(x, z, line) - 390) / 700));
+        for (const line of lines) {
+          const near = fade((distance(x, z, line) - 390) / 700);
+          if (near < 1) approaches.add(k);
+          scale = Math.min(scale, near);
+        }
       // calgary uses the downtown elevation as zero. the lower bow valley lies below it.
       const h = city === "calgary" ? heights[k] : Math.max(0, heights[k]);
       heights[k] = Math.round(h * scale);
     }
+  // the raster of lebanon is too coarse for the highways in its gorges.
+  if (lebanon) evenGround(grids[0], heights, survey.roads, { outside, free: (k) => heights[k] > 0 && !approaches.has(k) });
   const ground = groundOf(grids[0], heights);
   survey.roads = liftRoads(survey.roads, { gap: outside, ground, ...(await famousRoads(source, ground, survey)) });
   // what the page gets at once. the country in the valley comes in strips.
