@@ -10,6 +10,7 @@ import { famousRoads } from "./famous.mjs";
 import { groundOf } from "./ground.mjs";
 import { liftRoads } from "./heights.mjs";
 import { trueLevels } from "./levels.mjs";
+import { groundOpenings } from "./openings.mjs";
 import { packSurvey } from "./region-survey.mjs";
 import { levelOf, rasterOf } from "./raster.mjs";
 import { cutStrips } from "./strips.mjs";
@@ -175,6 +176,8 @@ export async function geography(city, root, source, place) {
   };
   await write("logic/src/land.bin", shelf(squares.filter(([, , bytes]) => bytes.length)));
   await write("logic/src/land-start.bin", shelf(squares.filter(([i, j]) => near(i, j))));
+  const roads = new Roads(readSurvey(packed).columns), page = (name) => import(join(root, "deck", name));
+  await write("scene/openings.json", JSON.stringify(await groundOpenings(page, { roads, core, level })));
   // nothing stands higher than this, and no land is.
   const most = (list, of) => list.reduce((top, one) => Math.max(top, of(one)), 0);
   const highest = most(grids, ({ samples, metre }) => metre * most(samples, Number)) + most(houses, (house) => house[4]);
