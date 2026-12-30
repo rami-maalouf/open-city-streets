@@ -101,10 +101,12 @@ export function surroundings({ context, scene, open, dress, look, prepare, where
     await pace.calm(where);
     settled = true;
     await skins(models);
+    // what grows around the player comes first, but no flight waits for it without end.
+    const end = performance.now() + 10000;
     do {
       look(region);
       await pace.rest();
-    } while (region.busy());
+    } while (region.busy() && performance.now() < end);
     signal.throwIfAborted();
     aloft = true;
     fly(models, airports);
