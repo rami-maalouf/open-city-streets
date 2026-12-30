@@ -75,6 +75,20 @@ export const poolsAt = `
   const vec3 warmPool = vec3(1.84,1.09,.42), ledPool = vec3(1.57,1.49,1.22);
 #endif
 `;
+// the picture of the pools, for everything that reads it.
+export const lampMap = { lampPools: { value: null }, lampWindows: { value: new T.Matrix4() } };
+// what the lamps send to a leaf so many metres above the ground, and the way to them. the pools grow towards the next lamp,
+// which hangs about eight metres high. it shines down, so what stands above it gets little.
+export const lampsAt = `
+  ${poolsAt}
+  vec3 lampsAt(vec3 at, float high, out vec3 way) {
+    vec3 here = poolsAt(at.xz);
+    vec2 more = vec2(poolsAt(at.xz + vec2(2.5, 0.)).r, poolsAt(at.xz + vec2(0., 2.5)).r) - here.r;
+    way = normalize(vec3(more.x, .4 * here.r * clamp(1. - high / 8., -.6, 1.) + .002, more.y));
+    return mix(warmPool, ledPool, min(1., here.b / max(.02, here.r))) * here.r
+      * (1. + .9 * smoothstep(1., 6., high)) * (1. - smoothstep(7., 13., high));
+  }
+`;
 
 function bulbs(geometry, brightness) {
   const halo = new T.Mesh(
@@ -227,7 +241,8 @@ export function streetLamps(scene, renderer, field) {
   target.scissorTest = true;
   const windows = spans.map((span) => new T.Vector3(Infinity, Infinity, span));
   // a column for each window. three.js sends a list again for every object, and a matrix only when it changes.
-  const lampWindows = { value: new T.Matrix4() };
+  const { lampPools, lampWindows } = lampMap;
+  lampPools.value = target.texture;
   const floor = pools(geometry), camera = new T.OrthographicCamera();
   const spill = spills(panes, { pane: floor.pane });
   floor.scene.add(spill);
@@ -286,7 +301,7 @@ export function streetLamps(scene, renderer, field) {
       geometry.instanceCount = 0;
       panes.instanceCount = many;
     }),
-    uniforms: { lampPools: { value: target.texture }, lampWindows },
+    uniforms: lampMap,
     // grows whenever another set of lamps shines.
     get version() { return seen; },
     // the lamps that shine within a range, the nearest first, as [x, y, z, kind].

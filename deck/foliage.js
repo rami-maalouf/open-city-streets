@@ -6,6 +6,7 @@
 // light reaches it, and from where, is known for every corner since the tree has grown.
 import * as T from "./three.js";
 import { light } from "./air.js";
+import { lampMap, lampsAt } from "./lamps.js";
 import { portraits } from "./leaves.js";
 import { mobile } from "./mobile.js";
 import { wind } from "./wind.js";
@@ -87,6 +88,7 @@ const near = {
     ${model}
     ${foliage}
     ${tables}
+    ${lampsAt}
     varying vec3 at, toSun, toEye, sunPart, skyPart, thin, haze;
     varying vec4 mean;
     flat varying vec4 upper, glow;
@@ -119,6 +121,10 @@ const near = {
       sunPart = sunlight * sunReach(world);
       vec3 from = leaf > .5 ? normalize(lit.xyz + vec3(0., .8, 0.)) : n;
       skyPart = ambient(from, world) * sheltered(lit, from);
+      if (lamplight > 0.) {
+        vec3 way, lamps = lampsAt(world, world.y - place.y, way);
+        skyPart += lamplight * lamps * open(lit, way) * (leaf > .5 ? .7 : max(0., .3 + .7 * dot(n, way)));
+      }
       // in z the snow that lies on it, in w how much of the sun comes this far.
       mean = vec4(leaf * scattered(dot(eyeWay, sun)), snowfall * open(lit, vec3(0., 1., 0.)) * (leaf > .5 ? .3 + .7 * abs(n.y) : smoothstep(.1, .7, n.y)), open(lit, sun));
       Air between = airTo(world);
@@ -188,6 +194,7 @@ const far = {
     #include <wind>
     ${foliage}
     ${tables}
+    ${lampsAt}
     varying vec3 at, sunPart, skyPart, thin, haze;
     varying vec2 card;
     flat varying vec4 crown, seen;
@@ -216,6 +223,8 @@ const far = {
       card += place.xz;
       sunPart = sunlight * sunReach(world);
       skyPart = ambient(vec3(0., .6, 0.), world);
+      vec3 lampWay;
+      if (lamplight > 0.) skyPart += .7 * lamplight * lampsAt(world, world.y - place.y, lampWay);
       vec2 mean = .72 * scattered(dot(way, sun));
       vec3 own = tint(build.z), leaf = mix(leaves[2 * kind], leaves[2 * kind + 1], .4) + wax;
       bark = mix(barks[2 * kind], barks[2 * kind + 1], .45);
@@ -322,6 +331,7 @@ export function treeMaterials(pictures, kinds, grown) {
   const shared = { pictures: { value: pictures }, ...wind };
   const uniforms = {
     ...light,
+    ...lampMap,
     ...shared,
     eye: { value: new T.Vector3() },
     near: { value: range.far },

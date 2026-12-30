@@ -334,6 +334,7 @@ function cityLights(scene, renderer, city) {
     "verge",
     "concrete",
     "hedge",
+    "barriers",
     "entryglass",
     "door",
     "parts",

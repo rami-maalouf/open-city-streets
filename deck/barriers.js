@@ -2,6 +2,8 @@
 // of. so all that stand around the player are one draw, and wires far away thin out by themselves.
 import { cellDistance } from "./cells.js";
 import { sendCrowd } from "./crowds.js";
+import { lampMap, lampsAt } from "./lamps.js";
+import { worldPoint } from "./lean.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
 import { lineCode, scanCode } from "./street-look.js";
@@ -87,7 +89,7 @@ const tones = ({ stone, size, cap }) => `
 function material() {
   const iron = new T.MeshStandardMaterial({ name: "barriers" });
   iron.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, scanned);
+    Object.assign(shader.uniforms, scanned, lampMap);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         // the metres since the start of the line, the height and the kind.
@@ -107,11 +109,17 @@ function material() {
         vec3 objectNormal = normal;`)
       .replace("#include <begin_vertex>", "");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 fenceAt, fenceOf;\nvarying vec2 fenceWay;\n${scanCode}${lineCode}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 fenceAt, fenceOf;\nvarying vec2 fenceWay;\n${lampsAt}${scanCode}${lineCode}`)
       .replace("#include <map_fragment>", tones(walls[place.key]))
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = bare;")
-      .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * (vec3(fenceWay.x, 0., fenceWay.y) * tilt.x + (front ? vec3(0., tilt.y, 0.) : vec3(-fenceWay.y, 0., fenceWay.x) * tilt.y)));")
+      .replace("#include <normal_fragment_maps>", "normal = normalize(normal + mat3(viewMatrix) * (vec3(fenceWay.x, 0., fenceWay.y) * tilt.x + (front ? vec3(0., tilt.y, 0.) : vec3(-fenceWay.y, 0., fenceWay.x) * tilt.y)));\n#include <normal_fragment_maps>")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        // the leaves of a hedge look in every direction, so many of them see the lamp.
+        if (lamplight > 0. && fenceOf.x > 5.5) {
+          vec3 way, lamps = lampsAt(${worldPoint}, fenceAt.y, way);
+          totalEmissiveRadiance += diffuseColor.rgb * lamplight * lamps * (.35 + .5 * max(0., dot(normal * mat3(viewMatrix), way)));
+        }`)
       .replace("#include <aomap_fragment>", `
         // the ground takes the sky from the foot of a wall.
         float skyward = mix(.5, 1., smoothstep(0., .7, fenceAt.y));
