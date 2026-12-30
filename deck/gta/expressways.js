@@ -76,7 +76,7 @@ function dividers(batch, a, b, ends, length) {
     if (start >= end) continue;
     for (let j = 1; j < count; j++) {
       if (j !== Math.floor(count / 2) && Math.min(start, length - end) > 143) continue;
-      batch.quad(at(j, -0.075, start), at(j, 0.075, start), at(j, 0.075, end), at(j, -0.075, end), 0xf7f3eb);
+      batch.quad(at(j, -0.075, start), at(j, 0.075, start), at(j, 0.075, end), at(j, -0.075, end));
     }
   }
 }
@@ -84,7 +84,7 @@ function dividers(batch, a, b, ends, length) {
 function batch() {
   const vertices = [], colours = [], uv = [], faces = [];
   const tint = new T.Color();
-  function quad(a, b, c, d, colour) {
+  function quad(a, b, c, d, colour = 0xffffff) {
     const base = vertices.length / 3;
     vertices.push(...a, ...b, ...c, ...d);
     tint.setHex(colour);
@@ -161,11 +161,14 @@ function board(label) {
 }
 
 export function buildExpressways(scene, maps, paint, lamps) {
-  const surface = new T.MeshStandardMaterial({ vertexColors: true, onBeforeCompile: paint.asphalt });
-  const markings = new T.MeshStandardMaterial({ vertexColors: true, onBeforeCompile: paint.white });
-  const walls = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, map: maps.concrete, roughness: 0.83 });
+  // the names and the offset tell the weather that somebody ploughs this road like an airfield, see isAirfield in
+  // deck/weather.js. so it gets wet and white, and it needs no shader of its own.
+  const road = (name, colour, units) => new T.MeshStandardMaterial({
+    name, color: colour, side: T.DoubleSide, onBeforeCompile: paint[name], polygonOffset: true, polygonOffsetUnits: units,
+  });
+  const surface = road("asphalt", 0x686769, 0), white = road("white", 0xf4f2ea, -1), yellow = road("yellow", 0xffcf54, -1);
+  const walls = new T.MeshStandardMaterial({ name: "concrete", vertexColors: true, side: T.DoubleSide, map: maps.concrete, roughness: 0.83 });
   const panel = new T.PlaneGeometry(8, 2.5);
-  for (const m of [surface, markings, walls]) m.defines.THROUGH_DECK = 1;
   for (const { label, points, ends, piers } of through) {
     const line = sections(points);
     const length = line.at(-1).along;
@@ -181,18 +184,18 @@ export function buildExpressways(scene, maps, paint, lamps) {
     let lamp = 42, nextSign = 198;
     // cull short stretches separately, including the shadow pass.
     for (let start = 0; start < line.length - 1; start += 64) {
-      const road = batch(), trim = batch(), solid = batch();
+      const lane = batch(), lines = batch(), border = batch(), solid = batch();
       const bulbs = [];
       const end = Math.min(start + 64, line.length - 1);
       for (let i = start; i < end; i++) {
         const a = line[i], b = line[i + 1];
-        road.quad(a.at(-a.left, 0), a.at(a.right, 0), b.at(b.right, 0), b.at(-b.left, 0), 0x686769);
-        dividers(trim, a, b, ends, length);
+        lane.quad(a.at(-a.left, 0), a.at(a.right, 0), b.at(b.right, 0), b.at(-b.left, 0));
+        dividers(lines, a, b, ends, length);
         for (const s of [-1, 1]) {
           const l = s < 0 ? -a.left : a.right, r = s < 0 ? -b.left : b.right;
           const u = stripe(a, s), v = stripe(b, s);
-          trim.quad(a.at(u - 0.08, 0.014), a.at(u + 0.08, 0.014),
-            b.at(v + 0.08, 0.014), b.at(v - 0.08, 0.014), s < 0 ? 0xffcf54 : 0xf2f1e9);
+          (s < 0 ? border : lines).quad(a.at(u - 0.08, 0.014), a.at(u + 0.08, 0.014),
+            b.at(v + 0.08, 0.014), b.at(v - 0.08, 0.014));
           solid.quad(a.at(l - s * 0.22, 0), b.at(r - s * 0.22, 0), b.at(r, 0.98), a.at(l, 0.98), 0xe0ddd3);
           solid.quad(a.at(l, 0.98), b.at(r, 0.98), b.at(r + s * 0.27, 0.98), a.at(l + s * 0.27, 0.98), 0xf5f2eb);
           const base = (h) => h < 2.5 ? -h - 0.1 : -0.85;
@@ -231,8 +234,9 @@ export function buildExpressways(scene, maps, paint, lamps) {
           lamp += 55;
         }
       }
-      road.finish(scene, surface);
-      trim.finish(scene, markings);
+      lane.finish(scene, surface);
+      lines.finish(scene, white);
+      border.finish(scene, yellow);
       solid.finish(scene, walls, true);
       if (bulbs.length) lamps.addFixed(new Float32Array(bulbs));
     }

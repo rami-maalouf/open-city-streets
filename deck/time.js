@@ -217,6 +217,7 @@ function streetShader(material, uniforms) {
 // the numbers of a surface that has the shader and stays out of the light of the lamps.
 export const noLamps = {
   dark: { value: 0 },
+  onBridge: { value: 0 },
   lampPools: { value: null },
   lampWindows: { value: new T.Matrix4() },
   carPosition: { value: [0, 0] },
@@ -231,13 +232,8 @@ export const noLamps = {
 export function addLamps(shader) {
   const spill = `
     vec3 localPoint = ${worldPoint};
-    #ifdef THROUGH_DECK
-      const float ceiling = 24.;
-      float deck = 1.;
-    #else
-      const float ceiling = 15.;
-      float deck = smoothstep(1.5,6.,localPoint.y);
-    #endif
+    float ceiling = mix(15., 24., onBridge);
+    float deck = max(onBridge, smoothstep(1.5,6.,localPoint.y));
     if (dark > 0. && localPoint.y < ceiling + max(0., roadHeight)) {
       float level = 1.-smoothstep(2.,15.,localPoint.y);
       vec3 pools = localPoint.y < ceiling ? poolsAt(localPoint.xz) : vec3(0.);
@@ -281,7 +277,7 @@ export function addLamps(shader) {
   `;
   shader.fragmentShader =
     `
-    uniform float dark;
+    uniform float dark, onBridge;
     ${poolsAt}
     uniform vec2 carPosition;
     uniform vec2 carForward;
@@ -310,7 +306,10 @@ function cityLights(scene, renderer, city) {
     beamStrength: { value: 1 },
     tailGlow: { value: 0 },
     dark: { value: -1 },
+    onBridge: noLamps.onBridge,
   };
+  // a road that is a bridge in its whole length has the lamps of its deck also where it comes down to the ground.
+  const above = { ...uniforms, onBridge: { value: 1 } };
   const panes = new Map();
   const lit = new Map();
   const stores = new Map();
@@ -376,7 +375,7 @@ function cityLights(scene, renderer, city) {
       node.parent?.name === "raccoons" ||
       node.name.startsWith("street-")
     ) {
-      streetShader(m, uniforms);
+      streetShader(m, node.name === "street-expressway" ? above : uniforms);
     } else if (m.name === "Traffic") {
       // the moving cars run the shader of the parked ones, and stay out of the light.
       addLayer(m, "lamps", noLamps, addLamps);
