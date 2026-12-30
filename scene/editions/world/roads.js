@@ -349,11 +349,18 @@ export function roadIndex(data, height, sorted = sortChunks(data, place.customBu
     const inside = paved && Math.min(point.t, 1 - point.t) * point.length > 2 && point.distance < point.width / 2 - 1;
     const stood = course ?? near(parked, carX, carZ), surface = (x, z) => stand(x, z, undefined, stood).y;
     const under = inside && !pose.walking ? (x, z) => paving(point, x, z) : surface;
-    const lean = (dx, dz) => Math.atan2(under(carX + dx, carZ + dz) - under(carX - dx, carZ - dz), 2 * Math.hypot(dx, dz));
+    // a wheel beyond the edge of a bridge or the wall of a cutting hangs in the air. what lies metres below or above it does
+    // not turn the car over.
+    const middle = under(carX, carZ);
+    const wheel = (dx, dz) => {
+      const up = under(carX + dx, carZ + dz) - middle;
+      return Math.abs(up) < Math.hypot(dx, dz) ? up : 0;
+    };
+    const lean = (dx, dz) => Math.atan2(wheel(dx, dz) - wheel(-dx, -dz), 2 * Math.hypot(dx, dz));
     const s = Math.sin(carHeading), c = Math.cos(carHeading);
     pose.roadPitch = lean(1.8 * s, -1.8 * c);
     pose.roadRoll = lean(0.8 * c, 0.8 * s);
-    if (pose.walking) pose.carY = surface(carX, carZ);
+    if (pose.walking) pose.carY = middle;
   }
   // the pieces of road and the footprints in a square, in metres south and east of its corner. the last number of a piece is
   // one for a highway in open country, and two for a deck high above the ground.
