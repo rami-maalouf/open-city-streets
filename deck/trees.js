@@ -148,15 +148,21 @@ export function plantTrees(parent, life, { grown, materials }) {
   for (let at = range.full * 1.3; at < range.split; at *= 1.3) starts.push(at);
   starts.push(range.split);
   for (let at = range.split * 1.3; at < reach; at *= 1.3) starts.push(at);
+  // gather runs again after the player has moved this far, so every band keeps the
+  // sprays that a tree at its nearest edge will need before the next gather.
+  const spare = 3;
   const models = grown.map(({ geometry, geometryNew, part, whole }) =>
-    starts.map((start) => ({
-      start,
-      crowd: add(
-        start < range.split ? geometryNew : geometry, materials.near,
-        start < range.split ? most.full : most.part,
-        start < range.split ? whole(kept(start)) : part(kept(start)),
-      ),
-    })),
+    starts.map((start) => {
+      const share = kept(Math.max(0, start - spare));
+      return {
+        start,
+        crowd: add(
+          start < range.split ? geometryNew : geometry, materials.near,
+          start < range.split ? most.full : most.part,
+          start < range.split ? whole(share) : part(share),
+        ),
+      };
+    }),
   );
   const near = models.flatMap((bands) => bands.map(({ crowd }) => crowd));
   for (const level of near) level.mesh.onBeforeRender = (renderer, scene, camera) => level.show(camera === main);
@@ -183,7 +189,7 @@ export function plantTrees(parent, life, { grown, materials }) {
 
   // the trees that are close enough for a model, and the ball around each.
   let close = [];
-  const at = new T.Vector3(Infinity, 0, 0), crowds = new Uint16Array(range.far + 4), spare = 3;
+  const at = new T.Vector3(Infinity, 0, 0), crowds = new Uint16Array(range.far + 4);
   function gather() {
     close = [];
     for (const level of shades) level.clear();
@@ -201,7 +207,7 @@ export function plantTrees(parent, life, { grown, materials }) {
     each((list, i, far) => {
       const kind = list[i + 7];
       if (far < shaded) shades[kind].put(list, i);
-      if (far >= Math.min(Math.max(range.split, edge + spare), reach)) return;
+      if (far >= Math.max(range.split, Math.min(edge, reach) + spare)) return;
       const { wide, high } = grown[kind], half = (high * list[i + 5]) / 2;
       // the camera may still turn a little before the frame is drawn.
       const ball = new T.Sphere(new T.Vector3(list[i], list[i + 1] + half, list[i + 2]), Math.hypot(wide * list[i + 4], half) + 1 + 0.06 * far);
