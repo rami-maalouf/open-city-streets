@@ -60,44 +60,42 @@ test("a fixed marker relaxes as the driver sheds speed", () => {
   expect(guidance(plan, at, speed - 9, 70).strength).toBeGreaterThan(0);
 });
 
-test("the street guide follows the route beyond the first turn and lifts arrows above the pavement", () => {
+test("only spaced arrows mark the street, including beyond the first turn", () => {
   const scene = new T.Scene();
   const city = new T.Group();
   city.name = "city";
   city.userData.pavement = { height: () => 1, version: 0 };
   scene.add(city);
-  const previous = globalThis.document;
-  const ctx = { fillRect() {}, clearRect() {} };
-  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-  let draw;
-  try {
-    draw = streetGuide(scene);
-  } finally {
-    globalThis.document = previous;
-  }
-  const [, strip, arrows] = scene.children;
+  const draw = streetGuide(scene);
   draw(route, 0);
-  const { position } = strip.geometry.attributes;
-  const end = strip.geometry.drawRange.count / 6;
-  const centre = i => new T.Vector3().fromBufferAttribute(position, 2 * i)
-    .lerp(new T.Vector3().fromBufferAttribute(position, 2 * i + 1), .5);
-  const far = centre(end);
-  expect(route.closest([far.x, far.z]).along).toBeGreaterThan(250);
-  expect(far.y).toBeGreaterThan(1);
-  const last = new T.Matrix4();
-  arrows.getMatrixAt(arrows.count - 1, last);
-  expect(last.elements[13]).toBeGreaterThan(1);
-  arrows.geometry.computeBoundingBox();
-  expect(arrows.geometry.boundingBox.max.y).toBeGreaterThan(.25);
-  draw(route, route.length - 15);
-  const finish = centre(strip.geometry.drawRange.count / 6);
-  const [x, z] = route.at(route.length);
-  expect(Math.hypot(finish.x - x, finish.z - z)).toBeLessThan(.01);
+  expect(scene.children).toHaveLength(2);
+  const arrows = scene.children[1];
+  expect(arrows.isInstancedMesh).toBe(true);
+  expect(arrows.visible).toBe(true);
+  expect(arrows.material.opacity).toBeLessThan(.8);
+  const transform = new T.Matrix4();
+  let previous = 0;
+  for (let i = 0; i < arrows.count; i++) {
+    arrows.getMatrixAt(i, transform);
+    const [x, y, z] = new T.Vector3().setFromMatrixPosition(transform).toArray();
+    const { along, d } = route.closest([x, z]);
+    expect(d).toBeLessThan(.01);
+    expect(along - previous).toBeGreaterThan(10);
+    expect(y).toBeGreaterThan(1);
+    const forward = new T.Vector3(0, 0, -1).transformDirection(transform);
+    expect(forward.y).toBeGreaterThan(.25);
+    expect(Math.cos(Math.atan2(forward.x, -forward.z) - route.heading(along))).toBeGreaterThan(.99);
+    previous = along;
+  }
+  expect(previous).toBeGreaterThan(250);
+  draw(route, route.length - 3);
+  expect(arrows.visible).toBe(false);
+  draw(route, 0);
   draw(null);
-  expect(strip.visible || arrows.visible).toBe(false);
+  expect(arrows.visible).toBe(false);
 });
 
-test("only the nose of each braking tile rises and corners mode hides long straights", () => {
+test("solo arrows tilt further under braking and corners mode hides long straights", () => {
   const scene = new T.Scene();
   const [x, z] = route.at(244);
   const eye = new T.Vector3(x, 4, z);
@@ -105,22 +103,25 @@ test("only the nose of each braking tile rises and corners mode hides long strai
   const markers = scene.children[0];
   const pose = { speed: 35, vehicle: "gt", throttle: 0, heading: route.heading(245) };
   const transform = new T.Matrix4();
-  function panel() {
+  function tilt() {
     draw(route, pose, 245, 0, "full", "clear");
     markers.getMatrixAt(0, transform);
-    const base = new T.Vector3(-.85, 0, 0).applyMatrix4(transform);
-    const nose = new T.Vector3(0, 0, -.88).applyMatrix4(transform);
+    const points = markers.geometry.attributes.position;
+    const base = new T.Vector3().fromBufferAttribute(points, 0).applyMatrix4(transform);
+    const nose = new T.Vector3().fromBufferAttribute(points, 10).applyMatrix4(transform);
     expect(base.y).toBeCloseTo(.055);
     return nose.y - base.y;
   }
-  const chase = panel();
+  const chase = tilt();
   expect(chase).toBeGreaterThan(.6);
   eye.y = 1.15;
-  expect(panel()).toBeLessThan(chase);
+  expect(tilt()).toBeLessThan(chase);
   const axis = new T.Vector3(0, 0, -1).transformDirection(transform);
   expect(Math.asin(axis.y)).toBeCloseTo(.91);
   pose.speed = 10;
-  expect(panel()).toBeCloseTo(0);
+  const cruise = tilt();
+  expect(cruise).toBeGreaterThan(0);
+  expect(cruise).toBeLessThan(chase);
   draw(route, pose, 120, 0, "corners", "clear");
   expect(markers.visible).toBe(false);
   draw(route, pose, 245, 0, "corners", "clear");
