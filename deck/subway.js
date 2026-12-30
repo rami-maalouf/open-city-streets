@@ -119,6 +119,17 @@ function createRiders(scene, renderer) {
   return { animate, dispose: crowd.dispose };
 }
 
+export function serviceAt(names, index, step) {
+  // the playable section turns back at dupont and eglinton.
+  const direction = index === 0 ? 1 : index === names.length - 1 ? -1 : step;
+  return {
+    direction,
+    current: names[index],
+    next: names[index + direction],
+    destination: direction > 0 ? "Finch" : "Vaughan",
+  };
+}
+
 export function createSubway(scene, data) {
   const stops = data.stations;
   const signs = entranceSigns(scene, stops);
@@ -127,7 +138,7 @@ export function createSubway(scene, data) {
   const camera = new T.PerspectiveCamera(63, 1, 0.032, 305);
   let world, station, tracks, train, riders;
   let index = 0,
-    step = 1,
+    service = serviceAt(names, index, 1),
     seconds = -5,
     active = false,
     onboard = false,
@@ -135,20 +146,23 @@ export function createSubway(scene, data) {
     tilt = 0,
     displayIndex = -1,
     state = "";
-  const next = () => index + step;
-  const dest = () => (step > 0 ? "Finch" : "Vaughan");
-  const stopAt = (i) => stops[i].name;
+  const next = () => index + service.direction;
   const span = () => Math.abs(stops[next()].distance - stops[index].distance);
 
+  // the platform swaps halfway through a trip. the door displays change at arrival.
+  function arrive(i, direction = service.direction) {
+    index = i;
+    service = serviceAt(names, i, direction);
+    train?.arrive(service);
+  }
   function enter(name = "Union") {
-    index = Math.max(0, names.indexOf(name));
-    step = index === names.length - 1 ? -1 : 1;
+    arrive(Math.max(0, names.indexOf(name)), 1);
     seconds = -5;
     displayIndex = -1;
     pan = tilt = 0;
     onboard = false;
     active = true;
-    state = dest() + " · Arriving";
+    state = service.destination + " · Arriving";
   }
   function init(renderer) {
     world = new T.Scene();
@@ -159,9 +173,9 @@ export function createSubway(scene, data) {
     light.position.set(-3, 5, 2);
     world.add(ambient, light);
     const plain = material();
-    station = platform(world, plain, stopAt(index), dest(), stopAt(next()));
+    station = platform(world, plain, service.current, service.destination, service.next);
     tracks = tunnel(world, plain);
-    train = createRocket(world, plain, dest());
+    train = createRocket(world, plain, service);
     riders = createRiders(world, renderer);
     displayIndex = index;
   }
@@ -171,8 +185,7 @@ export function createSubway(scene, data) {
     pan = tilt = 0;
     if (!onboard && seconds > dwell) {
       // stepping off in transit moves the camera to the receiving platform.
-      index = next();
-      if (index === 0 || index === names.length - 1) step *= -1;
+      arrive(next());
       seconds = -5;
     }
   }
@@ -187,9 +200,8 @@ export function createSubway(scene, data) {
     let section = span();
     let frame = journey(seconds, section);
     if (onboard && seconds >= frame.duration) {
-      index = next();
+      arrive(next());
       seconds -= frame.duration;
-      if (index === 0 || index === names.length - 1) step *= -1;
       section = span();
       frame = journey(seconds, section);
     } else if (!onboard && frame.distance > 157) {
@@ -200,10 +212,8 @@ export function createSubway(scene, data) {
     const approach = onboard && frame.distance > section / 2;
     const target = approach ? next() : index;
     if (target !== displayIndex) {
-      const direction = target === 0 ? 1 : target === names.length - 1 ? -1 : step;
-      const end = direction === 1 ? "Finch" : "Vaughan";
-      station.rename(stopAt(target), end, stopAt(target + direction));
-      train.destination(end);
+      const shown = approach ? serviceAt(names, target, service.direction) : service;
+      station.rename(shown.current, shown.destination, shown.next);
       displayIndex = target;
     }
     const z = (approach ? section : 0) - frame.distance;
@@ -213,12 +223,12 @@ export function createSubway(scene, data) {
     train.open(frame.door);
     audio.play(seconds, frame.velocity, frame.door, onboard, effectsLevel);
     riders.animate(approach ? frame.distance - section : seconds, z, dt, !station.group.visible);
-    if (seconds < 0) state = dest() + " · Arriving";
-    else if (seconds < 0.5) state = dest() + " · Stopped";
+    if (seconds < 0) state = service.destination + " · Arriving";
+    else if (seconds < 0.5) state = service.destination + " · Stopped";
     else if (seconds < 1.64) state = "Doors opening";
     else if (seconds < dwell - 2.07) state = "Doors open";
     else if (seconds < dwell) state = "Doors closing";
-    else state = onboard ? "Next stop · " + stopAt(next()) : dest() + " · Departing";
+    else state = onboard ? "Next stop · " + service.next : service.destination + " · Departing";
     const canvas = renderer.domElement;
     const aspect = canvas.width / canvas.height;
     const narrow = clamp((1.29 - aspect) * 1.15, 0, 1);
@@ -239,8 +249,10 @@ export function createSubway(scene, data) {
       camera.fov = 76 + narrow * 13;
     } else {
       const arrival = smooth((seconds + 5) / 5);
-      camera.position.set(-3.95, 1.48, 5.75 + z + narrow * 2.3);
-      camera.rotation.set(-0.047 + tilt, -0.24 - arrival * (0.157 - 0.095 * narrow) + pan, 0, "YXZ");
+      // keep the suspended station name and the incoming cab in frame on phones.
+      camera.position.set(-3.95, 1.48, 5.75 + z + narrow * 5);
+      const angle = 0.24 - 0.13 * narrow + arrival * (0.157 - 0.09 * narrow);
+      camera.rotation.set(-0.047 + tilt, -angle + pan, 0, "YXZ");
       camera.fov = 56 + narrow * 18;
     }
     camera.updateProjectionMatrix();
@@ -272,7 +284,7 @@ export function createSubway(scene, data) {
       return active;
     },
     get station() {
-      return stopAt(index);
+      return service.current;
     },
     get status() {
       return state;
