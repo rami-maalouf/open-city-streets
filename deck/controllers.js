@@ -229,6 +229,10 @@ export function controllers(world, view, { signal, focus, read, move, glance, ac
       if (code) tapKey(world, code);
       return;
     }
+    if (action === "events" && !flight && view.querySelector(".events.running")) {
+      view.querySelector(".events").click();
+      return;
+    }
     if (action === "reset" && !flight) {
       world.querySelector("[data-testid=restart]").click();
       return;

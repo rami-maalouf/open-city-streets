@@ -69,11 +69,12 @@ export function obstructions(roads, data, chunk, margin = 0) {
           z = p[k + 1],
           u = p[k + 2],
           v = p[k + 3],
-          pad = width * 0.5 + 0.25 + margin + (roads.shoulder?.(r, z, true) || 0);
-        const x0 = Math.min(x, u) - pad,
-          z0 = Math.min(z, v) - pad,
-          x1 = Math.max(x, u) + pad,
-          z1 = Math.max(z, v) + pad;
+          pad = width * 0.5 + 0.25 + margin + (roads.shoulder?.(r, z, true) || 0),
+          reach = pad + (roads.pavement?.(r, k)?.reach || 0);
+        const x0 = Math.min(x, u) - reach,
+          z0 = Math.min(z, v) - reach,
+          x1 = Math.max(x, u) + reach,
+          z1 = Math.max(z, v) + reach;
         if (distant(x0, z0, x1, z1)) continue;
         const dx = u - x,
           dz = v - z,
@@ -82,7 +83,9 @@ export function obstructions(roads, data, chunk, margin = 0) {
           // a lamp reaches through the next deck above it, but clears traffic below.
           if (r === road || (level != null && level > layer)) return false;
           const t = Math.min(1, Math.max(0, ((a - x) * dx + (b - z) * dz) / square));
-          return (x + dx * t - a) ** 2 + (z + dz * t - b) ** 2 < pad * pad;
+          const length = Math.sqrt(square), right = (b - z) * dx > (a - x) * dz;
+          const edge = reach > pad ? pad + roads.widening(r, k, right, t * length, length) : pad;
+          return (x + dx * t - a) ** 2 + (z + dz * t - b) ** 2 < edge * edge;
         });
       }
     }
@@ -163,14 +166,15 @@ export function lampLayout(data, roads, height) {
             nz = sign * (dx / length);
           // where cars are fast, a lamp stands well behind the shoulder.
           const shoulder = roads.shoulder?.(r, v, sign > 0) || 0;
-          // elevated roads have a narrow parapet and no verge beyond it.
-          const parapet = layer > 0 && road[5];
+          // the lamps of a bridge between banks of earth stand on its parapet, and those of a deck in a city on its kerb.
+          // neither has a verge beyond it.
+          const parapet = layer > 0 && road[6];
           const verge = parapet ? 0.23 : shoulder && !road[5] ? 1.99 : 0.39;
-          const offset = width * 0.5 + shoulder + verge;
+          const offset = width * 0.5 + shoulder + verge + (roads.widening?.(r, k, sign > 0, t * length, length) || 0);
           const px = u + nx * offset,
             pz = v + nz * offset;
           if (blocked(px, pz, r, layer) || roads.neighborhoods?.reserved?.(px, pz)) continue;
-          const y = height(px, pz) + roads.rise(r, k, t, px, pz) + (parapet ? 0.96 : 0.12);
+          const y = roads.surface(r, k, t, px, pz) + (parapet ? 0.96 : 0.12);
           const size = width < 7 ? 0.85 : width < 12 ? 1 : 1.18;
           result.push({ x: px, y, z: pz, nx, nz, size, amber });
           break;

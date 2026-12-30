@@ -163,7 +163,9 @@ On small screens, open Menu for actions such as getting out, changing the camera
 | N or the clock | N jumps to the next of dawn, day, sunset and night. The clock lets you set any minute, cycle through a day or follow Toronto time. Open the clock for weather and live aircraft. |
 | M or tap the minimap | Drag to pan. Use the wheel, pinch or + / - to zoom. Pick a numbered event or a road. Choose **Route** for directions or **Teleport** to put your car at the pin. Escape clears the pin, then closes the map. |
 | Shift+M or fit map | Zoom out to the entire region on the same map. Choose a destination or drop a road pin, then route, start a time trial or drive there. |
-| R or Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. |
+| Races | Open City events, choose a solo time trial, play Street scramble or return to free drive. R opens this menu outside races and time trials. |
+| R during a race or time trial | Return to the last gate you passed, facing forward. Before the first gate you return to the start. The clock keeps running. |
+| Shift+R | Restart the same race or time trial from the beginning with the same difficulty. |
 | Restart | Reset the car, parked vehicles and street furniture, then return to Bremner in chase view. |
 
 On a touchscreen, drag the drive stick up or down for speed and sideways for steering. Hold **Brake** to slow down on all four wheels and stay stopped, even if your other thumb is still pushing forward. Hold **Slide** to lock the rear wheels with the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
@@ -364,6 +366,8 @@ Press **M** to open the map. Select a numbered pin or a name under **Races** or 
 
 Select **01 Bremner Breakaway** and choose **Race now**. This 2.7 km sprint is open from the start and takes you and three rivals around Rogers Centre and up Yonge to the Eaton Centre. The eight street races also include Queen East Dash, the two-lap Garden Circuit and the 6.9 km City Final. Maya brakes late, Jules launches fast and Noah has the highest top speed. They change lanes and brake to avoid you. A collision changes the speed and direction of both cars. The opponents regain their route after a hit. City events close the course to ordinary traffic, streetcars and pedestrians. Parked cars and breakable street furniture remain in play.
 
+In street races, follow the pale arrows on the road. The cue under the timer shows which way to turn and the distance to the junction. Look for the yellow chevrons above that junction. If you miss a gate, press **R** to recover or **Shift+R** to start over. Both actions are also in **Menu** during races and solo time trials.
+
 Choose **08 Tower Loop** to race [Smit Patel’s Toronto street circuit](https://smitpatel.xyz/toronto-f1) at 11 pm in the rain. Each lap follows 4.57 km of the game's roads. Start on Front Street, duck under the tracks on York, then follow Lake Shore to the hairpin at Dan Leckie Way. Turn up Rees toward the CN Tower and come back over the Blue Jays Way bridge. The finish screen shows both lap times. Choose **Drive** to remove the temporary barriers and return to your previous time and weather.
 
 For **Bitondo’s Pizza Run**, open [11 Clinton Street](https://playthe6ix.com/play/?start=bitondos) or find the gold **Bitondo’s** label on the west side of the map. Choose **Teleport** to pull up outside the shop. Press **Enter** or tap the courier prompt and choose **Start job**. Stop in the first gate for the pizza, follow College, Manning and Dundas, then stop at the Eaton Centre before the 3½ minutes run out.
@@ -397,7 +401,7 @@ The four solo events restart the car on Bremner and wait for motion before start
 
 Pass each gate in sequence in a time trial. The first ghost on each course is a recorded keyboard run. After your first finish you race your own best run. Negative checkpoint splits mean you are ahead. Ghosts do not collide with the city or your car. The starter runs in [pace.json](deck/pace.json) are recorded by driving the three courses with keyboard input in the browser.
 
-For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Each tile pivots on its own rear edge. Lift and brake as the tiles turn red and stand up. Release the brake as the tiles settle through yellow and feed in power on green. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
+For a first run, open **Races** with **R**, choose **Full** and select **Harbourfront**. Lift and brake as the arrows turn red and tilt up. Release the brake as they settle through yellow and feed in power when they return to pale mint. The recommended speed changes with your car and the weather. Choose **Corners** for less guidance or **Off** for a clear road.
 
 At the finish, each row compares that section of your run with your previous fastest time through it. The theoretical best combines the fastest sections you have driven in this car and weather. Only a completed, faster run replaces the ghost. Choose **Retry** to take another run or **Free drive** to leave the event.
 
@@ -472,7 +476,7 @@ bun scene/airports.mjs
 bun exact.mjs web-build
 ```
 
-Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. If only the trials or events changed, run `bun scene/pack/scenery.mjs toronto --courses deck/city` to reuse the existing pavement and parking. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
+Blender writes its model to `target/city.glb`, which stays out of the repository. The packer also reads `district.json`, `footways.json`, `activity.json` and `traffic.json` in `deck/`, so run it again when one of them, a trial or an event changes. If only the trials or events changed, run `bun scene/pack/scenery.mjs toronto --courses deck/city` to reuse the existing pavement and parking. No furniture may stand where a race runs wide, see `scene/run-offs.mjs`. When `bun test scene/run-offs.test.mjs` finds some beside a new way, start again with `scene/build.py`. The game and the scripts after it read the files in `deck/city/`. The game never fetches the four maps themselves. The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `logic/src/carriageways.rs` from the same routes. Ramp transitions and road heights are adjusted to meet the playable streets.
 
 The [vehicle rig](deck/vector.js) shares its loader and materials with Exact Racing. The [car models](scene/production/README.md) and their mobile and traffic versions ship in `deck/`. To regenerate them, run `uv run scene/production/build.py` with [Exact Racing](https://github.com/rami-maalouf/exact-racing) beside this checkout and Blender 5.3 on your path. Use `--refresh --build-only` with the city launchers after a change.
 

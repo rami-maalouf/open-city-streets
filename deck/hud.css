@@ -426,6 +426,7 @@
     min-height: 74px;
   }
   .menu-grid section:first-child button {
+    text-align: center;
     flex-basis: calc((100% - 24px) / 4);
   }
   .menu-grid section:last-child button {

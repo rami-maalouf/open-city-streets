@@ -1,6 +1,7 @@
 // one small block for the simulation, from the same survey the renderer uses.
 // a road crossing a chunk appears in several lists. count each segment once.
 import { cellSize } from "../cells.js";
+import { extraWidth, reachOf, taperCuts } from "../street-map.js";
 import { block, cell, key } from "./shared.js";
 
 function outline(line) {
@@ -10,6 +11,25 @@ function outline(line) {
 }
 
 const cm = (value) => Math.round(value * 100) / 100;
+
+// the simulation accepts constant-width segments. add a strip whose outside
+// follows the kerb and whose inside always overlaps the original road.
+function widen(roads, [a, b, c, d, half], extra) {
+  const length = Math.hypot(c - a, d - b), u = (c - a) / length, v = (d - b) / length;
+  for (const side of [-1, 1]) {
+    const code = extra[+(side > 0)];
+    if (!code) continue;
+    const radius = reachOf(code) / 2;
+    let last;
+    for (const s of taperCuts(code, length)) {
+      const q = side * (half + extraWidth(code, s, length) - radius);
+      const x = cm(a + u * s - v * q), z = cm(b + v * s + u * q);
+      if (last && (x !== last[0] || z !== last[1])) roads.push([...last, x, z, radius]);
+      last = [x, z];
+    }
+  }
+}
+
 export function footprint(x, z, w, d, angle) {
   const c = Math.cos(angle),
     s = Math.sin(angle);
@@ -69,9 +89,12 @@ export function groundPlan(data, index) {
           seen.add(id);
           const [, width, , , p] = data.roads.at(r);
           const [ax, az, bx, bz] = [p[k], p[k + 1], p[k + 2], p[k + 3]];
-          const half = width / 2;
-          if (overlaps(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), half + 5))
-            roads.push([ax, az, bx, bz, half]);
+          const half = width / 2, joint = index.pavement(r, k);
+          if (overlaps(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), half + 5 + (joint?.reach ?? 0))) {
+            const piece = [ax, az, bx, bz, half];
+            roads.push(piece);
+            if (joint?.reach) widen(roads, piece, joint.extra);
+          }
         }
       }
     return { faces, parks: [], obstacles: [], props: [], parking: [], roads };

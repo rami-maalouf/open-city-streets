@@ -16,6 +16,7 @@ import { journey } from "./drive-controls.js";
 import { createStreetLights } from "./street-lights.js";
 import { createAerialLights } from "./aerial-lights.js";
 import { flightSurvey } from "./lamp-layout.js";
+import { inText, regionGround } from "./region-ground.js";
 import { Roads } from "./region-survey.js";
 import { sunlight } from "./time.js";
 import { say } from "./words.js";
@@ -72,12 +73,14 @@ export async function loadWorld(signal, pace) {
       const [x, z] = typeof p === "number" ? [p, rest[0]] : [p.x, p.z], edges = [z - around, z + around];
       return strips.over(...edges) ? find(p, ...rest) : strips.ready(...edges).then(() => find(p, ...rest), () => null);
     };
+    let landscape;
     const terrain = place.land
       ? await createLand({
           ...place.land,
           ...ground,
           known: strips.over,
           streets: roads.within,
+          open: () => landscape?.holes() ?? [],
           runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
         })
       : await createTerrain({ ...ground, send });
@@ -91,7 +94,7 @@ export async function loadWorld(signal, pace) {
     const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, pace });
     roads.neighborhoods = neighborhoods;
     await pace.rest();
-    const landscape = createRoads(scene, data, height, roads, context.maps);
+    landscape = createRoads(scene, data, height, roads, context.maps, () => (renderer.shadowMap.needsUpdate = true));
     await pace.rest();
     const streetLights = createStreetLights({ scene, data, roads, height });
     const aerial = createAerialLights(scene, (register) => flightSurvey(data, roads, height, register));
@@ -156,6 +159,7 @@ export async function loadWorld(signal, pace) {
     const credit = view.querySelector('a[href*="openstreetmap"]');
     credit.href = new URL("map-sources.txt", import.meta.url).href;
     credit.textContent = "© OpenStreetMap contributors · Imagery & sources";
+    let squares;
     // the water of the land also fills the harbours of the city.
     if (place.land && city.has("lake")) city.surface("lake").visible = false;
     return {
@@ -165,6 +169,12 @@ export async function loadWorld(signal, pace) {
       busy: () => [landscape, highways, neighborhoods, fields].some((part) => part?.busy?.()),
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
+      // a square of the land as the simulation asks for it.
+      async cell(i, j) {
+        squares ??= regionGround(data, height, roads.chunks);
+        await strips.ready(...squares.needs(j));
+        return inText(squares.square(i, j));
+      },
       clearRoute: atlas.clear,
       navigate: atlas.navigate,
       position: roads.position,

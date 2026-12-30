@@ -3,13 +3,13 @@ import { hanging, keep } from "./mall-poster.js";
 import { posterOf, posterPanel } from "./poster-panel.js";
 import { trialResults } from "./sector-results.js";
 import { place } from "./location.js";
-import { racingGuide } from "./racing-guide.js";
+import { racingGuide, streetGuide, turnSign } from "./racing-guide.js";
 import { createRivals } from "./rivals.js";
 import { tiers } from "./rival-drivers.js";
 import { cityEvents, eventRun, career } from "./events.js";
 import { eventBoard, objective } from "./event-board.js";
 import { createReplay } from "./replay.js";
-import { reportImpact, setGridHold } from "./drive-controls.js";
+import { journey, reportImpact, setGridHold } from "./drive-controls.js";
 import { raceBarriers } from "./race-barriers.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
@@ -86,41 +86,16 @@ function raceObjects(scene, car, controls) {
   gate.add(cross);
   gate.visible = false;
   scene.add(ghost, gate);
-  // a broken row of directional chevrons sits just above the road.
-  const texture = canvasMap(128, 128, (ctx) => {
-    ctx.beginPath();
-    ctx.moveTo(8, 76);
-    ctx.lineTo(64, 12);
-    ctx.lineTo(120, 76);
-    ctx.lineWidth = 21;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "white";
-    ctx.stroke();
-  });
-  texture.flipY = true;
-  const markers = new T.InstancedMesh(
-    new T.PlaneGeometry(1.65, 1.75).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({
-      map: texture,
-      color: 0x51ffcc,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.72,
-      toneMapped: false,
-    }),
-    14,
-  );
-  markers.frustumCulled = false;
-  const temp = new T.Object3D();
-  scene.add(markers);
-  let lastLine, lastStep;
-  return (race, pose, route, along, off, elapsed, mode) => {
+  const streetLine = streetGuide(scene);
+  const sign = turnSign(scene);
+  return (race, pose, route, along, off, elapsed, mode, turn) => {
     const run = race && race.phase !== "complete";
     gate.visible = Boolean(run);
     ghost.visible = false;
     const solo = run && !race.course.type;
     racingLine(solo ? route : null, pose, along, off, mode, controls.weather());
-    markers.visible = Boolean(run && !solo && off < 20);
+    streetLine(run && !solo && off < 20 ? route : null, along);
+    sign(route, solo && mode === "off" ? null : turn, along);
     if (!run) return;
     const replay = race.ghost(elapsed);
     if (replay) {
@@ -137,22 +112,6 @@ function raceObjects(scene, car, controls) {
     beam.color.setHex(last ? 0xffca64 : 0x54ffd1);
     stripe.color.copy(beam.color);
     stripe.opacity = 0.74;
-    if (solo) return;
-    const step = Math.max(0, Math.floor(along / 6) - 1);
-    if (step === lastStep && lastLine === route) return;
-    lastLine = route;
-    lastStep = step;
-    markers.count = 0;
-    for (let i = 0; i < 14; i++) {
-      const s = (step + i) * 6;
-      if (s >= route.length) break;
-      const [x, z] = route.at(s);
-      temp.position.set(x, 0.05, z);
-      temp.rotation.y = -route.heading(s);
-      temp.updateMatrix();
-      markers.setMatrixAt(markers.count++, temp.matrix);
-    }
-    markers.instanceMatrix.needsUpdate = true;
   };
 }
 
@@ -167,7 +126,13 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   ui.innerHTML = `
     <button class="events" type="button" title="Races (R)" aria-label="Races" aria-expanded="false">${flag}<span>Races</span></button>
     <div class="guide"><span class="arrow">${arrow}</span><div><strong></strong><small></small></div></div>
-    <div class="timing"><span class="course-title"></span><strong></strong><small></small></div>
+    <div class="timing">
+      <span class="course-title"></span><strong></strong><small></small>
+      <div class="turn-call" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-7a6 6 0 0 1 6-6h10m-6-6 6 6-6 6"/></svg>
+        <span></span><b></b>
+      </div>
+    </div>
     <div class="event-picker" hidden>
       <div class="event-list" role="dialog" aria-label="Choose a race">
         <div class="event-header"><div><small>${place.title.toUpperCase()}</small><h2>Races</h2></div><button type="button" aria-label="Close races">${cross}</button></div>
@@ -197,7 +162,8 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
   const button = el(".events"),
     panel = el(".event-picker"),
     guide = el(".guide"),
-    timer = el(".timing");
+    timer = el(".timing"),
+    call = el(".turn-call");
   const lineKey = place.key + ":racing-line";
   const modes = ui.querySelectorAll("[data-line]");
   let lineMode = "full";
@@ -331,6 +297,24 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     pending = course;
     toggle(false);
     controls.reset();
+  }
+  function drivingRace() {
+    return race && (!race.course.type || race.course.type === "race");
+  }
+  function raceKey(restart) {
+    if (!panel.hidden || !drivingRace() || (!restart && race.phase === "complete")) return false;
+    if (restart) {
+      if (race.course.type) launch(race.course, race.tier);
+      else begin(race.course);
+    } else if (race.phase === "racing") {
+      // the last earned gate is unambiguous even on a hairpin or a second lap.
+      // moving the car in the current world keeps the clock and rivals running.
+      const m = route.gates[race.passed - 1] ?? 0;
+      journey("drive", ...route.at(m), route.heading(m));
+      controls.resetCamera();
+      controls.schedule();
+    }
+    return true;
   }
   function navigate(point, name) {
     dismiss();
@@ -515,17 +499,37 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
       );
     }
     guide.hidden = !route || Boolean(race && !active) || pose.walking;
-    let gate = null;
+    const racing = active && drivingRace();
+    const title = racing ? "Races · R to recover · Shift+R to restart" : "Races (R)";
+    if (button.title !== title) button.title = title;
+    let upcoming = null, gate = null;
+    let showCall = false;
     if (!guide.hidden) {
-      const next = route.turns.find((t) => t.m > along + 3);
+      // keep calling this turn until the driver has actually reached it.
+      const next = route.turns.find((t) => t.m > along + (racing ? -4 : 3));
       const remaining = route.length - along;
       const name = active ? race.course.name : targetName;
       gate = active ? route.at(route.gates[race.passed]) : null;
       const missed = active && (off > 18 || along > route.gates[race.passed] + 3);
       const goal = missed ? gate : route.at(Math.min(route.length, along + 18));
       const heading = Math.atan2(goal[0] - p[0], p[1] - goal[1]) - pose.heading;
-      const back = Math.cos(heading) < -0.33;
-      const near = next && next.m - along < 160;
+      const back = Math.cos(racing ? route.heading(along) - pose.heading : heading) < -0.33;
+      const lookAhead = racing ? Math.max(170, Math.min(260, pose.speed * 5)) : 160;
+      const near = next && next.m - along < lookAhead;
+      if (racing && race.phase === "racing" && (near || missed || back)) {
+        showCall = true;
+        const lost = missed || back;
+        if (!lost) upcoming = next;
+        const side = next?.bend < 0 ? "Left" : "Right";
+        const hairpin = near && Math.abs(next.bend) > 1.95;
+        call.classList.toggle("left", side === "Left");
+        call.classList.toggle("lost", lost);
+        call.classList.toggle("urgent", lost || next.m - along <= Math.max(35, pose.speed * 1.8));
+        const action = hairpin ? "Hairpin " + side.toLowerCase() : side;
+        const recovery = view.dataset.controls ? "Menu › Recover" : "R to recover";
+        text(el(".turn-call span"), lost ? (missed ? "Return to gate" : "Turn around") : action);
+        text(el(".turn-call b"), lost ? recovery : next.m - along < 6 ? "Now" : metres(next.m - along));
+      }
       const turn = near ? (Math.sign(next.bend) * Math.PI) / 2 : 0;
       const arrive = !active && distance(route.points.at(-1), p) < 15;
       const stopping = race?.stop && (!missed || distance(p, gate) <= 11);
@@ -553,11 +557,12 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
           : missed || stopping
             ? metres(distance(p, gate))
             : near
-              ? metres(next.m - along) + " · " + name
+              ? (racing && next.m - along < 6 ? "Now" : metres(next.m - along)) + " · " + name
               : metres(remaining) + " remaining",
       );
     }
-    objects(race, pose, route, along, off, elapsed, lineMode);
+    call.hidden = !showCall;
+    objects(race, pose, route, along, off, elapsed, lineMode, upcoming);
     Object.assign(state, {
       route: guide.hidden ? null : route,
       along,
@@ -570,6 +575,10 @@ export function createRaces(view, scene, car, { routes, directions }, controls) 
     reset,
     update,
     toggle,
+    raceKey,
+    get onCourse() {
+      return drivingRace() && race.phase !== "complete";
+    },
     navigate,
     board,
     // the choice of a poster takes the place of a replay: both show the car somewhere else.

@@ -18,7 +18,7 @@ import math
 import shutil
 import struct
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlretrieve
@@ -26,7 +26,7 @@ from urllib.request import urlretrieve
 import numpy as np
 import rasterio
 from footprints import footprints
-from PIL import Image
+from PIL import Image, ImageDraw
 from rasterio.enums import Resampling
 from rasterio.windows import Window
 from scipy import ndimage
@@ -45,6 +45,9 @@ REACH = [0, 2, 8, 20]
 GAIN = 1.5
 # how many samples away a hill can still hide the sky, and how many pixels away a shore still counts.
 HORIZON, MARGIN = 64, 48
+# from above a bridge hides the water below it. the satellite sees it up to so many metres beside its edge, and an island below
+# it is wider than twice the second number.
+SPILL, STRAIT = 30, 55
 
 
 @dataclass
@@ -75,6 +78,7 @@ class City:
     spread: int = 3
     # how much of its blue the shade on a mountain loses.
     shade: float = 0
+    _: KW_ONLY
     # the tone of the ground and of the sea, where the median of a year is paler than a good day.
     ground: tuple[float, float, float] = (1, 1, 1)
     sea: tuple[float, float, float] = (1, 1, 1)
@@ -92,7 +96,7 @@ CITIES = {
         51.047, -114.064, 111200, 70000, 64, (56, 96), "calgary/region/world.bin",
         [(50, -114), (50, -115), (50, -116), (51, -114), (51, -115), (51, -116)], (49, -119, 52, -114), 1040,
         [(51.08, -114.4), (51.12, -114.6), (51.13, -114.8), (51.09, -115.0), (51.06, -115.2), (51.09, -115.36), (51.166, -115.74), (51.19, -115.8), (51.235, -115.86)],
-        (0.5, 0.3), 1, 0.42, 2, 1, [(51.16726, -115.56024, 60), (51.16667, -115.56075, 60)],
+        (0.5, 0.3), 1, 0.42, 2, 1, views=[(51.16726, -115.56024, 60), (51.16667, -115.56075, 60)],
     ),
     "dubai": City(
         25.1972, 55.2744, 110780, 100800, 32, (56, 56), "dubai/region/world.bin",
@@ -247,6 +251,7 @@ class Land:
             houses = footprints(extract, city.lat, city.lon, city.south, city.east, city.spread)
             known = KDTree([b[:2] for b in survey["buildings"]])
             self.houses = houses[known.query(houses[:, :2])[0] > 4]
+        self.bridges = [(np.reshape(line, (-1, 2)), width) for _, width, layer, _, line, *_ in survey["roads"] if layer > 0]
         # how far each of the finest tiles lies from a road, counted in tiles.
         points = np.concatenate([np.reshape(road[4], (-1, 2)) for road in survey["roads"]])
         ahead = [((city.lat - lat) * city.south, (city.lon - lon) * city.east) for lat, lon in city.ahead]
@@ -291,16 +296,33 @@ class Land:
         box = self.degrees(x0 - spare * dx, x1 + spare * dx, z0 - spare * dz, z1 + spare * dz)
         return box, side, self.source(level)["cover"].read(*box, 2 * side, 2 * side, Resampling.nearest)[0]
 
+    def beneath(self, water, x0, z0, dx, dz):
+        """the water that a bridge hides: a gap in it that a bridge covers. a pixel is dx metres long and dz wide."""
+        rows, cols = water.shape
+        mask = Image.new("1", (cols, rows))
+        pen = ImageDraw.Draw(mask)
+        for line, width in self.bridges:
+            row, col = (line[:, 0] - x0) / dx, (line[:, 1] - z0) / dz
+            if row.max() < 0 or row.min() > rows or col.max() < 0 or col.min() > cols:
+                continue
+            pen.line(list(zip(col.tolist(), row.tolist())), fill=1, width=max(1, round((width + 2 * SPILL) / dx)))
+        far = max(1, round(STRAIT / dx))
+        a, b = np.mgrid[-far : far + 1, -far : far + 1]
+        return np.array(mask) & ndimage.binary_closing(water, a * a + b * b <= far * far) & ~water
+
     def pictures(self, level, i, j, count):
         """colour and cover of a square of tiles, with the rim around it."""
         spare = RIM + MARGIN
         box, side, kinds = self.cover(level, i, j, count, spare)
         colour = self.source(level)["colour"].read(*box, side, side, Resampling.bilinear if level < 1 else Resampling.average)
         share = lambda mask: mask.reshape(side, 2, side, 2).mean((1, 3))
-        water = share((kinds == 80) | (kinds == 0)) > 0.5
+        clear = share((kinds == 80) | (kinds == 0)) > 0.5
+        (x0, z0), (x1, z1) = self.corner(level, i, j), self.corner(level, i + count, j + count)
+        dx, dz = (x1 - x0) / (count * SIDE), (z1 - z0) / (count * SIDE)
+        water = clear | self.beneath(clear, x0 - spare * dx, z0 - spare * dz, dx, dz)
         # the distance to the shore in pixels, positive on land. it stays sharp when it is enlarged.
         shore = ndimage.distance_transform_edt(~water) - ndimage.distance_transform_edt(water)
-        built, planes = share(kinds == 50), np.zeros((5, side, side), np.float32)
+        built, planes = share(kinds == 50) * ~water, np.zeros((5, side, side), np.float32)
         planes[1], planes[3] = np.clip(128 + 8 * shore, 0, 255), built * 255
         # waves run where the water is wide. a harbour and a river lie still.
         pixel = self.city.cells * 2**level * self.step / SIDE
@@ -314,9 +336,8 @@ class Land:
             fields = share(kinds == 40)
             woods = share(np.isin(kinds, (10, 95)))
             crowns = np.maximum(crowns * (0.8 - 0.72 * fields), woods * (0.5 + 0.5 * crowns)) * ~water
-            (x0, z0), (x1, z1) = self.corner(level, i, j), self.corner(level, i + count, j + count)
             row, col = np.mgrid[:side, :side] + 0.5 - spare
-            south, west = x0 + row * (x1 - x0) / (count * SIDE), z0 + col * (z1 - z0) / (count * SIDE)
+            south, west = x0 + row * dx, z0 + col * dz
             for lat, lon, reach in self.city.views:
                 crowns[np.hypot(south - (self.city.lat - lat) * self.city.south, west - (self.city.lon - lon) * self.city.east) < reach] = 0
             planes[0], planes[2] = crowns * 255, fields * 255
@@ -333,9 +354,10 @@ class Land:
             light[..., 0] = np.maximum(light[..., 0], 0.66 * self.city.shade * grown * light[..., 1])
             light[..., 2] -= self.city.shade * np.maximum(0, light[..., 2] - (1.04 - 0.36 * grown) * light[..., 1])
         light = light + 0.7 * (light - ndimage.gaussian_filter(light, (1.2, 1.2, 0)))
-        # a sea has no edges to sharpen, and in dark water the noise of the satellite would show. it is smoothed instead.
+        # a sea has no edges to sharpen, and in dark water the noise of the satellite would show. it is smoothed instead, and
+        # below a bridge it has the colour of the water around it.
         soft = lambda part: ndimage.gaussian_filter(part, (2.5, 2.5, 0)[: part.ndim])
-        calm = soft(light * water[..., None]) / np.maximum(1e-3, soft(water.astype(np.float32)))[..., None]
+        calm = soft(light * clear[..., None]) / np.maximum(1e-3, soft(clear.astype(np.float32)))[..., None]
         light = np.clip(np.where(water[..., None], calm, light), 0, 1)
         picture = np.where(light < 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-6) ** (1 / 2.4) - 0.055) * 255
         cut = slice(MARGIN, side - MARGIN)

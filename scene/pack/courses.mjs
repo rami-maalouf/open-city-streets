@@ -72,7 +72,7 @@ export function eventWays(district, options) {
 }
 
 // a closed circuit can reverse a one-way street. keep the normal graph for every other trip.
-function courseSearch(roads) {
+export function courseSearch(roads) {
   const directions = streetSearch(roads);
   let closed;
   return ({ stops, way, contraflow }) => {

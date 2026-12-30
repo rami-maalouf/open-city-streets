@@ -100,7 +100,7 @@ for (const [city, { raw, hills, ...heights }] of Object.entries(cities)) {
 }
 
 test("the drawn facets are the ones that the wheels touch", () => {
-  // the rule of scene/editions/regional.rs: the seam runs from the south-west to the north-east.
+  // the rule of logic/src/ground.rs: the seam runs from the south-west to the north-east.
   const [h, s, e, d] = [10, 14, 3, 40];
   expect(planar(0, 0, h, s, e, d)).toBe(h);
   expect(planar(1, 0, h, s, e, d)).toBe(s);

@@ -8,9 +8,12 @@ export const cell = (n) => Math.floor(n / tile);
 export const key = (i, j) => i * 4096 + j;
 
 const text = new TextDecoder();
-export const streams = ["name", "kind", "count", "south", "west", "souths", "wests", "houses"];
+// the heights come last, so a map without them reads as before.
+export const streams = ["name", "kind", "count", "south", "west", "souths", "wests", "houses", "highs"];
 
-// one road is [name, width, layer, one way, line]. its line goes south, west, south, west.
+// one road is [name, width, layer, one way, line]. its line goes south, west, south, west. a road that leaves the ground also
+// has a list of heights, in centimetres above the ground, one for each point of its line. see scene/editions/heights.mjs. such
+// a road stands between walls, or on banks of earth if there is a true behind its heights.
 export class Roads {
   #made;
   constructor(columns) {
@@ -19,9 +22,11 @@ export class Roads {
     this.#made = new Array(this.length);
   }
   #make(r) {
-    const { names, kinds, name, kind, first, points } = this.columns;
+    const { names, kinds, name, kind, first, points, highs } = this.columns;
     if (!(r in kind)) return;
-    return [names[name[r]], ...kinds[kind[r]], points.subarray(2 * first[r], 2 * first[r + 1])];
+    const [width, layer, one, raised] = kinds[kind[r]], road = [names[name[r]], width, layer, one, points.subarray(2 * first[r], 2 * first[r + 1])];
+    if (raised) road.push(highs.subarray(first[r], first[r + 1]));
+    return road;
   }
   at(r) {
     return (this.#made[r] ??= this.#make(r));
@@ -58,6 +63,10 @@ class Chunk {
     this.j = id - 4096 * this.i;
     this.refs = refs;
     this.#houses = houses;
+  }
+  // all their numbers in one row.
+  get houses() {
+    return this.#houses;
   }
   // each house is [south, west, width, depth, height, angle] of its middle.
   get blocks() {
@@ -97,10 +106,32 @@ export function chunkMap({ ids, refs, firstRef, houses, firstHouse }) {
 // lots with a house of their own kind. they lie in lists of their own.
 export const lotsOf = ({ hills, eastBay, campus }) => [hills?.homes, eastBay?.lots, campus?.lots].map((lots) => lots ?? []);
 
-// find what lies in each chunk. a chunk also lists a piece of road that only passes through. nobody needs
-// the houses of the district, on an airfield, or with a model of their own.
+// a house that has no row in its chunk stands beside them: on a lot of its own kind, or with a model of its own.
+export function settle(chunks, houses) {
+  for (const house of houses) {
+    const chunk = chunks.get(key(cell(house[0]), cell(house[1])));
+    if (chunk) (chunk.homes ??= []).push(house);
+  }
+}
+
+// whether a house may stand at a place: neither in the district, which has its own, nor on an airfield.
+export function clearOf([north, east, south, west], airports) {
+  const runways = airports.flatMap((site) => site.runways);
+  return (x, z) => {
+    if (Math.max(north - x, east - z, x - south, z - west) <= 5) return false;
+    for (const [, , a, b, c, d] of runways) {
+      const dx = c - a,
+        dz = d - b;
+      const t = Math.max(-0.25, Math.min(1.25, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+      if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < 122 ** 2) return false;
+    }
+    return true;
+  };
+}
+
+// find what lies in each chunk. a chunk also lists a piece of road that only passes through. a house with a
+// model of its own is not in the list.
 export function sortChunks({ roads, buildings, sortedHouses, airports, core, ...rest }, custom) {
-  const [north, east, south, west] = core;
   const chunks = new Map();
   function add(i, j) {
     const id = key(i, j);
@@ -131,26 +162,20 @@ export function sortChunks({ roads, buildings, sortedHouses, airports, core, ...
   } else {
     for (const [r, [, , , , p]] of roads.entries()) street(r, p, 0, p.length);
   }
-  const runways = airports.flatMap((site) => site.runways);
-  function airside(x, z) {
-    for (const [, , a, b, c, d] of runways) {
-      const dx = c - a,
-        dz = d - b;
-      const t = Math.max(-0.25, Math.min(1.25, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
-      if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < 122 ** 2) return true;
-    }
-    return false;
-  }
   for (const lots of lotsOf(rest)) for (const [x, z] of lots) add(cell(x), cell(z));
   if (sortedHouses) {
     // packsurvey already filtered and sorted the houses in chunk order.
     // keep the final buffer intact instead of rebuilding a list per house.
     for (let k = 0; k < sortedHouses.length; k += 6)
       add(cell(sortedHouses[k]), cell(sortedHouses[k + 1])).houses++;
-  } else for (const house of buildings) {
-    const [x, z] = house;
-    if (Math.max(north - x, east - z, x - south, z - west) > 5 && !airside(x, z) && !custom?.(house))
-      add(cell(x), cell(z)).houses.push(...house);
+  } else {
+    const clear = clearOf(core, airports);
+    for (const house of buildings) {
+      const [x, z] = house;
+      if (!clear(x, z)) continue;
+      const { houses } = add(cell(x), cell(z));
+      if (!custom?.(house)) houses.push(...house);
+    }
   }
   const list = [...chunks.values()],
     ids = Int32Array.from(chunks.keys());
@@ -184,6 +209,7 @@ export function joinSurvey(chunks, { roads, airports, core }, { roads: ways, bui
       added.push(square);
     }
   }
+  if (custom) settle(chunks, buildings.filter(custom));
   return added;
 }
 
@@ -216,7 +242,8 @@ export function readSurvey(bytes, { indexed = false } = {}) {
   const name = new Uint32Array(roads),
     kind = new Uint16Array(roads),
     first = new Uint32Array(roads + 1),
-    points = new Float64Array(2 * many);
+    points = new Float64Array(2 * many),
+    highs = new Int16Array(many);
   let south = 0,
     west = 0,
     k = 0;
@@ -233,8 +260,9 @@ export function readSurvey(bytes, { indexed = false } = {}) {
       points[k++] = (z += signed(next.wests())) / 10;
     }
     first[r + 1] = k / 2;
+    for (let n = first[r], high = 0; kinds[kind[r]][3] && n < k / 2; n++) highs[n] = high += signed(next.highs());
   }
-  const columns = { names, kinds, name, kind, first, points };
+  const columns = { names, kinds, name, kind, first, points, highs };
   const sortedHouses = new Float64Array(houses * 6);
   let x = 0, z = 0;
   for (let i = 0; i < sortedHouses.length; i += 6) {

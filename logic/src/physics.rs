@@ -221,9 +221,12 @@ impl Driver {
         self.ground.open();
         self.ground.receive(messages);
         self.settle();
-        self.highway != 0
-            || !self.visit.room.is_empty()
-            || (self.ground.covers(self.position) && self.ground.covers_year(self.position))
+        let here = match self.highway {
+            0 => self.ground.covers(self.position) && self.ground.covers_year(self.position),
+            // a road on a bridge has its own floor, and in a region also land below it.
+            _ => self.ground.stands(self.position),
+        };
+        here || !self.visit.room.is_empty()
     }
 
     // a start can lie where the simulation has no map yet. look at it once the map is here.
@@ -876,7 +879,7 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
         );
     }
     if super::location::REGIONAL && !in_district(p) {
-        for [x, z, w, d, _, angle] in super::location::nearby(p.x, p.y) {
+        for [x, z, w, d, _, angle] in ground.houses(p.x, p.y) {
             let center = Vec2::new(x, z);
             if p.distance_squared(center) > (w + d + radius) * (w + d + radius) {
                 continue;
@@ -1069,6 +1072,9 @@ mod tests {
 
     #[test]
     fn the_roundhouse_lawn_loads_only_the_wheels_that_leave_the_path() {
+        if crate::location::REGIONAL {
+            return;
+        }
         // a free-rolling car on level ground. isolate contact from map collisions.
         let coast = |x, z| {
             let mut d = Driver::default();

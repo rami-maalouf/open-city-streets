@@ -6,6 +6,11 @@
 .road-view :is(.atlas[aria-expanded="true"], .journey) canvas[data-dragging] {
   cursor: grabbing;
 }
+@media (hover: hover) {
+  .road-view .atlas[aria-expanded="true"] .map-footer:hover {
+    background: #19324af5;
+  }
+}
 .road-view .map-tools {
   position: absolute;
   pointer-events: none;

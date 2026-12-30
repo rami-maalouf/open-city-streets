@@ -300,6 +300,7 @@ function mount(world) {
   quickMenu(world, view, {
     ...dialogs,
     online: () => !!online,
+    raceActions: () => races?.onCourse ? races.raceKey : null,
     launch: place.key === "toronto-drive" ? (kind) => launch(kind) : null,
     past: place.key === "toronto-drive" ? { get on() { return roaming; }, toggle: () => roam() } : null,
     dismissPanels() {
@@ -434,7 +435,8 @@ function mount(world) {
       schedule();
       return;
     }
-    regional?.update(driver, dt, hour, flight, place.regional && liveAir(flight, dt, conditions.planes));
+    // the land of a region comes before the aircraft.
+    regional?.update(driver, dt, hour, flight, place.regional && (liveAir?.(flight, dt, conditions.planes) ?? 0));
     if (flight && !place.regional) {
       airfield(flight, dt, hour);
       // nobody else uses the runway while the player stands beside it.
@@ -945,8 +947,8 @@ function mount(world) {
       }
       if (e.code === "KeyR" && !flight) {
         if (map.ariaExpanded === "true") toggleMap();
-        clock.close();
-        races.toggle();
+        e.preventDefault();
+        if (!races.raceKey(e.shiftKey)) races.toggle();
         return;
       }
       if (races.open) {
@@ -1131,7 +1133,7 @@ function mount(world) {
     const asked = (kind) => kind === "region" && !regional ? "" : tell(kind) || "";
     supply = supplyMap({
       pieces: index.pieces, directory, asked, signal,
-      region: place.regionMap ? (i, j) => regional.cell(i, j) : null,
+      region: place.regional || place.regionMap ? (i, j) => regional.cell(i, j) : null,
       other: {
         past: (cell) => import("./past.js").then(({ oldGround }) => oldGround(cell)),
         eras: (cell) => import("./past.js").then(({ oldRoofs }) => oldRoofs(cell)),
@@ -1404,11 +1406,14 @@ function mount(world) {
           land.update(pose ?? { x, z, heading: place.heading, speed: 0 }, 0, clock.update(performance.now()), null, 0);
         },
         prepare: warmup.add,
-        arrive(land, models, airports) {
-          setAircraft(models, airports);
+        where: () => pose && pose.x.toFixed(1) + " " + pose.z.toFixed(1),
+        fly: setAircraft,
+        arrive(land) {
           regional = land;
           drawMap.explorer.extend(land.map);
           renderer.shadowMap.needsUpdate = true;
+          // the simulation may stand still until it has the land.
+          supply();
           schedule();
         },
       }) : torontoAir({

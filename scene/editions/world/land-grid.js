@@ -23,6 +23,9 @@ export const planes = [
   { x: 2.5 * half, y: 0, scale: 4 }, // the open sky
   { x: 2.5 * half, y: half / 2, scale: 4 }, // the open water
 ];
+// one number says how open the sky is above the land, and how high the waves run on the water. water without any wave has
+// this one, because only the ground and the water below a deck lie darker.
+export const still = 90;
 // a tile is drawn in four quarters, so that a finer tile can stand in for one of them.
 // a cell of a quarter is about ten pixels wide on the screen. the pictures hold the finer slopes.
 export const quarter = 16,

@@ -20,6 +20,39 @@ const beside = 7;
 // the kerb turns the corner between two streets with this radius. two pieces whose ways
 // differ less than this, as a cosine, go on from each other and make no corner.
 export const corner = 2.3, straight = 0.9;
+
+// the last two floats of a street row describe the left and right kerbs independently.
+// three bytes fit exactly in a float: the extra width at each end in steps of 5 cm,
+// and the length of the transition in decimetres. the lanes themselves stay put.
+export function taper(from, to, available) {
+  if ((!from && !to) || available <= 0) return 0;
+  const run = Math.max(1, Math.floor(Math.min(available, 20) * 10));
+  const width = (m) => Math.min(255, Math.round(m * 20));
+  return width(from) | (width(to) << 8) | (run << 16);
+}
+const runOf = (code) => (code >> 16) / 10;
+export const reachOf = (code) => Math.max(code & 255, (code >> 8) & 255) / 20;
+// the visible kerb and the simulation trace the same short chords of this curve.
+export function taperCuts(code, length) {
+  const cuts = [];
+  for (let n = 0; n <= 10; n++) {
+    const s = runOf(code) * n / 10;
+    if (code & 255) cuts.push(s);
+    if ((code >> 8) & 255) cuts.push(length - s);
+  }
+  return cuts.sort((a, b) => a - b);
+}
+export function extraWidth(code, along, length) {
+  if (!code) return 0;
+  const run = runOf(code);
+  const share = (distance) => {
+    const t = Math.max(0, Math.min(distance / run, 1));
+    return 1 - t * t * (3 - 2 * t);
+  };
+  return ((code & 255) * share(along) + ((code >> 8) & 255) * share(length - along)) / 20;
+}
+const widest = (row) => row[5] + Math.max(reachOf(row[10]), reachOf(row[11]));
+
 // a tree stands in a hole of its pavement. a square knows the trees whose holes reach into
 // it, in small steps from its corner. nought is no tree.
 const hole = { reach: 1.8, step: 0.125 };
@@ -28,8 +61,9 @@ const joint = 0.12;
 
 // what a piece of road says about itself, besides its lanes, its kind and its deck.
 export const marks = { oneWay: 1, crossingBehind: 2, crossingAhead: 4, highway: 8 };
-// a road crosses over or under another one on a deck of its own.
-export const deckOf = (layer) => (layer > 0 ? 1 : layer < 0 ? 2 : 0);
+// a road crosses over or under another one on a deck of its own. the streets have nought, each level above them an odd number
+// and each one below them an even number.
+export const deckOf = (layer) => (layer > 0 ? 2 * layer - 1 : -2 * layer);
 // the lanes of a highway leave a shoulder at each side.
 export const laneOf = (width, lanes, highway) => (highway ? Math.min(3.6, (width - 0.45) / lanes) : width / lanes);
 
@@ -55,8 +89,9 @@ const legs = (points, i) => [points[i - 1], points[i + 1]].filter(Boolean).map((
 // between two junctions start and end. two roads meet where they share a point, and the
 // widest street that crosses there sets the gap, as it does for scene/build.py. nobody
 // stops on a highway. a part of a longer road brings its number and the metres before it.
-// the kind of a road can change from block to block: kindOf(road, from, to).
-export function roadRows(roads, kindOf = () => 0) {
+// the kind of a road can change from block to block: kindOf(road, from, to). nobody crosses where roads only join, split or
+// take another name, if the caller has no signals there either.
+export function roadRows(roads, kindOf = () => 0, joins = false) {
   const met = new Map(), key = ([x, z]) => pointKey(x, z);
   roads.forEach((road) => road.points.forEach((point, i) => {
     const at = key(point), here = met.get(at);
@@ -68,10 +103,15 @@ export function roadRows(roads, kindOf = () => 0) {
     const [[u, v]] = legs(points, i);
     return legs(other.points, k).some(([a, b]) => Math.abs(u * b - v * a) > 0.5);
   };
+  // everything that leaves this place runs on along the road.
+  const runsOn = (points, i, here) => {
+    const [[u, v]] = legs(points, i), arms = here.flatMap(([other, k]) => legs(other.points, k));
+    return arms.length < 4 && arms.every(([a, b]) => Math.abs(u * b - v * a) < 0.5);
+  };
   function crossed({ name, points }, i) {
     const here = met.get(key(points[i]));
     let width = 0;
-    if (here.length > 1)
+    if (here.length > 1 && !(joins && runsOn(points, i, here)))
       for (const meeting of here)
         if (meeting[0].points !== points && (meeting[0].name !== name || turns(points, i, meeting)))
           width = Math.max(width, meeting[0].width);
@@ -99,8 +139,9 @@ export function roadRows(roads, kindOf = () => 0) {
       const { from } = gaps[n] ?? {}, last = gaps[n - 1]?.to ?? before - 10;
       const ahead = (from >= before + 3.2 && from - last > 9) * marks.crossingAhead;
       const kind = kindOf(road, points[gaps[n - 1]?.i ?? 0], points[gaps[n]?.i ?? points.length - 1]);
+      const extra = road.widen?.(i - 1);
       rows.push([...points[i - 1], ...points[i], at[i - 1], width / 2, number, flags + ahead + 16 * lanes + 256 * kind + 2048 * (road.deck ?? 0),
-        start, from === undefined ? length : from - 4.2, 0, 0]);
+        start, from === undefined ? length : from - 4.2, extra?.[0] ?? 0, extra?.[1] ?? 0]);
     }
   }
   return rows;
@@ -135,7 +176,7 @@ export function touchTracks(rows, mark) {
 export function byCell(rows, beside_ = beside) {
   const cells = new Map();
   for (const row of rows) {
-    const [ax, az, bx, bz, , half] = row, reach = half + beside_;
+    const [ax, az, bx, bz] = row, reach = widest(row) + beside_;
     const last = Math.floor((Math.max(az, bz) + reach) / cellSize);
     for (let i = Math.floor((Math.min(ax, bx) - reach) / cellSize); i <= Math.floor((Math.max(ax, bx) + reach) / cellSize); i++)
       for (let j = Math.floor((Math.min(az, bz) - reach) / cellSize); j <= last; j++) {
@@ -160,9 +201,14 @@ function choose(rows, base, list, from, count, x, z, out, deck) {
     const over = Math.max(0, -along, along - length);
     let aside = (v * dx - u * dz) / length;
     if (over > 0) aside = Math.sqrt(aside * aside + over * over) * (aside < 0 ? -1 : 1);
-    const deep = rows[at + 5] - Math.abs(aside), level = deep < 0 ? 0 : over > 0 ? 1 : 2;
+    const extra = extraWidth(rows[at + (aside > 0 ? 11 : 10)], along, length);
+    // the round cap of the next piece must not paint over the curving pavement.
+    // a lane that crosses it still wins.
+    const deep = rows[at + 5] + extra - Math.abs(aside);
+    const tapered = rows[at + 10] || rows[at + 11];
+    const level = deep < 0 ? (!over && tapered && deep > -beside ? 2 : 0) : over > 0 ? 1 : 3;
     const turns = Math.abs(dx * u1 + dz * v1) < straight * length;
-    if (level > rank || (level === rank && (level === 0 || own === number) && deep > inside)) {
+    if (level > rank || (level === rank && (deep < 0 || own === number) && deep > inside)) {
       if (turns && before) other = Math.max(other, inside);
       rank = level;
       u1 = dx / length;
@@ -205,7 +251,7 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
     for (const [n, row] of sorted.entries()) {
       rows.set(row, base + n * rowWidth);
       const ax = row[0] - left, az = row[1] - top, dx = row[2] - row[0], dz = row[3] - row[1], square = dx * dx + dz * dz;
-      const reach = row[5] + beside + texel * Math.SQRT1_2;
+      const reach = widest(row) + beside + texel * Math.SQRT1_2;
       const z0 = Math.max(0, Math.floor((az + Math.min(0, dz) - reach) / texel));
       const z1 = Math.min(texels - 1, Math.floor((az + Math.max(0, dz) + reach) / texel));
       for (let v = z0; v <= z1; v++) {
@@ -279,12 +325,14 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
 
 export function streetMap() {
   // most pieces near a square own nothing in it. keep the four that own the most.
-  const found = {}, votes = new Uint8Array(24), { texel } = streetSize;
+  const found = {}, votes = new Uint8Array(24), decks = new Set(), { texel } = streetSize;
   const table = cellTable(streetSize, beside, (rows, base, near, from, count, x, z) => {
     votes.fill(0);
+    decks.clear();
+    for (let k = 0; k < count; k++) decks.add(rows[base + (near[from + k] - 1) * rowWidth + 7] >> 11);
     for (let u = 0.5; u < texel; u++)
       for (let v = 0.5; v < texel; v++)
-        for (let deck = 0; deck < 3; deck++) {
+        for (const deck of decks) {
           const { row } = choose(rows, base, near, from, count, x + u, z + v, found, deck);
           if (row >= 0) votes[near.indexOf((row - base) / rowWidth + 1, from) - from]++;
         }
@@ -403,7 +451,6 @@ export const streetCode = `
     if (list.z >> ${nameBits} != 0u) fromTree = world - vec2(square * ${texel}) - (vec2(list.zw >> ${nameBits}) - 1.) * ${hole.step} + ${hole.reach};
     float inside = -1e9, other = -1e9;
     bool before = false;
-    ivec3 row = ivec3(-1);
     for (int i = 0; i < 4; i++) {
       int n = int(list[i] & ${rowLimit}u) - 1;
       if (n < 0) break;
@@ -417,22 +464,29 @@ export const streetCode = `
       float along = dot(from, way), aside = from.y * way.x - from.x * way.y;
       float over = max(0., max(-along, along - size));
       if (over > 0.) aside = length(vec2(aside, over)) * (aside < 0. ? -1. : 1.);
-      float deep = about.y - abs(aside);
-      int level = deep < 0. ? 0 : over > 0. ? 1 : 2, own = int(about.z);
+      vec4 lines = texelFetch(streetRows, at + ivec3(2, 0, 0), 0);
+      int edge = int(aside > 0. ? lines.w : lines.z);
+      float s = clamp(along, 0., size), extra = 0.;
+      if (edge != 0) {
+        vec2 gains = vec2(edge & 255, (edge >> 8) & 255) * .05;
+        vec2 share = 1. - smoothstep(0., float(edge >> 16) * .1, vec2(s, size - s));
+        extra = dot(gains, share);
+      }
+      float deep = about.y + extra - abs(aside);
+      bool tapered = lines.z != 0. || lines.w != 0.;
+      int level = deep < 0. ? (over == 0. && tapered && deep > -${beside}. ? 2 : 0) : over > 0. ? 1 : 3, own = int(about.z);
       bool turns = abs(dot(way, street.way)) < ${straight};
-      if (level > rank || (level == rank && (level == 0 || own == number) && deep > inside)) {
+      if (level > rank || (level == rank && (deep < 0. || own == number) && deep > inside)) {
         if (turns && before) other = max(other, inside);
         before = over == 0.;
         rank = level;
         inside = deep;
         number = own;
-        row = at;
-        street = Street(way, about.x + clamp(along, 0., size), aside, about.y, 0., vec2(0.), own, code & 15, code >> 4 & 15, code >> 8 & 7, 0);
+        street = Street(way, about.x + s, aside, about.y, 0., lines.xy, own, code & 15, code >> 4 & 15, code >> 8 & 7, 0);
       } else if (turns && over == 0.) other = max(other, deep);
     }
     street.kerb = length(max(vec2(inside, other) + ${corner}, 0.)) - max(${corner}, -max(inside, other));
     street.works = int(list.x >> ${nameBits} | list.y >> ${nameBits} << ${workBits});
-    if (row.x >= 0) street.lines = texelFetch(streetRows, row + ivec3(2, 0, 0), 0).xy;
     return street;
   }
 `;

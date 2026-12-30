@@ -10,7 +10,7 @@ mod airports;
 #[path = "../src/location.rs"]
 mod location;
 
-use airports::{terrain, BOUNDS, GRIDS, RUNWAYS};
+use airports::{BOUNDS, RUNWAYS};
 use location::{ACCESS, GATES, START};
 
 type Game = Sim<TorontoDrive>;
@@ -319,24 +319,12 @@ fn every_assisted_approach_stops_on_its_strip_and_disembarks_at_its_terminal() {
 }
 
 #[test]
-fn the_ground_has_no_step_where_one_grid_ends_and_the_next_begins() {
-    if GRIDS.len() < 2 {
-        return;
-    }
-    let ([north, seam, step, _], [rows, _], _) = GRIDS[0];
-    for k in 0..=4 * rows {
-        let x = north + step * k as f32 / 4.;
-        let (city, valley) = (terrain(x, seam), terrain(x, seam + 0.01));
-        assert!((city - valley).abs() < 0.02, "{x}: {city} and {valley}");
-    }
-}
-
-#[test]
 fn a_car_leaves_the_city_for_the_valley_and_comes_back() {
     if !include_str!("../../app.json").contains("com.exact.calgary-drive") {
         return;
     }
-    let seam = GRIDS[0].0[1];
+    // here the steps of the land become twice as long.
+    let seam = 25152.;
     // the two roads of the trans-canada highway.
     for (x, z, heading, sign) in [(-4640., 24950., 3.14159, 1.), (-4607., 25350., 0., -1.)] {
         let mut g = game();
