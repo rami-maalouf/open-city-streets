@@ -25,6 +25,9 @@ far = [
   { style = "tower", high = [48, 400], often = 2 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["lebanon"]
+
 [districts]
 hamra = "Hamra, Jamia, Ras Beirut, Qantari, Snoubra, Sanayeh, Qoreitem, Manara, Ain El Mraisseh, Raoucheh, Jounblat, Ain el Tineh, Batrakieh, Zarif, Dar al Fatwa, Tallet el Khayat, Tallet Drouze"
 achrafieh = "Achrafieh, Nasra, Furn el Hayek, Yesouieh, Mar Mitr, Mar Nkoula, Sioufi, Adlieh (Palais de Justice), Hotel Dieu, Mustashfa El-Roumi, Jeitaoui, Hikmeh, Corniche El-Nahr, Qobayat"

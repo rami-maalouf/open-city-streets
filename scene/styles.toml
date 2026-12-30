@@ -16,6 +16,9 @@ far = [
   { style = "shed", high = [0, 26], wide = [700, 1000000], often = 7 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["canada", "canada", "canada", "toronto"]
+
 [districts]
 cityplace = "CityPlace and Fort York, The Waterfront, Harbourfront-CityPlace, Fort York-Liberty Village"
 bank = "Financial District"

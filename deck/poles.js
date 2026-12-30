@@ -138,6 +138,11 @@ const mast = (colour) => [[4.4, -0.6], (k) => {
   k.trim([[0, 7.5, 0.018], [-2.2, 6.4, 0.018]], colour, 5);
   k.trim([[-2.35, 6.35, 0.03], [-2.35, 5.64, 0.03]], iron, 5);
 }];
+// it carries a flag, see deck/flags.js.
+const flagpole = [[3.6], (k) => {
+  k.post([[0, 0, 0.16], [0, 0.1, 0.16], [0, 0.14, 0.075], [0, 9.2, 0.04]], white);
+  k.ball(0.1, 0, 9.28, gold);
+}];
 const twice = (first, x, y, look) => [first[0], (k) => { first[1](k); k.head(x, y, look); }];
 // each design has the place of its weight and what the workshop has to do. the first one of a kind is the ordinary one.
 const designs = {
@@ -182,6 +187,7 @@ const designs = {
           for (const y of [9.3, 9.75]) k.box(0.3, 0.06, 0.09, 0.22, y, 0, iron);
         }],
         mast: mast(zinc),
+        flag: flagpole,
       },
       signal: { plain: signal, wide: twice(signal, 0, 4.6, amber) },
     };
@@ -228,6 +234,7 @@ const designs = {
           for (const y of [0.72, 1.42, 2.12, 2.82]) k.trim([[0, y, 0.214], [0, y + 0.35, 0.212]], 0xeceae2, 14);
           k.trim([[0, 3.47, 0.18], [0, 3.504, 0.18]], 0x121315, 14);
         }],
+        flag: flagpole,
       },
       signal: { plain: signal, wide: twice(signal, -0.42, 3.95, lit) },
     };
@@ -288,6 +295,7 @@ const designs = {
         }],
         // along the embarcadero.
         mast: mast(0x3b4a43),
+        flag: flagpole,
       },
       signal: {
         plain: [[2.4], (k) => {
@@ -344,6 +352,7 @@ const designs = {
           k.bulb(0, 5.22);
         }],
         mast: mast(zinc),
+        flag: flagpole,
       },
       signal: { plain: signal, wide: twice(signal, 0, 3.7, { body: yellow, board: yellow }) },
     };
@@ -374,6 +383,7 @@ const designs = {
           k.trim([[-0.95, 3.98, 0.02], [-0.95, 4.15, 0.15]], iron, 4);
           k.bulb(-0.95, 4.48);
         }],
+        flag: flagpole,
       },
       signal: { plain: signal, wide: twice(signal, -0.36, 3.2, dark) },
     };
@@ -402,6 +412,7 @@ const designs = {
           k.arm([[0, 6.4, 0.085], [-0.2, 7.3, 0.075], [-0.7, 8.1, 0.065], [-1.5, 8.65, 0.055], [-2.5, 8.86, 0.045]], pearl);
           k.cobra(-2.9, 8.85, pearl, { long: 1, wide: 0.26, high: 0.07 });
         }],
+        flag: flagpole,
       },
       signal: { plain: signal, wide: twice(signal, 0, 3.55, framed) },
     };

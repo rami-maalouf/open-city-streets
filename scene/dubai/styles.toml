@@ -19,6 +19,9 @@ far = [
   { style = "fins", high = [60, 900], often = 4 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["emirates"]
+
 [districts]
 downtown = "Downtown Dubai, Boulevard"
 old = "Old Town"

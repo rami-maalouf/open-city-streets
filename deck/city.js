@@ -29,6 +29,7 @@ import { navigation } from "./navigation.js";
 import { raiseBarriers } from "./barriers.js";
 import { hangWires } from "./wires.js";
 import { raiseSteam } from "./steam.js";
+import { hoistFlags } from "./flags.js";
 import { createProps } from "./props.js";
 import { openGround, streetClearance, surfaceHeight } from "./spatial.js";
 import { hidePicture } from "./hidden-picture.js";
@@ -107,7 +108,7 @@ function mount(world) {
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
   let boat, launch, foot, startWalking, callout;
-  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, barriers, wires, steam, detail, races, props, parking, parked, city, town, laying, nursery;
+  let renderer, picture, rig, drag, frame, timer, lighting, drawMap, bounds, trees, barriers, wires, steam, flags, detail, races, props, parking, parked, city, town, laying, nursery;
   let supply, approachRegion;
   let broken = "",
     lastBroken,
@@ -529,6 +530,7 @@ function mount(world) {
     const flying = props.update(driver, dt, camera);
     wires.follow(camera.position);
     steam?.follow(camera.position);
+    flags.follow(camera.position);
     const ageing = past?.update(driver, hour, dt, damage, flight);
     if (wasMoving && !props.active) renderer.shadowMap.needsUpdate = true;
     wasMoving = Boolean(props.active);
@@ -1151,12 +1153,13 @@ function mount(world) {
     parking = parkCars(scene, life, cars);
     props = createProps(scene, life, renderer);
     wires = hangWires(scene, life, props.broken);
+    flags = hoistFlags(scene, life, props.broken);
     steam = place.steam && raiseSteam(scene, city.ways, life, props.broken);
     // one of everything that a street brings later. the lights, the weather and the shaders
     // are ready for it then.
     const samples = new T.Group();
     samples.visible = false;
-    scene.add(samples.add(props.samples(city.furniture), barriers.sample(), wires.sample(), ...(steam ? [steam.sample()] : [])));
+    scene.add(samples.add(props.samples(city.furniture), barriers.sample(), wires.sample(), flags.sample(), ...(steam ? [steam.sample()] : [])));
     openPast = aerialScenery({
       signal,
       scenery: {

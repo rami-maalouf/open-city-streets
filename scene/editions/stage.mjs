@@ -38,7 +38,8 @@ area = box(*data["bounds"])
 core = box(-1250, -3200, 1100, 1600)
 extent = area.buffer(95, join_style="mitre")
 landmarks = set()
-tables = SOURCE / "geography"
+tables, town = SOURCE / "geography", "${city}"
+checkout = Path(${JSON.stringify(repo)})
 
 
 def parts(`,

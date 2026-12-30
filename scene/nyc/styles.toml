@@ -20,6 +20,9 @@ far = [
   { style = "glass", high = [60, 700], often = 5 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["usa", "usa", "usa", "newyork"]
+
 [districts]
 kitchen = "Hell's Kitchen, Clinton, Chelsea, Hudson Yards, Columbus Circle"
 lofts = "Garment District, NoMad, Koreatown, Midtown South"
@@ -71,6 +74,11 @@ bike = 0.3
 [lamps]
 # the streets with lamps of their own, see deck/poles.js.
 crook = ["5th Avenue", "Madison Avenue", "Broadway"]
+
+[steam]
+# a striped pipe leads it away over the heads of the people, so many metres apart on these avenues.
+streets = ["6th Avenue", "7th Avenue", "8th Avenue", "Lexington Avenue", "3rd Avenue", "Madison Avenue", "Broadway"]
+every = 380
 
 [streets]
 shops = { wide = ["corner", "parlour", "corner", "stall"], narrow = ["booth", "booth", "stairs", "booth"], door = "stairs", hang = ["awning", 0.45], names = "shops" }

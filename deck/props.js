@@ -129,6 +129,13 @@ export const furniture = [
 ];
 // the height of a pavement, or of the ground in a park.
 export const floor = (park) => (park ? 0.03 : 0.145);
+// the poles of one cell that have this look, for what they carry: the numbers of their rows.
+export function polesLike({ props }, look) {
+  const kind = furniture.indexOf("lamp"), number = polesOf(place.key).number("lamp", look), rows = [];
+  for (let i = 0; i < (props?.count ?? 0); i++) if (props.kind[i] === kind && props.look[i] === number) rows.push(i);
+  return rows;
+}
+
 // draw the furniture of the streets around the player. one mesh holds all things of a design, so
 // a full corner costs no more draws than an empty one. in each frame it takes those that the
 // camera can see, and what stands close by from every side, because the mirrors look back.

@@ -19,6 +19,9 @@ far = [
   { style = "blue", high = [45, 300], often = 3 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["canada", "canada", "alberta"]
+
 [districts]
 core = "Downtown Commercial Core, Eau Claire, Downtown West End, Downtown East Village"
 china = "Chinatown"

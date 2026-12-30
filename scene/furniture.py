@@ -27,7 +27,7 @@ HERE = Path(__file__).parent
 # our name for each list. a list that a city does not have is no fault.
 LISTS = {
     "bench": "bench", "bin": "bin", "hydrant": "hydrant", "bikerack": "rack", "postbox": "postbox", "newsbox": "newsbox",
-    "planter": "planter", "meter": "meter", "shelter": "shelter", "bikeshare": "bikes",
+    "planter": "planter", "meter": "meter", "shelter": "shelter", "bikeshare": "bikes", "flagpole": "flag",
 }  # fmt: skip
 # the lines that stand in the way, and what each is made of when nobody says it.
 LINES = {"fence": None, "wall": "stone", "retaining_wall": "concrete", "city_wall": "stone", "hedge": "hedge", "guard_rail": "guard"}

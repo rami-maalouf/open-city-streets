@@ -18,6 +18,9 @@ far = [
   { style = "glass", high = [50, 400], often = 4 },
 ]
 
+# what the flagpoles of the city carry, see deck/flags.js.
+flags = ["usa", "usa", "california"]
+
 [districts]
 china = "Chinatown"
 north = "North Beach, Telegraph Hill, Russian Hill, Nob Hill"

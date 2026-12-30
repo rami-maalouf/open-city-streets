@@ -7,8 +7,7 @@ import { light } from "./air.js";
 import { cellDistance, cellOf } from "./cells.js";
 import { place } from "./location.js";
 import { mobile } from "./mobile.js";
-import { polesOf } from "./poles.js";
-import { furniture } from "./props.js";
+import { polesLike } from "./props.js";
 import { dice } from "./street-map.js";
 import { cities, coversOn } from "./street-surface.js";
 import { canvasMap } from "./surfaces.js";
@@ -83,7 +82,6 @@ export const steaming = ({ roads }, i, j, city = cities[place.key]) => roads(i, 
   .map(({ x, z, roll }) => [x, 0, z, 0.75 + (dice(roll, 6) % 100) / 200]);
 
 export function raiseSteam(parent, ways, life, broken, texture = canvasMap) {
-  const poles = polesOf(place.key), kind = furniture.indexOf("lamp"), look = poles.number("lamp", "stack");
   const covers = new Map(), pipes = new Map(), eye = { x: Infinity, z: 0 };
   const mesh = new T.Mesh(plume(), new T.ShaderMaterial({
     name: "steam", transparent: true, depthWrite: false, vertexShader, fragmentShader,
@@ -94,8 +92,7 @@ export function raiseSteam(parent, ways, life, broken, texture = canvasMap) {
   parent.add(mesh);
   life.use({
     add(cell) {
-      const { props } = cell, list = [];
-      for (let i = 0; i < (props?.count ?? 0); i++) if (props.kind[i] === kind && props.look[i] === look) list.push([props.id[i], props.x[i], props.z[i]]);
+      const list = polesLike(cell, "stack").map((i) => [cell.props.id[i], cell.props.x[i], cell.props.z[i]]);
       if (!list.length) return;
       pipes.set(cell, list);
       eye.x = Infinity;
