@@ -80,7 +80,9 @@ def export(roads):
             # match the staged terrain at the portals. interpolating the raw dem
             # under an elevated road would reintroduce shoreline cliffs.
             if golden:
-                return interpolate(GOLD, x) + (0.56 if lane == 1 else -0.52) * max(
+                # the northbound deck begins eight metres further on, where the road before it is lower.
+                south = 0.55 * max(0, (x + 1640) / 72) if lane == 1 else 0
+                return interpolate(GOLD, x) - south + (0.56 if lane == 1 else -0.52) * max(
                     0, min(1, (-x - 4130) / 120)
                 )
             y = interpolate(BAY, -z)

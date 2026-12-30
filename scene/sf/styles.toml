@@ -62,6 +62,17 @@ open = ["OPEN", "Open Daily", "營業中 | OPEN", "OPEN"]
 numbers = ["915", "1240", "2358", "604"]
 hours = ["MON - THU  9 - 6", "FRI - SAT  9 - 8", "SUNDAY  11 - 5", "營業時間 | HOURS"]
 
+# how many of ten shops put this on the pavement in front of them. tables stand only at cafes and
+# bakeries, crates at those who sell fruit, and pots at florists. see scene/street_set.py.
+[pavement]
+tables = 6
+crates = 9
+pots = 10
+board = 1.4
+planter = 1
+newsbox = 0.5
+bike = 0.3
+
 [streets]
 shops = { wide = ["parlour", "corner", "parlour", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.35], names = "shops" }
 china = { wide = ["stall", "corner", "corner", "stall"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.4], names = "china" }

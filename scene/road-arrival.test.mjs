@@ -195,7 +195,8 @@ function audit(data, { parking = [] }) {
   }
 }
 
-test("toronto district arrivals match the exported lane and collision geometry", () => audit(toronto, planted));
+// it looks at every street of the city, and a busy computer needs longer for that than a test usually may take.
+test("toronto district arrivals match the exported lane and collision geometry", () => audit(toronto, planted), 30000);
 
 const builds =
   process.env.DRIVE_BUILDS ||

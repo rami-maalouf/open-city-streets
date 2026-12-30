@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 import { tierNames } from "./rival-drivers.js";
 
 function sightseeing(...ids) {
@@ -236,10 +237,36 @@ export const entries = place.entries ?? [
     success: "Walkers delivered",
     points: sightseeing("hto", "harbourfront", "berczy"),
   },
+  {
+    id: "bay",
+    name: "Back to 1903",
+    district: "Bay Street",
+    type: "time",
+    limit: 75,
+    dropoff: "Old City Hall",
+    success: "Back in the present",
+    brief:
+      "One kilometre per hour is one year. Pass both photographs at the speed of their year, not slower and not faster, then stop at Old City Hall. A crash throws you back to today.",
+    // the way north crosses front street, where the map has no turn for it.
+    way: {
+      name: "Bay Street",
+      points: [
+        [-300.5, -1086.5], [-349.8, -1071.73], [-361.86, -1072.66], [-408.27, -1058.88], [-512.08, -1027.61], [-525.46, -1023.25],
+        [-544.36, -1017.67], [-575.54, -1006.29], [-585.54, -999.83], [-593.2, -997.66], [-602.03, -995.25], [-636.15, -984.69],
+        [-682.59, -968.02], [-727.76, -954.46], [-745.7, -948.85], [-874.05, -909.16], [-891.57, -903.89], [-984.43, -876.03],
+        [-1031.96, -862.04], [-1155.6, -824.98], [-1199, -811.7],
+      ],
+    },
+    // where the photographers stood, and what they saw. deck/past.js has the pictures.
+    photos: [
+      { year: 1903, at: [-625.1, -987.7] },
+      { year: 1904, at: [-691.7, -966.3] },
+    ],
+  },
 ];
 
-// the places that an event passes in order.
-export const eventStops = ({ points, laps }) => (laps === 2 ? [...points, ...points.slice(1)] : points);
+// the places that an event passes in order. a way of its own needs no search.
+export const eventStops = ({ points, laps, way }) => (way ? way.points : laps === 2 ? [...points, ...points.slice(1)] : points);
 
 // routeOf(entry) gives the way of an event, see deck/course-file.js.
 export function cityEvents(routeOf, catalog = entries) {
@@ -257,6 +284,8 @@ export function cityEvents(routeOf, catalog = entries) {
       route.gates.push(...stops);
       route.gates.sort((a, b) => a - b);
     }
+    const photos = entry.photos?.map((photo) => ({ ...photo, along: route.closest(photo.at).along }));
+    if (photos) route.gates = [...photos.map(({ along }) => along), route.length];
     if (entry.dropoff) stops.push(route.length);
     const [x, z] = route.at(0);
     return {
@@ -265,6 +294,7 @@ export function cityEvents(routeOf, catalog = entries) {
       laps,
       route,
       stops,
+      ...(photos && { photos }),
       grid: { x, z, heading: route.heading(0) },
     };
   });
@@ -277,6 +307,7 @@ export const disciplines = {
   shuttle: "Pickup run",
   speed: "Speed run",
   drift: "Drift run",
+  time: "Time run",
 };
 export const eventColor = ({ type, unlock }) =>
   unlock
@@ -288,38 +319,44 @@ export const eventColor = ({ type, unlock }) =>
         : "#ffb975";
 const key = place.key + "/v1/city-events";
 const tierRank = (tier) => tierNames.indexOf(tier) + 1;
+const validResult = value => value && [1, 2, 3].includes(value.stars) && Number.isSafeInteger(value.ticks) && value.ticks > 0;
 
-export function career(events, storage) {
+// more stars win, then a harder rival tier, then a faster time within that tier.
+function improves(old, result) {
+  if (!validResult(old)) return true;
+  if (result.stars !== old.stars) return result.stars > old.stars;
+  const rank = tierRank(result.tier), prior = tierRank(old.tier);
+  return rank === prior ? result.ticks < old.ticks : rank > prior;
+}
+
+function mergeCareer(previous, guest) {
+  const records = { ...previous };
+  for (const [id, result] of Object.entries(guest)) {
+    if (improves(records[id], result)) records[id] = result;
+  }
+  return records;
+}
+
+export function career(events, storage = progress) {
   const results = new Map();
   try {
-    storage ??= globalThis.localStorage;
     const records = JSON.parse(storage.getItem(key));
     for (const { id } of events) {
       const value = records?.[id];
-      if (value && [1, 2, 3].includes(value.stars) && Number.isSafeInteger(value.ticks) && value.ticks > 0)
-        results.set(id, value);
+      if (validResult(value)) results.set(id, value);
     }
   } catch {
     /* no persistent storage */
   }
   const stars = () => Array.from(results.values()).reduce((sum, r) => sum + r.stars, 0);
   const locked = (c) => stars() < (c.unlock || 0);
-  // more stars win, then a harder rival tier, then a faster time within that tier.
   function save({ course, stars, elapsed, tier }) {
     const old = results.get(course.id);
-    const rank = tierRank(tier),
-      oldRank = tierRank(old?.tier);
-    if (
-      !stars ||
-      !elapsed ||
-      (old &&
-        (old.stars > stars ||
-          (old.stars === stars && (oldRank > rank || (oldRank === rank && old.ticks <= elapsed)))))
-    )
-      return 0;
-    results.set(course.id, { stars, ticks: elapsed, ...(tier ? { tier } : {}) });
+    const result = { stars, ticks: elapsed, ...(tier ? { tier } : {}) };
+    if (!validResult(result) || !improves(old, result)) return 0;
+    results.set(course.id, result);
     try {
-      storage.setItem(key, JSON.stringify(Object.fromEntries(results)));
+      storage.setItem(key, JSON.stringify(Object.fromEntries(results)), mergeCareer);
     } catch {
       /* session progress still works */
     }
@@ -339,9 +376,21 @@ function rating(run, place) {
       return +(slide >= course.target) + +(slide >= 4) + +(slide >= 6);
     case "fragile":
       return cargo > 94 ? 3 : cargo >= 65 ? 2 : 1;
+    case "time":
+      return run.found.length < course.photos.length ? +(run.found.length > 0) : run.crashed ? 2 : 3;
     default:
       return elapsed < course.limit * 60 * 0.7 ? 3 : elapsed < course.limit * 60 * 0.85 ? 2 : 1;
   }
+}
+
+// a photograph answers a car that passes it in its own year. metres along the way before and after the
+// place of the photographer, to the side of it, and years to both sides of the right one.
+const reach = { before: 22, after: 44, aside: 14, years: 5 };
+export function photoAt({ photos = [], route }, { x, z, year }) {
+  const near = photos.length && year ? route.closest([x, z]) : { d: Infinity };
+  if (near.d > reach.aside) return null;
+  return photos.find(({ along, year: taken }) =>
+    near.along > along - reach.before && near.along < along + reach.after && Math.abs(year - taken) < reach.years) ?? null;
 }
 
 // the browser clock also advances while the stopped car has no new pose to publish.
@@ -358,6 +407,9 @@ export function eventRun(course, tier) {
     slide: 0,
     speed: 0,
     cargo: 100,
+    // the years of the photographs that the driver has found.
+    found: [],
+    crashed: false,
     stop: false,
     stars: 0,
     reason: "",
@@ -377,7 +429,7 @@ export function eventRun(course, tier) {
   function result(place) {
     if (!run.reason) {
       run.stars = rating(run, place);
-      if (!run.stars) run.reason = course.type === "speed" ? "Speed target missed" : "Drift target missed";
+      if (!run.stars) run.reason = { speed: "Speed target missed", time: "No photograph found" }[course.type] ?? "Drift target missed";
     }
   }
   function update(pose, now) {
@@ -401,6 +453,11 @@ export function eventRun(course, tier) {
     if (course.type === "fragile" && pose.impact > impact + 0.11) {
       run.cargo = Math.max(0, run.cargo - Math.ceil(55 * (pose.impact - impact)));
       if (!run.cargo) return finish("Cargo damaged");
+    }
+    if (course.type === "time") {
+      const photo = photoAt(course, pose);
+      if (photo && !run.found.includes(photo.year)) run.found.push(photo.year);
+      run.crashed ||= pose.impact > 0.3;
     }
     impact = pose.impact;
     if (course.type === "drift" && previous && pose.slip > 0.32 && speed > 4 && pose.impact < 0.08) {

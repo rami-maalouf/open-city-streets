@@ -1,13 +1,16 @@
 import * as T from "./three.js";
 
+// all of this comes in short steps, see pace.js.
+
 // the brick courses run across the hill, keeping their scale around each bend.
-function pavers(random) {
+function* pavers(random) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
-  const c = canvas.getContext("2d");
+  const c = canvas.getContext("2d", { willReadFrequently: true });
   c.fillStyle = "#75574b";
   c.fillRect(0, 0, 512, 512);
   for (let row = 0; row < 32; row++) {
+    yield;
     for (let col = 0; col < 16; col++) {
       const x = 32 * col - (row % 2) * 16,
         y = 16 * row;
@@ -26,6 +29,7 @@ function pavers(random) {
   }
   const pixels = c.getImageData(0, 0, 512, 512);
   for (let p = 0; p < pixels.data.length; p += 4) {
+    if (p % 65536 === 0) yield;
     const noise = (random() - 0.5) * 27;
     for (let i = p; i < p + 3; i++) pixels.data[i] += noise;
   }
@@ -38,7 +42,7 @@ function pavers(random) {
 }
 
 // small clusters of four-petalled florets sit above broad, veined leaves.
-function hydrangeas(random) {
+function* hydrangeas(random) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 512;
@@ -50,10 +54,11 @@ function hydrangeas(random) {
     c.ellipse(x, y, w, h, angle, 0, tau);
     c.fill();
   }
-  [null, null, 340, 324, 236, 43, 350, 277].forEach((hue, tile) => {
+  for (const [tile, hue] of [null, null, 340, 324, 236, 43, 350, 277].entries()) {
     c.setTransform(1, 0, 0, 1, (tile % 4) * 256 + 128, (tile >> 2) * 256 + 128);
     oval(0, 0, 104, 104, 0, "#1b3515");
     for (let i = 0; i < 900; i++) {
+      if (i % 50 === 0) yield;
       const a = random() * tau,
         r = 108 * Math.sqrt(1 - i / 900);
       const x = Math.cos(a) * r,
@@ -65,8 +70,9 @@ function hydrangeas(random) {
       oval(x, y, 9, 4.5, turn, `hsl(${green} 44% ${value}%)`);
       oval(x, y, 8, 0.68, turn, "#aec96288");
     }
-    if (hue === null) return;
+    if (hue === null) continue;
     for (let i = 0; i < 16; i++) {
+      yield;
       const angle = i * 2.4,
         r = Math.sqrt(15 - i) * 23;
       const x = r * Math.cos(angle),
@@ -88,7 +94,7 @@ function hydrangeas(random) {
         oval(u, v, 1.25, 1.25, 0, "#fde7a2");
       }
     }
-  });
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   return map;
@@ -140,16 +146,16 @@ function batch(group, name, map, alphaTest = 0) {
   };
 }
 
-export function lombard({ road, height }) {
+export function* lombard({ road, height }) {
   const group = new T.Group();
   group.name = "Lombard Street";
   if (!road) return group;
   const [, width, , , p] = road;
   let seed = 1922;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const brick = batch(group, "Red brick", pavers(random));
+  const brick = batch(group, "Red brick", yield* pavers(random));
   const beds = batch(group, "Garden walls", null);
-  const plants = batch(group, "Hydrangeas", hydrangeas(random), 0.36);
+  const plants = batch(group, "Hydrangeas", yield* hydrangeas(random), 0.36);
 
   // soften the survey vertices into turns without moving either cross street.
   const pins = [];
@@ -203,7 +209,7 @@ export function lombard({ road, height }) {
   }
   // average the heading over the length of a car in each direction so the
   // inner kerbs do not fold back on themselves at the tightest turns.
-  const rows = center.map((point, i) => {
+  const rowAt = (point, i) => {
     // end the brickwork at the cross-street shoulders. extending it into
     // hyde or leavenworth overlaps the asphalt at the same elevation.
     const station = along(point.x, point.z);
@@ -248,7 +254,11 @@ export function lombard({ road, height }) {
         return base;
       }),
     };
-  });
+  }, rows = [];
+  for (const [i, point] of center.entries()) {
+    if (i % 20 === 0) yield;
+    rows.push(rowAt(point, i));
+  }
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1],
       b = rows[i];
@@ -268,6 +278,7 @@ export function lombard({ road, height }) {
     return beds.point(x, height(x, z) - depth, z, 0x393828, 1);
   }
   let prior;
+  yield;
   for (let i = 0; i <= 90; i++) {
     const t = 5.45 + ((length - 10.9) * i) / 90;
     const row = soil(t, -10.2, 0.36);
@@ -312,6 +323,7 @@ export function lombard({ road, height }) {
     }
   }
   for (let s = 5.8; s < length - 5.4; s += 0.97) {
+    yield;
     for (let q = -10; q < 10; q += 1.01) {
       const t = s + random() * 0.43,
         d = q + random() * 0.53;
@@ -331,8 +343,6 @@ export function lombard({ road, height }) {
       plant(x, z, size, border ? 0.66 + random() * 0.18 : 0.85 + random() * 0.49, tile);
     }
   }
-  brick.finish();
-  beds.finish();
-  plants.finish();
+  for (const part of [brick, beds, plants]) yield part.finish();
   return group;
 }

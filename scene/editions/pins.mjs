@@ -7,10 +7,10 @@ if (!root) throw Error("usage: bun scene/editions/pins.mjs /path/to/target/web-d
 const file = (name) => join(resolve(root), "deck", name);
 const { roadIndex } = await import(file("roads.js"));
 const { driveArrival } = await import(file("arrival.js"));
-const data = JSON.parse(
-  new TextDecoder().decode(Bun.gunzipSync(await Bun.file(file("world.json.gz")).bytes())),
-);
-Object.assign(data, await Bun.file(file("region-profile.json")).json());
+const { readSurvey, Roads } = await import(file("region-survey.js"));
+const { columns, buildings, rest } = readSurvey(Bun.gunzipSync(await Bun.file(file("region.bin")).bytes()));
+const about = Object.fromEntries(rest.map(([name, text]) => [name, JSON.parse(text)]));
+const data = { ...about, roads: new Roads(columns), buildings };
 const index = roadIndex(data, () => 0);
 for (const [name, x, z] of data.places) {
   const road = index.nearest(x, z);
@@ -18,7 +18,7 @@ for (const [name, x, z] of data.places) {
   const car = driveArrival(data, index, road);
   assert.notEqual(car, road, name + " fell back to the original point");
   assert.ok(car.distance <= 90, name + " too far from destination");
-  const [, , , oneWay, points] = data.roads[car.r];
+  const [, , , oneWay, points] = data.roads.at(car.r);
   const dx = Math.sin(car.heading),
     dz = -Math.cos(car.heading);
   const k = car.k;

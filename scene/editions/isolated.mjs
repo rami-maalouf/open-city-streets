@@ -26,7 +26,7 @@ for (const [port, name] of builds) {
   for (const file of [
     "street-lights.js",
     "lamp-layout.js",
-    "world.json.gz",
+    "region.bin",
     "world.webp",
     "world.bin",
     "region-profile.json",
@@ -40,7 +40,7 @@ for (const [port, name] of builds) {
     "district.json",
     "footways.json",
     "location.js",
-    ...(regional ? ["world.json.gz", "world.webp", "world.bin"] : []),
+    ...(regional ? ["region.bin", "world.webp", "world.bin"] : []),
   ]) {
     const item = assets.find((entry) => entry.name === "deck/" + file);
     assert.ok(item?.bytes, name + " missing " + file);

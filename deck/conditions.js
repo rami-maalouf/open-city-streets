@@ -159,7 +159,7 @@ export function cityConditions(view, { schedule, signal }) {
   }
   function air() {
     airButton.setAttribute("aria-pressed", String(planes));
-    notify(planes ? "Fly to connect" : "Simulated");
+    notify(!planes ? "Simulated" : place.regional ? "Fly to connect" : "Connecting");
     schedule();
   }
   for (const b of buttons)

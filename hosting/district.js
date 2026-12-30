@@ -66,6 +66,12 @@ export class DriveDistrict extends DurableObject {
     return this.budget.available(Date.now(), usage);
   }
 
+  // how long people heard each other, across all hosts and without their names.
+  voice(heardMs) {
+    this.budget ??= new DriveBudget(this.ctx.storage.sql);
+    return this.budget.voice(Date.now(), heardMs);
+  }
+
   // the separate presence instance sees temporary ids and paint only.
   // a reservation covers the short gap before the first population report.
   reserve(id) {

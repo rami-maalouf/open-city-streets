@@ -33,7 +33,7 @@ function nearby(data, index, place, blocksOnly = false) {
           id = r + ":" + k;
         if (seen.has(id)) continue;
         seen.add(id);
-        const [name, width, layer, one, p] = data.roads[r];
+        const [name, width, layer, one, p] = data.roads.at(r);
         if (width < 3 || layer < 0) continue;
         const x = p[k],
           z = p[k + 1],
@@ -184,7 +184,7 @@ export function pinArrival(data, index, point) {
   const road = index.nearest(point.x, point.z);
   if (!road || !Number.isFinite(road.distance) || road.distance > 120) return null;
   const { r, k } = road;
-  const [name, width, layer, one, p] = data.roads[r];
+  const [name, width, layer, one, p] = data.roads.at(r);
   const vx = p[k + 2] - p[k],
     vz = p[k + 3] - p[k + 1];
   const length = Math.hypot(vx, vz);

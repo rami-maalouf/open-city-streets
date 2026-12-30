@@ -1,46 +1,41 @@
 import { place } from "./location.js";
 import { activityAt } from "./activity-profile.js";
 import { createRoadLife } from "./road-life.js";
-import { createTerrain, terrainHeight as height } from "./terrain.js";
+import { addHeights, createTerrain, terrainHeight as height } from "./terrain.js";
 import { createLand } from "./land.js";
 import { roadIndex, createRoads } from "./roads.js";
 import { createAirports } from "./airports.js";
 import { createTransitLines } from "./transit-lines.js";
 import { createMapLayer } from "./map-layer.js";
+import { beside } from "./beside.js";
+import { chartPictures } from "./chart-pictures.js";
+import { createStrips } from "./strips.js";
 import { driveArrival, pinArrival } from "./arrival.js";
 import { createAtlas } from "./atlas.js";
 import { journey } from "./drive-controls.js";
 import { createStreetLights } from "./street-lights.js";
 import { createAerialLights } from "./aerial-lights.js";
 import { flightSurvey } from "./lamp-layout.js";
+import { Roads } from "./region-survey.js";
 import { sunlight } from "./time.js";
+import { say } from "./words.js";
 
-async function get(name, signal) {
-  const response = await fetch(new URL(name, import.meta.url), { signal });
-  if (!response.ok) throw Error("Missing regional asset " + name);
-  return response;
-}
+// how far ahead the country beyond the city has to be there: for a car or a plane, and around the end of a trip.
+const reach = 14000, around = 4000;
 
-async function survey(signal) {
-  const bytes = await (await get("world.json.gz", signal)).blob();
-  const magic = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
-  const json =
-    magic[0] === 31 && magic[1] === 139
-      ? new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip")))
-      : new Response(bytes);
-  return json.json();
-}
-
-export async function loadWorld(signal) {
-  const [data, profile] = await Promise.all([
-    survey(signal),
-    get("region-profile.json", signal).then((r) => r.json()),
-  ]);
-  Object.assign(data, profile);
-  place.activityAt = activityAt;
+// pace cuts the work into steps between the pictures of the running game, see pace.js.
+export async function loadWorld(signal, pace) {
+  // a worker reads the roads and the houses, and the game goes on meanwhile.
+  const { columns, chunks, rest } = await beside("region-worker.js", new URL("region.bin", import.meta.url).href, signal);
+  // the roads of the city come first. those of the country beyond it follow, one strip after the other.
+  const roads = new Roads(columns), data = { roads, own: roads.length };
+  for (const [name, text] of rest) {
+    await pace.rest();
+    data[name] = JSON.parse(text);
+  }
   let index = 0;
   const airports = data.airports.map((site, i) => {
-    site.gate = profile.gates[i];
+    site.gate = data.gates[i];
     site.first = index;
     index += site.runways.length;
     return {
@@ -59,29 +54,51 @@ export async function loadWorld(signal) {
   });
   const runways = airports.flatMap((site) => site.runways);
   async function mount(context) {
-    const { scene, city, view, signal, focus, schedule, reset, available } = context;
-    const roads = roadIndex(data, height);
-    // the water of the land also fills the harbours of the city.
-    if (place.land && city.has("lake")) city.surface("lake").visible = false;
+    const { scene, renderer, send, city, view, signal, focus, schedule, reset, available } = context;
+    await pace.rest();
+    const roads = roadIndex(data, height, chunks);
     const streets = scene.getObjectByName("city");
+    const ground = { scene, renderer, profile: data, pace };
+    // everybody who has to know that more of the country is here.
+    const heard = [];
+    const strips = createStrips(data.strips, signal, (n, strip, edges) => {
+      addHeights(n, strip.heights);
+      const squares = roads.join(strip);
+      Object.assign(data.roadside, strip.roadside);
+      heard.forEach((tell) => tell(squares, strip, edges));
+    });
+    // the nearest road to a place, as soon as the country around it is here.
+    const surely = (find) => (p, ...rest) => {
+      const [x, z] = typeof p === "number" ? [p, rest[0]] : [p.x, p.z], edges = [z - around, z + around];
+      return strips.over(...edges) ? find(p, ...rest) : strips.ready(...edges).then(() => find(p, ...rest), () => null);
+    };
     const terrain = place.land
       ? await createLand({
           ...place.land,
-          scene,
-          renderer: context.renderer,
-          profile,
+          ...ground,
+          known: strips.over,
           streets: roads.within,
           runways: runways.map(({ points: [a, b], width }) => [...a, ...b, width]),
         })
-      : await createTerrain(scene, profile);
-    const highways = await place.highways?.({ scene, data, height, roads, signal });
+      : await createTerrain({ ...ground, send });
+    await pace.rest();
+    // a saved drive may go on far out in the country.
+    const { pose: saved } = context.read();
+    if (saved) await strips.ready(saved.z - around, saved.z + around);
+    const highways = await place.highways?.({ scene, data, height, roads, trees: context.trees, signal, pace });
     roads.highways = highways;
-    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees });
+    await pace.rest();
+    const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, maps: context.maps, schedule, trees: context.trees, pace });
     roads.neighborhoods = neighborhoods;
+    await pace.rest();
     const landscape = createRoads(scene, data, height, roads, context.maps);
-    const streetLights = createStreetLights({ scene, data, roads, height, asphalt: landscape.asphalt });
+    await pace.rest();
+    const streetLights = createStreetLights({ scene, data, roads, height });
     const aerial = createAerialLights(scene, (register) => flightSurvey(data, roads, height, register));
     const travel = (mode, ...args) => {
+      const [, z] = args;
+      if (["drive", "walk", "cruise"].includes(mode) && !strips.over(z - around, z + around))
+        return strips.ready(z - around, z + around).then(() => travel(mode, ...args), () => {});
       reset();
       if (mode === "cruise") {
         const [x, z, bearing] = args;
@@ -95,8 +112,10 @@ export async function loadWorld(signal) {
       focus();
       schedule();
     };
-    const drawBase = createMapLayer(data, roads, terrain.image);
-    const pickRoad = (p) => (roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p));
+    let atlas;
+    const pictures = chartPictures(data.pictures, signal, () => atlas?.paint());
+    const drawBase = createMapLayer(data, roads, pictures);
+    const pickRoad = surely((p) => (roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p)));
     const options = {
       drawBase,
       pickRoad,
@@ -104,28 +123,46 @@ export async function loadWorld(signal) {
       data,
       height,
       travel,
-      nearest: roads.nearest,
+      nearest: surely(roads.nearest),
+      // the roads from one place to another, and how much of the country is here.
+      along: (a, b) => strips.ready(Math.min(a.z, b.z) - around, Math.max(a.z, b.z) + around),
+      known: () => strips.count,
       cityKey: place.key,
       arrival: (p) => highways?.arrival?.(p) ?? driveArrival(data, roads, p),
-      image: terrain.image,
       onRoute: landscape.onRoute,
     };
+    await pace.rest();
     const life = createRoadLife({ ...options, roads });
+    await pace.rest();
     const fields = createAirports(options);
-    const atlas = createAtlas(options);
-    const transit = createTransitLines({
+    atlas = createAtlas(options);
+    await pace.rest();
+    const transit = await pace.walk(createTransitLines({
       ...options,
       available: () => !view.classList.contains("event-map") && available(),
-    });
+    }));
     const boarding = terminal(options);
-    const inset = miniMap(view, data, terrain.image, roads);
+    const inset = miniMap(view, data, pictures, roads);
+    heard.push(
+      (squares) => aerial.join((register) => flightSurvey(data, roads, height, register, squares)),
+      (squares, strip, edges) => landscape.renew(...edges),
+      (squares, strip) => highways?.join?.(strip),
+      life.renew,
+      streetLights.renew,
+      drawBase.renew,
+      () => atlas.paint(),
+    );
     const outside = (p) => p && !p.room && roads.gap(p.x, p.z) >= 0;
     const credit = view.querySelector('a[href*="openstreetmap"]');
     credit.href = new URL("map-sources.txt", import.meta.url).href;
     credit.textContent = "© OpenStreetMap contributors · Imagery & sources";
+    // the water of the land also fills the harbours of the city.
+    if (place.land && city.has("lake")) city.surface("lake").visible = false;
     return {
       runways,
       outside,
+      // true while something around the player is still on its way.
+      busy: () => [landscape, highways, neighborhoods, fields].some((part) => part?.busy?.()),
       toggle: atlas.toggle,
       map: { drawBase, pickRoad, bounds: data.bounds, places: data.places, route: atlas.route },
       clearRoute: atlas.clear,
@@ -133,13 +170,14 @@ export async function loadWorld(signal) {
       position: roads.position,
       update(pose, dt, hour, flight, liveCount) {
         const p = flight || pose;
+        strips.over(p.z - reach, p.z + reach);
         const away = Boolean(flight || outside(pose));
         if (view.dataset.regional !== String(away)) view.dataset.regional = String(away);
         life(pose, dt, hour, flight, activityAt(hour));
         context.conditions.observe(p, data.places);
         fields(pose, dt, hour, flight, liveCount);
         if (!pose.room) {
-          landscape.update(p, flight, context.conditions.kind);
+          landscape.update(p, flight);
           highways?.update?.(p, flight, context.conditions.kind, hour);
           neighborhoods?.update(p, flight, hour);
         }
@@ -212,18 +250,17 @@ function terminal({ view, signal, data, travel }) {
       }
     }
     if (button.hidden === !!label) button.hidden = !label;
-    if (label && button.textContent !== "J  " + label) button.textContent = "J  " + label;
+    if (label) say(button, "J  " + label);
   };
 }
 function runwayCode(data, index) {
   return data.airports.find((s) => index >= s.first && index < s.first + s.runways.length)?.id;
 }
 
-function miniMap(view, data, image, roads) {
+function miniMap(view, data, pictures, roads) {
   const canvas = view.querySelector(".atlas canvas"),
     label = view.querySelector(".atlas .street");
-  const c = canvas.getContext("2d"),
-    [n, e, s, w] = data.imageBounds;
+  const c = canvas.getContext("2d");
   let clock = 1;
   return (p, air, dt) => {
     clock += dt;
@@ -241,7 +278,9 @@ function miniMap(view, data, image, roads) {
     c.setTransform(2, 0, 0, 2, 0, 0);
     c.fillStyle = "#112335";
     c.fillRect(0, 0, width, height);
-    c.drawImage(image, x(w), y(n), (w - e) * scale, (s - n) * scale);
+    const half = width / 2 / scale;
+    for (const { image, bounds: [n, e, s, w] } of pictures(p.z - half, p.z + half))
+      c.drawImage(image, x(w), y(n), (w - e) * scale, (s - n) * scale);
     c.fillStyle = "#0b1b2db3";
     c.fillRect(0, 0, width, height);
     c.strokeStyle = "#a8c3d2";
@@ -256,7 +295,7 @@ function miniMap(view, data, image, roads) {
           if (!refs) continue;
           for (let l = 0; l < refs.length; l += 2) {
             const k = refs[l + 1],
-              line = data.roads[refs[l]][4];
+              line = data.roads.at(refs[l])[4];
             c.moveTo(x(line[k + 1]), y(line[k]));
             c.lineTo(x(line[k + 3]), y(line[k + 2]));
           }
@@ -289,10 +328,7 @@ function miniMap(view, data, image, roads) {
     c.lineWidth = 1.3;
     c.strokeStyle = "#123";
     c.stroke();
-    const text = air
-      ? runwayCode(data, p.runway) + " · " + Math.max(0, Math.round(p.y - heightAt(p))) + " m AGL"
-      : p.street;
-    if (label.textContent !== text) label.textContent = text;
+    say(label, air ? runwayCode(data, p.runway) + " · " + Math.max(0, Math.round(p.y - heightAt(p))) + " m AGL" : p.street);
   };
 }
 const heightAt = (p) => height(p.x, p.z);

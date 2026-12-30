@@ -226,6 +226,8 @@ const trackLook = ({ slab, cable }, here) => `
       plain = max(plain, steel);
     }`;
 
+const centreLine = ({ singleYellow }) => `stripe(${singleYellow ? "street.aside" : "abs(street.aside) - .11"}, .105, px.y)`;
+
 export function roadLook(city) {
   const { old, grit, polish, cracks, sand, kinds = {}, dash, quiet, bars, rails, yellow, yellowEdge, gutter, tracks } = city;
   const has = (name) => Object.values(kinds).includes(name);
@@ -274,7 +276,7 @@ export function roadLook(city) {
 
     // fine cracks open where a section is old and tired.
     float tired = smoothstep(.42, .7, years.g + .3 * (age - .5)) * (1. - fresh);
-    float crack = wear.r * tired * ${num(cracks)};
+    float crack = wear.r * tired * ${num(cracks)} * (highway ? .5 : 1.);
     colour *= 1. - .8 * crack;
     colour *= 1. - .5 * joint;
 
@@ -293,7 +295,16 @@ export function roadLook(city) {
     // dust and grit gather where no wheel passes, and dirt in the corner of the kerb.
     float dust = (1. - smoothstep(.1, ${num(sand ?? 1.3)}, street.kerb)) * step(-3., street.kerb);
     colour = mix(colour, ${sand ? "vec3(.33, .245, .155)" : "vec3(.135, .125, .108)"}, dust * (.25 + ${sand ? ".9" : ".4"} * years.g) * ${sand ? "(.4 + wear.b)" : "(1. - .7 * pale)"});
-    colour *= 1. - .45 * (1. - smoothstep(.0, .12, street.kerb)) * step(-1., street.kerb);
+    if (!highway) colour *= 1. - .45 * (1. - smoothstep(.0, .12, street.kerb)) * step(-1., street.kerb);
+    // a tyre on the shoulder of a highway runs over grooves, and the driver wakes up.
+    else {
+      float groove = cover(.15 - abs(abs(street.aside) - paved - .42), .3, px.y) * open;
+      if (groove > 0.) {
+        float phase = street.along / .3, dip = stripes(street.along, .3, .17, px.x);
+        colour *= 1. - .3 * groove * dip;
+        lean += street.way * vec2(1., -1.) * groove * near * .16 * sin(phase * 6.2832);
+      }
+    }
 
     ${tracks ? trackLook(tracks, "street.kerb > 0.") : ""}
 
@@ -311,7 +322,7 @@ export function roadLook(city) {
     if (street.kerb > 0. && street.wide > 1.) {
       if (open > 0. && (highway || street.wide > ${num(quiet / 2)})) {
         bool both = (street.marks & 1) == 0;
-        if (both) line = stripe(abs(street.aside) - .11, .105, px.y) * open;
+        if (both) line = ${centreLine(city)} * open;
         ${yellowEdge ? `line = max(line, stripe(street.kerb - .4, .12, px.y) * open);` : ""}
         // a highway has a line at each edge, and the left one is yellow.
         float side = highway ? stripe(abs(street.aside) - paved, .14, px.y) * open : 0.;
@@ -336,6 +347,9 @@ export function roadLook(city) {
           line = max(line, stripe(past + 2.77, .46, px.x) * cover(min(held - from, street.wide - held) - .17, 9., px.y));
       }
     }
+    #ifdef PAST
+    line *= smoothstep(1924., 1938., yearNow);
+    #endif
     if (line > 0.) {
       float hold = .78 + .5 * (years.b - .5) - .3 * bands - .5 * crack + .3 * (flakes - 1.) * near - .35 * smoothstep(.45, .9, wear.g);
       line *= (.12 + .88 * smoothstep(.18, .62, hold)) * (1. - plain);
@@ -396,6 +410,9 @@ export function walkLook(city) {
     vec2 px = pixelOn(street.way, gx, gy), grid = square ? at : vec2(street.along, out_ - ${num(kerb.wide + strip)});
     float near = 1. - smoothstep(.05, .16, max(length(gx), length(gy))), fine = max(px.x, px.y);
     vec3 wear = scan(WEAR, at / 5.3), years = scan(WEAR, at.yx / 37.);
+    // from the air one would see this picture repeat. there a wider and turned one takes its place.
+    float high = smoothstep(.1, .4, fine);
+    if (high > 0.) years = mix(years, scan(WEAR, mat2(.94, -.34, .34, .94) * at / 331., gx / 331., gy / 331.), high);
     vec3 grain = near > 0. ? scan(CONCRETE, at / 1.9, gx / 1.9, gy / 1.9) : vec3(.5);
 
     vec2 gap = ${large ? `laid(grid, ${vec(size)}, ${num(flags.shift ?? 0)})` : `herringbone(grid, ${num(flags.herringbone)})`};
@@ -496,7 +513,8 @@ export function walkLook(city) {
 
 // a mirror on a car shows the lines, the crossings and the edge of the road, and nothing
 // finer. the numbers are those of the road itself.
-export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, kerb }) {
+export function mirrorLook(city) {
+  const { old, dash, quiet, bars, yellow, yellowEdge, flags, kerb } = city;
   return `
   ${lineCode}
   vec3 streetTone(vec2 at, int deck) {
@@ -510,7 +528,7 @@ export function mirrorLook({ old, dash, quiet, bars, yellow, yellowEdge, flags, 
     float open = cover(min(street.along - street.lines.x, street.lines.y - street.along), 1e3, px.x);
     float line = 0., middle = 0.;
     if (highway || street.wide > ${num(quiet / 2)}) {
-      if (both) middle = stripe(away - .11, .105, px.y);
+      if (both) middle = ${centreLine(city)};
       ${yellowEdge ? "middle = max(middle, stripe(street.kerb - .4, .12, px.y));" : ""}
       float edge = away + (street.lanes % 2 == 0 ? 0. : .5 * laneWide), off = abs(fract(edge / laneWide + .5) - .5) * laneWide;
       if (away < paved - .6 && !(both && away < laneWide * .5))

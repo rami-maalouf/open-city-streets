@@ -21,6 +21,20 @@ const starts = eastBay
     ]
   : ["Filbert Street", "Hyde Street", "Pacific Heights", "Potrero Hill", "Painted Ladies", "Lombard Street"];
 const touchStarts = eastBay ? ["Oakland", "Fox Theater", "Lake Merritt", "UC Berkeley"] : ["Hyde Street"];
+// the starts of the drives, and the brick bends of the crooked street.
+const world = JSON.parse(
+  new TextDecoder().decode(Bun.gunzipSync(await Bun.file(join(import.meta.dir, "region/world.json.gz")).bytes())),
+);
+function survey(descent) {
+  const { driveStarts, roads } = world;
+  if (!descent) return { driveStarts };
+  const start = driveStarts["Lombard Street"].slice(0, 2);
+  const [, width, , , line] = roads.find(
+    ([name, , , one, p]) =>
+      name === "Lombard Street" && one && p.length > 40 && Math.hypot(start[0] - p[0], start[1] - p[1]) < 35,
+  );
+  return { driveStarts, bends: { start, line, width } };
+}
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--disable-background-timer-throttling", "--disable-renderer-backgrounding"],
 });
@@ -112,26 +126,7 @@ async function drive(mobile) {
   await page.goto(base);
   await page.locator(".events").waitFor({ timeout: 90000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
-  const { driveStarts, bends } = await page.evaluate(async (descent) => {
-    const res = await fetch("./deck/world.json.gz");
-    const bytes = await res.blob();
-    const magic = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
-    const stream =
-      magic[0] === 31 && magic[1] === 139
-        ? bytes.stream().pipeThrough(new DecompressionStream("gzip"))
-        : bytes.stream();
-    const { driveStarts, roads } = await new Response(stream).json();
-    if (!descent) return { driveStarts };
-    const start = driveStarts["Lombard Street"].slice(0, 2);
-    const [, width, , , line] = roads.find(
-      ([name, , , one, p]) =>
-        name === "Lombard Street" &&
-        one &&
-        p.length > 40 &&
-        Math.hypot(start[0] - p[0], start[1] - p[1]) < 35,
-    );
-    return { driveStarts, bends: { start, line, width } };
-  }, descent);
+  const { driveStarts, bends } = survey(descent);
   if (!mobile) {
     await world.focus();
     await page.keyboard.press("h");

@@ -77,12 +77,14 @@ export function cloudPattern(renderer) {
 // the form and the light of a cloud at one place of the layer. h is the height in it from
 // nought to one, and level the one of the pattern.
 export const cloudForm = `
-  // bumps are volumes: two slices of the pattern for each height. one slice for all heights
-  // would hang down from the edge of a cloud like a curtain.
-  float bumpsAt(highp vec2 p, highp float high, float size, float level) {
-    highp float z = high / size, i = floor(z);
+  // bumps are volumes: a place lies between two slices of the pattern. level slices would hang
+  // down from the edge of a cloud like a curtain, so these lean, each size in its own way.
+  const highp mat3 largeLean = mat3(.8, -.6, 0., .36, .48, -.8, .48, .64, .6);
+  const highp mat3 smallLean = mat3(.6, 0., .8, .48, .8, -.36, -.64, .6, .48);
+  float bumpsAt(highp vec3 p, float size, float level) {
+    highp float z = p.z / size, i = floor(z);
     float f = z - i;
-    vec2 s = textureLod(cloudShape, p / (size * 22.) + i * ${slice}, level).gb;
+    vec2 s = textureLod(cloudShape, p.xy / (size * 22.) + i * ${slice}, level).gb;
     return mix(s.x, s.y, f * f * (3. - 2. * f));
   }
   // flat below, round above, and thin where it frays.
@@ -90,7 +92,11 @@ export const cloudForm = `
     return textureLod(cloudShape, p / 9600., level).r + gathered - .5 * h * h - .2 * (1. - smoothstep(0., .1, h));
   }
   float cloudThick(float body, highp vec2 p, highp float high, float level) {
-    return clamp((body - .16 * (1. - bumpsAt(p, high, 190., level)) - .1 * (1. - bumpsAt(p.yx, high, 62., level + 1.))) * 7., 0., 1.);
+    highp vec3 at = vec3(p, high);
+    // the large bumps push the small ones about, and where the field is low no crumbs stay.
+    float large = bumpsAt(at * largeLean, 210., level + 1.);
+    float small = bumpsAt(at * smallLean + 45. * large, 66., level + 1.);
+    return clamp((1.35 * body - .06 - .17 * (1. - large) - .085 * (1. - small)) * 7., 0., 1.);
   }
   // light goes on through a thin cloud, and a thick one sends it back.
   float cloudAhead(float facing) { return .16 + 1.5 * pow(max(0., facing), 9.) + .3 * pow(max(0., facing), 2.); }
@@ -134,7 +140,7 @@ export const cloudsAlong = `
     end = min(end, start + 5200.);
     // long steps look for a cloud. where one begins, the last of them is walked again in short
     // ones, so that its edge is sharp and calm.
-    highp float wide = (end - start) / 8., small = wide / 7., t = start + wide * jitter;
+    highp float wide = (end - start) / 8., small = wide / 7., last = wide, t = start + wide * jitter;
     bool close = false;
     int misses = 0;
     float level = max(log2(start / 16000.), 0.), facing = dot(ray, sun);
@@ -151,13 +157,16 @@ export const cloudsAlong = `
       float body = cloudBody(p, h, level, gathered);
       if (body <= 0.) {
         if (close && ++misses > 3) close = false;
-        t += close ? small : wide;
+        // the field rises slowly, so a low value says that the next cloud is far away. with
+        // steps of one length the grain would hit a thin edge here and miss it beside.
+        last = close ? small : clamp(-1200. * body, small, wide);
+        t += last;
         continue;
       }
       if (!close) {
         close = true;
         misses = 0;
-        t = max(t - wide, start) + small * jitter;
+        t = max(t - last, start) + small * jitter;
         continue;
       }
       float thick = cloudThick(body, p, high, level);

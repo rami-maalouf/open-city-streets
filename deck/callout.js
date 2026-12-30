@@ -4,6 +4,7 @@ import * as T from "./three.js";
 import { chassis } from "./vehicle-data.js";
 import { canvasMap } from "./surfaces.js";
 import { towService } from "./tow-service.js";
+import { say } from "./words.js";
 
 const arrow = '<path d="M12 20V5m-6 6 6-6 6 6"/>';
 const triangle = '<path d="M12 4 21 19.5H3Z"/><path d="M12 10v4.5m0 2.4v.1"/>';
@@ -113,7 +114,7 @@ export function createCallout({ view, scene, cars, transit, walkers, sound, focu
     if (chip.hidden !== !wanted) chip.hidden = !wanted;
     if (!wanted) return;
     const lines = words(call, player);
-    for (const [i, line] of lines.entries()) if (text.children[i].textContent !== line) text.children[i].textContent = line;
+    for (const [i, line] of lines.entries()) say(text.children[i], line);
     if (button.hidden !== !!call.sent) button.hidden = !!call.sent;
     const figure = call.state === "clear" ? tick : !call.sent && call.away > 60 ? arrow : triangle;
     if (drawn !== figure) sign.innerHTML = icon((drawn = figure));

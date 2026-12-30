@@ -2,7 +2,7 @@
 
 The visual target is Lightning McQueen and the four tuners from the highway sequence with Mack in the first film. The eyes follow the windshield, the mouth is part of the front bodywork, and the tuners cast coloured light onto the road. A similar make and paint job alone misses the character.
 
-None of these fan models are shipped in the game or committed to the repository.
+Sixteen derived fan models are now shipped as optional character packs in `deck/characters/`. The original source archives are not committed. The garage preserves each model's baked finish and downloads a pack only after the player selects it.
 
 ## Free listings checked on December 22, 2026
 

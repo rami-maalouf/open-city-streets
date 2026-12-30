@@ -11,18 +11,21 @@ const description = document.querySelector("#description");
 const opening = { title: heading.innerHTML, text: description.textContent };
 const stops = [...document.querySelectorAll(".destinations a")];
 // keep the artwork on direct links, in dialogs and when scripting is off.
-const grid = document.querySelector(".destinations");
+const pictures = document.querySelectorAll(".destinations, .track");
 if (location.hash === "#next" || !window.IntersectionObserver) {
-  grid.classList.add("illustrated");
+  for (const picture of pictures) picture.classList.add("illustrated");
 } else {
-  const artwork = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    grid.classList.add("illustrated");
-    artwork.disconnect();
+  const artwork = new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+      if (!isIntersecting) continue;
+      target.classList.add("illustrated");
+      artwork.unobserve(target);
+    }
   }, { rootMargin: "0px 0px 480px" });
+  const observe = () => { for (const picture of pictures) artwork.observe(picture); };
   // the shorter static tour would otherwise fetch every card on first paint.
-  if (scrollY) artwork.observe(grid);
-  else window.addEventListener("scroll", () => artwork.observe(grid), { once: true });
+  if (scrollY) observe();
+  else window.addEventListener("scroll", observe, { once: true });
 }
 
 const cities = [

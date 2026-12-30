@@ -36,7 +36,8 @@ try {
     }
     const garage = page.locator(".garage");
     await garage.waitFor();
-    assert.equal(await garage.locator("[data-page]:visible, [data-character]:visible").count(), 0);
+    assert.equal(await garage.locator("[data-page]:visible").count(), 2);
+    assert.equal(await garage.locator("[data-character]:visible").count(), 0);
     assert.ok(await garage.locator('[data-car="sedan"][aria-pressed="true"]').isVisible());
     assert.ok(await garage.locator('[data-paint="#2852db"][aria-pressed="true"]').isVisible());
     assert.equal(await garage.locator(".drive").textContent(), "Drive");

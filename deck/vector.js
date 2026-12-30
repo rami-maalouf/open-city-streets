@@ -75,7 +75,7 @@ function simpleWheels(source, wheels, radius) {
   return distant.get(source).clone();
 }
 
-export function motor(source, tag, lettering) {
+export function motor(source, tag, lettering, fixedLivery = false) {
   const body = source.getObjectByName("Chassis").clone();
   const { radius, plate } = body.userData;
   const paintPanel = body.getObjectByName("Paint");
@@ -83,8 +83,8 @@ export function motor(source, tag, lettering) {
   paint.envMapIntensity = 1.45;
   const driver = body.getObjectByName("Driver");
   const rear = body.getObjectByName("Brakelight");
-  const lights = (rear.material = rear.material.clone());
-  lights.color.setHex(0x720602);
+  const lights = rear ? (rear.material = rear.material.clone()) : new T.MeshStandardMaterial();
+  lights.color.setHex(fixedLivery ? 0xffffff : 0x720602);
   lights.emissive.setHex(0xff0a01);
   const glass = body.getObjectByName("Glass")?.material;
   if (glass && body.getObjectByName("Headlight")) {
@@ -129,7 +129,9 @@ export function motor(source, tag, lettering) {
           rubber.roughnessMap = rubber.map;
           rubber.roughness = 1;
         }
-        rubber.color.setRGB(1.46, 1.46, 1.46);
+        // the procedural tyres carry their black in vertex colours.
+        const black = mesh.geometry.attributes.color ? 1 : 0.032;
+        rubber.color.setScalar(1.46 * black);
       }
       if (mesh.material.name === "Lettering") mesh.material = lettering.side[pivot.position.x > 0 ? 1 : 0];
       hub.add(mesh);
@@ -141,7 +143,7 @@ export function motor(source, tag, lettering) {
   });
   const tyres = simpleWheels(source, wheels, radius);
   tyres.visible = false;
-  const near = [...wheels, body.getObjectByName("Cockpit"), driver, lettering && ink].filter(Boolean);
+  const near = [...wheels, body.getObjectByName("Cockpit"), !fixedLivery && driver, lettering && ink].filter(Boolean);
   function distance(metres) {
     const far = metres > (tyres.visible ? 44 : 52);
     if (tyres.visible === far) return;

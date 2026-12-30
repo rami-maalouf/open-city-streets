@@ -197,6 +197,8 @@ def build():
 if __name__ == "__main__":
     if "bpy" in sys.modules:
         build()
+    elif "--characters" in sys.argv and not CHARACTERS:
+        subprocess.run(["bun", str(HERE / "film-cars.mjs")], check=True)
     else:
         blender = (
             os.environ.get("BLENDER")

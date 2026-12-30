@@ -80,6 +80,17 @@ open = ["OPEN", "Open Daily", "WELCOME", "OPEN"]
 numbers = ["214", "502", "1026", "388"]
 hours = ["MON - WED  10 - 6", "THU - FRI  10 - 9", "SATURDAY  10 - 6", "SUNDAY  12 - 5"]
 
+# how many of ten shops put this on the pavement in front of them. tables stand only at cafes and
+# bakeries, crates at those who sell fruit, and pots at florists. see scene/street_set.py.
+[pavement]
+tables = 5
+crates = 9
+pots = 10
+board = 1.4
+planter = 0.7
+newsbox = 0.4
+bike = 0.3
+
 [streets]
 # what stands at the foot of a wall. wide units take two bays, a narrow one takes the bay that is left.
 shops = { wide = ["parlour", "corner", "parlour", "corner"], narrow = ["booth", "stairs", "booth", "booth"], door = "stairs", hang = ["awning", 0.3], names = "shops" }

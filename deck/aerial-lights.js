@@ -114,7 +114,10 @@ export function createAerialLights(parent, survey, range = 28000, held = nowhere
       j = Math.floor(z / span);
     const key = i * 4096 + j;
     if (!tiles.has(key)) tiles.set(key, { x: (i + 0.5) * span, z: (j + 0.5) * span, cells: [] });
-    tiles.get(key).cells.push(cell);
+    const tile = tiles.get(key);
+    tile.cells.push(cell);
+    if (tile.mesh) release(tile);
+    else tile.mesh = undefined;
   }
   function release(tile) {
     tile.mesh.removeFromParent();
@@ -134,6 +137,12 @@ export function createAerialLights(parent, survey, range = 28000, held = nowhere
     pending.sort((a, b) => b.distance - a.distance);
   }
   return {
+    // more of the country has arrived. before the first flight nothing is registered yet.
+    join(more) {
+      if (!tiles) return;
+      more(register);
+      cx = Infinity;
+    },
     update(pose, dark) {
       group.visible = !!pose && dark > 0;
       if (!group.visible) return;

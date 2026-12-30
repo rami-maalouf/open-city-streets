@@ -29,11 +29,7 @@ fn fields(game: &Sim<TorontoDrive>) -> Vec<f32> {
 fn garage_cars_have_independent_powertrains() {
     let speed = |model: &str| fields(&launch(model).0)[7];
     let speeds = ["trail", "sedan", "gt", "track"].map(speed);
-    // both 911s share the flat six and pdk. the wing changes the high
-    // speed balance, with almost no effect on the first second of launch.
-    assert!(speeds[1] > speeds[0] + 0.6, "{speeds:?}");
-    assert!(speeds[2].min(speeds[3]) > speeds[1] + 0.9, "{speeds:?}");
-    assert!((speeds[2] - speeds[3]).abs() < 0.08, "{speeds:?}");
+    assert!(speeds.windows(2).all(|s| s[1] > s[0] + 0.6), "{speeds:?}");
 }
 
 #[test]

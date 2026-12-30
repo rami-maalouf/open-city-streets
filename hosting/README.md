@@ -23,13 +23,15 @@ The separate `the-6ix-www` Worker redirects HTTP and HTTPS requests from `www.pl
 
 ## Access
 
-The landing page, trailer, multiplayer preview and privacy notice are public. [Play now](https://playthe6ix.com/play/) offers Google and a one-time email code on the same screen. Either method signs in or creates a verified driver account. Returning players with an active session go straight to the choice of **Play solo** or **Play online**. The [account page](https://playthe6ix.com/account/) offers the same choice and a sign-out link.
+The landing page, trailer, multiplayer preview and privacy notice are public. [Play now](https://playthe6ix.com/play/) lets anyone choose **Play solo**. **Play online** and **Sign in to save progress** prompt guests to verify a driver account with Google or a one-time email code. The [account page](https://playthe6ix.com/account/) offers the same choice and a sign-out link.
 
-Solo play runs without a public drive connection. The hosted game still needs internet access to sign in and fetch assets. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
+Solo play runs without a public drive connection. The hosted game still needs internet access to load the city. In **Play online**, everyone shares one Toronto. Drive or walk toward another player to meet them. Open **nearby** to see who's around you and how many people are online across the city. Traffic, collisions, races and flight stay local. The multiplayer preview uses illustrations. The trailer shows gameplay.
 
-When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices on this browser.
+When stopped, open **Garage** or press **V** to pick a car and paint. Nearby players see your car and paint, including when the car is parked. The first new driver starts with a red Porsche 911 GT3 Touring. The game suggests a less common finish for newcomers without a saved colour. Friends can choose matching colours. The garage remembers choices for each signed-in driver on this browser.
 
-Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the verified session before serving either game page. A ten-minute signed cookie tied to that session speeds up asset requests. The Worker rechecks the session when the cookie expires.
+Map links use `/play/?start=` with one of `flight`, `yonge`, `union` or `drift`. Both sign-in methods preserve the selected start. The mode links append `online=0` or `online=1`. The Worker checks the session on every launch. Guests can open `online=0` and get a twelve-hour cookie for solo assets. A verified driver gets a ten-minute asset cookie. Neither cookie authorizes a multiplayer socket or a driver profile.
+
+Guest results, unlocks, garage choices and personal bests live in memory. **Sign in to save progress** in the pause menu keeps the game open during sign-in. The game checks `/api/driver`, merges progress into the verified driver’s local records, then reloads the selected start. A failed save leaves the guest session open. The first signed-in driver to read older shared records in a browser retains them. Browser saves do not sync between devices.
 
 ## Shared accounts and city activity
 
@@ -59,21 +61,34 @@ Only the named [RacingAccounts](racing-account.js) service binding can exchange 
 
 [Exact Racing](https://race.opencitystreets.com/) has its own Worker. A browser can hold a guest cookie, a racing session or both. The server chooses the visible identity when admitting a player. Guests have a separate name format. A claimed username always comes from the shared profile. Local guest runs stay separate until the driver imports them. Each driver number has its own private [save store](race/saves.js), limited to 5,000 results or 512 MiB. Recordings over 8 MiB stay local.
 
-The [matchmaker](race/join.js) groups public grids by circuit and car class. Invitations go directly to a room. Each [room](race/room.js) simulates two to four cars at 60 Hz using the same Rust WebAssembly module as the clients. The only driving messages accepted are controls. The room sends full field snapshots roughly 20 times per second. A driver can reclaim their seat for 15 seconds after a disconnect. A deliberate exit retires that car. The race ends 90 seconds after the winner crosses the line or after 20 minutes. Each rematch receives a new race ID.
+The [matchmaker](race/join.js) sends all public drivers to one open grid. The first driver sets the circuit and car. When the race starts or a new driver finds it full, the queue opens a fresh grid. Private hosts and invitations bypass the queue. Each [room](race/room.js) simulates up to 20 cars in private races and four in public races at 60 Hz using the same Rust WebAssembly module as the clients. The host can reorder human and AI drivers before a private race. The starting order maps positions to driver slots so that moving a car preserves its controls and host privileges. It reads the road of its circuit from the published game, and the list of circuits comes from there too, so a new circuit needs no change here. The only driving messages accepted are controls. The room sends full field snapshots roughly 20 times per second. After a disconnect, drivers can reclaim their seats for two minutes in a private race or 15 seconds in a public race. Occupied private lobbies and results stay open. An empty private room keeps its setup for ten minutes after the last seat is released. After expiry, anyone with the invite can explicitly start a fresh private room with that code. Renewal never replaces an existing room. A deliberate exit retires that car. The race ends 90 seconds after the winner crosses the line or after 20 minutes. Each rematch receives a new race ID.
 
 [Phone controllers](race/wheel.js) work for guests and signed-in drivers. The race screen opens a two-minute invitation. The phone can redeem a single-use QR link or enter the six digits and wait for the driver to confirm the matching number. The Worker passes only the WebSocket handshake headers to the relay. Each relay links one phone to one screen, discards its grant when connected and closes both sockets on disconnect or timeout. The phone sends controls and receives race telemetry. Account data, saves and multiplayer admission stay on the race screen.
 
-Set `EXACT_RACING` to the racing checkout if it is not beside this one. Use `bun run build` in that checkout first. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
+Clone [Exact Racing](https://github.com/rami-maalouf/exact-racing) and [build it](https://github.com/rami-maalouf/exact-racing#run-the-game-locally) with `bun run build` first. Set `EXACT_RACING` to that checkout if it is not beside this one. In this directory, `bun run race:dev` starts the paired Workers on loopback. It creates isolated local storage and simulated mail, with no production secrets. Keep it running while testing.
 
 | Where | Command | Check |
 | --- | --- | --- |
 | hosting | `bun race/verify.mjs` | Matchmaking, admission, contact, reconnects and retirement |
+| hosting | `bun race/check-voice.mjs` | Starts its own local workers and media relay. Two Chromium guests test voice, listening without permission, mute, reports and reconnects. Use `FULL=1` to drive through results and a rematch. Run separately from `race:dev`. |
 | exact-racing | `bun run test:controls http://127.0.0.1:8795/` | Gamepads, touch steering, motion permissions, menus and connection changes |
 | exact-racing | `DUEL=1 bun run test:phone` | Scan a rendered QR, test manual pairing, drive and join a private two-driver race with a phone and an Xbox controller |
 | exact-racing | `bun run test:accounts` | Sign-in, username, file transfer, revocation and recovery in a fresh browser |
 | exact-racing | `MEMBER=1 bun run test:multiplayer` | Full race, account backup, rematch and two replays through real browser controls |
 
 For a release, first pass [the security gate](security-ci.md), apply the account migration, and publish the account service including its named entrypoint. Leave its existing secrets in place. Build with `bun run release` in Exact Racing. Run `bun race/stage.mjs --release` and `bun run wrangler deploy --config race/wrangler.jsonc --dry-run` here to verify that the packaged client and server match. Test the staged pair with `bun race/dev.mjs --staged`. Publish with `bun run deploy:race`. The race deployment uses four SQLite Durable Object classes, one service binding and the custom domain. It uses no copy of the sign-in keys.
+
+### Racing activity
+
+The racing Worker has no database. Its [counter](race/activity.js) accepts only known steps, events, modes and circuits and passes them to the account Worker through the `RacingAccounts` service binding. Apply migration `0012_play_activity.sql` and publish the account Worker before the race Worker. With an older account Worker, the racing site works and counts nothing. [Play time and races](#play-time-and-races) describes the totals.
+
+### Racing voice
+
+Everyone who opts in to the same public or private room can speak at any distance. The [room](race/voice.js) chooses all other connected microphones, up to 19 per driver, and excludes muted pairs in both directions. Neither browser coordinates nor grid positions affect the conversation. Voice signaling uses the race socket. The relay carries audio separately from driving inputs and replay data.
+
+Apply migration `0011_race_voice_reports.sql` to the account database and publish the account Worker before the race Worker. The existing `RacingAccounts` service binding uses the [city relay credentials](#nearby-voice) and shares its usage limit. No relay credentials go into the racing deployment. Without the credentials, rooms still work with voice hidden.
+
+Racing has separate moderation because guests can join. Only someone who received a driver's audio track can report that driver. The `race_voice_reports` table stores two race voice identifiers and a timestamp. Three different reporters in seven days pause racing voice. Starting voice clears reports older than 90 days. Clearing guest cookies changes a guest's identifier.
 
 ## Multiplayer launch notifications
 
@@ -107,7 +122,26 @@ bun run world-report
 
 Selections require a same-site homepage referrer. A direct game link, hidden referrer or returning player can produce a launch without a recorded selection. Compare the counts as separate activities. Use `world-report` for distinct players per city and verified signups since city tracking began. Players can visit multiple cities.
 
-The [hourly counters](migrations/0007_city_analytics.sql) start when the Workers are deployed. They use the country Cloudflare reports for each request (`XX` if unknown). They store no driver ID, IP, raw URL or cookie. The [collection code](analytics.js) skips prefetches, known verified bots and requests carrying DNT or Global Privacy Control. Navigation counts depend on browser fetch metadata. These totals can differ from browser beacons or account records. A counter write failure never blocks play.
+The [hourly counters](migrations/0007_city_analytics.sql) start when the Workers are deployed. They use the country Cloudflare reports for each request (`XX` if unknown). They store no driver ID, IP, raw URL or cookie. The [collection code](analytics.js) skips prefetches, headless Chrome, known verified bots and requests carrying DNT or Global Privacy Control. Navigation counts depend on browser fetch metadata. These totals can differ from browser beacons or account records. A counter write failure never blocks play.
+
+### Play time and races
+
+The games also count where people come from, how long they play and what becomes of their races, for guests and signed-in players. The [play report](play-report.mjs) covers every city and racing. It takes the same hours and `--local` option as the city report.
+
+```sh
+bun run play-report 24
+```
+
+| Count | What qualifies |
+| --- | --- |
+| Visits | Successful top-level browser navigations to a city or to racing, by country and referral source. A city counts people from outside our sites, whether they use its own address or a link such as `opencitystreets.com/dubai`. The report adds the two selections above as `our sites`. Racing counts every page load, and its `our sites` include the return from a sign-in. A link that hides its address counts as `direct`. |
+| Starts | The game finished loading. In racing, this is the first moment when a race could begin. A reload counts again. |
+| 1 to 60 minutes | The game was visible for 1, 2, 5, 10, 20, 30 or 60 minutes since it loaded. A hidden tab adds nothing. The report derives a lower limit for the hours played from these steps. |
+| Races | The green light with a person driving, then a finish, a retirement or a restart, by circuit and type of race. The report shows a race with none of these as left. The `first` event marks the first race after a page load. |
+
+The pages send fixed words to `POST /api/activity`, from [play-time.js](play-time.js) in the cities and from [activity.js](https://github.com/rami-maalouf/exact-racing/blob/main/deck/activity.js) in racing. The Worker reads its own cookies to tell guests from signed-in players and adds one to an [hourly total](migrations/0012_play_activity.sql). The rules for country, stored data, privacy signals and write failures are the same as for the counters above. Automated browsers send nothing, and a page load in headless Chrome is not a visit, so checks do not change the numbers. `ACTIVITY` limits each site to 60 messages per minute per IP at each Cloudflare location.
+
+Run `bun hosting/check-activity.mjs` and `bun hosting/check-activity.mjs --webkit` from the game root to check what a city page sends. The hosting tests cover the counts and the report.
 
 ## City waitlist
 
@@ -121,7 +155,7 @@ Toronto’s static preview cannot save submissions. To test Toronto’s form end
 
 ## Historical signup records
 
-The previous solo form is retired. The Worker no longer accepts `/signup` requests or guest cookies. New sign-ins go to Better Auth. They do not enroll players in marketing.
+The previous solo form is retired. The Worker no longer accepts `/signup` requests or the old signup cookies. New sign-ins go to Better Auth. They do not enroll players in marketing.
 
 The Worker retains earlier registrations in a separate SQLite-backed Durable Object. Open [Cloudflare Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/) for the **Signups** class on the **the-6ix-beta** Worker. Select the object named `early-access`. The dashboard requires Editor access to the Worker. The app has no public signup list or address lookup.
 
@@ -155,6 +189,22 @@ New peers enter within 240 m and leave beyond 270 m. In a crowd, the nearest 31 
 
 From the game root, run `bun hosting/check-crowd.mjs 100` to test real loopback WebSockets and local Durable Objects. The optional count accepts 2 to 500. Drivers cross four districts, converge at an intersection and disperse. The check validates the final visible peers, position updates and population, and reports latency and traffic. These local tests exclude public Internet latency, real device rendering and hosted capacity. District calls and active Durable Object duration contribute to the Cloudflare bill.
 
+### Nearby voice
+
+Players within 90 m of each other can talk. A voice gets weaker with distance, comes from the direction of its speaker and changes pitch when a car drives past. It stays off until a player turns it on. Players hear others only while their own voice is on, so the list always shows who can listen. Someone without a microphone can still listen.
+
+A mute closes both directions: neither player hears the other, and the relay stops both lines. It follows the plate number, so it also lasts after the other player reconnects. The browser keeps the list and sends it with each connection. A muted player can be reported with one more tap, for two minutes after they last spoke even if they drove off. The socket host accepts a report only for a voice that it opened for that player. Three different reporters within seven days pause a voice until the reports get older. The drive goes on.
+
+`bun run voice-reports` lists the reported plates. A report in the `voice_reports` table holds two player IDs and a time, and nothing that was said. Each voice that starts deletes the reports older than 90 days. To end a pause early, delete the rows with that `player_id`. To close an account, set `banned` to 1 in `user`. Apply migration 0010 before deploying this version.
+
+[Cloudflare's media relay](https://developers.cloudflare.com/realtime/sfu/) carries the sound. [voice-relay.js](voice-relay.js) runs in the socket host and holds the key. It opens a voice when two players come within 110 m and closes it beyond 135 m, for the nearest eight at most. A browser cannot choose whom it hears, and players never learn each other's IP addresses. [voice.js](voice.js) opens the microphone and gives each voice its place in the city.
+
+The button appears only when the Worker has both secrets. Create an application with `bunx cf realtime sfu apps create --name <name>` or under Realtime in the Cloudflare dashboard. Save its `uid` as `VOICE_APP_ID` and its `secret` as `VOICE_APP_SECRET` in the ignored deployment secrets file next to the signing keys, or in `.dev.vars` for a local preview. To switch voice off for everyone at once, run `bun run wrangler secret delete VOICE_APP_SECRET`, and remove the value from the secrets file so that the next deployment does not bring it back.
+
+Cloudflare [charges for the data that the relay sends](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), after 1,000 free gigabytes in each month. One voice for one listener moves about 50 kbit in a second. The hosts count how long players hear each other, without names. At 40,000 hours in a billing period the voices stop and the drive goes on.
+
+Run `bun test hosting/voice-relay.test.mjs hosting/voice-reports.test.mjs hosting/drive-rooms.test.mjs` for the rules. Run `bun hosting/check-voice.mjs` for two Chromium players with real WebRTC. It measures loudness, direction and pitch, and it plays the relay itself, so it needs no account. The WebKit build of Playwright finds no network path for WebRTC, so test Safari on a physical iPhone. Echo needs a test with real loudspeakers.
+
 ### Multiplayer spending guardrails
 
 The game pauses Toronto multiplayer when it estimates 80 million Durable Object requests or 750 hours of active socket hosts in a billing period. Drivers sharing a host share that time. At [current prices](https://developers.cloudflare.com/durable-objects/platform/pricing/), the request threshold represents $11.85 after included usage. The time threshold leaves room for district activity before the first $12.50 duration charge. [Check the thresholds and renewal day](drive-budget.js) if pricing or the subscription changes.
@@ -173,7 +223,7 @@ Production uses `LOGIN_MAIL=cloudflare` to send five-minute codes from `codes@lo
 
 ## Phone pairing
 
-Press **K** and scan the QR code. The phone can use cellular data and skips sign-in. The QR grant is valid for two minutes and can be paired only once. Manual pairing uses `/controller/` on the same site. Sign in there if prompted, then enter the six digits from the game. Keep the game in the foreground. The local launchers still use the LAN relay.
+In a signed-in game, press **K** and scan the QR code. The phone can use cellular data and skips sign-in. The QR grant is valid for two minutes and can be paired only once. Manual pairing uses `/controller/` on the same site. Sign in there if prompted, then enter the six digits from the game. Keep the game in the foreground. The local launchers still use the LAN relay.
 
 ## Gameplay trailer
 
@@ -201,7 +251,7 @@ The local Worker binds to loopback on port 9180. Local development uses independ
 
 ### Map streaming and shared assets
 
-The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets a signed-in browser keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
+The hosted game serves the same [city cells](../README.md#how-it-works) as a local build. The Worker checks access to every file. The cells, the courses, the streets and the pictures of the map are named after their contents, so [the Worker](worker.js) lets browsers keep them for a year without asking again. The index of the city and all other private files are checked on each visit. After sign-out the Worker refuses the named files too, but copies that a browser already has stay in its own cache. They hold only public map geometry.
 
 [Packing](shared-pack.mjs) groups identical files from different cities by SHA-256 and extension. The game Worker checks access both at the original path and at the shared URL. A browser can reuse validated bytes between games. Each city still owns its map, runtime entry point and saves. Keep the R2 bucket private, with no public development URL or custom domain. Retain prior versions of objects for rollback.
 
@@ -239,7 +289,7 @@ With `bun run dev` running locally, run `bun hosting/check-accounts.mjs http://1
 
 From the repository root, run `bun test hosting/ scene/live-air.test.mjs scene/phone-relay.test.mjs`. With Chromium and WebKit installed for the Exact checkout, run `bun hosting/check.mjs http://127.0.0.1:9180` or supply the deployed HTTPS origin. Set `WEBKIT_ROOT` to the directory containing `pw_run.sh` only for a custom WebKit installation.
 
-The browser test checks the public preview, trailer playback, media ranges and sign-in from the map. On HTTPS it stops there without sending mail. On local Wrangler it signs in with a simulated code, starts a solo drive at Yonge and Dundas, checks the existing session and tests QR pairing, acceleration and invitation replay. An optional second argument saves screenshots with pairing details obscured. Run these browser checks one at a time so each reads its own simulated message.
+The browser test checks the public preview, trailer playback, media ranges and sign-in from the map. On HTTPS it stops there without sending mail. On local Wrangler it opens a guest drive at Yonge and Dundas, checks that a reload clears guest progress, and saves through the pause menu with simulated email and a failed connection. It also checks a signed-in launch, QR pairing, acceleration and invitation replay. An optional second argument saves screenshots with pairing details obscured. Run these browser checks one at a time so each reads its own simulated message.
 
 Run `bun hosting/check-flight.mjs http://127.0.0.1:9180` to exercise the game itself in a landscape WebKit touch viewport. It drives, switches between street and flight three times, visits both airports and checks the cockpit, approach and mobile asset requests. The optional second argument saves screenshots. The timings include input and two animation frames. Check separately on a physical iPhone for Safari reloads under memory pressure.
 

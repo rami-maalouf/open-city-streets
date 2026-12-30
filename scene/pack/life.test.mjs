@@ -29,6 +29,15 @@ test("every tree, parked car and prop is in the cell where it stands, exactly as
   expect(planted.sort()).toEqual([...trees].sort());
 });
 
+test("a chair and a bench say where people can sit, and which way they look", () => {
+  // the houses are in the east of this street.
+  const thing = (kind, x) => ({ kind, x, z: 100, angle: 0 });
+  const [{ spots, names }] = read({ district: { props: [thing("bin", 90), thing("chair", 100), thing("bench", 110)] } });
+  const rows = Array.from({ length: spots.count }, (_, i) => ["x", "y", "z", "dx", "dz", "prop"].map((key) => spots[key][i]));
+  expect(rows).toEqual([[100, 0.6, 100, -1, 0, 1], [110, 0.6, 99.5, -1, 0, 2], [110, 0.6, 100.5, -1, 0, 2]]);
+  expect(names[spots.use[0]]).toBe("sit");
+});
+
 test("around any place the cells know every wall and every round thing of the whole map", () => {
   const life = openLife({ district });
   const walls = district.buildings.flatMap((outline) => outline.map((b, i) => [outline.at(i - 1), b]));

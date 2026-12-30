@@ -97,7 +97,8 @@ async function check(browser, url, touch) {
         await press("/");
         await menu.waitFor();
         await press("ArrowRight");
-        assert(await item("races").evaluate(el => el === document.activeElement));
+        // the second tile, whatever a city has there.
+        assert(await menu.locator("[data-item]").nth(1).evaluate(el => el === document.activeElement));
         await press("ArrowLeft");
         await press("ArrowDown");
         await press("ArrowUp");

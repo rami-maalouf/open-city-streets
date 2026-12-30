@@ -13,10 +13,11 @@ const page = await browser.newPage(
     : { viewport: { width: 1600, height: 900 } },
 );
 const failures = [];
-let land = false;
+// the land around the city comes after the first picture.
+const land = page.waitForResponse((r) => r.url().endsWith("/land/far.bin") && r.ok(), { timeout: 90000 });
+land.catch(() => {});
 page.on("response", (r) => {
   if (r.status() >= 400) failures.push(r.url());
-  if (r.url().endsWith("/land/far.bin") && r.ok()) land = true;
 });
 page.on("pageerror", (e) => failures.push(e.message));
 page.on("console", (m) => {
@@ -32,11 +33,15 @@ async function shot(name) {
   }
 }
 async function travel(name, flight) {
-  if (mobile) {
+  const atlas = page.locator(".journey-open");
+  if (await atlas.isVisible()) await atlas[mobile ? "tap" : "click"]();
+  else {
+    // on the road a phone keeps the atlas in its menu.
     await page.locator(".quick-menu").tap();
     await page.locator('.city-menu [data-item="atlas"]').tap();
-  } else await page.locator(".journey-open").click();
+  }
   const choices = page.locator(".journey-pick select");
+  await choices.waitFor({ timeout: 60000 });
   const value = await choices
     .locator("option")
     .evaluateAll((items, text) => items.find((option) => option.textContent.includes(text))?.value, name);
@@ -61,10 +66,10 @@ async function travel(name, flight) {
   console.log(name, flight ? "flight" : "road", pose.slice(0, 58));
 }
 try {
-  await page.goto("http://127.0.0.1:8815/");
+  await page.goto(process.env.CALGARY_URL || "http://127.0.0.1:8815/");
   await page.locator(".journey-open").waitFor({ state: "attached", timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
-  assert.ok(land, "the city must load the land with its mountains");
+  await land;
   await shot("centre");
   for (const name of ["Rockies", "Foothills"]) {
     await travel(name, false);

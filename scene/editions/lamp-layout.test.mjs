@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { lampLayout } from "./world/lamp-layout.js";
 
-function fixture(roads, { blocks = [], gap = () => 100, rise = () => 0, highways } = {}) {
+function fixture(roads, { blocks = [], homes = 8, gap = () => 100, rise = () => 0, highways, shoulder } = {}) {
   const chunk = { i: 0, j: 0, blocks, refs: [] };
   for (let r = 0; r < roads.length; r++)
     for (let k = 0; k < roads[r][4].length - 2; k += 2) chunk.refs.push(r, k);
-  const index = { highways, gap, rise, chunks: new Map([[0, chunk]]) };
+  // the houses of the town stand in the cell next to it.
+  const town = { blocks: Array.from({ length: homes }, (_, i) => [25 * i, 700, 12, 12, 9, 0]), refs: [] };
+  const index = { highways, gap, rise, shoulder, chunks: new Map([[0, chunk], [1, town]]) };
   const layout = lampLayout({ roads }, index, (x, z) => x * 0.045 - z * 0.02);
   return { chunk, layout };
 }
@@ -57,6 +59,22 @@ test("no poles on crossing lanes, in tunnel bores or under the downtown lamp lay
   }
 });
 
+test("a motorway lamp rests on the parapet and the lower road leaves the overpass clear", () => {
+  const deck = ["Overpass", 10, 1, true, [85, 0, 85, 200], [680, 680]];
+  const { layout, chunk } = fixture([avenue, deck], {
+    rise: (r) => r ? 6.8 : 0,
+    shoulder: (r) => r ? 2 : 0,
+  });
+  const lamps = layout(chunk);
+  const upper = lamps.filter((p) => p.nx);
+  expect(upper.length).toBeGreaterThan(3);
+  for (const p of upper) {
+    expect(Math.abs(p.x - 85)).toBeCloseTo(7.23);
+    expect(p.y).toBeCloseTo(p.x * 0.045 - p.z * 0.02 + 6.8 + 0.96);
+  }
+  for (const p of lamps.filter((p) => p.nz)) expect(Math.abs(p.x - 85)).toBeGreaterThan(7);
+});
+
 test("the pole switches curbs for a facade and skips blocked stretches", () => {
   const { layout, chunk } = fixture([["One way", 10, 0, true, [0, 60, 340, 60]]], {
     blocks: [
@@ -95,4 +113,9 @@ test("narrow one-way carriageways like riad el solh get lamps in town only", () 
   const rural = fixture([road]);
   expect(town.layout(town.chunk).length).toBe(8);
   expect(rural.layout(rural.chunk)).toEqual([]);
+});
+
+test("a highway between two towns is dark", () => {
+  const { layout, chunk } = fixture([avenue], { homes: 7 });
+  expect(layout(chunk)).toEqual([]);
 });

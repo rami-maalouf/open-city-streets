@@ -1,6 +1,7 @@
-// the edges of the playable map of toronto in metres: north, east, south and west. nobody drives
-// beyond them, so a pose from there is not a real one. scene/area.py sets them for the game.
-export const city = [-7900, -3000, 380, 1800];
+// metres south and west of bremner. the detailed district is flat, and
+// roads climb into the hills outside it. see scene/gta/coordinates.py.
+export const district = [-7900, -3000, 380, 1800];
+export const city = [-98304, -79872, 61440, 110592];
 
 export const enterRadius = 240;
 export const exitRadius = 270;

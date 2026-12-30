@@ -104,13 +104,16 @@ test("walkers wait on a raised pavement, descend onto the crossing and yield to 
   expect(departure.y).toBeCloseTo(0.022);
 });
 
+// the pole of a traffic light whose head hangs over x, z and looks along the street, to 1 or to -1.
+const light = (x, z, way) => ({ kind: "signal", x: x + 0.47 * way, z: z + 6.6 * way, angle: (-way * Math.PI) / 2, side: 1 });
+
 test("people wait for the light, look, go together and have crossed before the cars drive", () => {
   const footways = {
     walks: [[[-40, -7.7], [40, -7.7]], [[-40, 7.7], [40, 7.7]]],
     crossings: [[[0, -7.7], [0, 7.7], 1.7, 13.7]],
   };
-  const signals = [{ x: -9, y: 5, z: 5, dx: 1, dz: 0, delay: 0 }, { x: 9, y: 5, z: -5, dx: -1, dz: 0, delay: 0 }];
-  const life = openLife({ footways, crowd: () => 2, planted: { signals } }), lights = trafficLights(life);
+  const props = [light(-9, 5, 1), light(9, -5, -1)];
+  const life = openLife({ district: { props }, footways, crowd: () => 2 }), lights = trafficLights(life);
   const update = footTraffic(life);
   life.work();
   const over = new Set();
@@ -136,7 +139,7 @@ test("people wait for the light, look, go together and have crossed before the c
 test("people walk around a car that stands on their crossing, and past one at the kerb", () => {
   const crossings = [[[0, -7.7], [0, 7.7], 1.7, 13.7]], walks = [[[-40, -7.7], [40, -7.7]], [[-40, 7.7], [40, 7.7]]];
   for (const [carX, carZ] of [[0, 0], [1.4, -2], [-12, -4.9]]) {
-    const life = openLife({ footways: { walks, crossings }, crowd: () => 2, planted: { signals: [{ x: -9, y: 5, z: 5, dx: 1, dz: 0, delay: 0 }] } });
+    const life = openLife({ district: { props: [light(-9, 5, 1)] }, footways: { walks, crossings }, crowd: () => 2 });
     const update = footTraffic(life), car = { ...parked, x: 0, z: 0, carX, carZ, carHeading: Math.PI / 2 }, stood = new Map(), crossed = new Set();
     life.work();
     for (let i = 0; i < 30 * 48 * 3; i++) {

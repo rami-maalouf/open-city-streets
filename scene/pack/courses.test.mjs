@@ -4,7 +4,7 @@ import { readCourses } from "../../deck/course-file.js";
 import { entries, eventStops } from "../../deck/events.js";
 import { lanes } from "../../deck/rival-drivers.js";
 import { tracks } from "../../deck/routes.js";
-import { streetGraph } from "../../deck/route.js";
+import { route, streetGraph } from "../../deck/route.js";
 import index from "../../deck/city/index.json";
 import toronto from "../../deck/district.json";
 import planted from "../../deck/city/planted.json";
@@ -44,10 +44,10 @@ test("a city whose streets do not reach a stop cannot be packed", () => {
 test("the packed courses are those of the streets on the map", async () => {
   const text = await readText(new URL("../../deck/city/" + townFile(index, "courses"), import.meta.url));
   const ways = readCourses(text), directions = streetGraph(toronto.roads);
-  const list = [...tracks.map(({ id, stops }) => ["trial/" + id, stops]), ...entries.map((event) => ["event/" + event.id, eventStops(event)])];
+  const list = [...tracks.map(({ id, stops }) => ["trial/" + id, stops]), ...entries.map((event) => ["event/" + event.id, eventStops(event), event.way])];
   expect([...ways.keys()].sort()).toEqual(list.map(([id]) => id).sort());
-  for (const [id, stops] of list) {
-    const way = ways.get(id), fresh = directions(...stops);
+  for (const [id, stops, own] of list) {
+    const way = ways.get(id), fresh = own ? route(own.points.map((point) => ({ point, name: own.name }))) : directions(...stops);
     expect(Math.abs(way.length - fresh.length)).toBeLessThan(0.05);
     for (let along = 0; along < fresh.length; along += 50) {
       const [x, z] = way.at(along), [u, v] = fresh.at(along);

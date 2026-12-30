@@ -3,7 +3,7 @@
 import numpy as np
 import pyogrio
 import shapely
-from coordinates import BOUNDS, CORE, EAST, LAT, LON, SOUTH
+from coordinates import BOUNDS, CITY, CORE, EAST, LAT, LON, SOUTH
 from pyogrio.raw import read
 from pyproj import Transformer
 
@@ -40,6 +40,12 @@ def survey(source):
         yield rows[(np.minimum(w, d) > 4) & (np.maximum(w, d) < 400)]
 
 
+def outline(lot):
+    x, z, w, d, _, angle = lot
+    c, s = np.cos(angle), np.sin(angle)
+    return shapely.Polygon([(x + u * c - v * s, z + v * c + u * s) for u, v in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))])
+
+
 def buildings(lots, roads):
     lots[:, :5] = lots[:, :5].round(1)
     lots[:, 5] = lots[:, 5].round(4)
@@ -65,7 +71,8 @@ def buildings(lots, roads):
     for i, lot in enumerate(lots[clear].tolist()):
         x, z, w, d, height, _ = lot
         radius = max(abs(x), abs(z))
-        spacing = 23 if radius < 4000 else 54 if radius < 10500 else 80
+        # the towns of the valley are small enough to keep every house.
+        spacing = 12 if z > CITY[3] else 23 if radius < 4000 else 54 if radius < 10500 else 80
         key = i if height > 20 else (spacing, x // spacing, z // spacing)
         volume = w * d * height
         if key not in selected or volume > selected[key][0]:

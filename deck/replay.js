@@ -1,5 +1,6 @@
 import { runRecording } from "./run-recording.js";
 import { clock } from "./sprint.js";
+import { say } from "./words.js";
 
 // the bar under a replay: play, change the speed, step through the time and leave. it counts
 // ticks and only changes the rendered scene. it is in the page only while it is open.
@@ -85,10 +86,8 @@ export function playbar(view, { kind, label, done }, controls) {
   }
   function show(metresPerSecond) {
     scrub.value = Math.round(tick);
-    const text = clock(tick - zero) + " / " + clock(end - zero);
-    if (text !== readout.textContent) readout.textContent = text;
-    const kmh = Math.round(Math.abs(metresPerSecond) * 3.6) + " km/h";
-    if (speed.textContent !== kmh) speed.textContent = kmh;
+    say(readout, clock(tick - zero) + " / " + clock(end - zero));
+    say(speed, Math.round(Math.abs(metresPerSecond) * 3.6) + " km/h");
   }
   return {
     open,

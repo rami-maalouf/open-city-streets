@@ -5,6 +5,7 @@ import { sunlight } from "./time.js";
 import { airside } from "./street-finish.js";
 import { axis, equipment, layer } from "./airport-geometry.js";
 import { buildTerminals } from "./airport-terminals.js";
+import { createGrowth } from "./pace.js";
 import { mobile } from "./mobile.js";
 import { worldPoint } from "./lean.js";
 import { wind as air } from "./wind.js";
@@ -329,14 +330,20 @@ export function windsocks(group, { box }, points) {
   };
 }
 
-function buildAirport(group, scene, airport, makeLabels) {
+// an airport comes in short steps, see pace.js.
+function* buildAirport(group, scene, airport, makeLabels) {
   const parts = equipment(group);
   const labels = makeLabels(group);
+  yield;
   const ground = pavement(group, scene, airport, parts, labels.label);
+  yield;
   const windows = buildTerminals(group, scene, airport, parts, ground.gold);
+  yield;
   const flutter = windsocks(group, parts, ground.windPoints);
   labels.finish();
+  yield;
   ground.finish();
+  yield;
   const beacons = parts.finish();
   return (dt, dark) => {
     flutter(dt);
@@ -345,48 +352,60 @@ function buildAirport(group, scene, airport, makeLabels) {
   };
 }
 
-function airportScene(parent, scene, airport, makeLabels) {
+// a phone builds an airport when somebody comes near it: at once for a take-off there, and in short steps
+// for a landing. then it shows once the card has what it needs.
+function airportScene(parent, scene, airport, makeLabels, prepare) {
   const group = new T.Object3D();
   group.name = airport.code;
-  parent.add(group);
   const center = airport.tower;
   const radius = Math.max(...airport.outline.map(([x, z]) => Math.hypot(x - center[0], z - center[1])));
-  // on phones, defer the distant airport until the same approach distance used for visibility.
-  const build = () => buildAirport(group, scene, airport, makeLabels);
-  let animate = mobile ? null : build();
-  return (p, dt, dark) => {
+  const build = () => buildAirport(group, scene, airport, makeLabels), growth = createGrowth();
+  const show = () => parent.add(group);
+  let animate;
+  function* stand() {
+    animate = yield* build();
+    show();
+  }
+  function update(p, dt, dark) {
     group.visible = Math.hypot(p.x - center[0], p.z - center[1]) < radius + 7800;
     if (!group.visible) return;
-    animate ??= build();
+    if (!animate) {
+      const here = !parent.parent;
+      animate = growth(airport.code, build, here ? Infinity : performance.now() + 2);
+      if (!animate) return;
+      const ready = prepare(group);
+      if (here) show();
+      else ready.then(show, () => {});
+    }
     animate(dt, dark);
-  };
+  }
+  return { stand, update };
 }
 
-export function createAirfield(scene, group, region, maps, city) {
+// the airports and the land around them, in short steps. prepare(group) gives what comes later its light and
+// its weather, and brings it to the card.
+export function* createAirfield({ scene, group, region, maps, city, prepare }) {
   const lake = scene.getObjectByName("lake");
   const { airports } = region;
   group.name = "Airports";
-  let animate;
+  const ids = new Set(["L", "R"]);
+  for (const airport of airports) {
+    for (const runway of airport.runways)
+      for (const end of runway.name.split("/")) ids.add(end.slice(0, 2));
+  }
+  const labels = markingAtlas([...ids]);
+  yield;
+  const fields = airports.map((airport) => airportScene(group, scene, airport, labels, prepare));
+  if (!mobile) for (const field of fields) yield* field.stand();
+  const updateHorizon = yield* horizon(group, scene, { region, maps, city });
   return (pose, dt, hour = 13) => {
     lake.visible = !pose;
     // hidden children still update their world matrices every driving frame.
     if (!pose) return group.removeFromParent();
+    const dark = sunlight(hour).lights;
+    for (const field of fields) field.update(pose, dt, dark);
+    updateHorizon(dark, pose);
+    // it comes into the scene with all of its parts, so the last picture stays until the card has them.
     if (!group.parent) scene.add(group);
-    if (!animate) {
-      const ids = new Set(["L", "R"]);
-      for (const airport of airports) {
-        for (const runway of airport.runways)
-          for (const end of runway.name.split("/")) ids.add(end.slice(0, 2));
-      }
-      const labels = markingAtlas([...ids]);
-      const fields = airports.map((airport) => airportScene(group, scene, airport, labels));
-      const updateHorizon = horizon(group, scene, { region, maps, city });
-      animate = (p, t, clock) => {
-        const dark = sunlight(clock).lights;
-        for (const update of fields) update(p, t, dark);
-        updateHorizon(dark, p);
-      };
-    }
-    animate(pose, dt, hour);
   };
 }

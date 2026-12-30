@@ -37,7 +37,7 @@ const drain = (every, share) => ({ ground: "grate", every, share, long: [0.6, 0.
 export const cities = {
   "toronto-drive": {
     old: [0.124, 0.118, 0.109], grit: 1, polish: 0.1, cracks: 0.6, slab: 3,
-    dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05],
+    dash: [3, 9], quiet: 8.6, bars: [0.6, 1.2], rails: true, yellow: [0.62, 0.37, 0.05], singleYellow: true,
     kerb: { wide: 0.17, strip: 0.45, tone: [0.318, 0.305, 0.279] },
     flags: { size: [1.52, 1.6], tone: [0.266, 0.254, 0.231], swing: 0.24, broken: 0.18 },
     tactile: [0.2, 0.19, 0.18], pit: { size: [1.35, 1.2] }, gum: 0.4, leaf: [0.21, 0.14, 0.045],
@@ -152,7 +152,7 @@ const spread = (roll, shift) => ((roll >>> shift) & 63) / 63;
 const lanesOf = (row, at = 0) => {
   const half = row[at + 5], code = row[at + 7], lanes = (code >> 4) & 15;
   const laneWide = laneOf(2 * half, lanes, code & marks.highway), paved = (laneWide * lanes) / 2;
-  return { half, lanes, laneWide, paved, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
+  return { half, lanes, laneWide, paved, highway: code & marks.highway, number: row[at + 6], kind: (code >> 8) & 7, from: row[at + 8], to: row[at + 9] };
 };
 // a work at the kerb counts the two sides of the road, a wide one its lanes.
 const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius ? lanes : 1);
@@ -161,7 +161,9 @@ const rowsOf = ({ wide, radius, kerb }, { lanes }) => (kerb ? 2 : wide || radius
 // road and across it. the middle of a junction belongs to several roads and has none.
 // work() in the shader below throws the same dice.
 const box = { s: 0, d: 0, long: 0, wide: 0, roll: 0 }, junction = 5.5;
-function placeOf({ every, share, long, wide, radius, kerb }, k, road, stretch, lane) {
+function placeOf({ ground, every, share, long, wide, radius, kerb }, k, road, stretch, lane) {
+  // no pipe lies below a highway, and nobody leaves a hole in it.
+  if (road.highway && (radius || (ground !== "seal" && ground !== "patch"))) return null;
   const roll = dice(road.number + k * 0x100000, stretch * 16 + (wide || radius ? lane : 15));
   if (roll >>> 24 >= share * 256) return null;
   box.roll = roll;

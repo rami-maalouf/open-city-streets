@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, webkit } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
-import { expectChoices, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
+import { expectChoices, expectGuestChoices, expectGuestGame, expectSignIn, isLocal, signInLocally } from "./check-login.mjs";
 
 const [site, shots] = process.argv.slice(2);
 const { origin } = new URL(site);
@@ -193,7 +193,7 @@ try {
   await car.keyboard.down("w");
   await car.waitForFunction(() => Number(document.querySelector("[data-testid=city-pose]").textContent.split(",")[7]) > 5);
   await car.keyboard.up("w");
-  await mobile.locator(".online-drive > button").click();
+  await mobile.locator('.online-drive [aria-controls="drive-players"]').click();
   await capture(mobile, "multiplayer-phone");
   await capture(car, "multiplayer-desktop");
   for (const batch of frames) {
@@ -224,13 +224,19 @@ try {
   await account.locator("#signout").click({ timeout: 10000 });
   await expectSignIn(account);
   await car.waitForFunction(() => document.querySelectorAll("#drive-players li").length === 1);
-  for (const online of ["0", "1"]) {
-    await account.goto(origin + "/play/?online=" + online);
-    await expectSignIn(account);
-  }
+  await expectGuestChoices(mobile);
+  await mobile.close();
+  await account.goto(origin + "/play/?online=1");
+  await expectSignIn(account);
   assert.equal((await account.request.head(origin + "/app.wasm")).status(), 403);
+  step = "drive solo after sign-out without the previous driver's paint";
+  await account.goto(origin + "/play/?online=0", { waitUntil: "domcontentloaded" });
+  await expectGuestGame(account);
+  await account.locator(".vehicle-choice").click();
+  assert.equal(await account.locator('[data-paint="#158577"]').getAttribute("aria-pressed"), "false");
+  await capture(account, "guest-garage");
   assert.deepEqual(failures, []);
-  console.log("two verified players exchanged live poses, then sign-out removed the seat and blocked re-entry");
+  console.log("two verified players exchanged live poses, then sign-out removed the seat and kept guest solo available");
 } catch (error) {
   console.error("Failed at", step, error.name);
   process.exitCode = 1;

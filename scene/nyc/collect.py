@@ -15,7 +15,16 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import osmium
-from shapely import LineString, Polygon, STRtree, box
+from shapely import (
+    LineString,
+    Point,
+    Polygon,
+    STRtree,
+    box,
+    get_parts,
+    polygonize,
+    union_all,
+)
 
 ORIGIN = (40.7579, -73.9855)
 BOUNDS = (-1270, -1050, 1450, 1550)
@@ -113,9 +122,22 @@ def connected(roads):
     return [roads[i] for i in sorted(seen)]
 
 
+def rivers(coast):
+    # the coastlines and the edge of the survey enclose the land and the water. midtown lies on the land.
+    edges = union_all([EXTENT.exterior, *map(LineString, coast)]).intersection(EXTENT)
+    faces = get_parts(polygonize(get_parts(edges)))
+    water = [
+        f for f in faces if f.intersects(EXTENT.exterior) and not f.covers(Point(0, 0))
+    ]
+    if not water or union_all(water).area > EXTENT.area / 3:
+        raise ValueError("the coastlines did not separate midtown from its rivers")
+    return water
+
+
 def collect(path):
     roads, buildings, parts = [], [], []
     parks, trees, paths = [], [], []
+    coast, tunnels = [], []
     pedestrian, plazas, pois, retail = [], [], [], []
     source = osmium.FileProcessor(path).with_locations("flex_mem").with_areas()
     source = source.with_filter(
@@ -165,6 +187,16 @@ def collect(path):
                         {"name": obj.tags["name"], "point": position(obj.location)}
                     )
         elif obj.is_way():
+            if obj.tags.get("natural") == "coastline":
+                coast.append([position(n.location) for n in obj.nodes])
+                continue
+            if obj.tags.get("tunnel") == "yes" and obj.tags.get("highway") in (
+                "motorway",
+                "trunk",
+                "primary",
+            ):
+                tunnels.append([position(n.location) for n in obj.nodes])
+                continue
             if (
                 not obj.nodes
                 or "highway" not in obj.tags
@@ -278,6 +310,8 @@ def collect(path):
                     source="estimate",
                 )
     parks_index = STRtree([Polygon(p) for p in parks])
+    water = rivers(coast)
+    below = union_all(water).intersection(AREA)
     print("building heights", Counter(b.get("source", "tag") for b in buildings))
     return {
         "attribution": "© OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright",
@@ -297,6 +331,8 @@ def collect(path):
         "pois": pois,
         "retail": retail,
         "parts": parts,
+        "water": [list(w.exterior.coords) for w in water],
+        "tunnels": [t for t in tunnels if below.intersects(LineString(t))],
     }
 
 

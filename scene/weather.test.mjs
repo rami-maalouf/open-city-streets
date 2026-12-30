@@ -261,8 +261,8 @@ test("a climb clears precipitation without drying the roads and descending resto
     frame(0, "rain", later);
     const storm = light.overcast.value;
     const count = rain.count;
-    // a busy computer needs longer to load the clouds.
-    for (let i = 0; i < 2000 && !scene.getObjectByName("flight-clouds"); i++) {
+    // a busy computer needs more than a moment to unpack the clouds.
+    for (const start = performance.now(); performance.now() - start < 20000 && !scene.getObjectByName("flight-clouds"); ) {
       for (let j = 0; j < 10; j++) frame(0);
       await Bun.sleep(1);
     }
@@ -294,4 +294,4 @@ test("a climb clears precipitation without drying the roads and descending resto
     weather.dispose();
     expect([light.overcast.value, light.wetness.value]).toEqual([0, 0]);
   }
-});
+}, 30000);

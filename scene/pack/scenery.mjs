@@ -37,7 +37,6 @@ import { cutLife, sheet, write, writeLife } from "./life.mjs";
 import { drawMap } from "./map.mjs";
 import { packRoofs, roofField } from "./roofs.mjs";
 import { faceOutward, roofHeights, walls } from "./sides.mjs";
-import { signalHeads } from "./signals.mjs";
 import { cutWays } from "./ways.mjs";
 
 const shapes = ["base", "detail"];
@@ -76,8 +75,6 @@ export async function packScenery(sources, directory, map = {}) {
     for (const mesh of meshes) {
       const { name, extras = {} } = mesh.node;
       for (const [key, list] of Object.entries(extras)) (key === "buildings" ? tables : planted)[key] = JSON.parse(list);
-      // the game draws the lamps of the traffic lights itself.
-      if (name === "green" && (planted.signals = signalHeads(mesh.positions)).length) continue;
       if (!materials.includes(name)) materials.push(name);
       city.add(mesh);
       if (mesh.houses) ordinary.push(mesh);
@@ -193,7 +190,7 @@ function coursesOf(trials, events, eventStops) {
   const length = Math.max(...Object.values(chassis).map(({ halfLength }) => halfLength));
   return { courses: [
     ...trials.map(({ id, stops }) => ({ id: "trial/" + id, stops, stride: strides.trial, length })),
-    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), stride: strides.event })),
+    ...events.map(event => ({ id: "event/" + event.id, stops: eventStops(event), way: event.way, stride: strides.event })),
   ] };
 }
 

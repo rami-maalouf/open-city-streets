@@ -129,6 +129,9 @@ export function createPeople(scene, renderer, simulate) {
       crowd.leave(list);
     },
     canGreet,
+    sink(depth) {
+      list.sunk = depth;
+    },
     greet(person) {
       if (person && !canGreet(person)) return false;
       return simulate.greet?.(person) ?? false;

@@ -15,6 +15,27 @@ function at(view, point, u, v) {
   expect(view.Y(point.x)).toBeCloseTo(v, 7);
 }
 
+test("zooming out off-centre reveals the whole driving region and keeps it fitted on rotation", () => {
+  const region = [-98304, -79872, 61440, 110592];
+  const view = mapCamera(region, () => {}, { contain: true });
+  view.resize(846, 737);
+  view.center(22, -262, 0.2);
+  const anchor = view.point(670, 248);
+  view.move(0.4, 670, 248);
+  at(view, anchor, 670, 248);
+  for (let step = 0; step < 12; step++) view.move(0.55, 56, 590);
+  for (const [w, h] of [[846, 737], [366, 354], [524, 326]]) {
+    view.resize(w, h);
+    view.move(1, 100, 100, -250, 120);
+    expect(view.scale).toBeCloseTo(view.fitScale(region), 10);
+    expect(view.X(region[3])).toBeGreaterThanOrEqual(9.99);
+    expect(view.X(region[1])).toBeLessThanOrEqual(w - 9.99);
+    expect(view.Y(region[0])).toBeGreaterThanOrEqual(9.99);
+    expect(view.Y(region[2])).toBeLessThanOrEqual(h - 9.99);
+    expect(view.point(w / 2, h / 2)).toEqual({ x: -18432, z: 15360 });
+  }
+});
+
 test("fit keeps north up, east to the right and ten pixels of padding", () => {
   const view = camera();
   expect(view.scale).toBeCloseTo(0.4);

@@ -1,8 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fingerprint } from "./fingerprint.mjs";
+
+// a busy machine is not an error.
+setDefaultTimeout(60000);
 
 test("the html, imports, and css refer to the exact bytes staged under each hash", async () => {
   const build = join(import.meta.dir, ".build");

@@ -61,7 +61,9 @@ def filter_source(source, cache, projection):
     local = projection.local
     north, east, south, west = projection.BOUNDS
     lat_min, lat_max = LAT - (south + 1400) / SOUTH, LAT - (north - 1400) / SOUTH
-    lon_min, lon_max = LON - (west + 1400) / EAST, LON - (east - 1400) / EAST
+    # a way belongs to the region if it begins there. a highway that leaves it may begin far behind the edge.
+    behind = getattr(projection, "BEHIND", 1400)
+    lon_min, lon_max = LON - (west + behind) / EAST, LON - (east - 1400) / EAST
 
     cache.mkdir(exist_ok=True, parents=True)
     snapshot = {}

@@ -6,8 +6,9 @@ import { light } from "./air.js";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 // a square of wind waves that repeats. red and green hold the slope and blue its square, so
-// the coarser copies still know how rough the water is where its waves are too small to see.
-function waves(size = 256) {
+// the coarser copies still know how rough the water is where its waves are too small to see. it comes
+// in short steps, see pace.js.
+function* waves(size = 256) {
   const south = new Float32Array(size * size),
     west = new Float32Array(size * size);
   let seed = 11;
@@ -32,6 +33,7 @@ function waves(size = 256) {
         [x, y] = [x * c - y * s, x * s + y * c];
       }
     }
+    yield;
   }
   const scale = Math.sqrt((2 * size * size) / south.reduce((sum, v, k) => sum + v * v + west[k] * west[k], 0));
   const pixels = new Uint8Array(size * size * 4);
@@ -53,8 +55,8 @@ export const sea = {
   chop: { value: 1 },
   surf: { value: 0.5 },
 };
-export function openWater({ chop, surf }) {
-  sea.waveMap.value ??= waves();
+export function* openWater({ chop, surf }) {
+  sea.waveMap.value ??= yield* waves();
   sea.chop.value = chop;
   sea.surf.value = surf;
 }
@@ -109,6 +111,14 @@ T.ShaderChunk.water = `
       float roll = fract(shore / 26. + seaTime * .055 + large.x * 3. + .4 * lace);
       float foam = smoothstep(.35, 1., near * near * (.35 + swell) * pow(roll, 5.) * 1.9 + .9 * lace * near)
         + 1. - smoothstep(0., 3. + 5. * swell * (.5 + .5 * sin(seaTime * .35 + dot(world.xz, vec2(.013, .019)))), shore + 5. * lace);
+      // from close by it is a net with holes, and only the thick foam at the edge is nearly closed.
+      highp float away = length(way);
+      float close = 1. - smoothstep(30., 120., away);
+      if (close > 0.) {
+        float level = log2(max(1., away * .09 / max(.12, eye.y)));
+        float net = textureLod(waveMap, world.xz / 2.3 + .12 * lace, level).x + textureLod(waveMap, world.zx / .83 - .2 * lace, level + 1.5).y - 1.;
+        foam *= mix(1., smoothstep(-.09, .13, net + .22 * (min(1., foam) - .62)), close);
+      }
       lit = mix(lit, vec3(.62) * (ambient(vec3(0., 1., 0.)) + sunlight * day * reach), min(.85, foam) * min(1., 1.6 * swell));
     }
     return lit;

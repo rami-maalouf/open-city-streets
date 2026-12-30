@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { darkens, glows } from "../deck/air.js";
 import * as T from "../deck/three.js";
+import { addLayer, runLike } from "../deck/layers.js";
 import { share } from "../deck/shader-families.js";
 import { createWarmup } from "../deck/warmup.js";
 
 // a graphics card that notes what it gets. it is busy until busy is false, and a shader is
 // translated once translated is true.
 function card() {
-  const seen = { compiled: [], drawn: [], pictures: [], busy: false, translated: true };
+  const seen = { compiled: [], drawn: [], pictures: [], targets: [], busy: false, translated: true };
   const programs = new Map();
   const gl = {
     SIGNALED: 1,
@@ -23,6 +24,7 @@ function card() {
     getRenderTarget: () => null,
     setRenderTarget() {},
     initTexture: (picture) => seen.pictures.push(picture),
+    initRenderTarget: ({ width, height }) => seen.targets.push([width, height]),
     properties: { get: (material) => ({ programs: programs.get(material) }) },
     compile(shown, eye, scene = shown) {
       const lights = [];
@@ -57,8 +59,28 @@ function stand(...objects) {
     await asked.promise;
     asked = Promise.withResolvers();
   };
-  return { scene, seen, warmup, picture, closing };
+  return { scene, seen, warmup, renderer, picture, closing };
 }
+
+test("the shade of the city stays while the card builds the shader of another shade", async () => {
+  const { scene, seen, warmup, renderer, picture } = stand(box("tower")), sun = scene.children.at(-1), map = new T.WebGLRenderTarget(8, 8);
+  sun.shadow.map = map;
+  const used = [];
+  // three.js draws the shade once and puts the wish back.
+  renderer.render = () => {
+    used.push(sun.shadow.map);
+    renderer.shadowMap.needsUpdate = false;
+  };
+  warmup.ready();
+  await picture();
+  await warmup.add([Object.assign(box("house"), { castShadow: true })]);
+  expect(used.length).toBeGreaterThan(0);
+  for (const other of used) expect([other === map, other.width]).toEqual([false, 1]);
+  // the card made it before a surface could read it, once and in its small size.
+  expect(seen.targets).toEqual([[1, 1]]);
+  expect(sun.shadow.map).toBe(map);
+  expect(renderer.shadowMap.needsUpdate).toBeFalsy();
+});
 
 test("the first picture waits until the card has every shader, also of what is hidden", async () => {
   const garage = box("garage");
@@ -92,6 +114,17 @@ test("the card gets the next shaders once it is done with the last ones", async 
   expect(seen.drawn.map((list) => list.length)).toEqual([6, 2]);
 });
 
+test("the card also builds the shader of a mesh that is still empty", async () => {
+  const road = box("road"), numbers = (list) => new T.Float32BufferAttribute(list, 3);
+  road.geometry = new T.BufferGeometry().setAttribute("position", numbers([])).setAttribute("color", numbers([]));
+  const { seen, warmup, picture } = stand(road);
+  warmup.ready();
+  await picture();
+  const { attributes } = seen.last.find(({ name }) => name === "road").geometry;
+  expect(Object.values(attributes).map(({ count, array }) => [count, array.length])).toEqual([[3, 9], [3, 9]]);
+  expect(road.geometry.attributes.position.count).toBe(0);
+});
+
 test("pictures travel between the shaders, and never more than the card has room for", async () => {
   const { seen, warmup } = stand(...Array.from({ length: 8 }, (_, i) => box("house " + i))), sent = [];
   warmup.ready();
@@ -122,6 +155,35 @@ test("the pictures of a surface go ahead of its shader", async () => {
   seen.busy = false;
   await picture();
   expect([large(), seen.drawn.flat().length]).toEqual([3, 4]);
+});
+
+test("behind a dialog the card gets as much as before the first picture", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  expect(warmup.ready()).toBe(true);
+  const houses = (name) => ["red", "blue", "green"].map((color, i) => box(name + i, { color, roughness: i / 4 })), before = seen.drawn.length;
+  await warmup.add(houses("one"));
+  const slow = seen.drawn.length - before;
+  warmup.rest(true);
+  await warmup.add(houses("two"));
+  const quick = seen.drawn.length - before - slow;
+  warmup.rest(false);
+  await warmup.add(houses("three"));
+  expect([slow, quick, seen.drawn.length - before - slow - quick]).toEqual([3, 1, 3]);
+});
+
+test("through waits until the card has done what it got before", async () => {
+  const { seen, warmup, picture } = stand(box("tower"));
+  warmup.ready();
+  await picture();
+  seen.busy = true;
+  let through = false;
+  const done = warmup.through().then(() => (through = true));
+  await Bun.sleep(30);
+  expect(through).toBe(false);
+  seen.busy = false;
+  await done;
 });
 
 test("the page does its own work while the card is busy", async () => {
@@ -257,4 +319,54 @@ test("opaque surfaces, glass, prints and glows run one shader, and a number says
   // a surface can become glass later.
   list[0].transparent = true;
   expect(shaders[0].uniforms.way.value).toBe(0);
+});
+
+test("snow and rain lie on a surface without a relief too", () => {
+  const stone = new T.MeshStandardMaterial(), { meshphysical_vert: vertexShader, meshphysical_frag: fragmentShader } = T.ShaderChunk;
+  share([stone]);
+  const shader = { uniforms: {}, vertexShader, fragmentShader };
+  stone.onBeforeCompile(shader);
+  const [, relief, after] = shader.fragmentShader.match(/if \(traits\.z > 0\.\) \{([^{}]*)\}([^]*)/);
+  expect(relief.trim()).toBe("#include <normal_fragment_maps>");
+  expect(after).toContain("if (snow>.5 || rain>0.)");
+});
+
+// the first take-off gives the light of the sky to all surfaces that do not have it yet, also to a sign that came later.
+test("a copy that comes later runs the shader of the first one and takes no layer a second time", () => {
+  const first = new T.MeshStandardMaterial(), text = { vertexShader: T.ShaderChunk.meshphysical_vert, fragmentShader: T.ShaderChunk.meshphysical_frag };
+  const layer = (shader) => (shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "// once"));
+  const built = (material) => {
+    const shader = { uniforms: {}, ...text };
+    material.onBeforeCompile(shader);
+    return [material.customProgramCacheKey(), shader.vertexShader, shader.fragmentShader];
+  };
+  addLayer(first, "uv", {}, layer);
+  const early = runLike(first.clone(), first), once = built(first);
+  addLayer(early, "uv", {}, () => expect.unreachable());
+  expect(built(early)).toEqual(once);
+  share([first]);
+  const late = runLike(first.clone(), first);
+  addLayer(late, "uv", {}, () => expect.unreachable())();
+  expect(built(late)).toEqual(built(first));
+  expect(built(late)[0]).toBe("plain");
+});
+
+// three.js writes these settings into the text of a shader, and the card knows a shader by its text.
+test("the settings of a shared surface stand in the text of its shader once, and always at the same place", () => {
+  const settings = (material) => {
+    const { transparent, vertexColors, side } = material, { meshphysical_vert: vertexShader, meshphysical_frag: fragmentShader } = T.ShaderChunk;
+    const shader = { opaque: !transparent, vertexColors, doubleSided: side === T.DoubleSide, flipSided: side === T.BackSide };
+    material.onBeforeCompile(Object.assign(shader, { uniforms: {}, vertexShader, fragmentShader }));
+    return [["opaque", "vertexColors", "doubleSided", "flipSided"].filter((name) => shader[name]), Object.keys(material.defines).sort()];
+  };
+  const plain = [{}, { transparent: true }, { vertexColors: true }, { side: T.DoubleSide }].map((more) => new T.MeshStandardMaterial(more));
+  // these two have code of their own.
+  const code = () => {}, own = [{}, { side: T.DoubleSide }, { side: T.BackSide }].map((more) =>
+    Object.assign(new T.MeshStandardMaterial(more), { onBeforeCompile: code, customProgramCacheKey: () => "own" }));
+  share([...plain, ...own]);
+  for (const material of plain) expect(settings(material)).toEqual([[], ["DOUBLE_SIDED", "STANDARD", "USE_COLOR"]]);
+  const [front, both, back] = own.map(settings);
+  expect(both).toEqual(front);
+  expect(front).toEqual([["opaque"], ["DOUBLE_SIDED", "STANDARD"]]);
+  expect(back).toEqual([["opaque", "flipSided"], ["STANDARD"]]);
 });

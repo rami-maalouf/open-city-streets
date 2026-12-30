@@ -1,8 +1,9 @@
 import { chaseArm, chaseLens } from "./chase.js";
 import { place } from "./location.js";
+import { follow as moves } from "./motion.js";
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import { driverView } from "./mirrors.js";
-import { driverHood } from "./parking.js";
+import { bonnet, driverHood } from "./parking.js";
 import { createVehicle } from "./vehicle.js";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -12,8 +13,14 @@ const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 const neck = 0.6, tow = 0.3;
 
 export function createCameraRig(scene, camera, cars, life, parking, gt, renderer, view) {
-  const clearance = streetClearance(life, { parking });
-  const walls = streetClearance(life, { staticOnly: true });
+  // the houses of another year stand in the way too, see deck/past.js.
+  let sight;
+  const among = (test) => (x, z, dx, dz, reach) => {
+    const free = test(x, z, dx, dz, reach);
+    return sight ? sight(x, z, dx, dz, free) : free;
+  };
+  const clearance = among(streetClearance(life, { parking }));
+  const walls = among(streetClearance(life, { staticOnly: true }));
   let roofLift = 0;
   const ground = surfaceHeight(scene);
   const vehicle = createVehicle(scene, cars, camera, gt, { renderer });
@@ -44,11 +51,12 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   // how the cabin moves against the head of the driver.
   const lean = { y: 0, nod: 0, sway: 0 };
 
+  // look back from every camera of the car, also after a drag. the garage and a walk have no view back.
   function rearView(held) {
     if (!held && glance) {
       camera.fov = glance.fov;
       glance = undefined;
-    } else if (held && !glance && !onFoot && ["chase", "driver", "cinematic"].includes(mode)) {
+    } else if (held && !glance && !onFoot && mode !== "showroom") {
       glance = { fov: camera.fov, arm: undefined };
     }
     return Boolean(glance);
@@ -99,6 +107,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
   }
 
   function drag(dx, dy) {
+    if (glance) return;
     if (mode !== "free" && mode !== "showroom") setMode("free");
     yaw = wrap(yaw + dx * 0.004);
     pitch = perspective === "follow"
@@ -167,7 +176,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
       if (walking) mode = perspective = walkMode;
       else setMode(drivingMode);
     }
-    if (mode === "intro" && pace > 0.01) setMode("chase");
+    if (mode === "intro" && pace > 0.01 && !glance) setMode("chase");
     if (arrivalView && (pace > 0.01 || Math.hypot(x - arrivalView.x, z - arrivalView.z) > 5)) {
       arrivalView = null;
       pan = undefined;
@@ -178,13 +187,15 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     if (!inSeat) cockpit.hide();
     const slope = pose.roadPitch || 0;
     const showcase = mode === "showroom";
-    const tall = !walking && pose.vehicle === "trail";
+    const frame = vehicle.frame, custom = !walking && pose.character && frame.custom;
+    const tall = !walking && (pose.vehicle === "trail" || (custom && frame.height > 1.8));
     if (!showcase && camera.view?.enabled) camera.clearViewOffset();
     const chase = !walking && perspective === "chase";
     const cinematic = !walking && perspective === "cinematic";
     const follow = chase && mode === "chase" && !arrivalView && !glance;
     if (!follow || pan === undefined) boom.reset();
     const lens = chaseLens(pose.vehicle, pace, camera.aspect, reducedMotion.matches);
+    const stockRoof = pose.vehicle === "trail" ? 1.97 : pose.vehicle === "gt" ? 1.28 : 1.43;
     const portrait = clamp((1.14 - camera.aspect) / 0.7, 0, 1);
     if (walking && perspective === "follow" && !arrivalView) return followWalker(pose, dt, portrait, speaker);
     const fast = walking ? 0 : Math.min(1, pace / 42);
@@ -235,7 +246,7 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
         pitch = -0.039 - 0.079 * Math.sin(orbit * 2);
       } else {
         yaw = walking || chase ? 0 : 0.037 * steering * Math.min(1, pace / 14);
-        pitch = walking ? -0.025 : chase ? lens.pitch : -0.055;
+        pitch = walking ? -0.025 : chase ? lens.pitch - (custom ? 0.12 * clamp(3.2 - frame.length, 0, 1.8) : 0) : -0.055;
         // keep the rear tyres above the speed and gear display on short phones.
         if (chase && shortPhone.matches) pitch -= clamp((660 - window.innerHeight) / 1300, 0, 0.11);
       }
@@ -250,14 +261,14 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
         : cinematic
           ? 1.74 + 0.68 * Math.sin(orbit * 2)
           : chase
-            ? lens.eye
+            ? lens.eye + (custom ? 0.6 * (frame.roof - stockRoof) : 0)
             : tall ? 1.79 : 1.55;
     const reach = showcase
-      ? 6.45 + 2.7 * portrait
+      ? (6.45 + 2.7 * portrait) * (custom ? clamp(frame.length / 4.6, 0.65, 1.6) : 1)
       : cinematic
         ? 7.5 + 1.6 * portrait
         : chase
-          ? lens.reach + (follow ? 0 : 0.27 * slip)
+          ? (custom ? Math.max(3.6, lens.reach + 1.25 * (frame.length - 4.6)) : lens.reach) + (follow ? 0 : 0.27 * slip)
           : 0;
     const fov = showcase
       ? camera.fov
@@ -337,6 +348,9 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     lean.sway = suspension.z + calm * ride.roll;
     hood.position.set(seatX, road + (tall ? 0.41 : 0) + jolt, seatZ);
     hood.rotation.set(slope - lean.nod, -heading, -lean.sway, "YXZ");
+    // the bonnet shakes with the seat of the driver, and not only with the body of the car.
+    hood.updateMatrix();
+    moves(hood, hood.matrix, ...bonnet);
     const chatter = !reducedMotion.matches && slip > 0.35 && pace > 4
       ? Math.sin((pose.ticks ?? 0) * 1.17) * (slip - 0.35) * 0.003
       : 0;
@@ -353,12 +367,14 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
       const w = stacked ? width : Math.max(1, panel.left - bounds.left);
       const h = stacked ? Math.max(1, panel.top - bounds.top) : height;
       const elevation = clamp(tilt, -0.72, 0.04);
-      const target = tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : pose.character ? 0.93 : 0.72;
+      const target = custom ? frame.centre : tall ? 1.0 : pose.vehicle === "gt" ? 0.62 : pose.character ? 0.93 : 0.72;
       camera.position.y = road + target - arm * Math.tan(elevation);
       camera.rotation.set(elevation, -pan, 0, "YXZ");
+      const horizontal = custom ? frame.length * 0.65 : 2.99;
+      const vertical = custom ? frame.height * 1.18 : 1.53;
       const radius = Math.max(
-        (2.99 * height) / w,
-        ((1.53 + 1.85 * Math.abs(Math.sin(elevation))) * height) / h,
+        (horizontal * height) / w,
+        ((vertical + 1.85 * Math.abs(Math.sin(elevation))) * height) / h,
       );
       camera.fov = (360 / Math.PI) * Math.atan(radius / Math.max(3.2, arm));
       camera.setViewOffset(width, height, (width - w) / 2, (height - h) / 2, width, height);
@@ -399,6 +415,13 @@ export function createCameraRig(scene, camera, cars, life, parking, gt, renderer
     update,
     get mode() {
       return mode;
+    },
+    // a drag in the driver's seat makes the mode free, but the driver still sits there.
+    get seated() {
+      return perspective === "driver";
+    },
+    set sight(look) {
+      sight = look;
     },
     get showPlayer() {
       return showPlayer;

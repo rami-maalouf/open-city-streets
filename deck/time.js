@@ -231,9 +231,9 @@ export const noLamps = {
 export function addLamps(shader) {
   const spill = `
     vec3 localPoint = ${worldPoint};
-    if (dark > 0. && localPoint.y < 15.) {
+    if (dark > 0. && localPoint.y < 15. + max(0., roadHeight)) {
       float level = 1.-smoothstep(2.,15.,localPoint.y);
-      vec3 pools = poolsAt(localPoint.xz);
+      vec3 pools = localPoint.y < 15. ? poolsAt(localPoint.xz) : vec3(0.);
       float deck = smoothstep(1.5,6.,localPoint.y);
       float pool = mix(pools.r*level,pools.g,deck);
       // normals are in view space. roofs catch more of the lamp than vertical panels.
@@ -255,7 +255,7 @@ export function addLamps(shader) {
       vec3 local = pool * lamp + beam * vec3(1.75,1.94,2.27);
       // reflect nearby lamps across the road plane.
       vec3 eye = cameraPosition - localPoint;
-      if (eye.y > .25 && eye.y < 30. && overhead > .75) {
+      if (eye.y > .25 && eye.y < 30. && overhead > .75 && localPoint.y < 15.) {
         vec2 offset = eye.xz * (mix(9.56,8.26,deck) / eye.y);
         vec3 glints = poolsAt(localPoint.xz - offset);
         float shine = pow(mix(glints.r,glints.g,deck),5.)*(1.-smoothstep(16.,60.,length(offset)));
@@ -263,9 +263,12 @@ export function addLamps(shader) {
         // the wet road has a real mirror.
         local += mix(vec3(2.6,1.9,1.),vec3(2.3,2.22,1.96),cool)*shine*(1.-wetness);
       }
-      if (range < -1.8 && range > -6. && abs(height) < .3) {
-        float tail = smoothstep(1.8,2.9,-range)*(1.-smoothstep(2.9,6.,-range));
-        local += vec3(1.85,.021,.012)*tail*tailGlow*(1.-smoothstep(.12,1.3,abs(across-.65)));
+      // the tail lamps are a bar across the back, three quarters of a metre above the road. their light is strongest at the
+      // bumper and falls off behind it.
+      float behind = -range - 1.9;
+      if (behind > 0. && behind < 6. && abs(height) < .3) {
+        float beside = max(0., across - .6), away = .56 + behind * behind + beside * beside;
+        local += vec3(.62,.008,.005) * tailGlow * behind / (away * away);
       }
       totalEmissiveRadiance += diffuseColor.rgb * local * dark;
     }
@@ -371,9 +374,10 @@ function cityLights(scene, renderer, city) {
     if (uniforms.dark.value >= 0) shine(uniforms.dark.value);
   }
   city.dress(add);
-  // the rest of the scene, once it is there.
-  function dress() {
-    scene.traverse(add);
+  // the rest of the scene, once it is there. parts that come later get their light alone.
+  function dress(parts) {
+    (parts ?? scene).traverse(add);
+    if (parts) return;
     player = scene.getObjectByName("player-car");
     lenses = player && playerLenses(player);
     reflections = player && vehicleReflections(city.rooflines, lamps, player);
@@ -385,17 +389,7 @@ function cityLights(scene, renderer, city) {
     if (body) reflections.dress(body);
     return body;
   }
-  let outskirts = false;
   function update(pose, lights, broken, flight) {
-    // flight creates the outlying buildings on demand with a clone of the facade.
-    if (flight && !outskirts) {
-      scene.traverse((node) => {
-        if (node.isInstancedMesh && node.material.name === "facade") lit.set(node.material, 2.35);
-        if (node.isMesh && node.material.name === "asphalt" && !fixed.has(node.material))
-          streetShader(node.material, uniforms);
-      });
-      outskirts = true;
-    }
     if (lights !== uniforms.dark.value) {
       uniforms.dark.value = lights;
       shine(lights);
@@ -468,12 +462,12 @@ export function createTime(scene, renderer, city, changed) {
   };
   city.dress(reach.attach);
   // the player's car stays out, its paint has a light of its own.
-  function reachAll() {
-    for (const node of scene.children) if (node.name !== "player-car") reach.attach(node);
+  function reachAll({ children } = scene) {
+    for (const node of children) if (node.name !== "player-car") reach.attach(node);
   }
-  function dress() {
-    lights.dress();
-    reachAll();
+  function dress(parts) {
+    lights.dress(parts);
+    reachAll(parts);
   }
   let airborne = false, stale = true;
   // draw the street shadow map again when a part of the city inside it comes or goes.
@@ -530,5 +524,5 @@ export function createTime(scene, renderer, city, changed) {
     reach.prepare(pass);
     lights.prepare(pass);
   }
-  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, dispose: reach.dispose };
+  return { update, prepare, dress, attach: reach.attach, settle: reach.settle, heights: reach.heights, renew: reach.renew, dispose: reach.dispose };
 }

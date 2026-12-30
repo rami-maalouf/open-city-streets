@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { webkit } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
 import { fleet } from "../scene/editions/runtime.mjs";
-import { isLocal, signInLocally } from "./check-login.mjs";
+import { expectGuestChoices, expectGuestGame, isLocal } from "./check-login.mjs";
 
 const [address, shots] = process.argv.slice(2);
 const { origin } = new URL(address);
@@ -40,14 +40,10 @@ try {
     if (shots) await page.screenshot({ path: join(shots, name + ".jpg"), quality: 90, scale: "css" });
   };
   await page.goto(origin + "/play/", { waitUntil: "domcontentloaded" });
-  try {
-    await signInLocally(page);
-  } catch {
-    throw Error("failed to sign in with simulated email");
-  }
+  await expectGuestChoices(page);
+  await shot("guest-choices");
   await page.locator("#drive").tap();
-  await page.locator(".connect-pad").waitFor({ state: "attached", timeout: 60000 });
-  await page.locator(".loading").waitFor({ state: "hidden", timeout: 90000 });
+  await expectGuestGame(page);
   const tap = id => page.getByTestId(id).tap();
   const flight = active => page.waitForFunction(expected =>
     document.querySelector("[data-testid=world]")?.dataset.flight === String(expected), active);
@@ -108,7 +104,7 @@ try {
     assert(assets.has(`/deck/mobile/${car}`));
     assert(!assets.has(`/deck/${car}`));
   }
-  console.log("mobile assets, drive, both airports, cockpit, approach and street returns passed");
+  console.log("guest mobile assets, drive, both airports, cockpit, approach and street returns passed");
 } finally {
   await browser.close();
 }

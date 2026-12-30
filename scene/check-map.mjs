@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { chromium } from "../.exact/checkout/node_modules/playwright-core/index.mjs";
+import { Roads, readSurvey } from "./editions/world/region-survey.js";
 import { packedStreets } from "./packed.mjs";
 
 const targets = {
@@ -32,11 +33,11 @@ const targets = {
 // verify the expected road and direction from the served survey, independently
 // of the game's nearest-road, lane-selection and collision code.
 async function countryData(base) {
-  const response = await fetch(base + "deck/world.json.gz");
+  const response = await fetch(base + "deck/region.bin");
   assert.ok(response.ok, response.url);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  const json = bytes[0] === 31 && bytes[1] === 139 ? Bun.gunzipSync(bytes) : bytes;
-  return JSON.parse(new TextDecoder().decode(json));
+  const { columns, rest } = readSurvey(Bun.gunzipSync(new Uint8Array(await response.arrayBuffer())));
+  const { bounds, places } = Object.fromEntries(rest);
+  return { roads: new Roads(columns), bounds: JSON.parse(bounds), places: JSON.parse(places) };
 }
 
 async function survey(base, [name, x, z], regional) {
@@ -76,7 +77,8 @@ export async function dropPin(page, road, regional) {
   await page.getByTestId("world").focus();
   await page.keyboard.press(regional ? "o" : "m");
   await map.waitFor();
-  await control("fit").click();
+  const toronto = (await page.getByTestId("world").getAttribute("data-city")) === "toronto-drive";
+  await control(toronto ? "here" : "fit").click();
   const { w, h, cx, cy } = await map.evaluate((canvas) => {
     const { left, top } = canvas.getBoundingClientRect();
     const w = canvas.clientWidth,
@@ -87,9 +89,9 @@ export async function dropPin(page, road, regional) {
   // project from the fitted north-up map. track only the actual mouse motion
   // and centre zooms so a missed drag or a stale transform fails the road check.
   const [n, e, s, wz] = road.bounds;
-  let scale = Math.min((w - 20) / (wz - e), (h - 20) / (s - n));
-  let u = ((e + wz) / 2 - road.z) * scale,
-    v = (road.x - (n + s) / 2) * scale;
+  const [x, z] = toronto ? await pose(page) : [(n + s) / 2, (e + wz) / 2];
+  let scale = toronto ? 0.55 : Math.min((w - 20) / (wz - e), (h - 20) / (s - n));
+  let u = (z - road.z) * scale, v = (road.x - x) * scale;
   async function pan(du, dv) {
     const x = Math.round(cx - du / 2),
       y = Math.round(cy - dv / 2);
@@ -106,6 +108,8 @@ export async function dropPin(page, road, regional) {
     if (!regional)
       assert.equal(await page.locator(".map-selection").isVisible(), false, "drag selected a pin");
   }
+  while (Math.abs(u) > w - 100 || Math.abs(v) > h - 100)
+    await pan(-Math.round(u / 2), -Math.round(v / 2));
   if (Math.hypot(u, v) > 8) await pan(-Math.round(u), -Math.round(v));
   while (scale < 1.3) {
     if (Math.hypot(u, v) > 48) await pan(-Math.round(u), -Math.round(v));

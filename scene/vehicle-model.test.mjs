@@ -4,6 +4,7 @@ import { carLoader } from "../deck/vector.js";
 import { packs } from "../deck/character-packs.js";
 import { characters, trafficFiles, vehicleFiles } from "../deck/vehicle-options.js";
 import { createVehicle } from "../deck/vehicle.js";
+import { moving } from "../deck/motion.js";
 
 // the models contain vertex finishes, so the actual materials load without a dom.
 const loader = carLoader();
@@ -16,7 +17,7 @@ async function model(path) {
   return scene;
 }
 
-const panel = (car, name) => car.body.children.find((mesh) => mesh.material.name === name);
+const panel = (car, name) => car.body.children.find((mesh) => mesh.material?.name === name);
 const paint = (car) => panel(car, "Paint");
 const plate = (car) => car.body.getObjectByName("driver-plate").material.map;
 const front = (car) => car.body.parent.children.find((node) => node.userData.hub && node.position.z > 0);
@@ -172,6 +173,24 @@ for (const dir of ["", "mobile/"]) {
         expect([...paint(car).geometry.attributes.position.array]).toEqual(vertices);
       };
       for (const vehicle of ["gt", "sedan", "trail"]) for (const car of [local, blue]) intact(car, vehicle);
+      // the picture knows the whole body, also while it leans in a bend with the brakes on. the box ends above the road.
+      for (const vehicle of ["gt", "sedan", "trail"]) for (const longitudinal of [-11, 11]) {
+        for (let i = 0; i < 40; i++) {
+          moving.frame++;
+          moving.count = 0;
+          drive(local, { vehicle, longitudinal, lateral: 11, carX: 0.1 * i });
+        }
+        scene.updateMatrixWorld(true);
+        const { min, max } = new T.Box3().setFromObject(local.body, true);
+        expect([moving.count, moving.things[0].own]).toEqual([1, false]);
+        for (const [i, axis] of ["x", "y", "z"].entries()) {
+          const half = Math.abs(moving.boxes[5 * i]), centre = moving.boxes[4 * i + 3];
+          expect(centre + half).toBeGreaterThan(max[axis]);
+          if (axis !== "y") expect(centre - half).toBeLessThan(min[axis]);
+          else expect(centre - half).toBeGreaterThan(0.04);
+        }
+      }
+      moving.count = 0;
       drive(local, {});
       for (const vehicle of ["sedan", "trail"]) {
         drive(red, { vehicle });
@@ -202,7 +221,7 @@ for (const dir of ["", "mobile/"]) {
       expect(blue.body.getObjectByName("gt-wing").visible).toBe(false);
 
       // nearby players use the base car until a local install and after removal.
-      for (const { id, vehicle, paint: finish } of characters) {
+      for (const { id, vehicle, paint: finish, fixedLivery } of characters) {
         const choice = { character: id, vehicle, paint: finish };
         drive(blue, choice);
         const fallback = blue.body;
@@ -210,12 +229,30 @@ for (const dir of ["", "mobile/"]) {
         await packs.load(id, { install: true });
         drive(blue, choice);
         drive(local, choice);
-        const eyes = blue.body.getObjectByName("Eyes");
-        expect(eyes.geometry).toBe(local.body.getObjectByName("Eyes").geometry);
-        expect(paint(blue).material.color.getHex()).toBe(parseInt(finish.slice(1), 16));
-        for (let frame = 1; frame < 174; frame++) drive(blue, choice);
-        expect(eyes.scale.y).toBeCloseTo(0.1);
-        expect(local.body.getObjectByName("Eyes").scale.y).toBe(1);
+        const eyes = blue.body.getObjectByName("Eyes") || blue.body.getObjectByName("Driver");
+        if (eyes?.geometry) {
+          expect(eyes.geometry).toBe((local.body.getObjectByName("Eyes") || local.body.getObjectByName("Driver")).geometry);
+          const scale = eyes.scale.y, mount = eyes.position.y;
+          const centre = (eyes.geometry.boundingBox.min.y + eyes.geometry.boundingBox.max.y) / 2;
+          for (let frame = 1; frame < 400 && eyes.scale.y > scale * 0.101; frame++) drive(blue, choice);
+          expect(eyes.scale.y).toBeCloseTo(scale * 0.1);
+          expect(eyes.position.y).toBeCloseTo(mount + centre * scale * 0.9);
+          const localEyes = local.body.getObjectByName("Eyes") || local.body.getObjectByName("Driver");
+          expect(localEyes.scale.y).toBe(scale);
+          expect(localEyes.position.y).toBe(mount);
+        }
+        expect(paint(blue).material.color.getHex()).toBe(fixedLivery ? 0xffffff : parseInt(finish.slice(1), 16));
+        expect(blue.frame.custom).toBe(true);
+        expect(blue.frame.length).toBeGreaterThan(0);
+        expect(blue.frame.height).toBeGreaterThan(0);
+        for (const wheel of [front(blue), blue.body.parent.children.find((node) => node.userData.hub && node.position.z < 0)]) {
+          for (const mesh of wheel.userData.hub.children) {
+            if (mesh.material?.name === "Rubber" && !mesh.material.map && !mesh.geometry.attributes.color) {
+              expect(mesh.material.color.r).toBeLessThan(0.1);
+            }
+          }
+        }
+        if (fixedLivery) expect(blue.body.getObjectByName("driver-plate")).toBeUndefined();
         await packs.remove(id);
         drive(blue, choice);
         drive(local, choice);

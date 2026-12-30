@@ -41,7 +41,7 @@ async function shot(name) {
 const tap = (key) => page.keyboard.press(key);
 page.setDefaultTimeout(18000);
 try {
-  await page.goto("http://127.0.0.1:" + port + "/");
+  await page.goto(process.env[city.toUpperCase() + "_URL"] ?? "http://127.0.0.1:" + port + "/");
   await page.locator(".journey-open").waitFor({ timeout: 60000 });
   await page.locator(".loading").waitFor({ state: "hidden", timeout: 60000 });
   await page.getByTestId("world").focus();

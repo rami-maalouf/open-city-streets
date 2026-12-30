@@ -185,14 +185,19 @@ function choose(rows, base, list, from, count, x, z, out, deck) {
 function cellTable({ side, texel, texels, layers }, beside, choose) {
   const index = new Uint16Array(texels * texels * 4 * layers);
   const rowSpace = (rowLimit + 1) * rowWidth, rows = new Float32Array(rowSpace * layers);
-  const held = new Array(layers), layerOf = (i, j) => (i & (side - 1)) * side + (j & (side - 1));
+  const layerOf = (i, j) => (i & (side - 1)) * side + (j & (side - 1));
+  // the cell in each layer, how much came to it, and the cell that its picture shows: that stays while the
+  // cell is filled again. doubts are the layers to which more may have come.
+  const held = new Array(layers), weights = new Array(layers), shown = new Array(layers), doubts = new Set();
   const most = 24, near = new Uint16Array(texels * texels * most), count = new Uint8Array(texels * texels);
 
   // fill one cell of the square, in parts that are short enough for a frame, and say at
   // last which layer it took. touch(rows, mark, i, j) calls mark(work, x, z) for every
   // metre of the works on the pieces.
-  function* fill(i, j, list, touch) {
+  function* fill(i, j, list, touch, weight = list.length) {
     const layer = layerOf(i, j), base = layer * rowSpace, first = layer * texels * texels * 4;
+    held[layer] = undefined;
+    doubts.delete(layer);
     const left = i * cellSize, top = j * cellSize;
     // wide roads first, and the pieces of one road together.
     const sorted = [...list].sort((a, b) => b[5] - a[5] || a[6] - b[6] || a[4] - b[4]).slice(0, rowLimit);
@@ -229,7 +234,8 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
       if (Math.min(u, v) < 0 || Math.max(u, v) >= texels) return;
       index[first + (v * texels + u) * 4 + Math.floor(work / workBits)] |= 1 << (nameBits + (work % workBits));
     };
-    held[layer] = i + "," + j;
+    held[layer] = shown[layer] = i + "," + j;
+    weights[layer] = weight;
     touch?.(sorted, mark, i, j);
     return layer;
   }
@@ -243,12 +249,16 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
 
   function remove(i, j) {
     const layer = layerOf(i, j);
-    if (held[layer] !== i + "," + j) return -1;
-    held[layer] = undefined;
+    if (!shows(i, j)) return -1;
+    held[layer] = shown[layer] = undefined;
+    doubts.delete(layer);
     index.fill(0, layer * texels * texels * 4, (layer + 1) * texels * texels * 4);
     return layer;
   }
-  const holds = (i, j) => held[layerOf(i, j)] === i + "," + j;
+  const holds = (i, j) => held[layerOf(i, j)] === i + "," + j, shows = (i, j) => shown[layerOf(i, j)] === i + "," + j;
+  // more pieces may have come to a cell. it wants its turn, and stays as it is if nothing came to it.
+  const doubt = (i, j) => holds(i, j) && doubts.add(layerOf(i, j)), wants = (i, j) => !holds(i, j) || doubts.has(layerOf(i, j));
+  const keeps = (i, j, weight) => holds(i, j) && weights[layerOf(i, j)] === weight && doubts.delete(layerOf(i, j));
 
   // the entries of the square around a place: where they start, how many, and where the
   // rows of its cell start.
@@ -264,7 +274,7 @@ function cellTable({ side, texel, texels, layers }, beside, choose) {
     while (square.count < 4 && index[square.from + square.count] & rowLimit) square.count++;
     return square;
   }
-  return { index, rows, side, fill, add, remove, holds, find };
+  return { index, rows, side, fill, add, remove, shows, doubt, wants, keeps, find };
 }
 
 export function streetMap() {

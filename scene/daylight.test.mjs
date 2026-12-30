@@ -188,7 +188,7 @@ test("a device that cannot draw float textures keeps the plain lighting", () => 
 
 test("every shader reads the one light under the same names", () => {
   const { light: chunk } = T.ShaderChunk;
-  const declared = [...chunk.matchAll(/uniform (?:highp )?\w+ ([^;]+);/g)].flatMap(([, names]) => names.split(", "));
+  const declared = [...chunk.matchAll(/uniform (?:highp )?\w+ ([^;]+);/g)].flatMap(([, names]) => names.replace(/\[\d+\]/g, "").split(", "));
   expect(declared.sort()).toEqual(Object.keys(light).sort());
   // two hooks of one material may both ask for it.
   expect(chunk.trim()).toStartWith("#ifndef LIGHT\n#define LIGHT");

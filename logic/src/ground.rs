@@ -6,6 +6,8 @@
 // player moves. so a larger city costs the simulation nothing. a plane asks for the roofs of
 // the cells below it in the same way.
 use super::district::{BOUNDS, TALLEST};
+use super::location::{DRIVING_BOUNDS, REGIONAL};
+use super::physics::in_district;
 use super::road_data::G63;
 use exact_game::*;
 use std::fmt::Write;
@@ -25,10 +27,38 @@ const SKY: f32 = 1000.;
 // the oldest piece leaves when there are more.
 const KEEP: usize = 64;
 
+// the years in which the picture has let these go, see deck/past.js: the wooden poles, and before
+// them the furniture and the parked cars of today.
+const WIRED: f32 = 1922.;
+const FURNISHED: f32 = 1953.;
+const PARKED: f32 = 1986.;
+
 pub(crate) type Cell = (i32, i32);
 
 // radius and mass of each kind of street furniture, in the order of deck/props.js.
-const KINDS: [[f32; 2]; 4] = [[0.19, 1.], [0.2, 1.3], [0.08, 0.42], [0.14, 0.6]];
+const KINDS: [[f32; 2]; 19] = [
+    [0.19, 1.],
+    [0.2, 1.3],
+    [0.08, 0.42],
+    [0.14, 0.6],
+    // a bin, a hydrant, a bench, a rack, a bicycle, a moped, a box for papers and one for letters.
+    [0.36, 0.5],
+    [0.15, 1.1],
+    [0.5, 0.65],
+    [0.08, 0.25],
+    [0.3, 0.15],
+    [0.35, 0.55],
+    [0.25, 0.22],
+    [0.33, 0.8],
+    // a planter, a table, a chair, a board, a cart with food, a meter and crates of fruit.
+    [0.45, 1.2],
+    [0.35, 0.16],
+    [0.24, 0.05],
+    [0.28, 0.07],
+    [0.7, 1.6],
+    [0.07, 0.3],
+    [0.42, 0.4],
+];
 
 #[derive(Clone, Copy)]
 pub(crate) struct Prop {
@@ -44,6 +74,56 @@ pub(crate) struct Still {
     pub id: u32,
     pub at: Vec2,
     pub angle: f32,
+}
+
+// a brick house of the old city: its corners, and the year in which it was torn down.
+type Brick = ([[f32; 2]; 4], f32);
+
+// what stood on the ground of a cell before the city of today. scene/past.mjs writes it.
+struct Past {
+    cell: Cell,
+    houses: Vec<Brick>,
+    poles: Vec<Prop>,
+}
+
+impl Past {
+    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        if !Block::known(cell) {
+            return None;
+        }
+        let (houses, poles) = (Vec::new(), Vec::new());
+        if bytes.is_empty() {
+            return Some(Self {
+                cell,
+                houses,
+                poles,
+            });
+        }
+        let corner = Block::corner(cell);
+        let mut r = Reader {
+            bytes,
+            corner,
+            place: corner,
+        };
+        let houses =
+            r.list(|r| Some(([r.go()?, r.go()?, r.go()?, r.go()?], r.number()? as f32)))?;
+        let mut id = 0;
+        let [radius, mass] = KINDS[0];
+        let poles = r.list(|r| {
+            id += r.number()?;
+            Some(Prop {
+                id: id as u32,
+                at: Vec2::from_array(r.go()?),
+                radius,
+                mass,
+            })
+        })?;
+        Some(Self {
+            cell,
+            houses,
+            poles,
+        })
+    }
 }
 
 // what lies near each square of a block, as positions in its lists.
@@ -66,6 +146,7 @@ pub(crate) struct Block {
     parked: Vec<Still>,
     roads: Vec<[f32; 5]>,
     tiles: Vec<Tile>,
+    relief: Option<[i16; 25]>,
 }
 
 // the part of a block around one place.
@@ -155,12 +236,19 @@ impl Reader<'_> {
 }
 
 impl Block {
-    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+    fn known(cell: Cell) -> bool {
         let limit = |n: i32| (-400..400).contains(&n);
-        if !limit(cell.0) || !limit(cell.1) {
+        limit(cell.0) && limit(cell.1)
+    }
+    // the corner of a cell in centimetres.
+    fn corner(cell: Cell) -> (i32, i32) {
+        (cell.0 * CELL as i32 * 100, cell.1 * CELL as i32 * 100)
+    }
+    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        if !Self::known(cell) {
             return None;
         }
-        let corner = (cell.0 * CELL as i32 * 100, cell.1 * CELL as i32 * 100);
+        let corner = Self::corner(cell);
         if bytes.is_empty() {
             return Some(Self {
                 cell,
@@ -212,8 +300,25 @@ impl Block {
             parked,
             roads,
             tiles: Vec::new(),
+            relief: None,
         };
         block.sort()?;
+        Some(block)
+    }
+
+    // the regional page appends five rows of five decimetre heights to the
+    // same block format as the district. adjacent cells share their edges.
+    fn region(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < 56 {
+            return None;
+        }
+        let (block, grid) = bytes.split_at(bytes.len() - 50);
+        let mut block = Self::new(cell, block)?;
+        let mut relief = [0; 25];
+        for (sample, pair) in relief.iter_mut().zip(grid.chunks_exact(2)) {
+            *sample = i16::from_le_bytes([pair[0], pair[1]]);
+        }
+        block.relief = Some(relief);
         Some(block)
     }
 
@@ -318,10 +423,62 @@ impl Roofs {
     }
 }
 
-// one piece of the map: what stands on the ground of a cell, or how high it reaches.
+// one piece of the map: what stands on the ground of a cell, how high it reaches, or what stood
+// there long ago.
 enum Piece {
     Block(Block),
+    Region(Block),
     Roofs(Roofs),
+    Past(Past),
+    Eras(Eras),
+}
+
+// since when something stands on each square of a cell, for a plane in another year: runs of
+// [squares, year in which the roof of today came, height of an old house, year in which that left].
+struct Eras {
+    cell: Cell,
+    runs: Vec<(u32, [i32; 3])>,
+}
+
+impl Eras {
+    fn new(cell: Cell, bytes: &[u8]) -> Option<Self> {
+        let mut r = Reader {
+            bytes,
+            corner: (0, 0),
+            place: (0, 0),
+        };
+        let (mut runs, mut end, mut era) = (Vec::new(), 0u32, [0i32; 3]);
+        while !r.bytes.is_empty() {
+            let run = u32::try_from(r.number()?).ok().filter(|&n| n > 0)?;
+            for value in &mut era {
+                *value = value.checked_add(r.number()?)?;
+            }
+            end = end.checked_add(run)?;
+            runs.push((end, era));
+        }
+        (end as usize <= ROOFS * ROOFS).then_some(Self { cell, runs })
+    }
+
+    // how high it is on a square in a year, from its height today.
+    fn roof(&self, square: usize, today: f32, year: f32) -> f32 {
+        let place = self
+            .runs
+            .partition_point(|&(end, _)| end as usize <= square);
+        let Some((_, [born, tall, gone])) = self.runs.get(place) else {
+            return today;
+        };
+        // a building needs some years for its way up, see deck/past-look.js.
+        let now = if *born == 0 || year > *born as f32 - 2.5 {
+            today
+        } else {
+            0.
+        };
+        if year < *gone as f32 {
+            now.max(*tall as f32)
+        } else {
+            now
+        }
+    }
 }
 
 impl Piece {
@@ -333,7 +490,10 @@ impl Piece {
         let bytes = unpack(fields.next().unwrap_or(""))?;
         match kind {
             "ground" => Block::new(cell, &bytes).map(Self::Block),
+            "region" if !REGIONAL => Block::region(cell, &bytes).map(Self::Region),
             "roofs" => Roofs::new(cell, &bytes).map(Self::Roofs),
+            "past" => Past::new(cell, &bytes).map(Self::Past),
+            "eras" => Eras::new(cell, &bytes).map(Self::Eras),
             _ => None,
         }
     }
@@ -422,6 +582,8 @@ pub(crate) struct Ground {
     given: Vec<String>,
     #[data(skip)]
     read: Vec<Piece>,
+    // the year of a drive through time, and nought in every other drive.
+    pub year: f32,
 }
 
 impl Ground {
@@ -436,8 +598,17 @@ impl Ground {
     pub fn receive(&mut self, messages: &[String]) {
         for text in messages {
             let known = match Piece::read(text) {
-                Some(Piece::Block(block)) if self.block(block.cell).is_none() => Piece::Block(block),
-                Some(Piece::Roofs(roofs)) if self.roofs(roofs.cell).is_none() => Piece::Roofs(roofs),
+                Some(Piece::Block(block)) if self.block(block.cell).is_none() => {
+                    Piece::Block(block)
+                }
+                Some(Piece::Region(block)) if self.region(block.cell).is_none() => {
+                    Piece::Region(block)
+                }
+                Some(Piece::Roofs(roofs)) if self.roofs(roofs.cell).is_none() => {
+                    Piece::Roofs(roofs)
+                }
+                Some(Piece::Past(past)) if self.past(past.cell).is_none() => Piece::Past(past),
+                Some(Piece::Eras(eras)) if self.eras(eras.cell).is_none() => Piece::Eras(eras),
                 _ => continue,
             };
             if self.given.len() == KEEP {
@@ -460,6 +631,37 @@ impl Ground {
         }
     }
 
+    fn region(&self, cell: Cell) -> Option<&Block> {
+        self.read.iter().find_map(|piece| match piece {
+            Piece::Region(block) if block.cell == cell => Some(block),
+            _ => None,
+        })
+    }
+
+    // triangles in the same direction as the terrain mesh, from east to west.
+    pub fn height(&self, p: Vec2) -> f32 {
+        if REGIONAL {
+            return super::location::terrain(p.x, p.y);
+        }
+        if in_district(p) {
+            return 0.;
+        }
+        let cell = cell_of(p);
+        let Some(h) = self.region(cell).and_then(|block| block.relief.as_ref()) else {
+            return 0.;
+        };
+        let a = (p.x - cell.0 as f32 * CELL) / (CELL / 4.);
+        let b = (p.y - cell.1 as f32 * CELL) / (CELL / 4.);
+        let (i, j) = ((a as usize).min(3), (b as usize).min(3));
+        let (x, z) = (a - i as f32, b - j as f32);
+        let at = |offset: usize| f32::from(h[i * 5 + j + offset]) * 0.1;
+        if x >= z {
+            at(0) * (1. - x) + at(5) * (x - z) + at(6) * z
+        } else {
+            at(0) * (1. - z) + at(1) * (z - x) + at(6) * x
+        }
+    }
+
     fn roofs(&self, cell: Cell) -> Option<&Roofs> {
         let home = home().roofs;
         match home.binary_search_by_key(&cell, |roofs| roofs.cell) {
@@ -471,19 +673,65 @@ impl Ground {
         }
     }
 
-    // how high the city reaches at a place.
+    fn past(&self, cell: Cell) -> Option<&Past> {
+        self.read.iter().find_map(|piece| match piece {
+            Piece::Past(past) if past.cell == cell => Some(past),
+            _ => None,
+        })
+    }
+
+    fn eras(&self, cell: Cell) -> Option<&Eras> {
+        self.read.iter().find_map(|piece| match piece {
+            Piece::Eras(eras) if eras.cell == cell => Some(eras),
+            _ => None,
+        })
+    }
+
+    // the brick houses and the wooden poles near a place that stand in the year of the drive.
+    pub fn old_houses(&self, p: Vec2) -> impl Iterator<Item = &[[f32; 2]; 4]> {
+        let past = self.past(cell_of(p)).filter(|_| self.year > 0.);
+        past.into_iter()
+            .flat_map(|past| &past.houses)
+            .filter(move |(corners, gone)| {
+                self.year < gone + 1. && Vec2::from_array(corners[0]).distance_squared(p) < 400.
+            })
+            .map(|(corners, _)| corners)
+    }
+    pub fn old_poles(&self, p: Vec2) -> impl Iterator<Item = Prop> + '_ {
+        let past = self
+            .past(cell_of(p))
+            .filter(|_| self.year > 0. && self.year < WIRED);
+        past.into_iter().flat_map(|past| past.poles.iter().copied())
+    }
+    // whether the lamps, the benches and the parked cars of today are on the street.
+    pub fn furnished(&self) -> bool {
+        self.year == 0. || self.year > FURNISHED
+    }
+    pub fn parked_cars(&self) -> bool {
+        self.year == 0. || self.year > PARKED
+    }
+
+    // how high the city reaches at a place, in the year of the drive.
     pub fn roof(&self, x: f32, z: f32) -> f32 {
         let cell = cell_of(Vec2::new(x, z));
         let square = |v: f32, edge: i32| ((v - edge as f32 * CELL) / ROOF) as usize;
         let place = square(x, cell.0).min(ROOFS - 1) * ROOFS + square(z, cell.1).min(ROOFS - 1);
         self.roofs(cell)
             .and_then(|roofs| roofs.heights.get(place))
-            .map_or(0., |&height| height.into())
+            .map_or(0., |&height| {
+                let today = f32::from(height);
+                let eras = self.eras(cell).filter(|_| self.year > 0.);
+                eras.map_or(today, |eras| eras.roof(place, today, self.year))
+            })
     }
 
     pub fn around(&self, p: Vec2) -> Option<Around<'_>> {
         let cell = cell_of(p);
-        let block = self.block(cell)?;
+        let block = if !REGIONAL && !in_district(p) {
+            self.region(cell)?
+        } else {
+            self.block(cell)?
+        };
         let square = |v: f32, edge: i32| ((v - edge as f32 * CELL) / TILE) as usize;
         let (col, row) = (square(p.x, cell.0), square(p.y, cell.1));
         let tile = block
@@ -497,15 +745,13 @@ impl Ground {
         if home().whole {
             return Vec::new();
         }
-        let [north, east, south, west] = BOUNDS;
-        let low = cell_of(Vec2::new(
-            (p.x - reach).max(north),
-            (p.y - reach).max(east),
-        ));
-        let high = cell_of(Vec2::new(
-            (p.x + reach).min(south),
-            (p.y + reach).min(west),
-        ));
+        Self::absent(p, reach, BOUNDS, here)
+    }
+
+    fn absent(p: Vec2, reach: f32, bounds: [f32; 4], here: impl Fn(Cell) -> bool) -> Vec<Cell> {
+        let [north, east, south, west] = bounds;
+        let low = cell_of(Vec2::new((p.x - reach).max(north), (p.y - reach).max(east)));
+        let high = cell_of(Vec2::new((p.x + reach).min(south), (p.y + reach).min(west)));
         let mut cells: Vec<_> = (low.0..=high.0)
             .flat_map(|i| (low.1..=high.1).map(move |j| (i, j)))
             .filter(|&cell| !here(cell))
@@ -518,10 +764,39 @@ impl Ground {
         cells
     }
 
+    // some cells straddle the edge of the detailed survey. keep both layers
+    // there so coming back into town restores the same walls and parked cars.
+    fn region_missing(&self, p: Vec2, reach: f32) -> Vec<Cell> {
+        if REGIONAL {
+            return Vec::new();
+        }
+        let [n, e, s, w] = BOUNDS;
+        if p.x >= n + reach && p.x <= s - reach && p.y >= e + reach && p.y <= w - reach {
+            return Vec::new();
+        }
+        Self::absent(p, reach, DRIVING_BOUNDS, |(i, j)| {
+            let (x, z) = (i as f32 * CELL, j as f32 * CELL);
+            (x >= n && x + CELL <= s && z >= e && z + CELL <= w) || self.region((i, j)).is_some()
+        })
+    }
+
+    pub fn region_ahead(&self, p: Vec2) -> Vec<Cell> {
+        self.region_missing(p, if in_district(p) { 160. } else { AHEAD })
+    }
+
     // whether everything is here that a step at this place can touch.
     pub fn covers(&self, p: Vec2) -> bool {
         self.missing(p, NEED, |cell| self.block(cell).is_some())
             .is_empty()
+            && self.region_missing(p, NEED).is_empty()
+    }
+
+    // the same for what stands there in the year of the drive.
+    pub fn covers_year(&self, p: Vec2) -> bool {
+        self.year == 0.
+            || self
+                .missing(p, NEED, |cell| self.past(cell).is_some())
+                .is_empty()
     }
 
     // the same for a wing that comes this far before the next look. nothing stands above the
@@ -536,6 +811,22 @@ impl Ground {
     // what the page should send for a player on the ground.
     pub fn streets_ahead(&self, p: Vec2) -> Vec<Cell> {
         self.missing(p, AHEAD, |cell| self.block(cell).is_some())
+    }
+
+    // and what a pilot needs of another year. the plane goes on without it.
+    pub fn eras_ahead(&self, p: Vec2, height: f32) -> Vec<Cell> {
+        if self.year == 0. || height > TALLEST + 200. {
+            return Vec::new();
+        }
+        self.missing(p, SKY, |cell| self.eras(cell).is_some())
+    }
+
+    // and for a drive through time.
+    pub fn past_ahead(&self, p: Vec2) -> Vec<Cell> {
+        if self.year == 0. {
+            return Vec::new();
+        }
+        self.missing(p, AHEAD, |cell| self.past(cell).is_some())
     }
 
     // and for a pilot, who climbs and sinks slowly.
@@ -674,8 +965,8 @@ mod tests {
 
     #[test]
     fn a_drive_on_the_pieces_of_the_page_is_the_drive_through_the_whole_city() {
-        let whole = record(false, YONGE, "pose", &["KeyW"], 900);
-        assert_eq!(record(true, YONGE, "pose", &["KeyW"], 900), whole);
+        let whole = record(false, YONGE, "pose", &["KeyW"], 1100);
+        assert_eq!(record(true, YONGE, "pose", &["KeyW"], 1100), whole);
         // it went through more than one cell.
         let north = |pose: &String| pose.split(',').next().unwrap().parse::<f32>().unwrap();
         assert!(north(&whole[0]) - north(whole.last().unwrap()) > CELL);
@@ -711,6 +1002,45 @@ mod tests {
     }
 
     #[test]
+    fn an_out_of_town_drive_waits_for_the_street_and_uses_the_same_hills_after_a_save() {
+        if REGIONAL {
+            return;
+        }
+        let mut game = play(true, "1,drive,19072,92416,3.141593");
+        let start = read(&game, "pose");
+        step(&mut game);
+        assert_eq!(read(&game, "pose"), start);
+        assert!(read(&game, "region").starts_with("37_180"));
+        // a 9.3 m street through the middle of the cell, from z=92288 to z=92544.
+        let mut block = vec![
+            0, 0, 0, 0, 0, 2, 128, 200, 1, 128, 200, 1, 0, 128, 144, 3, 212, 72,
+        ];
+        for i in 0..25_i16 {
+            block.extend_from_slice(&(2500 + 10 * i).to_le_bytes());
+        }
+        game.post(format!("region 37 180 {}", base64(&block)));
+        step(&mut game);
+        let point = Vec2::new(19072., 92416.);
+        let driver = game.world().resource::<crate::Driver>();
+        assert_eq!(driver.position, point);
+        assert_eq!(driver.ground.height(point), 257.);
+        assert_eq!(driver.ground.height(point + Vec2::new(32., 96.)), 259.);
+        assert_eq!(driver.ground.height(point + Vec2::new(96., 32.)), 261.);
+        assert!(!driver.can_arrive(point + Vec2::X * 10., 0., 0));
+        drop(driver);
+        let mut restored = play(true, "");
+        restored.restore(&game.save().unwrap()).unwrap();
+        for game in [&mut game, &mut restored] {
+            game.key_down("KeyW");
+            for _ in 0..60 {
+                step(game);
+            }
+            assert!(game.world().resource::<crate::Driver>().position.y > point.y);
+        }
+        assert_eq!(read(&restored, "pose"), read(&game, "pose"));
+    }
+
+    #[test]
     fn a_save_keeps_the_pieces_around_the_player() {
         let mut game = play(true, YONGE);
         for _ in 0..4 {
@@ -740,6 +1070,7 @@ mod tests {
             "ground 0",
             "ground 0 x AAAA",
             "ground 9999 0 ",
+            "region 37 180 AAAA",
             "lakes 0 0 ",
             "ground -5 -2 A?AA",
             &good[..good.len() / 2],
@@ -758,5 +1089,166 @@ mod tests {
         let keys = ["KeyW", "ShiftLeft"];
         let whole = record(false, "1,bishop", "flight", &keys, 2400);
         assert_eq!(record(true, "1,bishop", "flight", &keys, 2400), whole);
+    }
+
+    // a piece of the old city, in the bytes of scene/pack/ground.mjs.
+    fn past(cell: Cell, houses: &[([[f32; 2]; 4], i32)], poles: &[[f32; 2]]) -> String {
+        fn number(out: &mut Vec<u8>, n: i32) {
+            let mut rest = ((n << 1) ^ (n >> 31)) as u32;
+            while rest > 127 {
+                out.push(rest as u8 | 128);
+                rest >>= 7;
+            }
+            out.push(rest as u8);
+        }
+        fn go(out: &mut Vec<u8>, at: &mut (i32, i32), [x, z]: [f32; 2]) {
+            let next = ((x * 100.).round() as i32, (z * 100.).round() as i32);
+            number(out, next.0 - at.0);
+            number(out, next.1 - at.1);
+            *at = next;
+        }
+        let (mut out, mut at) = (Vec::new(), Block::corner(cell));
+        number(&mut out, houses.len() as i32);
+        for (corners, gone) in houses {
+            corners.iter().for_each(|&c| go(&mut out, &mut at, c));
+            number(&mut out, *gone);
+        }
+        at = Block::corner(cell);
+        number(&mut out, poles.len() as i32);
+        for &pole in poles {
+            number(&mut out, 1);
+            go(&mut out, &mut at, pole);
+        }
+        format!("past {} {} {}", cell.0, cell.1, base64(&out))
+    }
+    // drive north on yonge street for twelve seconds: metres, speed and year of every step.
+    fn through_time(on: bool, houses: &[([[f32; 2]; 4], i32)]) -> Vec<[f32; 3]> {
+        let mut game = play(true, YONGE);
+        for _ in 0..4 {
+            answer(&mut game);
+            step(&mut game);
+        }
+        let options = Options {
+            journey: YONGE.into(),
+            past: on,
+            ..Options::default()
+        };
+        game.bind(&options.values(), None).unwrap();
+        let mut seen = Vec::new();
+        for i in 0..724 {
+            // the world waits for the old city before it moves.
+            if i == 4 {
+                game.key_down("KeyW");
+            }
+            answer(&mut game);
+            for cell in read(&game, "past").split_whitespace() {
+                let (x, z) = cell.split_once('_').unwrap();
+                let cell = (x.parse().unwrap(), z.parse().unwrap());
+                game.post(past(cell, houses, &[]));
+            }
+            step(&mut game);
+            let pose = read(&game, "pose");
+            let mut fields = pose.split(',').map(|n| n.parse::<f32>().unwrap());
+            let (north, speed) = (fields.next().unwrap(), fields.nth(6).unwrap());
+            let year = game.world().published("year").and_then(|v| v.as_number());
+            seen.push([north, speed, year.unwrap_or(0.) as f32]);
+        }
+        seen
+    }
+
+    #[test]
+    fn a_year_follows_the_speed_only_in_a_drive_through_time() {
+        let plain = through_time(false, &[]);
+        assert!(plain.iter().all(|[_, _, year]| *year == 0.));
+        let seen = through_time(true, &[]);
+        // the old city changes nothing about how the car drives.
+        assert!(plain.iter().zip(&seen).all(|(a, b)| a[..2] == b[..2]));
+        assert_eq!(seen[2][2], 2027.);
+        let [_, speed, year] = *seen.last().unwrap();
+        assert!(speed * 3.6 > 125. && year < 1902., "{year} at {speed}");
+        assert!(seen
+            .iter()
+            .all(|[_, speed, year]| { (year - (2027. - speed * 3.6)).abs() < 9. }));
+    }
+
+    #[test]
+    fn an_old_house_stops_the_car_only_in_its_own_years() {
+        // it stands across the street, 65 metres ahead of the start.
+        let across = [
+            [-2412., -640.],
+            [-2424., -640.],
+            [-2424., -656.],
+            [-2412., -656.],
+        ];
+        // whether the car lost much of its speed in one step.
+        let stopped = |gone| {
+            let seen = through_time(true, &[(across, gone)]);
+            seen.windows(2).any(|two| two[0][1] - two[1][1] > 5.)
+        };
+        // the car comes there in the twenties. a house that was gone by 1905 is not there.
+        assert!(!stopped(1905));
+        assert!(stopped(1990));
+    }
+
+    #[test]
+    fn a_house_that_rises_around_a_car_lets_it_go() {
+        let mut ground = Ground {
+            year: 1910.,
+            ..Ground::default()
+        };
+        // a part of yonge street without anything on it today.
+        let lot = [
+            [-2399., -655.],
+            [-2409., -655.],
+            [-2409., -643.],
+            [-2399., -643.],
+        ];
+        let cell = cell_of(Vec2::from_array(lot[0]));
+        ground.receive(&[past(cell, &[(lot, 1950)], &[[-2385., -654.]])]);
+        let hit = |ground: &Ground, x, z| crate::physics::touches(ground, Vec2::new(x, z), 1.);
+        assert!(hit(&ground, -2398.5, -649.));
+        assert!(!hit(&ground, -2404., -649.));
+        assert!(hit(&ground, -2385.5, -654.));
+        ground.year = 1930.;
+        assert!(hit(&ground, -2398.5, -649.) && !hit(&ground, -2385.5, -654.));
+        ground.year = 1960.;
+        assert!(!hit(&ground, -2398.5, -649.));
+        // a broken piece changes nothing.
+        ground.receive(&["past 1 0 A?".into(), "past 1 0 ////".into()]);
+        assert_eq!(ground.given.len(), 1);
+    }
+
+    #[test]
+    fn the_shelters_of_today_leave_the_street_and_the_trees_stay() {
+        let now = Ground::default();
+        let then = Ground {
+            year: 1910.,
+            ..Ground::default()
+        };
+        let obstacles = || CITY.iter().flat_map(|block| &block.obstacles);
+        let solid = |ground: &Ground, &[x, z, _]: &[f32; 3]| {
+            crate::physics::touches(ground, Vec2::new(x, z), 0.01)
+        };
+        assert!(obstacles().all(|o| solid(&now, o)));
+        assert!(obstacles().filter(|o| o[2] > 0.21).all(|o| solid(&then, o)));
+        // other cities may have none.
+        let thin = || obstacles().filter(|o| o[2] < 0.21);
+        assert!(thin().next().is_none() || thin().any(|o| !solid(&then, o)));
+    }
+
+    #[test]
+    fn a_plane_meets_only_the_roofs_of_its_year() {
+        let mut ground = Ground::default();
+        let cell = CITY[0].cell;
+        // four squares: a roof that nobody dates, one of 1976, one of 2015 in the place of an old house, and the rest.
+        let bytes = [2, 0, 0, 0, 2, 0xf0, 0x1e, 0, 0, 2, 78, 48, 0xb4, 0x1e];
+        assert_eq!(Eras::new(cell, &bytes).unwrap().runs.len(), 3);
+        ground.receive(&[format!("eras {} {} {}", cell.0, cell.1, base64(&bytes))]);
+        let eras = ground.eras(cell).unwrap();
+        let roofs = |year| [0, 1, 2, 3].map(|square| eras.roof(square, 90., year));
+        assert_eq!(roofs(2027.), [90.; 4]);
+        assert_eq!(roofs(1980.), [90., 90., 0., 90.]);
+        assert_eq!(roofs(1910.), [90., 0., 24., 90.]);
+        assert!(Eras::new(cell, &[1]).is_none() && Eras::new(cell, &[2, 0]).is_none());
     }
 }

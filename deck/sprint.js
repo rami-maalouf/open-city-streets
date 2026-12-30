@@ -1,4 +1,5 @@
 import { place } from "./location.js";
+import { progress } from "./progress.js";
 // races are timed in simulation ticks. a replay is just a sampled trajectory,
 // so it never takes part in physics or knocks down the player's street furniture.
 import { distance } from "./routes.js";
@@ -9,19 +10,20 @@ export const clock = (ticks) => {
   return Math.floor(cs / 6000) + ":" + pair(Math.floor(cs / 100) % 60) + "." + pair(cs % 100);
 };
 
+function valid(record) {
+  return Number.isFinite(record?.ticks) && record.ticks > 0 &&
+    Array.isArray(record.frames) && record.frames.length >= 2 &&
+    record.frames.every(frame => Array.isArray(frame) && frame.length === 4 && frame.every(Number.isFinite));
+}
+
+export function fasterRecord(previous, guest) {
+  return valid(previous) && previous.ticks <= guest.ticks ? previous : guest;
+}
+
 export function readRecord(course) {
   try {
-    const record = JSON.parse(localStorage.getItem(storageKey(course)));
-    if (
-      !record ||
-      !Array.isArray(record.frames) ||
-      record.frames.length < 2 ||
-      !Number.isFinite(record.ticks)
-    )
-      return null;
-    if (record.frames.some((f) => !Array.isArray(f) || f.length !== 4 || !f.every(Number.isFinite)))
-      return null;
-    return record;
+    const record = JSON.parse(progress.getItem(storageKey(course)));
+    return valid(record) ? record : null;
   } catch {
     return null;
   }
@@ -78,7 +80,7 @@ export function sprint(course, previous, pace) {
       attempt.record = true;
       attempt.best = { ticks: attempt.elapsed, frames, splits };
       try {
-        localStorage.setItem(storageKey(course), JSON.stringify(attempt.best));
+        progress.setItem(storageKey(course), JSON.stringify(attempt.best), fasterRecord);
       } catch {
         /* session only */
       }

@@ -122,13 +122,19 @@ function unpacker(directory, city, signal) {
     jobs.clear();
   };
   signal.addEventListener("abort", () => worker.terminate(), { once: true });
-  return ({ name, kind, x, z }, pages, stop) => new Promise((resolve, reject) => {
+  const unpack = ({ name, kind, x, z }, pages, stop, extras) => new Promise((resolve, reject) => {
     if (stop.aborted) return;
     const id = ++last;
     jobs.set(id, { resolve, reject });
     stop.addEventListener("abort", () => jobs.delete(id) && worker.postMessage({ cancel: id }), { once: true });
-    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, ...pages });
+    worker.postMessage({ id, url: new URL(name, directory).href, kind, x, z, ...pages, ...extras });
   });
+  // the years of plain houses.
+  const date = (spots) => new Promise((resolve, reject) => {
+    jobs.set(++last, { resolve, reject });
+    worker.postMessage({ id: last, spots });
+  });
+  return Object.assign(unpack, { date });
 }
 
 // the pages of memory to set aside: all that shows from any one street, and the shells of the
@@ -309,7 +315,23 @@ export function createScenery({ index, directory }, {
   function open(file, ...where) {
     for (const id of file.surfaces) if (!meshes.has(names[id])) expected.add(names[id]);
     // its shaders can begin at once. the file itself waits until the line is free.
-    return free.then(() => unpack(file, ...where));
+    return free.then(() => unpack(file, ...where, aged && { births: true }));
+  }
+  // give every building its year, those that are here and those that come later. see deck/past.js.
+  let aged = false;
+  async function date(file) {
+    const pages = stream.pages(file), { births } = await unpack(file, pages, signal, { births: true, only: true });
+    // the file may have left its place meanwhile.
+    if (stream.pages(file) === pages) for (const _ of arena.date(pages, births)) ;
+  }
+  async function age() {
+    const rows = arena.age();
+    if (!aged) {
+      aged = true;
+      watchers.push((file, here) => here && !file.dated && date(file).catch((error) => signal.aborted || console.warn("a house has no year", file.name, error)));
+    }
+    await Promise.all(files.list.filter((file) => !file.dated).map(date));
+    return rows;
   }
   const survey = createSurvey({
     files: all.filter(({ kind }) => kind === "life"), open, life, most: looked[size], signal, changed,
@@ -325,6 +347,7 @@ export function createScenery({ index, directory }, {
       if (data.far) return far.add(file, data.far);
       file.box = data.box;
       file.walls = data.walls;
+      file.dated = !!data.births;
       file.parts = data.parts.map((part) => ({ ...part, id: ids.get(part.name) }));
       for (const { name } of file.parts) surface(name);
       if (data.pavement) pavement.add(file.x, file.z, data.pavement);
@@ -413,6 +436,9 @@ export function createScenery({ index, directory }, {
       dressers.push(add);
       for (const mesh of [...meshes.values()]) add(mesh);
     },
+    age,
+    // the years of plain houses far away, see deck/far-houses.js.
+    date: (spots) => unpack.date(spots).then(({ births }) => births),
     // take in meshes that another module fills with parts of the city. they get the same light and
     // weather.
     join(...added) {

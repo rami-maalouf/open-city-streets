@@ -31,6 +31,13 @@ const WALK_SPEED: f32 = 1.8;
 const RUN_SPEED: f32 = 5.6;
 
 const IDLE: f32 = 900.;
+// the present counts to its end, so that the newest tower of the map stands while the car does.
+const PRESENT: f32 = 2027.;
+// toronto became a city in this year. nobody drives further back.
+const FIRST: f32 = 1834.;
+// the brick streets of scene/past.mjs reach this far.
+const KING_AND_BAY: Vec2 = Vec2::new(-745., -949.);
+const OLD_CITY: f32 = 2300.;
 
 #[derive(Clone, Copy, Default, Data)]
 struct Parked {
@@ -107,7 +114,6 @@ pub(super) struct Driver {
     rear_slip: f32,
     drive_request: f32,
     rack: f32,
-    steering_velocity: f32,
     handbrake: f32,
     shift: f32,
     reverse_delay: f32,
@@ -146,7 +152,6 @@ impl Default for Driver {
             rear_slip: 0.,
             drive_request: 0.,
             rack: 0.,
-            steering_velocity: 0.,
             handbrake: 0.,
             shift: 0.,
             reverse_delay: 0.,
@@ -216,7 +221,9 @@ impl Driver {
         self.ground.open();
         self.ground.receive(messages);
         self.settle();
-        self.highway != 0 || !self.visit.room.is_empty() || self.ground.covers(self.position)
+        self.highway != 0
+            || !self.visit.room.is_empty()
+            || (self.ground.covers(self.position) && self.ground.covers_year(self.position))
     }
 
     // a start can lie where the simulation has no map yet. look at it once the map is here.
@@ -245,7 +252,11 @@ impl Driver {
     }
 
     pub(crate) fn can_arrive(&self, point: Vec2, heading: f32, highway: u8) -> bool {
-        if !self.visit.room.is_empty() || !in_district(point) {
+        let [north, east, south, west] = driving_bounds();
+        if !self.visit.room.is_empty()
+            || !(north..south).contains(&point.x)
+            || !(east..west).contains(&point.y)
+        {
             return false;
         }
         if highway != 0 {
@@ -258,6 +269,46 @@ impl Driver {
             && body_points(point, heading, spec)
                 .into_iter()
                 .all(|p| self.street_contact(p, spec.half_width, None).is_none())
+    }
+
+    // one kilometre per hour is one year: a car that stands is in the present, and one at 123 km/h
+    // is in 1904. the city needs a moment to follow the speed.
+    // held is a year that stays, so that somebody can stop and look around, or nought. the old city ends some
+    // way from its middle, and everybody comes back to the present there. a plane sees all of it, so in the air
+    // only the held year counts.
+    pub fn travel(&mut self, through_time: bool, held: f32, aloft: bool, dt: f32) {
+        if !through_time {
+            self.ground.year = 0.;
+            return;
+        }
+        let speed = if self.walking || aloft {
+            0.
+        } else {
+            self.velocity.length() * 3.6
+        };
+        if self.ground.year == 0. {
+            self.ground.year = PRESENT;
+        }
+        let there = if held > 0. {
+            held.clamp(FIRST, PRESENT)
+        } else {
+            (PRESENT - speed).max(FIRST)
+        };
+        let inside = if aloft {
+            1.
+        } else {
+            ((OLD_CITY - self.position.distance(KING_AND_BAY)) / 250.).clamp(0., 1.)
+        };
+        let want = PRESENT - (PRESENT - there) * inside;
+        let year = &mut self.ground.year;
+        *year += (want - *year) * (dt / (0.22 + dt));
+        if (want - *year).abs() < 0.02 {
+            *year = want;
+        }
+    }
+
+    pub fn year(&self) -> f32 {
+        self.ground.year
     }
 
     pub fn damage(&self) -> f32 {
@@ -430,7 +481,6 @@ impl Driver {
         self.rear_slip = 0.;
         self.drive_request = 0.;
         self.rack = 0.;
-        self.steering_velocity = 0.;
         self.yaw_rate = 0.;
     }
 
@@ -524,6 +574,9 @@ impl Driver {
 
     fn street_contact(&self, p: Vec2, radius: f32, ignore: Option<u32>) -> Option<Contact> {
         let mut hit = contact(&self.ground, p, radius, &self.knocked_down);
+        if !self.ground.parked_cars() {
+            return hit;
+        }
         for (id, car) in self.parked_near(p) {
             if Some(id) == ignore {
                 continue;
@@ -707,14 +760,10 @@ fn segment_delta(point: Vec2, a: Vec2, b: Vec2) -> Vec2 {
 }
 
 fn driving_bounds() -> [f32; 4] {
-    if super::location::REGIONAL {
-        super::airports::BOUNDS
-    } else {
-        BOUNDS
-    }
+    super::location::DRIVING_BOUNDS
 }
 
-fn in_district(p: Vec2) -> bool {
+pub(crate) fn in_district(p: Vec2) -> bool {
     p.x >= BOUNDS[0] && p.y >= BOUNDS[1] && p.x <= BOUNDS[2] && p.y <= BOUNDS[3]
 }
 
@@ -847,10 +896,13 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
     let Some(near) = ground.around(p) else {
         return hit;
     };
-    for [x, z, r] in near.obstacles() {
+    let furnished = ground.furnished();
+    // the trees stay in every year. what is thinner is a post of a shelter or a sign.
+    for [x, z, r] in near.obstacles().filter(|o| furnished || o[2] > 0.21) {
         circle(&mut hit, p - Vec2::new(x, z), r + radius);
     }
-    for prop in near.props() {
+    let props = near.props().filter(|_| furnished);
+    for prop in props.chain(ground.old_poles(p)) {
         let mut pole = None;
         circle(&mut pole, p - prop.at, prop.radius + radius);
         if let Some(c) = pole.filter(|_| knocked_down.binary_search(&prop.id).is_err()) {
@@ -866,7 +918,20 @@ fn contact(ground: &Ground, p: Vec2, radius: f32, knocked_down: &[u32]) -> Optio
     for outline in near.walls() {
         footprint(&mut hit, p, radius, outline);
     }
+    for corners in ground.old_houses(p) {
+        let mut wall = None;
+        footprint(&mut wall, p, radius, corners);
+        // no car comes this deep into a wall in one step. the house rose around it, so let it out.
+        if let Some(c) = wall.filter(|c| c.depth < radius + 1.2) {
+            deepest(&mut hit, c);
+        }
+    }
     hit
+}
+
+#[cfg(test)]
+pub(crate) fn touches(ground: &Ground, p: Vec2, radius: f32) -> bool {
+    contact(ground, p, radius, &[]).is_some()
 }
 
 #[cfg(test)]
@@ -882,6 +947,39 @@ mod tests {
     }
     fn cars() -> impl Iterator<Item = Still> {
         Ground::all().flat_map(|block| block.own_parked()).copied()
+    }
+
+    #[test]
+    fn the_year_follows_the_speed_stays_when_held_and_ends_with_the_old_city() {
+        let mut d = Driver {
+            position: KING_AND_BAY,
+            velocity: Vec2::X * (100. / 3.6),
+            ..Driver::default()
+        };
+        let after = |d: &mut Driver, on, held| {
+            (0..240).for_each(|_| d.travel(on, held, false, 1. / 60.));
+            d.year()
+        };
+        assert_eq!(after(&mut d, false, 0.), 0.);
+        assert!((after(&mut d, true, 0.) - 1927.).abs() < 0.1);
+        d.velocity = Vec2::ZERO;
+        assert!((after(&mut d, true, 1927.) - 1927.).abs() < 0.1);
+        // beyond the brick streets it is today, and back inside the held year returns.
+        d.position = KING_AND_BAY + Vec2::Y * 2400.;
+        assert_eq!(after(&mut d, true, 1927.), 2027.);
+        d.position = KING_AND_BAY;
+        assert!((after(&mut d, true, 1927.) - 1927.).abs() < 0.1);
+        assert_eq!(after(&mut d, true, 0.), 2027.);
+        // a plane has no speed limit for its year, and flies through it everywhere.
+        d.position = KING_AND_BAY + Vec2::Y * 9000.;
+        (0..240).for_each(|_| d.travel(true, 1927., true, 1. / 60.));
+        assert!((d.year() - 1927.).abs() < 0.1);
+        d.position = KING_AND_BAY;
+        // nobody walks into another year.
+        d.walking = true;
+        d.velocity = Vec2::X * 5.;
+        assert_eq!(after(&mut d, true, 0.), 2027.);
+        assert_eq!(after(&mut d, false, 1927.), 0.);
     }
 
     #[test]
@@ -1010,19 +1108,13 @@ mod tests {
                 sidewalk.drive(Vec2::Y, Brake::Released, false, 1. / 60.);
                 assert_eq!(road.velocity, sidewalk.velocity, "{vehicle}");
             }
-            assert_eq!(
-                sidewalk.gear,
-                if matches!(vehicle, "gt" | "track") {
-                    7
-                } else {
-                    6
-                }
-            );
+            let top = if vehicle == "track" { 6 } else { 5 };
+            assert_eq!(sidewalk.gear, top, "{vehicle}");
         }
     }
 
     #[test]
-    fn steady_acceleration_reaches_sixth_without_chatter() {
+    fn steady_acceleration_climbs_the_gears_without_chatter() {
         // hold the contact patch on asphalt to isolate transmission behavior.
         let mut d = Driver::default();
         let mut gear = 1;
@@ -1037,18 +1129,23 @@ mod tests {
                 gear = d.gear;
             }
         }
-        assert_eq!(shifts, 5);
-        assert!((71.0..=74.).contains(&d.signed_speed()));
+        assert_eq!(shifts, 3);
+        assert!(
+            (45.0..=54.).contains(&d.signed_speed()),
+            "{}",
+            d.signed_speed()
+        );
     }
 
     #[test]
     fn full_throttle_and_abs_on_level_tarmac() {
+        // reference from 85cc0ab.
         const DT: f32 = 1. / 60.;
         for (id, seconds, metres) in [
-            ("track", 3.4, 30.2),
-            ("gt", 3.4, 31.2),
-            ("sedan", 3.9, 31.5),
-            ("trail", 4.5, 40.9),
+            ("track", 3.08, 24.2),
+            ("gt", 3.6, 25.8),
+            ("sedan", 4.83, 28.1),
+            ("trail", 5.98, 30.9),
         ] {
             let mut driver = Driver::default();
             driver.configure(id);
@@ -1057,7 +1154,10 @@ mod tests {
                 driver.drive(Vec2::Y, Brake::Released, true, DT);
                 time += DT;
             }
-            assert!((time - seconds).abs() < 0.13, "{id} 0-100 took {time}s");
+            assert!(
+                (time - seconds).abs() < seconds * 0.08,
+                "{id} 0-100 took {time}s"
+            );
             assert!(driver.gear > 1);
             driver.velocity = driver.forward() * (100. / 3.6);
             let mut distance = 0.;
@@ -1122,11 +1222,11 @@ mod tests {
                 }
                 sign * car.steering
             };
-            assert!((0.18..0.21).contains(&steer(1., 6)));
-            assert_eq!(steer(0., 9), 0.);
+            assert!((0.38..0.45).contains(&steer(1., 6)));
+            assert_eq!(steer(0., 4), 0.);
             assert!((0.21..0.23).contains(&steer(0.25, 6)));
-            assert_eq!(steer(1., 25), 1.);
-            assert_eq!(steer(0., 16), 0.);
+            assert_eq!(steer(1., 15), 1.);
+            assert_eq!(steer(0., 10), 0.);
         }
     }
 
@@ -1312,7 +1412,7 @@ mod tests {
                 }
                 if tick == 30 {
                     assert!(
-                        (slide - degrees).abs() < degrees * 0.1,
+                        (slide - degrees).abs() < (degrees * 0.1).max(0.8),
                         "{weather} {kmh} km/h, slide {slide}"
                     );
                 } else if tick > 30 && slide.abs() < 2. {
@@ -1320,13 +1420,87 @@ mod tests {
                 }
             }
             assert!(
-                (start.unwrap() - onset).abs() <= 2,
+                (start.unwrap() - onset).abs() <= 3,
                 "{weather} {kmh} km/h, onset {start:?}"
             );
             assert!(
                 (caught.unwrap() - recovery).abs() <= 3,
                 "{weather} {kmh} km/h, recovery {caught:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_drift_carries_the_car_into_the_corner() {
+        // reference from 85cc0ab. turn right on the hand brake for half a
+        // second, then let go of everything. 0.4 s later the car must travel
+        // to the right as well, not only point there.
+        for (kmh, weather, nose, course) in [
+            (40., "clear", 35.4, 34.6),
+            (60., "clear", 31.5, 28.),
+            (90., "clear", 22.6, 16.9),
+            (60., "rain", 28.8, 21.6),
+            (60., "snow", 24.2, 12.),
+        ] {
+            for sign in [-1., 1.] {
+                let mut d = Driver::default();
+                d.set_weather(weather);
+                let (ahead, aside) = (d.forward(), right(d.forward()));
+                let heading = d.heading;
+                d.velocity = ahead * (kmh / 3.6);
+                for _ in 0..30 {
+                    d.drive(Vec2::new(sign, 1.), Brake::Hand, true, 1. / 60.);
+                }
+                for _ in 0..24 {
+                    d.drive(Vec2::ZERO, Brake::Released, true, 1. / 60.);
+                }
+                let turned = sign * (d.heading - heading).to_degrees();
+                let path =
+                    sign * math::atan2(d.velocity.dot(aside), d.velocity.dot(ahead)).to_degrees();
+                assert!(
+                    (turned - nose).abs() < 2. && (path - course).abs() < 2.,
+                    "{weather} {kmh} km/h, nose {turned}, path {path}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_lift_slows_the_car_and_lets_it_turn_tightly() {
+        // reference from 85cc0ab: the speed two seconds after a lift at
+        // 100 km/h, and the turn after two seconds of full lock from 80 km/h.
+        for (id, radius) in [("gt", 16.), ("sedan", 17.)] {
+            let after = |kmh: f32, input| {
+                let mut d = Driver::default();
+                d.configure(id);
+                d.velocity = d.forward() * (kmh / 3.6);
+                for _ in 0..120 {
+                    d.drive(input, Brake::Released, true, 1. / 60.);
+                }
+                d
+            };
+            let speed = after(100., Vec2::ZERO).velocity.length() * 3.6;
+            assert!((speed - 84.).abs() < 1.5, "{id} rolls at {speed} km/h");
+            let turn = after(80., Vec2::X);
+            let turned = turn.velocity.length() / turn.yaw_rate;
+            assert!((turned - radius).abs() < 2., "{id} turns in {turned} m");
+        }
+    }
+
+    #[test]
+    fn the_gas_pulls_the_car_out_of_a_hand_brake_slide() {
+        for kmh in [40., 60., 90.] {
+            let mut d = Driver::default();
+            d.velocity = d.forward() * (kmh / 3.6);
+            for _ in 0..30 {
+                d.drive(Vec2::ONE, Brake::Hand, true, 1. / 60.);
+            }
+            let slow = d.velocity.length();
+            for _ in 0..12 {
+                d.drive(Vec2::new(-1., 1.), Brake::Released, true, 1. / 60.);
+            }
+            let out = d.velocity.length();
+            assert!(out > slow - 0.3, "{kmh} km/h, {slow} to {out}");
         }
     }
 

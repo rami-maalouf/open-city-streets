@@ -3,6 +3,7 @@ import { createPeople } from "./pedestrians.js";
 import { railService, clamp, separation } from "./rail-service.js";
 import { overhead } from "./overhead.js";
 import { aroundEye } from "./motion.js";
+import { streetClearance } from "./spatial.js";
 
 function passenger(car, j) {
   return {
@@ -37,7 +38,9 @@ function boarders(car, queue, dt) {
     queue.push(person);
   }
 }
-export function createTrams(scene, renderer, data, sound) {
+export function createTrams(scene, renderer, data, sound, life) {
+  // leave room for awnings and signs that project from the mapped walls.
+  const clearance = streetClearance(life, { wallsOnly: true, radius: 1.25 });
   const service = railService(data.services),
     vehicles = new Map(),
     obstacles = [],
@@ -69,9 +72,11 @@ export function createTrams(scene, renderer, data, sound) {
     const base = mode === 2 ? car.sample(15.16) : mode === 1 ? car.sample(-6) : car.sample(8);
     const reserved = ["509", "510", "511", "512"].includes(car.line.route);
     const yaw = heading + angle + (mode === 0 ? (reserved ? -0.308 : -0.35) : mode === 1 ? Math.PI : 0);
-    const reach = mode === 2 ? 0 : (mode === 0 ? (reserved ? 17.5 : 16.1) : 24) * range;
     const dx = Math.sin(yaw),
       dz = Math.cos(yaw);
+    // keep the exterior camera on the street when looking across a narrow block.
+    const distance = (mode === 0 ? (reserved ? 17.5 : 16.1) : 24) * range;
+    const reach = mode === 2 ? 0 : clearance(base.x, base.z, dx, dz, distance);
     const level = base.y + (mode === 1 ? 5.35 : mode === 0 ? 2.15 : 2.32);
     camera.position.set(base.x + dx * reach, Math.max(0.65, level + tilt * reach), base.z + dz * reach);
     camera.up.set(0, 1, 0);

@@ -29,7 +29,7 @@ Repeat that staging step after each frontend change. [stage.mjs](stage.mjs) rebu
 
 | Change | Source |
 | --- | --- |
-| Page text, city cards and dialogs | [public/index.html](public/index.html) |
+| Page text, city cards, the racing banner and dialogs | [public/index.html](public/index.html) |
 | Layout, fonts, day and night themes, phone styles | [public/styles.css](public/styles.css) |
 | Scrolling, city descriptions, keyboard controls and trailer playback | [public/app.js](public/app.js) |
 | Three.js globe, camera, marker and drag controls | [world/globe.js](world/globe.js) |
@@ -104,4 +104,4 @@ bun check-worlds.mjs https://opencitystreets.com https://playthe6ix.com
 
 The production checks simulate form submissions and stop at sign-in. They check the city destinations and anonymous access restrictions without sending verification emails.
 
-The [Toronto artwork and trailer](../../launch/README.md#map-and-film) are reused here. The Calgary illustration was generated for this page with OpenAI image generation and encoded as WebP. City illustrations are promotional art. See the [project notices](../../NOTICES.md#models-artwork-and-fonts).
+The [Toronto artwork and trailer](../../launch/README.md#map-and-film) are reused here. The Calgary illustration was generated for this page with OpenAI image generation and encoded as WebP. City illustrations are promotional art. The racing banner is a frame of [Exact Racing](https://race.opencitystreets.com/) at Spa with the race display hidden. See the [project notices](../../NOTICES.md#models-artwork-and-fonts).

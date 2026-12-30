@@ -34,13 +34,17 @@ function water(group, scene) {
   group.add(lake);
 }
 
-export function horizon(group, scene, { region, maps, city }) {
+// in short steps, see pace.js.
+export function* horizon(group, scene, { region, maps, city }) {
   const { north, west, step, width, height, tiles, buildings } = region;
   const w = (step * width) / tiles.length,
     h = step * height;
   for (const [i, map] of tiles.entries()) {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
+    // its first row lies in the north.
+    map.repeat.y = -1;
+    map.offset.y = 1;
     const land = new T.Mesh(
       // keep triangles local instead of clipping a single 37 km face against the camera.
       new T.PlaneGeometry(w, h, Math.ceil(w / 512), Math.ceil(h / 512))
@@ -69,7 +73,11 @@ export function horizon(group, scene, { region, maps, city }) {
     batches.get(id).push([x, z, w, d, h, -turn]);
   }
   const raise = farHouses(maps);
-  for (const rows of batches.values()) group.add(raise(rows));
+  for (const rows of batches.values()) {
+    yield;
+    group.add(raise(rows));
+  }
+  yield;
   city?.far.show(raise.stand, group);
   water(group, scene);
   const aerial = createAerialLights(group, torontoSurvey, 11500, maps.held);
